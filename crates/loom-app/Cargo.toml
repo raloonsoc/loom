@@ -1,0 +1,9 @@
+[package]
+name = "loom-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "loom"
+path = "src/main.rs"
