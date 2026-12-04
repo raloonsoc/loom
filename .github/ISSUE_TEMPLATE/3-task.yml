@@ -1,0 +1,41 @@
+name: Task
+description: "Maintainers: an implementable unit of work inside an epic or tracking issue"
+title: "N.M · "
+labels: ["C-task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Rules and rationale: [`docs/CONVENTIONS.md`](https://github.com/raloonsoc/loom-private/blob/main/docs/CONVENTIONS.md).
+        Link the parent with native sub-issues and dependencies with `blocked by`. Never write them in the body.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What it is, in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: The constraint, risk, or decision that the code alone does not reveal. If the trap and the rationale are the same fact, write it only here.
+    validations:
+      required: true
+  - type: textarea
+    id: trap
+    attributes:
+      label: ⚠️ Trap
+      description: What bites during implementation even when the decision is clear. Leave empty unless it is real.
+  - type: textarea
+    id: approach
+    attributes:
+      label: Approach hint
+      description: Affected crate, module boundary, or key signature. A starting point for the plan, not a contract.
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: One observable sentence that can fail, written from the failure it prevents. Do not name files or functions.
+    validations:
+      required: true

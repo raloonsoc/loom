@@ -1,0 +1,47 @@
+name: Feature request
+description: Propose a new capability or a change in behavior
+labels: ["C-feature", "S-needs-triage"]
+body:
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this is not proposed yet.
+          required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you are trying to do and why Loom gets in the way today. Describe the need, not the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How you would like Loom to behave.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds you use today or other approaches you discarded, and why.
+  - type: dropdown
+    id: server-support
+    attributes:
+      label: Server support required
+      description: Does this depend on a Subsonic or OpenSubsonic API capability?
+      options:
+        - No server dependency
+        - Classic Subsonic API
+        - OpenSubsonic extension
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Mockups, references to other clients, or links to the OpenSubsonic spec.

@@ -1,0 +1,31 @@
+name: Tracking issue
+description: "Maintainers: groups related tasks inside an epic that has grown past about ten tasks"
+title: "EN.X · "
+labels: ["C-tracking"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Rules and rationale: [`docs/CONVENTIONS.md`](https://github.com/raloonsoc/loom-private/blob/main/docs/CONVENTIONS.md).
+        Make this a sub-issue of its epic and the parent of its tasks. Add the area label of the block.
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What this tracking issue groups, in a single line.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: The principle or constraint shared by every task in this block.
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: An observable outcome for this block that someone who has not read the code can verify.
+    validations:
+      required: true

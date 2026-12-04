@@ -1,0 +1,42 @@
+name: Sync labels
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/labels.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: sync-labels
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LABELS_FILE: .github/labels.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Create or update declared labels
+        run: |
+          yq -o=json -I=0 '.[]' "$LABELS_FILE" | while read -r label; do
+            gh label create "$(jq -r .name <<<"$label")" \
+              --color "$(jq -r .color <<<"$label")" \
+              --description "$(jq -r .description <<<"$label")" \
+              --force
+          done
+      - name: Delete undeclared labels
+        run: |
+          yq -r '.[].name' "$LABELS_FILE" | sort > declared.txt
+          gh label list --limit 1000 --json name --jq '.[].name' | sort > existing.txt
+          comm -13 declared.txt existing.txt | while read -r name; do
+            gh label delete "$name" --yes
+          done

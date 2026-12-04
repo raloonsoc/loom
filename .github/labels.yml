@@ -1,0 +1,81 @@
+- name: A-domain
+  color: c5def5
+  description: "Area: loom-domain models, queue, and settings"
+- name: A-subsonic
+  color: c5def5
+  description: "Area: loom-subsonic REST client and OpenSubsonic extensions"
+- name: A-audio
+  color: c5def5
+  description: "Area: loom-audio decoding, streaming, gapless, and crossfade"
+- name: A-cache
+  color: c5def5
+  description: "Area: loom-cache SQLite, cover art cache, and keyring"
+- name: A-os
+  color: c5def5
+  description: "Area: loom-os media controls and media keys"
+- name: A-ui
+  color: c5def5
+  description: "Area: loom-ui views, themes, and keymap; loom-app bootstrap"
+- name: A-infra
+  color: c5def5
+  description: "Area: workspace, justfile, CI, and packaging"
+- name: A-docs
+  color: c5def5
+  description: "Area: documentation, conventions, and ADRs"
+- name: C-bug
+  color: d73a4a
+  description: "Category: something does not behave as it should"
+- name: C-feature
+  color: a2eeef
+  description: "Category: new capability or behavior change"
+- name: C-task
+  color: e4e669
+  description: "Category: implementable unit of work inside an epic"
+- name: C-epic
+  color: 5319e7
+  description: "Category: product-level block of work"
+- name: C-tracking
+  color: 8a63d2
+  description: "Category: groups related tasks inside an epic"
+- name: C-performance
+  color: f9a03f
+  description: "Category: measurable speed, memory, or latency issue"
+- name: P-critical
+  color: b60205
+  description: "Priority: data loss, crash on startup, or security impact"
+- name: P-high
+  color: d93f0b
+  description: "Priority: blocks the current release"
+- name: P-medium
+  color: fbca04
+  description: "Priority: planned for an upcoming release"
+- name: P-low
+  color: fef2c0
+  description: "Priority: nice to have"
+- name: S-needs-triage
+  color: ededed
+  description: "Status: not yet reviewed by a maintainer"
+- name: S-needs-info
+  color: ededed
+  description: "Status: waiting for details from the reporter"
+- name: S-needs-design
+  color: ededed
+  description: "Status: approach must be agreed before implementation"
+- name: S-waiting-on-upstream
+  color: ededed
+  description: "Status: depends on a fix in a dependency or server"
+- name: O-macos
+  color: 0e8a16
+  description: "Platform: macOS only"
+- name: O-linux
+  color: 0e8a16
+  description: "Platform: Linux only"
+- name: O-windows
+  color: 0e8a16
+  description: "Platform: Windows only"
+- name: good first issue
+  color: 7057ff
+  description: "Well scoped and approachable for new contributors"
+- name: help wanted
+  color: 008672
+  description: "Maintainers welcome an outside contribution"
