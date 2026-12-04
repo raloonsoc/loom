@@ -16,6 +16,7 @@ Each crate adds a library from this catalog to `[workspace.dependencies]` and to
 | `gpui-kit` | `=0.11.0` | `loom-ui`, `loom-app` | GPUI, components, and default assets |
 | `ureq` | `3.5`, features `json`, `rustls`, no defaults | `loom-subsonic` | Blocking HTTP on background threads |
 | `md-5` | `0.11` | `loom-subsonic` | Subsonic salt + token authentication |
+| `getrandom` | `0.4` | `loom-subsonic` | Fresh random salt per request from the OS source, without the full `rand` stack |
 | `mockito` | `1.7` (dev) | `loom-subsonic` | HTTP mocks without an async test runtime |
 | `symphonia` | `0.6`, feature `all` | `loom-audio` | Pure Rust demuxing and decoding |
 | `symphonia-adapter-libopus` | `0.3`, feature `bundled` | `loom-audio` | Opus decoding through libopus, compiled from source and linked statically |
@@ -29,6 +30,7 @@ Each crate adds a library from this catalog to `[workspace.dependencies]` and to
 | `serde`, `serde_json` | `1` | domain and adapters | Serialization at the boundaries |
 | `thiserror` | `2` | library crates | Error enums |
 | `anyhow` | `1` | `loom-app` | Top-level error handling |
+| `dirs` | `7.0` | `loom-app` | Platform config and cache folders, injected into the crates that need them |
 | `tracing`, `tracing-subscriber`, `tracing-appender` | `0.1`, `0.3`, `0.2` | all, `loom-app` | Logging and daily-rotated log files |
 | `futures` | `0.3` | `loom-ui` | Combinators over GPUI tasks |
 | `image` | `0.25`, features `jpeg`, `png`, `webp`, no defaults | `loom-ui` | Cover art decoding |
