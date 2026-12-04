@@ -62,7 +62,7 @@ Priority order when writing it:
 
 1. **Real-world or end-to-end experiment** — *playing a 24-bit FLAC track from Navidrome and seeking mid-track updates the progress bar and OS MPRIS metadata without audio dropouts*. Tests the full chain, where desktop apps usually break.
 2. **Executable command** — *`just release-preflight` passes with zero warnings*. Unambiguous, reserved for tooling and workspace tasks.
-3. **System invariant** — *`cargo tree -i gpui -e normal --workspace` reaches only `loom-ui` and `loom-app`*.
+3. **System invariant** — *`just gpui-boundary` passes, so `gpui` reaches only `loom-ui` and `loom-app`*.
 
 Forbidden: task checklists (they get checked off while nothing works) and naming files or functions (*"`loom-subsonic/src/lyrics.rs` exists"* is not a criterion; it merely repeats the task).
 
