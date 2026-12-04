@@ -9,5 +9,16 @@ format-check:
 lint:
     cargo clippy --workspace --all-targets -- {{lints}}
 
-release-preflight: format-check lint
+gpui-boundary:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    graph="$(cargo tree --workspace --exclude loom-ui --exclude loom-app --edges normal --target all --prefix none --format '{p}')"
+    offenders="$(sed -nE 's/^(gpui[^ ]* v[^ ]*).*/\1/p' <<<"${graph}" | sort -u)"
+    if [[ -n "${offenders}" ]]; then
+        printf '%s\n' "${offenders}"
+        echo "error: gpui may only reach loom-ui and loom-app" >&2
+        exit 1
+    fi
+
+release-preflight: format-check lint gpui-boundary
     cargo test --workspace
