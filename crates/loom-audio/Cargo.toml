@@ -5,7 +5,11 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+cpal.workspace = true
 loom-domain.workspace = true
+ringbuf.workspace = true
+rubato.workspace = true
+symphonia.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 ureq.workspace = true
