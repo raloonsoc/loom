@@ -6,7 +6,7 @@ use gpui_kit::{
 };
 use loom_domain::{AlbumId, Server};
 
-use super::album_detail::{AlbumPage, CloseAlbum};
+use super::album_detail::AlbumPage;
 use super::album_grid::{AlbumGrid, OpenAlbum};
 use super::cover_cache::CoverCache;
 use super::sidebar::LibraryView;
@@ -96,7 +96,7 @@ impl AppShell {
             browser.player.clone(),
         );
         let page = cx.new(|cx| AlbumPage::new(id, library, covers, player, cx));
-        let closed = cx.subscribe(&page, |shell, _, CloseAlbum, cx| shell.close_album(cx));
+        let observed = cx.observe(&page, |_, _, cx| cx.notify());
         let Screen::Library {
             content: LibraryContent::Ready(browser),
             ..
@@ -104,7 +104,7 @@ impl AppShell {
         else {
             return;
         };
-        browser.album = Some((page, closed));
+        browser.album = Some((page, observed));
         cx.notify();
     }
 
@@ -162,7 +162,14 @@ impl AppShell {
             .size_full()
             .flex()
             .child(Self::render_sidebar(view, cx))
-            .child(div().flex_1().h_full().child(main))
+            .child(
+                div()
+                    .flex_1()
+                    .h_full()
+                    .border_t_1()
+                    .border_color(palette::border())
+                    .child(main),
+            )
     }
 
     fn render_placeholder(view: LibraryView, message: SharedString, failed: bool) -> AnyElement {

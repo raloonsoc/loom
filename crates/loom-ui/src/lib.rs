@@ -6,7 +6,7 @@ mod playback;
 mod server_connector;
 mod theme;
 
-pub use app_shell::AppShell;
+pub use app_shell::{AppShell, shell_window_options};
 pub use assets::AppAssets;
 pub use keymap::{ShowAlbums, ShowArtists, bind_keys};
 pub use music_library::MusicLibrary;
