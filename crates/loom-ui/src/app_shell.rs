@@ -1,43 +1,77 @@
-use gpui_kit::{Context, IntoElement, Render, Styled, Window, div};
+mod connect_server;
+mod library;
+#[cfg(test)]
+mod test_support;
+
+use std::sync::Arc;
+
+use gpui_kit::{AnyElement, Context, IntoElement, ParentElement, Render, Styled, Window, div};
+use loom_domain::Server;
 
 use crate::UI_FONT_FAMILY;
+use crate::server_connector::ServerConnector;
+use crate::theme::palette;
+use connect_server::ConnectForm;
 
-#[derive(Default)]
-pub struct AppShell;
+enum Screen {
+    Connect(ConnectForm),
+    Library(Server),
+}
+
+pub struct AppShell {
+    connector: Arc<dyn ServerConnector>,
+    screen: Screen,
+}
 
 impl AppShell {
     #[must_use]
-    pub const fn new() -> Self {
-        Self
+    pub fn new(
+        connector: Arc<dyn ServerConnector>,
+        saved_server: Option<Server>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let screen = match saved_server {
+            Some(server) => Screen::Library(server),
+            None => Screen::Connect(ConnectForm::new(window, cx)),
+        };
+
+        Self { connector, screen }
     }
 }
 
 impl Render for AppShell {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().font_family(UI_FONT_FAMILY).size_full()
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let content: AnyElement = match &self.screen {
+            Screen::Connect(form) => Self::render_connect(form, cx).into_any_element(),
+            Screen::Library(server) => Self::render_library(server).into_any_element(),
+        };
+
+        div()
+            .font_family(UI_FONT_FAMILY)
+            .size_full()
+            .bg(palette::page_background())
+            .text_color(palette::text())
+            .child(content)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use gpui_kit as gpui;
-    use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{AppContext, TestAppContext, WindowOptions};
+    use std::sync::Arc;
 
-    use super::*;
+    use gpui_kit::test::TestWindowExt;
+    use gpui_kit::{AppContext, TestAppContext};
+
+    use super::test_support::open_shell;
 
     #[gpui::test]
     fn opens_a_window_with_the_app_shell(cx: &mut TestAppContext) {
-        cx.update(gpui_kit::init);
-        let rendered = cx
-            .update(|cx| {
-                gpui_kit::open_window(WindowOptions::default(), cx, |_window, cx| {
-                    cx.new(|_cx| AppShell::new())
-                })
-            })
-            .and_then(|(window, _shell)| {
-                cx.update_window(window, |_, window, cx| window.render_frame(cx))
-            });
+        let rendered = open_shell(cx, Arc::default(), None).and_then(|(window, _shell)| {
+            cx.update_window(window, |_, window, cx| window.render_frame(cx))
+        });
+
         assert!(
             rendered.is_ok(),
             "the app shell opens and renders in a window"

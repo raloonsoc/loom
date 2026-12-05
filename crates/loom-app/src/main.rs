@@ -1,4 +1,5 @@
 mod logging;
+mod storage;
 mod window;
 
 use anyhow::Result;
@@ -10,7 +11,8 @@ fn main() -> Result<()> {
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "loom started");
     tracing::debug!("debug logging is enabled");
 
-    window::run();
+    let storage = storage::open()?;
+    window::run(storage);
 
     Ok(())
 }
