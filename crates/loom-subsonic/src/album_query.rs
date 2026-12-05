@@ -58,6 +58,16 @@ impl Page {
 
         Ok(Self { size, offset })
     }
+
+    #[must_use]
+    pub const fn size(self) -> u16 {
+        self.size
+    }
+
+    #[must_use]
+    pub const fn offset(self) -> u32 {
+        self.offset
+    }
 }
 
 #[cfg(test)]

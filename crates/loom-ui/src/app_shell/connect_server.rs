@@ -6,12 +6,12 @@ use gpui_kit::{
     AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     SharedString, Styled, Subscription, Window, div, px, svg,
 };
-use loom_domain::{Credentials, Server, ServerUrl};
+use loom_domain::{Credentials, ServerUrl};
 use thiserror::Error;
 
 use super::{AppShell, Screen};
 use crate::assets::IconName;
-use crate::server_connector::ConnectError;
+use crate::server_connector::{ConnectError, Session};
 use crate::theme::palette;
 
 const TITLE: &str = "Connect to a server";
@@ -64,6 +64,7 @@ impl ConnectFailure {
             Self::Connection(ConnectError::Incompatible) => "Incompatible server",
             Self::Connection(ConnectError::Rejected) => "The server refused to connect",
             Self::Connection(ConnectError::NotSaved) => "Couldn't save the server",
+            Self::Connection(ConnectError::PasswordMissing) => "Password not found",
         }
     }
 }
@@ -165,12 +166,12 @@ impl AppShell {
 
     fn finish_connect(
         &mut self,
-        result: Result<Server, ConnectError>,
+        result: Result<Session, ConnectError>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match result {
-            Ok(server) => self.open_library(server, window, cx),
+            Ok(session) => self.open_session(session, window, cx),
             Err(error) => {
                 if let Screen::Connect(form) = &mut self.screen {
                     form.status = ConnectStatus::Failed(error.into());
@@ -349,6 +350,7 @@ mod tests {
     use gpui_kit as gpui;
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AnyWindowHandle, Entity, TestAppContext};
+    use loom_domain::Server;
 
     use super::*;
     use crate::app_shell::test_support::{

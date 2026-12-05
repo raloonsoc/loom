@@ -13,7 +13,7 @@ use crate::theme::palette;
 const APP_NAME: &str = "Loom";
 const LIBRARY_SECTION: &str = "Library";
 
-const SIDEBAR_WIDTH: f32 = 232.0;
+pub(super) const SIDEBAR_WIDTH: f32 = 232.0;
 const SIDEBAR_PADDING: f32 = 12.0;
 const SECTION_GAP: f32 = 20.0;
 const ENTRY_GAP: f32 = 2.0;
