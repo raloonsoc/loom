@@ -5,6 +5,7 @@ use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext, WindowOption
 use loom_domain::{Credentials, Server, ServerId, ServerUrl};
 
 use super::AppShell;
+use crate::keymap::bind_keys;
 use crate::server_connector::{ConnectError, ServerConnector};
 
 pub(super) const VALID_URL: &str = "https://music.example.com";
@@ -63,7 +64,10 @@ pub(super) fn open_shell(
     connector: Arc<FakeConnector>,
     saved_server: Option<Server>,
 ) -> gpui_kit::Result<(AnyWindowHandle, Entity<AppShell>)> {
-    cx.update(gpui_kit::init);
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        bind_keys(cx)
+    })?;
     cx.update(|cx| {
         gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| AppShell::new(connector, saved_server, window, cx))

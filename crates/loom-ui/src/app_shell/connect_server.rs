@@ -127,7 +127,7 @@ impl AppShell {
         }
     }
 
-    pub(super) fn submit_connect(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn submit_connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Screen::Connect(form) = &mut self.screen else {
             return;
         };
@@ -147,12 +147,14 @@ impl AppShell {
         cx.notify();
 
         let connector = Arc::clone(&self.connector);
-        cx.spawn(async move |shell, cx| {
+        cx.spawn_in(window, async move |shell, cx| {
             let result = cx
                 .background_spawn(async move { connector.connect(url, credentials) })
                 .await;
             if shell
-                .update(cx, |shell, cx| shell.finish_connect(result, cx))
+                .update_in(cx, |shell, window, cx| {
+                    shell.finish_connect(result, window, cx);
+                })
                 .is_err()
             {
                 tracing::debug!("the app shell closed before the connection finished");
@@ -161,16 +163,21 @@ impl AppShell {
         .detach();
     }
 
-    fn finish_connect(&mut self, result: Result<Server, ConnectError>, cx: &mut Context<Self>) {
+    fn finish_connect(
+        &mut self,
+        result: Result<Server, ConnectError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match result {
-            Ok(server) => self.screen = Screen::Library(server),
+            Ok(server) => self.open_library(server, window, cx),
             Err(error) => {
                 if let Screen::Connect(form) = &mut self.screen {
                     form.status = ConnectStatus::Failed(error.into());
                 }
+                cx.notify();
             }
         }
-        cx.notify();
     }
 
     pub(super) fn render_connect(form: &ConnectForm, cx: &Context<Self>) -> impl IntoElement {
@@ -375,13 +382,13 @@ mod tests {
     fn status(shell: &Entity<AppShell>, cx: &TestAppContext) -> Option<ConnectStatus> {
         cx.read(|cx| match &shell.read(cx).screen {
             Screen::Connect(form) => Some(form.status),
-            Screen::Library(_) => None,
+            Screen::Library { .. } => None,
         })
     }
 
     fn library_server(shell: &Entity<AppShell>, cx: &TestAppContext) -> Option<Server> {
         cx.read(|cx| match &shell.read(cx).screen {
-            Screen::Library(server) => Some(server.clone()),
+            Screen::Library { server, .. } => Some(server.clone()),
             Screen::Connect(_) => None,
         })
     }
