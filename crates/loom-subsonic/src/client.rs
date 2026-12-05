@@ -1,6 +1,7 @@
 mod browse;
+mod media;
 
-use loom_domain::{Credentials, ServerCapabilities};
+use loom_domain::{AuthenticatedUrl, Credentials, ServerCapabilities};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -101,32 +102,40 @@ impl SubsonicClient {
         }
     }
 
+    fn authenticated_url(
+        &self,
+        endpoint: &str,
+        parameters: &[(&str, &str)],
+    ) -> Result<AuthenticatedUrl, SubsonicError> {
+        let base = format!(
+            "{server}{PATH_SEPARATOR}{REST_PATH}{PATH_SEPARATOR}{endpoint}",
+            server = self.server.as_str()
+        );
+        let url = parameters.iter().fold(
+            AuthenticatedUrl::new(base)
+                .with_parameter(VERSION_PARAM, API_VERSION)
+                .with_parameter(CLIENT_PARAM, CLIENT_NAME),
+            |url, (name, value)| url.with_parameter(*name, *value),
+        );
+
+        self.auth_method.authenticate(url, &self.credentials)
+    }
+
     #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.auth_method))]
     fn get<T: DeserializeOwned>(
         &self,
         endpoint: &str,
         parameters: &[(&str, &str)],
     ) -> Result<T, SubsonicError> {
-        let url = format!(
-            "{server}{PATH_SEPARATOR}{REST_PATH}{PATH_SEPARATOR}{endpoint}",
-            server = self.server.as_str()
-        );
-        let mut request = self
+        let mut request_parameters = parameters.to_vec();
+        request_parameters.push((FORMAT_PARAM, RESPONSE_FORMAT));
+        let url = self.authenticated_url(endpoint, &request_parameters)?;
+
+        let mut response = self
             .agent
-            .get(&url)
-            .query(VERSION_PARAM, API_VERSION)
-            .query(CLIENT_PARAM, CLIENT_NAME)
-            .query(FORMAT_PARAM, RESPONSE_FORMAT);
-
-        for (name, value) in parameters {
-            request = request.query(name, value);
-        }
-
-        for (name, value) in self.auth_method.query_parameters(&self.credentials)? {
-            request = request.query(name, value);
-        }
-
-        let mut response = request.call().map_err(RequestError::from)?;
+            .get(&url.expose())
+            .call()
+            .map_err(RequestError::from)?;
         let body = response
             .body_mut()
             .read_to_string()

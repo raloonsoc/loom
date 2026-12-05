@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use loom_domain::Credentials;
+use loom_domain::{AuthenticatedUrl, Credentials};
 use md5::{Digest, Md5};
 
 use crate::SubsonicError;
@@ -20,30 +20,32 @@ pub(crate) enum AuthMethod {
 }
 
 impl AuthMethod {
-    pub(crate) fn query_parameters(
+    pub(crate) fn authenticate(
         self,
+        url: AuthenticatedUrl,
         credentials: &Credentials,
-    ) -> Result<Vec<(&'static str, String)>, SubsonicError> {
-        let mut parameters = vec![(USERNAME_PARAM, credentials.username.clone())];
+    ) -> Result<AuthenticatedUrl, SubsonicError> {
+        let url = url.with_secret(USERNAME_PARAM, credentials.username.clone());
 
         match self {
             Self::Token => {
                 let salt = fresh_salt()?;
                 let salt_hex = hex_encode(&salt);
                 let token = token_hex(credentials.expose_password(), &salt_hex);
-                parameters.push((SALT_PARAM, salt_hex));
-                parameters.push((TOKEN_PARAM, token));
+
+                Ok(url
+                    .with_secret(SALT_PARAM, salt_hex)
+                    .with_secret(TOKEN_PARAM, token))
             }
             Self::LegacyPassword => {
                 let encoded = hex_encode(credentials.expose_password().as_bytes());
-                parameters.push((
+
+                Ok(url.with_secret(
                     PASSWORD_PARAM,
                     format!("{PASSWORD_ENCODING_PREFIX}{encoded}"),
-                ));
+                ))
             }
         }
-
-        Ok(parameters)
     }
 }
 
