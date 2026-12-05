@@ -9,6 +9,7 @@ publish = false
 
 [workspace.dependencies]
 anyhow = "1"
+cpal = "0.18"
 dirs = "7.0"
 getrandom = "0.4"
 gpui-kit = "=0.11.0"
@@ -17,9 +18,12 @@ loom-domain = { path = "crates/loom-domain" }
 loom-ui = { path = "crates/loom-ui" }
 md-5 = "0.11"
 mockito = "1.7"
+ringbuf = "0.6"
+rubato = "5.1"
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+symphonia = { version = "0.6", features = ["all"] }
 thiserror = "2"
 tracing = "0.1"
 tracing-appender = "0.2"
@@ -38,3 +42,11 @@ gpui-pre-macros = { opt-level = 3 }
 gpui-pre-platform = { opt-level = 3 }
 taffy = { opt-level = 3 }
 rustybuzz = { opt-level = 3 }
+symphonia = { opt-level = 3 }
+symphonia-core = { opt-level = 3 }
+symphonia-bundle-flac = { opt-level = 3 }
+symphonia-bundle-mp3 = { opt-level = 3 }
+symphonia-codec-aac = { opt-level = 3 }
+symphonia-codec-vorbis = { opt-level = 3 }
+rubato = { opt-level = 3 }
+rustfft = { opt-level = 3 }
