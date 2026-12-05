@@ -1,0 +1,135 @@
+use loom_domain::{Artist, ArtistId, CoverArtId};
+use serde::Deserialize;
+
+use crate::SubsonicError;
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct ArtistsPayload {
+    artists: Option<Artists>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Artists {
+    #[serde(default)]
+    index: Vec<ArtistIndex>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ArtistIndex {
+    #[serde(default)]
+    artist: Vec<ArtistPayload>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ArtistPayload {
+    id: String,
+    name: String,
+    album_count: Option<u32>,
+    cover_art: Option<String>,
+}
+
+impl ArtistsPayload {
+    pub(crate) fn into_artists(self) -> Result<Vec<Artist>, SubsonicError> {
+        let Some(artists) = self.artists else {
+            return Ok(Vec::new());
+        };
+
+        artists
+            .index
+            .into_iter()
+            .flat_map(|index| index.artist)
+            .map(Artist::try_from)
+            .collect()
+    }
+}
+
+impl TryFrom<ArtistPayload> for Artist {
+    type Error = SubsonicError;
+
+    fn try_from(payload: ArtistPayload) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: ArtistId::try_from(payload.id)?,
+            name: payload.name,
+            album_count: payload.album_count,
+            cover_art: payload.cover_art.map(CoverArtId::try_from).transpose()?,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use loom_domain::{Artist, ArtistId, CoverArtId};
+
+    use super::ArtistsPayload;
+    use crate::{SubsonicError, parse_response};
+
+    const NAVIDROME: &str = include_str!("../../tests/fixtures/navidrome_get_artists.json");
+    const GONIC: &str = include_str!("../../tests/fixtures/gonic_get_artists.json");
+    const WITHOUT_ARTISTS: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#;
+    const EMPTY_ARTIST_ID: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","artists":{"index":[{"artist":[{"id":"","name":"Nameless"}]}]}}}"#;
+
+    fn parse(fixture: &str) -> Result<Vec<Artist>, SubsonicError> {
+        parse_response::<ArtistsPayload>(fixture)?.into_artists()
+    }
+
+    #[test]
+    fn flattens_artists_from_every_index_letter() -> Result<(), SubsonicError> {
+        assert_eq!(
+            parse(NAVIDROME)?,
+            vec![
+                Artist {
+                    id: ArtistId::try_from("ar-abba")?,
+                    name: "ABBA".to_owned(),
+                    album_count: Some(18),
+                    cover_art: Some(CoverArtId::try_from("ar-abba")?),
+                },
+                Artist {
+                    id: ArtistId::try_from("ar-arcade-fire")?,
+                    name: "Arcade Fire".to_owned(),
+                    album_count: Some(5),
+                    cover_art: Some(CoverArtId::try_from("ar-arcade-fire")?),
+                },
+                Artist {
+                    id: ArtistId::try_from("ar-beach-house")?,
+                    name: "Beach House".to_owned(),
+                    album_count: Some(8),
+                    cover_art: Some(CoverArtId::try_from("ar-beach-house")?),
+                },
+            ]
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn keeps_cover_art_absent_when_gonic_omits_it() -> Result<(), SubsonicError> {
+        let artists = parse(GONIC)?;
+
+        assert_eq!(artists.len(), 2);
+        assert_eq!(artists[0].name, "Massive Attack");
+        assert_eq!(
+            artists[0].cover_art,
+            Some(CoverArtId::try_from("artist-1")?)
+        );
+        assert_eq!(artists[1].name, "Mogwai");
+        assert_eq!(artists[1].cover_art, None);
+
+        Ok(())
+    }
+
+    #[test]
+    fn returns_an_empty_list_when_the_artists_key_is_missing() -> Result<(), SubsonicError> {
+        assert_eq!(parse(WITHOUT_ARTISTS)?, Vec::new());
+
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_an_empty_artist_id() {
+        assert!(matches!(
+            parse(EMPTY_ARTIST_ID),
+            Err(SubsonicError::InvalidId(_))
+        ));
+    }
+}

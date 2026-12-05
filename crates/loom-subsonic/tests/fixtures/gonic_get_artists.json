@@ -1,0 +1,30 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "gonic",
+    "serverVersion": "v0.16.4",
+    "openSubsonic": true,
+    "artists": {
+      "ignoredArticles": "The El La Los Las Le Les",
+      "index": [
+        {
+          "name": "M",
+          "artist": [
+            {
+              "id": "artist-1",
+              "name": "Massive Attack",
+              "albumCount": 6,
+              "coverArt": "artist-1"
+            },
+            {
+              "id": "artist-2",
+              "name": "Mogwai",
+              "albumCount": 11
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

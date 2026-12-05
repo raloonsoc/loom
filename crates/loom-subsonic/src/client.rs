@@ -1,3 +1,5 @@
+mod browse;
+
 use loom_domain::{Credentials, ServerCapabilities};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -86,11 +88,11 @@ impl SubsonicClient {
     }
 
     fn ping_payload(&self) -> Result<PingPayload, SubsonicError> {
-        self.get(PING_ENDPOINT)
+        self.get(PING_ENDPOINT, &[])
     }
 
     fn fetch_capabilities(&self) -> ServerCapabilities {
-        match self.get::<ExtensionsPayload>(EXTENSIONS_ENDPOINT) {
+        match self.get::<ExtensionsPayload>(EXTENSIONS_ENDPOINT, &[]) {
             Ok(payload) => payload.into_capabilities(),
             Err(error) => {
                 tracing::warn!(%error, "failed to fetch OpenSubsonic extensions");
@@ -100,7 +102,11 @@ impl SubsonicClient {
     }
 
     #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.auth_method))]
-    fn get<T: DeserializeOwned>(&self, endpoint: &str) -> Result<T, SubsonicError> {
+    fn get<T: DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        parameters: &[(&str, &str)],
+    ) -> Result<T, SubsonicError> {
         let url = format!(
             "{server}{PATH_SEPARATOR}{REST_PATH}{PATH_SEPARATOR}{endpoint}",
             server = self.server.as_str()
@@ -111,6 +117,10 @@ impl SubsonicClient {
             .query(VERSION_PARAM, API_VERSION)
             .query(CLIENT_PARAM, CLIENT_NAME)
             .query(FORMAT_PARAM, RESPONSE_FORMAT);
+
+        for (name, value) in parameters {
+            request = request.query(name, value);
+        }
 
         for (name, value) in self.auth_method.query_parameters(&self.credentials)? {
             request = request.query(name, value);
