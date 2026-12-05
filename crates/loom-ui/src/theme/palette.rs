@@ -40,18 +40,6 @@ pub(crate) fn danger_text() -> Rgba {
     rgb(0x00b9_1c1c)
 }
 
-pub(crate) fn success() -> Rgba {
-    rgb(0x0022_c55e)
-}
-
-pub(crate) fn success_surface() -> Rgba {
-    rgb(0x00dc_fce7)
-}
-
-pub(crate) fn success_text() -> Rgba {
-    rgb(0x0015_803d)
-}
-
 pub(crate) fn sidebar_background() -> Rgba {
     rgb(0x00fa_fafa)
 }

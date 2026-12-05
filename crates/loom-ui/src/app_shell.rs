@@ -1,3 +1,4 @@
+mod album_grid;
 mod connect_server;
 mod library;
 mod sidebar;
@@ -14,23 +15,19 @@ use loom_domain::Server;
 
 use crate::UI_FONT_FAMILY;
 use crate::keymap::{APP_SHELL_CONTEXT, ShowAlbums, ShowArtists};
-use crate::server_connector::ServerConnector;
+use crate::server_connector::{ServerConnector, Session};
 use crate::theme::palette;
 use connect_server::ConnectForm;
+use library::LibraryContent;
 use sidebar::LibraryView;
 
 enum Screen {
     Connect(ConnectForm),
-    Library { server: Server, view: LibraryView },
-}
-
-impl Screen {
-    fn library(server: Server) -> Self {
-        Self::Library {
-            server,
-            view: LibraryView::default(),
-        }
-    }
+    Library {
+        server: Server,
+        view: LibraryView,
+        content: LibraryContent,
+    },
 }
 
 pub struct AppShell {
@@ -51,7 +48,12 @@ impl AppShell {
         let screen = match saved_server {
             Some(server) => {
                 focus_handle.focus(window, cx);
-                Screen::library(server)
+                Self::resume(Arc::clone(&connector), server.clone(), window, cx);
+                Screen::Library {
+                    server,
+                    view: LibraryView::default(),
+                    content: LibraryContent::Connecting,
+                }
             }
             None => Screen::Connect(ConnectForm::new(window, cx)),
         };
@@ -63,8 +65,12 @@ impl AppShell {
         }
     }
 
-    fn open_library(&mut self, server: Server, window: &mut Window, cx: &mut Context<Self>) {
-        self.screen = Screen::library(server);
+    fn open_session(&mut self, session: Session, window: &mut Window, cx: &mut Context<Self>) {
+        self.screen = Screen::Library {
+            server: session.server,
+            view: LibraryView::default(),
+            content: LibraryContent::ready(session.library, cx),
+        };
         self.focus_handle.focus(window, cx);
         cx.notify();
     }
@@ -74,9 +80,11 @@ impl Render for AppShell {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content: AnyElement = match &self.screen {
             Screen::Connect(form) => Self::render_connect(form, cx).into_any_element(),
-            Screen::Library { server, view } => {
-                Self::render_library(server, *view, cx).into_any_element()
-            }
+            Screen::Library {
+                server,
+                view,
+                content,
+            } => Self::render_library(server, *view, content, cx).into_any_element(),
         };
 
         div()

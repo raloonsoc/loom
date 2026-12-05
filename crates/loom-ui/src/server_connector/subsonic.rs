@@ -1,10 +1,10 @@
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use loom_cache::{CacheError, Database, PasswordStore};
 use loom_domain::{Credentials, Server, ServerUrl};
 use loom_subsonic::SubsonicClient;
 
-use super::{ConnectError, ServerConnector};
+use super::{ConnectError, ServerConnector, Session};
 
 pub struct SubsonicConnector {
     database: Mutex<Database>,
@@ -35,11 +35,8 @@ impl SubsonicConnector {
 
 impl ServerConnector for SubsonicConnector {
     #[tracing::instrument(skip_all)]
-    fn connect(&self, url: ServerUrl, credentials: Credentials) -> Result<Server, ConnectError> {
-        SubsonicClient::connect(url.clone(), credentials.clone()).map_err(|error| {
-            tracing::warn!(%error, "server connection test failed");
-            ConnectError::from(error)
-        })?;
+    fn connect(&self, url: ServerUrl, credentials: Credentials) -> Result<Session, ConnectError> {
+        let client = open_client(url.clone(), credentials.clone())?;
 
         let server = self.save(&url, &credentials).map_err(|error| {
             tracing::error!(%error, "could not save the connected server");
@@ -47,6 +44,35 @@ impl ServerConnector for SubsonicConnector {
         })?;
 
         tracing::info!(server_id = %server.id, "server connected and saved");
-        Ok(server)
+        Ok(Session {
+            server,
+            library: Arc::new(client),
+        })
     }
+
+    #[tracing::instrument(skip_all, fields(server_id = %server.id))]
+    fn resume(&self, server: Server) -> Result<Session, ConnectError> {
+        let credentials = self
+            .passwords
+            .load(&server)
+            .map_err(|error| {
+                tracing::error!(%error, "could not read the saved password");
+                ConnectError::PasswordMissing
+            })?
+            .ok_or(ConnectError::PasswordMissing)?;
+        let client = open_client(server.url.clone(), credentials)?;
+
+        tracing::info!("saved server connected");
+        Ok(Session {
+            server,
+            library: Arc::new(client),
+        })
+    }
+}
+
+fn open_client(url: ServerUrl, credentials: Credentials) -> Result<SubsonicClient, ConnectError> {
+    SubsonicClient::connect(url, credentials).map_err(|error| {
+        tracing::warn!(%error, "server connection failed");
+        ConnectError::from(error)
+    })
 }

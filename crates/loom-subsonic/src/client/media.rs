@@ -21,6 +21,20 @@ impl SubsonicClient {
 
     /// # Errors
     ///
+    /// Returns [`SubsonicError`] when the request fails or the server answers
+    /// with an error response instead of an image.
+    pub fn cover_art(
+        &self,
+        id: &CoverArtId,
+        size: Option<NonZeroU32>,
+    ) -> Result<Vec<u8>, SubsonicError> {
+        with_cover_art_parameters(id, size, |parameters| {
+            self.get_bytes(COVER_ART_ENDPOINT, parameters)
+        })
+    }
+
+    /// # Errors
+    ///
     /// Returns [`SubsonicError::Salt`] when a fresh authentication salt cannot
     /// be generated.
     pub fn cover_art_url(
@@ -28,13 +42,23 @@ impl SubsonicClient {
         id: &CoverArtId,
         size: Option<NonZeroU32>,
     ) -> Result<AuthenticatedUrl, SubsonicError> {
-        let size = size.map(|size| size.get().to_string());
-        let mut parameters = vec![(ID_PARAM, id.as_ref())];
-
-        if let Some(size) = size.as_deref() {
-            parameters.push((SIZE_PARAM, size));
-        }
-
-        self.authenticated_url(COVER_ART_ENDPOINT, &parameters)
+        with_cover_art_parameters(id, size, |parameters| {
+            self.authenticated_url(COVER_ART_ENDPOINT, parameters)
+        })
     }
+}
+
+fn with_cover_art_parameters<T>(
+    id: &CoverArtId,
+    size: Option<NonZeroU32>,
+    request: impl FnOnce(&[(&str, &str)]) -> T,
+) -> T {
+    let size = size.map(|size| size.get().to_string());
+    let mut parameters = vec![(ID_PARAM, id.as_ref())];
+
+    if let Some(size) = size.as_deref() {
+        parameters.push((SIZE_PARAM, size));
+    }
+
+    request(&parameters)
 }

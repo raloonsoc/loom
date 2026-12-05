@@ -1,0 +1,476 @@
+mod cover;
+
+use std::collections::HashMap;
+use std::num::NonZeroU32;
+use std::ops::Range;
+use std::sync::Arc;
+
+use gpui_kit::{
+    AppContext, Context, FontWeight, Image, IntoElement, ObjectFit, ParentElement, Pixels, Render,
+    SharedString, Styled, StyledImage, Task, UniformListScrollHandle, Window, div, img, px, svg,
+    uniform_list,
+};
+use loom_domain::{Album, CoverArtId};
+use loom_subsonic::{MAX_PAGE_SIZE, Page};
+
+use super::sidebar::SIDEBAR_WIDTH;
+use crate::assets::IconName;
+use crate::music_library::MusicLibrary;
+use crate::theme::palette;
+use cover::image_from_bytes;
+
+const LIST_ID: &str = "album-grid";
+const TITLE: &str = "Albums";
+const LOADING_LABEL: &str = "Loading albums…";
+const FAILED_LABEL: &str = "Couldn't load the albums from the server.";
+const ALBUM_COUNT_SUFFIX: &str = "albums";
+
+const COVER_FETCH_SIZE: NonZeroU32 = NonZeroU32::new(400).unwrap();
+const PAGE_PADDING: f32 = 40.0;
+const HEADER_GAP: f32 = 4.0;
+const HEADER_BOTTOM: f32 = 24.0;
+const TITLE_SIZE: f32 = 32.0;
+const SUBTITLE_SIZE: f32 = 14.0;
+const MIN_CARD_WIDTH: f32 = 160.0;
+const MAX_COLUMNS: u16 = 24;
+const COLUMN_GAP: f32 = 20.0;
+const ROW_GAP: f32 = 24.0;
+const CARD_TEXT_GAP: f32 = 2.0;
+const COVER_TEXT_GAP: f32 = 8.0;
+const COVER_RADIUS: f32 = 8.0;
+const PLACEHOLDER_ICON_SIZE: f32 = 32.0;
+const NAME_SIZE: f32 = 14.0;
+const ARTIST_SIZE: f32 = 13.0;
+
+struct AlbumCard {
+    name: SharedString,
+    artist: SharedString,
+    cover_art: Option<CoverArtId>,
+}
+
+impl From<Album> for AlbumCard {
+    fn from(album: Album) -> Self {
+        Self {
+            name: album.name.into(),
+            artist: album.artist.unwrap_or_default().into(),
+            cover_art: album.cover_art,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AlbumLoad {
+    Loading,
+    Complete,
+    Failed,
+}
+
+enum Cover {
+    Loading,
+    Ready(Arc<Image>),
+    Unavailable,
+}
+
+pub(super) struct AlbumGrid {
+    library: Arc<dyn MusicLibrary>,
+    cards: Vec<AlbumCard>,
+    count_label: SharedString,
+    pub(super) load: AlbumLoad,
+    covers: HashMap<CoverArtId, Cover>,
+    pub(super) scroll: UniformListScrollHandle,
+    _loading: Task<()>,
+}
+
+impl AlbumGrid {
+    pub(super) fn new(library: Arc<dyn MusicLibrary>, cx: &mut Context<Self>) -> Self {
+        let loading = Self::load_albums(Arc::clone(&library), cx);
+
+        Self {
+            library,
+            cards: Vec::new(),
+            count_label: SharedString::default(),
+            load: AlbumLoad::Loading,
+            covers: HashMap::new(),
+            scroll: UniformListScrollHandle::new(),
+            _loading: loading,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn album_count(&self) -> usize {
+        self.cards.len()
+    }
+
+    fn load_albums(library: Arc<dyn MusicLibrary>, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |grid, cx| {
+            let mut offset = 0_u32;
+            loop {
+                let Ok(page) = Page::new(MAX_PAGE_SIZE, offset) else {
+                    return;
+                };
+                let library = Arc::clone(&library);
+                let result = cx
+                    .background_spawn(async move {
+                        library
+                            .albums(page)
+                            .map(|albums| albums.into_iter().map(AlbumCard::from).collect())
+                    })
+                    .await;
+                let cards: Vec<AlbumCard> = match result {
+                    Ok(cards) => cards,
+                    Err(error) => {
+                        tracing::warn!(%error, "could not load an album page");
+                        if grid
+                            .update(cx, |grid, cx| grid.finish_loading(AlbumLoad::Failed, cx))
+                            .is_err()
+                        {
+                            tracing::debug!("the album grid closed before loading finished");
+                        }
+                        return;
+                    }
+                };
+                let received = cards.len();
+                let complete = received < usize::from(MAX_PAGE_SIZE);
+                let appended = grid.update(cx, |grid, cx| {
+                    grid.append(cards, cx);
+                    if complete {
+                        grid.finish_loading(AlbumLoad::Complete, cx);
+                    }
+                });
+                if complete || appended.is_err() {
+                    return;
+                }
+                offset = offset.saturating_add(u32::try_from(received).unwrap_or(u32::MAX));
+            }
+        })
+    }
+
+    fn append(&mut self, cards: Vec<AlbumCard>, cx: &mut Context<Self>) {
+        self.cards.extend(cards);
+        self.count_label = format!("{} {ALBUM_COUNT_SUFFIX}", self.cards.len()).into();
+        cx.notify();
+    }
+
+    fn finish_loading(&mut self, load: AlbumLoad, cx: &mut Context<Self>) {
+        self.load = load;
+        cx.notify();
+    }
+
+    fn cover(&mut self, id: &CoverArtId, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+        match self.covers.get(id) {
+            Some(Cover::Ready(image)) => return Some(Arc::clone(image)),
+            Some(Cover::Loading | Cover::Unavailable) => return None,
+            None => {}
+        }
+
+        self.covers.insert(id.clone(), Cover::Loading);
+        let library = Arc::clone(&self.library);
+        let id = id.clone();
+        cx.spawn(async move |grid, cx| {
+            let fetch_id = id.clone();
+            let cover = cx
+                .background_spawn(async move {
+                    match library.cover_art(&fetch_id, COVER_FETCH_SIZE) {
+                        Ok(bytes) => image_from_bytes(bytes).map_or(Cover::Unavailable, |image| {
+                            Cover::Ready(Arc::new(image))
+                        }),
+                        Err(error) => {
+                            tracing::debug!(%error, cover_art_id = %fetch_id, "cover art unavailable");
+                            Cover::Unavailable
+                        }
+                    }
+                })
+                .await;
+            if grid
+                .update(cx, |grid, cx| {
+                    grid.covers.insert(id, cover);
+                    cx.notify();
+                })
+                .is_err()
+            {
+                tracing::debug!("the album grid closed before a cover arrived");
+            }
+        })
+        .detach();
+
+        None
+    }
+
+    fn layout(window: &Window) -> (u16, Pixels) {
+        let available =
+            f32::from(window.viewport_size().width) - SIDEBAR_WIDTH - 2.0 * PAGE_PADDING;
+        let row_width = |columns: u16| {
+            f32::from(columns) * MIN_CARD_WIDTH + f32::from(columns.saturating_sub(1)) * COLUMN_GAP
+        };
+        let columns = (1..=MAX_COLUMNS)
+            .rev()
+            .find(|columns| row_width(*columns) <= available)
+            .unwrap_or(1);
+        let gaps = f32::from(columns - 1) * COLUMN_GAP;
+        let card_width = ((available - gaps) / f32::from(columns)).max(MIN_CARD_WIDTH);
+
+        (columns, px(card_width))
+    }
+
+    fn render_rows(
+        &mut self,
+        rows: Range<usize>,
+        columns: usize,
+        card_width: Pixels,
+        cx: &mut Context<Self>,
+    ) -> Vec<impl IntoElement + use<>> {
+        rows.map(|row| {
+            let start = row * columns;
+            let end = (start + columns).min(self.cards.len());
+            div()
+                .flex()
+                .gap(px(COLUMN_GAP))
+                .pb(px(ROW_GAP))
+                .children((start..end).map(|index| self.render_card(index, card_width, cx)))
+        })
+        .collect()
+    }
+
+    fn render_card(
+        &mut self,
+        index: usize,
+        card_width: Pixels,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let cover = self
+            .cards
+            .get(index)
+            .and_then(|card| card.cover_art.clone())
+            .and_then(|id| self.cover(&id, cx));
+        let (name, artist) = self.cards.get(index).map_or_else(Default::default, |card| {
+            (card.name.clone(), card.artist.clone())
+        });
+
+        div()
+            .w(card_width)
+            .flex()
+            .flex_col()
+            .gap(px(CARD_TEXT_GAP))
+            .child(
+                div()
+                    .size(card_width)
+                    .mb(px(COVER_TEXT_GAP))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(COVER_RADIUS))
+                    .overflow_hidden()
+                    .bg(palette::icon_surface())
+                    .child(match cover {
+                        Some(image) => img(image)
+                            .size_full()
+                            .object_fit(ObjectFit::Cover)
+                            .into_any_element(),
+                        None => svg()
+                            .path(IconName::Album.path())
+                            .size(px(PLACEHOLDER_ICON_SIZE))
+                            .text_color(palette::muted_text())
+                            .into_any_element(),
+                    }),
+            )
+            .child(div().text_size(px(NAME_SIZE)).truncate().child(name))
+            .child(
+                div()
+                    .text_size(px(ARTIST_SIZE))
+                    .text_color(palette::muted_text())
+                    .truncate()
+                    .child(artist),
+            )
+    }
+
+    fn render_header(&self) -> impl IntoElement {
+        let subtitle = match self.load {
+            AlbumLoad::Failed => SharedString::new_static(FAILED_LABEL),
+            AlbumLoad::Loading if self.cards.is_empty() => SharedString::new_static(LOADING_LABEL),
+            AlbumLoad::Loading | AlbumLoad::Complete => self.count_label.clone(),
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(HEADER_GAP))
+            .pb(px(HEADER_BOTTOM))
+            .child(
+                div()
+                    .text_size(px(TITLE_SIZE))
+                    .font_weight(FontWeight::BOLD)
+                    .child(TITLE),
+            )
+            .child(
+                div()
+                    .text_size(px(SUBTITLE_SIZE))
+                    .text_color(palette::muted_text())
+                    .child(subtitle),
+            )
+    }
+}
+
+impl Render for AlbumGrid {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (columns, card_width) = Self::layout(window);
+        let columns = usize::from(columns);
+        let rows = self.cards.len().div_ceil(columns);
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .p(px(PAGE_PADDING))
+            .pb_0()
+            .bg(palette::surface())
+            .child(self.render_header())
+            .child(
+                uniform_list(
+                    LIST_ID,
+                    rows,
+                    cx.processor(move |grid, range, _window, cx| {
+                        grid.render_rows(range, columns, card_width, cx)
+                    }),
+                )
+                .track_scroll(&self.scroll)
+                .flex_1(),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use gpui_kit as gpui;
+    use gpui_kit::test::TestWindowExt;
+    use gpui_kit::{AnyWindowHandle, Entity, ScrollStrategy, TestAppContext};
+
+    use super::*;
+    use crate::app_shell::library::LibraryContent;
+    use crate::app_shell::test_support::{FakeConnector, FakeLibrary, open_shell, saved_server};
+    use crate::app_shell::{AppShell, Screen};
+
+    const PAGED_ALBUM_COUNT: usize = 1_200;
+    const LARGE_LIBRARY: usize = 20_000;
+    const SCROLL_STOPS: [usize; 5] = [0, 1_000, 2_500, 1_000, 0];
+    const BENCHMARK_STEP_ROWS: usize = 7;
+    const FRAME_BUDGET: Duration = Duration::from_micros(16_667);
+    const P95_NUMERATOR: usize = 95;
+    const PERCENT: usize = 100;
+
+    fn open_library(
+        cx: &mut TestAppContext,
+        album_count: usize,
+    ) -> Option<(AnyWindowHandle, Arc<FakeConnector>, Entity<AlbumGrid>)> {
+        let connector = Arc::new(FakeConnector::with_library(FakeLibrary::with_albums(
+            album_count,
+        )));
+        let server = saved_server().ok()?;
+        let (window, shell) = open_shell(cx, Arc::clone(&connector), Some(server)).ok()?;
+        cx.run_until_parked();
+        let grid = album_grid(&shell, cx)?;
+
+        Some((window, connector, grid))
+    }
+
+    fn album_grid(shell: &Entity<AppShell>, cx: &TestAppContext) -> Option<Entity<AlbumGrid>> {
+        cx.read(|cx| match &shell.read(cx).screen {
+            Screen::Library {
+                content: LibraryContent::Ready(grid),
+                ..
+            } => Some(grid.clone()),
+            Screen::Library { .. } | Screen::Connect(_) => None,
+        })
+    }
+
+    fn show_row(
+        cx: &mut TestAppContext,
+        window: AnyWindowHandle,
+        grid: &Entity<AlbumGrid>,
+        row: usize,
+    ) -> Option<Duration> {
+        cx.read(|cx| {
+            grid.read(cx)
+                .scroll
+                .scroll_to_item(row, ScrollStrategy::Top);
+        });
+        let started = Instant::now();
+        cx.update_window(window, |_, window, cx| window.render_frame(cx))
+            .ok()?;
+        let elapsed = started.elapsed();
+        cx.run_until_parked();
+
+        Some(elapsed)
+    }
+
+    #[gpui::test]
+    fn loads_every_album_page_from_the_server(cx: &mut TestAppContext) {
+        let opened = open_library(cx, PAGED_ALBUM_COUNT);
+        assert!(opened.is_some(), "the library opens with an album grid");
+        let Some((_window, _connector, grid)) = opened else {
+            return;
+        };
+
+        let (count, load) = cx.read(|cx| {
+            let grid = grid.read(cx);
+            (grid.album_count(), grid.load)
+        });
+
+        assert_eq!(count, PAGED_ALBUM_COUNT);
+        assert_eq!(load, AlbumLoad::Complete);
+    }
+
+    #[gpui::test]
+    fn fetches_each_cover_once_per_session(cx: &mut TestAppContext) {
+        let opened = open_library(cx, LARGE_LIBRARY);
+        assert!(opened.is_some(), "the library opens with an album grid");
+        let Some((window, connector, grid)) = opened else {
+            return;
+        };
+
+        for row in SCROLL_STOPS {
+            assert!(show_row(cx, window, &grid, row).is_some());
+        }
+
+        let fetches = connector.library.cover_fetches();
+        assert!(!fetches.is_empty(), "visible covers are fetched");
+        assert!(
+            fetches.len() < LARGE_LIBRARY,
+            "only visible covers are fetched"
+        );
+        assert!(
+            fetches.values().all(|count| *count == 1),
+            "no cover is fetched twice"
+        );
+    }
+
+    #[gpui::test]
+    #[ignore = "frame-time benchmark; run with `cargo test --release -- --ignored`"]
+    fn scrolling_twenty_thousand_albums_stays_within_the_frame_budget(cx: &mut TestAppContext) {
+        let opened = open_library(cx, LARGE_LIBRARY);
+        assert!(opened.is_some(), "the library opens with an album grid");
+        let Some((window, _connector, grid)) = opened else {
+            return;
+        };
+        let rows = cx.read(|cx| grid.read(cx).album_count());
+
+        let mut frames: Vec<Duration> = (0..rows)
+            .step_by(BENCHMARK_STEP_ROWS)
+            .filter_map(|row| show_row(cx, window, &grid, row))
+            .collect();
+        frames.sort_unstable();
+        let p95 = frames
+            .get(frames.len() * P95_NUMERATOR / PERCENT)
+            .copied()
+            .unwrap_or_default();
+
+        assert!(!frames.is_empty(), "frames were measured");
+        assert!(
+            p95 < FRAME_BUDGET,
+            "p95 frame time {p95:?} over {} frames exceeds the {FRAME_BUDGET:?} budget",
+            frames.len()
+        );
+    }
+}

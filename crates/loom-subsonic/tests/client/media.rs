@@ -160,3 +160,70 @@ fn cover_art_url_includes_the_size_only_when_requested() -> Result<(), Box<dyn E
 
     Ok(())
 }
+
+const JPEG_BYTES: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46];
+const COVER_SIZE: u32 = 300;
+const JPEG_CONTENT_TYPE: &str = "image/jpeg";
+const JSON_CONTENT_TYPE: &str = "application/json";
+const NOT_FOUND_BODY: &str = r#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"Cover art not found"}}}"#;
+
+#[test]
+fn cover_art_downloads_the_image_bytes() -> Result<(), Box<dyn Error>> {
+    let mut server = mockito::Server::new();
+    let _ping = server
+        .mock("GET", PING_PATH)
+        .match_query(common_query_matchers())
+        .with_body(CLASSIC_PING_OK)
+        .create();
+    let cover = server
+        .mock("GET", COVER_ART_PATH)
+        .match_query(Matcher::AllOf(vec![
+            Matcher::UrlEncoded("id".into(), COVER_ART_ID.into()),
+            Matcher::UrlEncoded("size".into(), COVER_SIZE.to_string()),
+        ]))
+        .match_request(|request| token_is_valid(request.path_and_query()))
+        .with_header("content-type", JPEG_CONTENT_TYPE)
+        .with_body(JPEG_BYTES)
+        .expect(1)
+        .create();
+
+    let client = SubsonicClient::connect(server_url(&server)?, credentials())?;
+    let bytes = client.cover_art(
+        &CoverArtId::try_from(COVER_ART_ID)?,
+        NonZeroU32::new(COVER_SIZE),
+    )?;
+
+    assert_eq!(bytes, JPEG_BYTES);
+    cover.assert();
+
+    Ok(())
+}
+
+#[test]
+fn cover_art_reports_a_subsonic_error_body_as_a_server_error() -> Result<(), Box<dyn Error>> {
+    let mut server = mockito::Server::new();
+    let _ping = server
+        .mock("GET", PING_PATH)
+        .match_query(common_query_matchers())
+        .with_body(CLASSIC_PING_OK)
+        .create();
+    let _cover = server
+        .mock("GET", COVER_ART_PATH)
+        .match_query(Matcher::Any)
+        .with_header("content-type", JSON_CONTENT_TYPE)
+        .with_body(NOT_FOUND_BODY)
+        .create();
+
+    let client = SubsonicClient::connect(server_url(&server)?, credentials())?;
+    let result = client.cover_art(&CoverArtId::try_from(COVER_ART_ID)?, None);
+
+    assert!(matches!(
+        result,
+        Err(loom_subsonic::SubsonicError::Server {
+            code: loom_subsonic::ErrorCode::NotFound,
+            ..
+        })
+    ));
+
+    Ok(())
+}

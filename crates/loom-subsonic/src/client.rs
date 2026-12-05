@@ -21,6 +21,9 @@ const PING_ENDPOINT: &str = "ping";
 const EXTENSIONS_ENDPOINT: &str = "getOpenSubsonicExtensions";
 const REST_PATH: &str = "rest";
 const PATH_SEPARATOR: &str = "/";
+const CONTENT_TYPE_HEADER: &str = "content-type";
+const JSON_CONTENT_TYPE: &str = "application/json";
+const MAX_BINARY_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Deserialize)]
 struct PingPayload {
@@ -118,6 +121,40 @@ impl SubsonicClient {
         );
 
         self.auth_method.authenticate(url, &self.credentials)
+    }
+
+    #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.auth_method))]
+    fn get_bytes(
+        &self,
+        endpoint: &str,
+        parameters: &[(&str, &str)],
+    ) -> Result<Vec<u8>, SubsonicError> {
+        let mut request_parameters = parameters.to_vec();
+        request_parameters.push((FORMAT_PARAM, RESPONSE_FORMAT));
+        let url = self.authenticated_url(endpoint, &request_parameters)?;
+
+        let mut response = self
+            .agent
+            .get(&url.expose())
+            .call()
+            .map_err(RequestError::from)?;
+        let is_json = response
+            .headers()
+            .get(CONTENT_TYPE_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.starts_with(JSON_CONTENT_TYPE));
+        let body = response
+            .body_mut()
+            .with_config()
+            .limit(MAX_BINARY_BYTES)
+            .read_to_vec()
+            .map_err(RequestError::from)?;
+
+        if is_json {
+            parse_response::<serde::de::IgnoredAny>(&String::from_utf8_lossy(&body))?;
+        }
+
+        Ok(body)
     }
 
     #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.auth_method))]

@@ -1,17 +1,32 @@
 mod subsonic;
 
+use std::sync::Arc;
+
 use loom_domain::{Credentials, Server, ServerUrl};
 use loom_subsonic::{ErrorCode, RequestError, SubsonicError};
 use thiserror::Error;
 
 pub use subsonic::SubsonicConnector;
 
+use crate::music_library::MusicLibrary;
+
+pub struct Session {
+    pub server: Server,
+    pub library: Arc<dyn MusicLibrary>,
+}
+
 pub trait ServerConnector: Send + Sync {
     /// # Errors
     ///
     /// Returns [`ConnectError`] when the server cannot be reached, rejects the
     /// credentials, is not a Subsonic server, or cannot be saved.
-    fn connect(&self, url: ServerUrl, credentials: Credentials) -> Result<Server, ConnectError>;
+    fn connect(&self, url: ServerUrl, credentials: Credentials) -> Result<Session, ConnectError>;
+
+    /// # Errors
+    ///
+    /// Returns [`ConnectError`] when the saved password is missing or the
+    /// server cannot be reached or rejects it.
+    fn resume(&self, server: Server) -> Result<Session, ConnectError>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -28,6 +43,8 @@ pub enum ConnectError {
     Rejected,
     #[error("Connected, but the server could not be saved on this device.")]
     NotSaved,
+    #[error("The saved password for this server is missing. Connect to it again.")]
+    PasswordMissing,
 }
 
 impl From<SubsonicError> for ConnectError {
