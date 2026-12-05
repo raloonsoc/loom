@@ -1,1 +1,13 @@
-fn main() {}
+mod logging;
+
+use anyhow::Result;
+
+fn main() -> Result<()> {
+    let logs_directory = logging::logs_directory()?;
+    let _worker_guard = logging::init(&logs_directory)?;
+
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "loom started");
+    tracing::debug!("debug logging is enabled");
+
+    Ok(())
+}
