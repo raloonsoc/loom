@@ -1,10 +1,13 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
+use loom_audio::{Codecs, DeviceOutput, Engine};
 use loom_cache::{CacheError, Database, PasswordStore};
 use loom_domain::{Credentials, Server, ServerUrl};
 use loom_subsonic::SubsonicClient;
 
+use super::track_source::SubsonicTrackSource;
 use super::{ConnectError, ServerConnector, Session};
+use crate::playback::PlaybackControl;
 
 pub struct SubsonicConnector {
     database: Mutex<Database>,
@@ -44,10 +47,7 @@ impl ServerConnector for SubsonicConnector {
         })?;
 
         tracing::info!(server_id = %server.id, "server connected and saved");
-        Ok(Session {
-            server,
-            library: Arc::new(client),
-        })
+        Ok(session(server, client))
     }
 
     #[tracing::instrument(skip_all, fields(server_id = %server.id))]
@@ -63,10 +63,7 @@ impl ServerConnector for SubsonicConnector {
         let client = open_client(server.url.clone(), credentials)?;
 
         tracing::info!("saved server connected");
-        Ok(Session {
-            server,
-            library: Arc::new(client),
-        })
+        Ok(session(server, client))
     }
 }
 
@@ -75,4 +72,22 @@ fn open_client(url: ServerUrl, credentials: Credentials) -> Result<SubsonicClien
         tracing::warn!(%error, "server connection failed");
         ConnectError::from(error)
     })
+}
+
+fn session(server: Server, client: SubsonicClient) -> Session {
+    let client = Arc::new(client);
+    let player = Engine::spawn(
+        DeviceOutput::open_default,
+        SubsonicTrackSource::new(Arc::clone(&client)),
+        Arc::new(Codecs::default()),
+    )
+    .map(|(engine, _events)| Arc::new(engine) as Arc<dyn PlaybackControl>)
+    .inspect_err(|error| tracing::error!(%error, "playback is unavailable"))
+    .ok();
+
+    Session {
+        server,
+        library: client,
+        player,
+    }
 }

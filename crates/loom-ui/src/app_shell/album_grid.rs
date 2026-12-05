@@ -1,23 +1,20 @@
-mod cover;
-
-use std::collections::HashMap;
-use std::num::NonZeroU32;
 use std::ops::Range;
 use std::sync::Arc;
 
 use gpui_kit::{
-    AppContext, Context, FontWeight, Image, IntoElement, ObjectFit, ParentElement, Pixels, Render,
-    SharedString, Styled, StyledImage, Task, UniformListScrollHandle, Window, div, img, px, svg,
-    uniform_list,
+    AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
+    ObjectFit, ParentElement, Pixels, Render, SharedString, StatefulInteractiveElement, Styled,
+    StyledImage, Subscription, Task, TestSupportExt, UniformListScrollHandle, Window, div, img, px,
+    svg, uniform_list,
 };
-use loom_domain::{Album, CoverArtId};
+use loom_domain::{Album, AlbumId, CoverArtId};
 use loom_subsonic::{MAX_PAGE_SIZE, Page};
 
+use super::cover_cache::CoverCache;
 use super::sidebar::SIDEBAR_WIDTH;
 use crate::assets::IconName;
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
-use cover::image_from_bytes;
 
 const LIST_ID: &str = "album-grid";
 const TITLE: &str = "Albums";
@@ -25,7 +22,7 @@ const LOADING_LABEL: &str = "Loading albums…";
 const FAILED_LABEL: &str = "Couldn't load the albums from the server.";
 const ALBUM_COUNT_SUFFIX: &str = "albums";
 
-const COVER_FETCH_SIZE: NonZeroU32 = NonZeroU32::new(400).unwrap();
+const CARD_ID_PREFIX: &str = "album-card";
 const PAGE_PADDING: f32 = 40.0;
 const HEADER_GAP: f32 = 4.0;
 const HEADER_BOTTOM: f32 = 24.0;
@@ -43,6 +40,7 @@ const NAME_SIZE: f32 = 14.0;
 const ARTIST_SIZE: f32 = 13.0;
 
 struct AlbumCard {
+    id: AlbumId,
     name: SharedString,
     artist: SharedString,
     cover_art: Option<CoverArtId>,
@@ -51,6 +49,7 @@ struct AlbumCard {
 impl From<Album> for AlbumCard {
     fn from(album: Album) -> Self {
         Self {
+            id: album.id,
             name: album.name.into(),
             artist: album.artist.unwrap_or_default().into(),
             cover_art: album.cover_art,
@@ -65,34 +64,41 @@ pub(super) enum AlbumLoad {
     Failed,
 }
 
-enum Cover {
-    Loading,
-    Ready(Arc<Image>),
-    Unavailable,
-}
+pub(super) struct OpenAlbum(pub(super) AlbumId);
 
 pub(super) struct AlbumGrid {
-    library: Arc<dyn MusicLibrary>,
     cards: Vec<AlbumCard>,
     count_label: SharedString,
     pub(super) load: AlbumLoad,
-    covers: HashMap<CoverArtId, Cover>,
+    covers: Entity<CoverCache>,
     pub(super) scroll: UniformListScrollHandle,
     _loading: Task<()>,
+    _covers_changed: Subscription,
+}
+
+impl EventEmitter<OpenAlbum> for AlbumGrid {}
+
+pub(super) fn card_id(index: usize) -> (&'static str, usize) {
+    (CARD_ID_PREFIX, index)
 }
 
 impl AlbumGrid {
-    pub(super) fn new(library: Arc<dyn MusicLibrary>, cx: &mut Context<Self>) -> Self {
-        let loading = Self::load_albums(Arc::clone(&library), cx);
+    pub(super) fn new(
+        library: Arc<dyn MusicLibrary>,
+        covers: Entity<CoverCache>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let loading = Self::load_albums(library, cx);
+        let covers_changed = cx.observe(&covers, |_, _, cx| cx.notify());
 
         Self {
-            library,
             cards: Vec::new(),
             count_label: SharedString::default(),
             load: AlbumLoad::Loading,
-            covers: HashMap::new(),
+            covers,
             scroll: UniformListScrollHandle::new(),
             _loading: loading,
+            _covers_changed: covers_changed,
         }
     }
 
@@ -156,44 +162,8 @@ impl AlbumGrid {
         cx.notify();
     }
 
-    fn cover(&mut self, id: &CoverArtId, cx: &mut Context<Self>) -> Option<Arc<Image>> {
-        match self.covers.get(id) {
-            Some(Cover::Ready(image)) => return Some(Arc::clone(image)),
-            Some(Cover::Loading | Cover::Unavailable) => return None,
-            None => {}
-        }
-
-        self.covers.insert(id.clone(), Cover::Loading);
-        let library = Arc::clone(&self.library);
-        let id = id.clone();
-        cx.spawn(async move |grid, cx| {
-            let fetch_id = id.clone();
-            let cover = cx
-                .background_spawn(async move {
-                    match library.cover_art(&fetch_id, COVER_FETCH_SIZE) {
-                        Ok(bytes) => image_from_bytes(bytes).map_or(Cover::Unavailable, |image| {
-                            Cover::Ready(Arc::new(image))
-                        }),
-                        Err(error) => {
-                            tracing::debug!(%error, cover_art_id = %fetch_id, "cover art unavailable");
-                            Cover::Unavailable
-                        }
-                    }
-                })
-                .await;
-            if grid
-                .update(cx, |grid, cx| {
-                    grid.covers.insert(id, cover);
-                    cx.notify();
-                })
-                .is_err()
-            {
-                tracing::debug!("the album grid closed before a cover arrived");
-            }
-        })
-        .detach();
-
-        None
+    fn cover(&self, id: &CoverArtId, cx: &mut Context<Self>) -> Option<Arc<gpui_kit::Image>> {
+        self.covers.update(cx, |covers, cx| covers.cover(id, cx))
     }
 
     fn layout(window: &Window) -> (u16, Pixels) {
@@ -236,17 +206,22 @@ impl AlbumGrid {
         index: usize,
         card_width: Pixels,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    ) -> gpui_kit::AnyElement {
         let cover = self
             .cards
             .get(index)
             .and_then(|card| card.cover_art.clone())
             .and_then(|id| self.cover(&id, cx));
-        let (name, artist) = self.cards.get(index).map_or_else(Default::default, |card| {
-            (card.name.clone(), card.artist.clone())
-        });
+        let Some(card) = self.cards.get(index) else {
+            return div().into_any_element();
+        };
+        let (album, name, artist) = (card.id.clone(), card.name.clone(), card.artist.clone());
 
         div()
+            .id(card_id(index))
+            .test_support()
+            .cursor_pointer()
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(OpenAlbum(album.clone()))))
             .w(card_width)
             .flex()
             .flex_col()
@@ -281,6 +256,7 @@ impl AlbumGrid {
                     .truncate()
                     .child(artist),
             )
+            .into_any_element()
     }
 
     fn render_header(&self) -> impl IntoElement {
@@ -378,9 +354,9 @@ mod tests {
     fn album_grid(shell: &Entity<AppShell>, cx: &TestAppContext) -> Option<Entity<AlbumGrid>> {
         cx.read(|cx| match &shell.read(cx).screen {
             Screen::Library {
-                content: LibraryContent::Ready(grid),
+                content: LibraryContent::Ready(browser),
                 ..
-            } => Some(grid.clone()),
+            } => Some(browser.grid.clone()),
             Screen::Library { .. } | Screen::Connect(_) => None,
         })
     }
