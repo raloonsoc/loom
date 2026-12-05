@@ -10,7 +10,7 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::{self, MakeWriter};
 
 const LOG_FILTER_ENV: &str = "LOOM_LOG";
-const APP_DIRECTORY: &str = "loom";
+pub(crate) const APP_DIRECTORY: &str = "loom";
 const LOG_DIRECTORY: &str = "logs";
 const LOG_FILE_PREFIX: &str = "loom";
 const DEFAULT_LOG_FILTER: &str = "info";

@@ -6,6 +6,11 @@ publish.workspace = true
 
 [dependencies]
 gpui-kit.workspace = true
+loom-cache.workspace = true
+loom-domain.workspace = true
+loom-subsonic.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

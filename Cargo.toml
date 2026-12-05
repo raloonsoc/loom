@@ -14,7 +14,9 @@ dirs = "7.0"
 getrandom = "0.4"
 gpui-kit = "=0.11.0"
 keyring = "4.2"
+loom-cache = { path = "crates/loom-cache" }
 loom-domain = { path = "crates/loom-domain" }
+loom-subsonic = { path = "crates/loom-subsonic" }
 loom-ui = { path = "crates/loom-ui" }
 md-5 = "0.11"
 mockito = "1.7"

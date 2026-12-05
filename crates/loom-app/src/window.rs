@@ -2,13 +2,17 @@ use gpui_kit::{
     App, AppContext, QuitMode, TitlebarOptions, WindowBounds, WindowOptions, application, init,
     open_window, px, size,
 };
-use loom_ui::{AppAssets, AppShell, register_fonts};
+use std::sync::Arc;
+
+use loom_ui::{AppAssets, AppShell, ServerConnector, register_fonts};
+
+use crate::storage::Storage;
 
 const WINDOW_TITLE: &str = "Loom";
 const INITIAL_WIDTH: f32 = 1280.0;
 const INITIAL_HEIGHT: f32 = 800.0;
 
-pub(crate) fn run() {
+pub(crate) fn run(storage: Storage) {
     application()
         .with_assets(AppAssets)
         .with_quit_mode(QuitMode::LastWindowClosed)
@@ -19,14 +23,19 @@ pub(crate) fn run() {
                 cx.quit();
                 return;
             }
-            if let Err(error) = open_app_shell(cx) {
+            if let Err(error) = open_app_shell(storage, cx) {
                 tracing::error!(%error, "could not open the main window");
                 cx.quit();
             }
         });
 }
 
-fn open_app_shell(cx: &mut App) -> gpui_kit::Result<()> {
+fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
+    let Storage {
+        connector,
+        saved_server,
+    } = storage;
+    let connector: Arc<dyn ServerConnector> = Arc::new(connector);
     let window_bounds =
         WindowBounds::centered(None, size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)), cx);
 
@@ -41,7 +50,7 @@ fn open_app_shell(cx: &mut App) -> gpui_kit::Result<()> {
             ..Default::default()
         },
         cx,
-        |_window, cx| cx.new(|_cx| AppShell::new()),
+        |window, cx| cx.new(|cx| AppShell::new(connector, saved_server, window, cx)),
     )?;
 
     tracing::info!("main window opened");

@@ -4493,6 +4493,8 @@ dependencies = [
  "anyhow",
  "dirs 7.0.0",
  "gpui-kit",
+ "loom-cache",
+ "loom-domain",
  "loom-ui",
  "tracing",
  "tracing-appender",
@@ -4557,6 +4559,11 @@ name = "loom-ui"
 version = "0.1.0"
 dependencies = [
  "gpui-kit",
+ "loom-cache",
+ "loom-domain",
+ "loom-subsonic",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
