@@ -1,0 +1,38 @@
+use loom_domain::{IdError, ServerUrlError};
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum CacheError {
+    #[error("sqlite operation failed")]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("database schema version {found} is newer than supported version {supported}")]
+    NewerSchema { found: u32, supported: u32 },
+    #[error("stored row is invalid")]
+    InvalidRow(#[from] InvalidRow),
+}
+
+#[derive(Debug, Error)]
+pub enum InvalidRow {
+    #[error("stored identifier is invalid")]
+    Identifier(#[from] IdError),
+    #[error("stored server URL is invalid")]
+    ServerUrl(#[from] ServerUrlError),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CacheError;
+
+    #[test]
+    fn newer_schema_message_reports_both_versions() {
+        let error = CacheError::NewerSchema {
+            found: 9,
+            supported: 2,
+        };
+
+        let message = error.to_string();
+
+        assert!(message.contains('9'));
+        assert!(message.contains('2'));
+    }
+}

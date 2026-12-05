@@ -1,7 +1,6 @@
 use std::fmt::Write;
 
-use loom_domain::Credentials;
-use loom_subsonic::ServerUrl;
+use loom_domain::{Credentials, ServerUrl};
 use md5::{Digest, Md5};
 use mockito::Matcher;
 
@@ -62,6 +61,6 @@ pub(crate) fn credentials() -> Credentials {
 
 pub(crate) fn server_url(
     server: &mockito::ServerGuard,
-) -> Result<ServerUrl, loom_subsonic::ServerUrlError> {
+) -> Result<ServerUrl, loom_domain::ServerUrlError> {
     ServerUrl::try_from(server.url().as_str())
 }

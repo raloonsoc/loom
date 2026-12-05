@@ -1,7 +1,7 @@
 mod browse;
 mod media;
 
-use loom_domain::{AuthenticatedUrl, Credentials, ServerCapabilities};
+use loom_domain::{AuthenticatedUrl, Credentials, ServerCapabilities, ServerUrl};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -9,7 +9,6 @@ use crate::auth::AuthMethod;
 use crate::error::RequestError;
 use crate::extensions::ExtensionsPayload;
 use crate::response::parse_response;
-use crate::server_url::ServerUrl;
 use crate::{ErrorCode, SubsonicError};
 
 const API_VERSION: &str = "1.16.1";
