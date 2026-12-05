@@ -37,6 +37,38 @@ impl From<u32> for ErrorCode {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum RequestError {
+    #[error("HTTP status {0}")]
+    HttpStatus(u16),
+    #[error("connection failed")]
+    Connection,
+    #[error("request timed out")]
+    Timeout,
+    #[error("TLS failure")]
+    Tls,
+    #[error("protocol failure")]
+    Protocol,
+    #[error("request failed")]
+    Other,
+}
+
+impl From<ureq::Error> for RequestError {
+    fn from(error: ureq::Error) -> Self {
+        match error {
+            ureq::Error::StatusCode(status) => Self::HttpStatus(status),
+            ureq::Error::Timeout(_) => Self::Timeout,
+            ureq::Error::HostNotFound
+            | ureq::Error::ConnectionFailed
+            | ureq::Error::Io(_)
+            | ureq::Error::ConnectProxyFailed(_) => Self::Connection,
+            ureq::Error::Tls(_) | ureq::Error::Rustls(_) | ureq::Error::Pem(_) => Self::Tls,
+            ureq::Error::Protocol(_) => Self::Protocol,
+            _ => Self::Other,
+        }
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum SubsonicError {
     #[error("subsonic server failed with {code:?}")]
@@ -46,6 +78,10 @@ pub enum SubsonicError {
     },
     #[error("malformed subsonic response")]
     MalformedResponse(#[from] serde_json::Error),
+    #[error("request failed")]
+    Request(#[from] RequestError),
+    #[error("failed to generate authentication salt")]
+    Salt(#[from] getrandom::Error),
 }
 
 #[cfg(test)]
