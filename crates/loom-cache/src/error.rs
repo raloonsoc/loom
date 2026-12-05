@@ -1,6 +1,8 @@
 use loom_domain::{IdError, ServerUrlError};
 use thiserror::Error;
 
+use crate::password_store::CredentialStoreError;
+
 #[derive(Debug, Error)]
 pub enum CacheError {
     #[error("sqlite operation failed")]
@@ -9,6 +11,8 @@ pub enum CacheError {
     NewerSchema { found: u32, supported: u32 },
     #[error("stored row is invalid")]
     InvalidRow(#[from] InvalidRow),
+    #[error(transparent)]
+    CredentialStore(#[from] CredentialStoreError),
 }
 
 #[derive(Debug, Error)]
