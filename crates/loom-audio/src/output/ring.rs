@@ -1,4 +1,4 @@
-use std::{thread, time::Duration};
+use std::{sync::Arc, thread, time::Duration};
 
 use cpal::{FromSample, Sample};
 use ringbuf::{
@@ -6,6 +6,7 @@ use ringbuf::{
     traits::{Consumer, Observer, Producer, Split},
 };
 
+use super::{Gate, Transport};
 use crate::AudioFormat;
 
 const FULL_RING_POLL_INTERVAL: Duration = Duration::from_millis(5);
@@ -24,22 +25,26 @@ pub(crate) struct SampleProducer {
 pub struct SampleConsumer {
     inner: HeapCons<f32>,
     channels: usize,
+    transport: Arc<Transport>,
 }
 
 pub(crate) fn sample_ring(
     format: AudioFormat,
     duration: Duration,
-) -> (SampleProducer, SampleConsumer) {
+) -> (SampleProducer, SampleConsumer, Arc<Transport>) {
     let channels = usize::from(format.channels);
     let frames = u128::from(format.sample_rate.0.get()) * duration.as_millis() / MILLIS_PER_SECOND;
     let frames = usize::try_from(frames).unwrap_or(usize::MAX).max(1);
     let (producer, consumer) = HeapRb::new(frames.saturating_mul(channels)).split();
+    let transport = Arc::new(Transport::default());
     (
         SampleProducer { inner: producer },
         SampleConsumer {
             inner: consumer,
             channels,
+            transport: Arc::clone(&transport),
         },
+        transport,
     )
 }
 
@@ -57,24 +62,42 @@ impl SampleProducer {
             thread::sleep(FULL_RING_POLL_INTERVAL);
         }
     }
+
+    pub(crate) fn is_abandoned(&self) -> bool {
+        !self.inner.read_is_held()
+    }
 }
 
 impl SampleConsumer {
     pub fn fill<T: Sample + FromSample<f32>>(&mut self, output: &mut [T]) -> usize {
-        let available = self.inner.occupied_len().min(output.len());
-        let whole_samples = available - available % self.channels;
-        for slot in output.iter_mut().take(whole_samples) {
-            *slot = self.inner.try_pop().map_or(T::EQUILIBRIUM, T::from_sample);
-        }
-        for slot in output.iter_mut().skip(whole_samples) {
+        let written = match self.transport.gate() {
+            Gate::Open => self.pop_into(output),
+            Gate::Closed => 0,
+        };
+        for slot in output.iter_mut().skip(written) {
             *slot = T::EQUILIBRIUM;
         }
-        whole_samples
+        if self.is_exhausted() {
+            self.transport.mark_drained();
+        }
+        written
     }
 
     #[must_use]
     pub fn is_exhausted(&self) -> bool {
         !self.inner.write_is_held() && self.inner.is_empty()
+    }
+
+    fn pop_into<T: Sample + FromSample<f32>>(&mut self, output: &mut [T]) -> usize {
+        let available = self.inner.occupied_len().min(output.len());
+        let whole_samples = available - available % self.channels;
+        for slot in output.iter_mut().take(whole_samples) {
+            *slot = self.inner.try_pop().map_or(T::EQUILIBRIUM, T::from_sample);
+        }
+        let frames = whole_samples / self.channels;
+        self.transport
+            .record_played(u64::try_from(frames).unwrap_or(u64::MAX));
+        whole_samples
     }
 }
 
@@ -85,8 +108,13 @@ mod tests {
         time::Duration,
     };
 
-    use super::{Delivery, sample_ring};
-    use crate::{AudioFormat, ChannelCount, SampleRate};
+    use std::sync::Arc;
+
+    use super::{Delivery, SampleConsumer, SampleProducer, sample_ring};
+    use crate::{
+        AudioFormat, ChannelCount, SampleRate,
+        output::{Gate, Transport},
+    };
 
     const FORMAT: AudioFormat = AudioFormat {
         sample_rate: SampleRate(NonZeroU32::new(1_000).unwrap()),
@@ -94,9 +122,15 @@ mod tests {
     };
     const TEN_FRAMES: Duration = Duration::from_millis(10);
 
+    fn open_ring() -> (SampleProducer, SampleConsumer, Arc<Transport>) {
+        let (producer, consumer, transport) = sample_ring(FORMAT, TEN_FRAMES);
+        transport.set_gate(Gate::Open);
+        (producer, consumer, transport)
+    }
+
     #[test]
     fn copies_buffered_samples_and_pads_the_underrun_with_silence() {
-        let (mut producer, mut consumer) = sample_ring(FORMAT, TEN_FRAMES);
+        let (mut producer, mut consumer, _) = open_ring();
         assert_eq!(
             producer.push_all(&[0.5, -0.5, 0.25, -0.25]),
             Delivery::Delivered
@@ -111,7 +145,7 @@ mod tests {
 
     #[test]
     fn writes_only_silence_when_the_ring_is_empty() {
-        let (_producer, mut consumer) = sample_ring(FORMAT, TEN_FRAMES);
+        let (_producer, mut consumer, _) = open_ring();
         let mut output = [i16::MAX; 4];
 
         assert_eq!(consumer.fill(&mut output), 0);
@@ -120,7 +154,7 @@ mod tests {
 
     #[test]
     fn leaves_a_partial_frame_in_the_ring_so_channels_stay_aligned() {
-        let (mut producer, mut consumer) = sample_ring(FORMAT, TEN_FRAMES);
+        let (mut producer, mut consumer, _) = open_ring();
         assert_eq!(producer.push_all(&[0.5, -0.5, 0.25]), Delivery::Delivered);
         let mut output = [1.0_f32; 4];
 
@@ -133,7 +167,7 @@ mod tests {
 
     #[test]
     fn converts_samples_to_the_device_sample_format() {
-        let (mut producer, mut consumer) = sample_ring(FORMAT, TEN_FRAMES);
+        let (mut producer, mut consumer, _) = open_ring();
         assert_eq!(producer.push_all(&[1.0, 0.0]), Delivery::Delivered);
         let mut output = [0_i16; 2];
 
@@ -144,7 +178,7 @@ mod tests {
 
     #[test]
     fn stops_pushing_once_the_consumer_is_dropped() {
-        let (mut producer, consumer) = sample_ring(FORMAT, TEN_FRAMES);
+        let (mut producer, consumer, _) = open_ring();
         drop(consumer);
 
         assert_eq!(producer.push_all(&[0.0; 64]), Delivery::ConsumerGone);
@@ -152,7 +186,7 @@ mod tests {
 
     #[test]
     fn is_exhausted_once_the_producer_is_dropped_and_the_ring_drained() {
-        let (mut producer, mut consumer) = sample_ring(FORMAT, TEN_FRAMES);
+        let (mut producer, mut consumer, _) = open_ring();
         assert_eq!(producer.push_all(&[0.5, -0.5]), Delivery::Delivered);
         drop(producer);
         assert!(!consumer.is_exhausted());
@@ -160,5 +194,51 @@ mod tests {
         consumer.fill(&mut [0.0_f32; 2]);
 
         assert!(consumer.is_exhausted());
+    }
+
+    #[test]
+    fn plays_nothing_while_the_gate_is_closed() {
+        let (mut producer, mut consumer, transport) = sample_ring(FORMAT, TEN_FRAMES);
+        assert_eq!(producer.push_all(&[0.5, -0.5]), Delivery::Delivered);
+        let mut output = [1.0_f32; 2];
+
+        assert_eq!(consumer.fill(&mut output), 0);
+        assert_eq!(output, [0.0, 0.0]);
+        assert_eq!(transport.frames_played(), 0);
+
+        transport.set_gate(Gate::Open);
+
+        assert_eq!(consumer.fill(&mut output), 2);
+        assert_eq!(output, [0.5, -0.5]);
+    }
+
+    #[test]
+    fn counts_the_frames_played_and_reports_when_the_ring_drained() {
+        let (mut producer, mut consumer, transport) = open_ring();
+        assert_eq!(
+            producer.push_all(&[0.5, -0.5, 0.25, -0.25]),
+            Delivery::Delivered
+        );
+        drop(producer);
+
+        consumer.fill(&mut [0.0_f32; 2]);
+
+        assert_eq!(transport.frames_played(), 1);
+        assert!(!transport.is_drained());
+
+        consumer.fill(&mut [0.0_f32; 8]);
+
+        assert_eq!(transport.frames_played(), 2);
+        assert!(transport.is_drained());
+    }
+
+    #[test]
+    fn reports_an_abandoned_producer_once_the_consumer_is_dropped() {
+        let (producer, consumer, _) = open_ring();
+        assert!(!producer.is_abandoned());
+
+        drop(consumer);
+
+        assert!(producer.is_abandoned());
     }
 }

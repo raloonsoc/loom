@@ -111,6 +111,10 @@ impl AudioOutput for DeviceOutput {
         self.stream = Some(stream);
         Ok(())
     }
+
+    fn stop(&mut self) {
+        self.stream = None;
+    }
 }
 
 fn report(sender: &SyncSender<OutputError>, error: &cpal::Error) {
