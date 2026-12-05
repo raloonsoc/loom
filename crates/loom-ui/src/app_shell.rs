@@ -1,5 +1,7 @@
 use gpui_kit::{Context, IntoElement, Render, Styled, Window, div};
 
+use crate::UI_FONT_FAMILY;
+
 #[derive(Default)]
 pub struct AppShell;
 
@@ -12,7 +14,7 @@ impl AppShell {
 
 impl Render for AppShell {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full()
+        div().font_family(UI_FONT_FAMILY).size_full()
     }
 }
 

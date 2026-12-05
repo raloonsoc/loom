@@ -1,0 +1,108 @@
+use std::borrow::Cow;
+
+use gpui_kit::{AssetSource, Result, SharedString};
+
+macro_rules! icons {
+    ($($variant:ident => $file:literal),+ $(,)?) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub(crate) enum IconName {
+            $($variant),+
+        }
+
+        impl IconName {
+            pub(crate) const ALL: &[Self] = &[$(Self::$variant),+];
+
+            #[must_use]
+            pub(crate) const fn path(self) -> &'static str {
+                match self {
+                    $(Self::$variant => concat!("loom-icons/", $file)),+
+                }
+            }
+
+            #[must_use]
+            pub(crate) const fn bytes(self) -> &'static [u8] {
+                match self {
+                    $(Self::$variant => {
+                        include_bytes!(concat!("../../../assets/icons/hugeicons/", $file))
+                    })+
+                }
+            }
+        }
+    };
+}
+
+icons! {
+    Play => "play.svg",
+    Pause => "pause.svg",
+    Next => "next.svg",
+    Previous => "previous.svg",
+    Shuffle => "shuffle.svg",
+    Repeat => "repeat.svg",
+    Volume => "volume-high.svg",
+    Search => "search-01.svg",
+    Home => "home-01.svg",
+    Album => "album-01.svg",
+    Artist => "user-02.svg",
+    Playlist => "playlist-01.svg",
+    Queue => "queue-01.svg",
+    Settings => "settings-02.svg",
+    Server => "server.svg",
+    MusicNote => "music-note-01.svg",
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct AppAssets;
+
+impl AssetSource for AppAssets {
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        match IconName::ALL.iter().find(|name| name.path() == path) {
+            Some(name) => Ok(Some(Cow::Borrowed(name.bytes()))),
+            None => gpui_kit::assets::Assets.load(path),
+        }
+    }
+
+    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        let mut entries: Vec<SharedString> = IconName::ALL
+            .iter()
+            .map(|name| name.path())
+            .filter(|asset| asset.starts_with(path))
+            .map(SharedString::from)
+            .collect();
+        entries.extend(gpui_kit::assets::Assets.list(path)?);
+        Ok(entries)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+    use std::io::{Error, ErrorKind};
+
+    use super::*;
+
+    #[test]
+    fn every_icon_loads_through_the_asset_source() -> Result<()> {
+        let mut paths = HashSet::new();
+
+        for name in IconName::ALL {
+            assert!(paths.insert(name.path()), "{name:?} has a duplicate path");
+
+            let loaded = AppAssets
+                .load(name.path())?
+                .ok_or_else(|| Error::new(ErrorKind::NotFound, format!("{name:?} did not load")))?;
+            assert!(!loaded.is_empty(), "{name:?} is empty");
+
+            let contents = std::str::from_utf8(&loaded)?;
+            assert!(
+                contents.trim_start().starts_with("<svg"),
+                "{name:?} is not an SVG"
+            );
+            assert!(
+                contents.contains("currentColor"),
+                "{name:?} does not use currentColor"
+            );
+        }
+
+        Ok(())
+    }
+}
