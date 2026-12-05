@@ -1,0 +1,39 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.53.3",
+    "openSubsonic": true,
+    "albumList2": {
+      "album": [
+        {
+          "id": "al-blue",
+          "name": "Blue",
+          "artist": "Joni Mitchell",
+          "artistId": "ar-joni-mitchell",
+          "coverArt": "al-blue",
+          "songCount": 10,
+          "duration": 2565,
+          "playCount": 12,
+          "created": "2024-01-15T10:30:00Z",
+          "year": 1971,
+          "genre": "Folk"
+        },
+        {
+          "id": "al-funeral",
+          "name": "Funeral",
+          "artist": "Arcade Fire",
+          "artistId": "ar-arcade-fire",
+          "coverArt": "al-funeral",
+          "songCount": 13,
+          "duration": 2948,
+          "playCount": 3,
+          "created": "2024-02-02T08:00:00Z",
+          "year": 2004,
+          "genre": "Indie Rock"
+        }
+      ]
+    }
+  }
+}

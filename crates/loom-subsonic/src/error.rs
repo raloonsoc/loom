@@ -82,6 +82,8 @@ pub enum SubsonicError {
     Request(#[from] RequestError),
     #[error("failed to generate authentication salt")]
     Salt(#[from] getrandom::Error),
+    #[error("subsonic response contains an invalid identifier")]
+    InvalidId(#[from] loom_domain::IdError),
 }
 
 #[cfg(test)]

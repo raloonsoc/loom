@@ -1,0 +1,44 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.53.3",
+    "openSubsonic": true,
+    "artists": {
+      "ignoredArticles": "The El La Los Las Le Les",
+      "index": [
+        {
+          "name": "A",
+          "artist": [
+            {
+              "id": "ar-abba",
+              "name": "ABBA",
+              "albumCount": 18,
+              "coverArt": "ar-abba",
+              "artistImageUrl": "https://demo.navidrome.org/art/ar-abba"
+            },
+            {
+              "id": "ar-arcade-fire",
+              "name": "Arcade Fire",
+              "albumCount": 5,
+              "coverArt": "ar-arcade-fire",
+              "artistImageUrl": "https://demo.navidrome.org/art/ar-arcade-fire"
+            }
+          ]
+        },
+        {
+          "name": "B",
+          "artist": [
+            {
+              "id": "ar-beach-house",
+              "name": "Beach House",
+              "albumCount": 8,
+              "coverArt": "ar-beach-house"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,57 @@
+use loom_domain::{Album, AlbumDetail, AlbumId, Artist};
+
+use super::SubsonicClient;
+use crate::SubsonicError;
+use crate::album_query::{AlbumListType, Page};
+use crate::library::{AlbumDetailPayload, AlbumListPayload, ArtistsPayload};
+
+const ARTISTS_ENDPOINT: &str = "getArtists";
+const ALBUM_LIST_ENDPOINT: &str = "getAlbumList2";
+const ALBUM_ENDPOINT: &str = "getAlbum";
+const LIST_TYPE_PARAM: &str = "type";
+const SIZE_PARAM: &str = "size";
+const OFFSET_PARAM: &str = "offset";
+const ID_PARAM: &str = "id";
+
+impl SubsonicClient {
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the request fails or the server sends an
+    /// invalid identifier.
+    pub fn artists(&self) -> Result<Vec<Artist>, SubsonicError> {
+        self.get::<ArtistsPayload>(ARTISTS_ENDPOINT, &[])?
+            .into_artists()
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the request fails or the server sends an
+    /// invalid identifier.
+    pub fn album_list(
+        &self,
+        list_type: AlbumListType,
+        page: Page,
+    ) -> Result<Vec<Album>, SubsonicError> {
+        let size = page.size.to_string();
+        let offset = page.offset.to_string();
+        let parameters = [
+            (LIST_TYPE_PARAM, list_type.wire_name()),
+            (SIZE_PARAM, size.as_str()),
+            (OFFSET_PARAM, offset.as_str()),
+        ];
+
+        self.get::<AlbumListPayload>(ALBUM_LIST_ENDPOINT, &parameters)?
+            .into_albums()
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the request fails, the album is missing,
+    /// or the server sends an invalid identifier.
+    pub fn album(&self, id: &AlbumId) -> Result<AlbumDetail, SubsonicError> {
+        let parameters = [(ID_PARAM, id.as_ref())];
+
+        self.get::<AlbumDetailPayload>(ALBUM_ENDPOINT, &parameters)?
+            .into_detail()
+    }
+}

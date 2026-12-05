@@ -61,6 +61,7 @@ define_id!(AlbumId);
 define_id!(ArtistId);
 define_id!(PlaylistId);
 define_id!(ServerId);
+define_id!(CoverArtId);
 
 #[cfg(test)]
 mod tests {
