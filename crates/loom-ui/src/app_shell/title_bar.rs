@@ -1,11 +1,10 @@
-mod leading_inset;
+mod window_frame;
 
-use gpui_kit::component::TitleBar;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, TestSupportExt, TitlebarOptions,
-    WindowOptions, div, point, px, svg,
+    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, TestSupportExt,
+    TitlebarOptions, Window, WindowOptions, div, point, px, svg,
 };
 
 use super::library::LibraryContent;
@@ -13,16 +12,19 @@ use super::sidebar::{LibraryView, SIDEBAR_WIDTH};
 use super::{AppShell, Screen};
 use crate::assets::LOGO_PATH;
 use crate::theme::palette;
-use leading_inset::LEADING_INSET;
+use window_frame::{LEADING_INSET, drag_region, window_controls};
 
 const APP_NAME: &str = "Loom";
 const BREADCRUMB_SEPARATOR: &str = "/";
+const TITLE_BAR_ID: &str = "title-bar";
 pub(super) const BREADCRUMB_ROOT_ID: &str = "title-bar-root";
 pub(super) const BREADCRUMB_ALBUM_ID: &str = "title-bar-album";
 
 const TITLE_BAR_HEIGHT: f32 = 52.0;
 const TRAFFIC_LIGHT_X: f32 = 16.0;
-const TRAFFIC_LIGHT_Y: f32 = 19.0;
+const TRAFFIC_LIGHT_Y: f32 = 20.0;
+const BRAND_PADDING_LEFT: f32 = 20.0;
+const CONTROLS_PADDING_RIGHT: f32 = 16.0;
 const BRAND_GAP: f32 = 10.0;
 const LOGO_SIZE: f32 = 24.0;
 const BRAND_TEXT_SIZE: f32 = 15.0;
@@ -35,10 +37,11 @@ pub fn shell_window_options() -> WindowOptions {
     WindowOptions {
         titlebar: Some(TitlebarOptions {
             title: Some(APP_NAME.into()),
+            appears_transparent: true,
             traffic_light_position: Some(point(px(TRAFFIC_LIGHT_X), px(TRAFFIC_LIGHT_Y))),
-            ..TitleBar::title_bar_options()
         }),
-        ..TitleBar::window_options()
+        app_owns_titlebar_drag: true,
+        ..WindowOptions::default()
     }
 }
 
@@ -63,15 +66,41 @@ impl AppShell {
         Some(Breadcrumb { root: *view, album })
     }
 
-    pub(super) fn render_title_bar(&self, cx: &Context<Self>) -> impl IntoElement {
-        let bar = TitleBar::new().h(px(TITLE_BAR_HEIGHT)).pl_0().border_b_0();
+    pub(super) fn render_title_bar(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
+        let bar = div()
+            .id(TITLE_BAR_ID)
+            .test_support()
+            .flex_none()
+            .w_full()
+            .h(px(TITLE_BAR_HEIGHT))
+            .flex()
+            .items_center();
         match self.breadcrumb(cx) {
             Some(breadcrumb) => bar
                 .bg(palette::surface())
                 .child(Self::render_brand())
-                .child(Self::render_breadcrumb(breadcrumb, cx)),
-            None => bar.bg(palette::page_background()),
+                .child(Self::render_breadcrumb(breadcrumb, cx))
+                .child(Self::render_drag_space())
+                .child(Self::render_window_controls(window)),
+            None => bar
+                .bg(palette::page_background())
+                .child(Self::render_drag_space())
+                .child(Self::render_window_controls(window)),
         }
+    }
+
+    fn render_window_controls(window: &Window) -> impl IntoElement {
+        div()
+            .h_full()
+            .flex_none()
+            .pr(px(CONTROLS_PADDING_RIGHT))
+            .flex()
+            .items_center()
+            .child(window_controls(window))
+    }
+
+    fn render_drag_space() -> Div {
+        drag_region(div().flex_1().h_full())
     }
 
     fn render_brand() -> impl IntoElement {
@@ -79,32 +108,38 @@ impl AppShell {
             .w(px(SIDEBAR_WIDTH))
             .h_full()
             .flex_none()
-            .pl(px(LEADING_INSET))
             .flex()
-            .items_center()
-            .gap(px(BRAND_GAP))
             .bg(palette::sidebar_background())
             .border_r_1()
             .border_color(palette::border())
             .child(
-                svg()
-                    .path(LOGO_PATH)
-                    .size(px(LOGO_SIZE))
-                    .text_color(palette::text()),
-            )
-            .child(
-                div()
-                    .text_size(px(BRAND_TEXT_SIZE))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(APP_NAME),
+                drag_region(div())
+                    .flex_1()
+                    .h_full()
+                    .pl(px(LEADING_INSET + BRAND_PADDING_LEFT))
+                    .flex()
+                    .items_center()
+                    .gap(px(BRAND_GAP))
+                    .child(
+                        svg()
+                            .path(LOGO_PATH)
+                            .size(px(LOGO_SIZE))
+                            .text_color(palette::text()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(BRAND_TEXT_SIZE))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(APP_NAME),
+                    ),
             )
     }
 
     fn render_breadcrumb(breadcrumb: Breadcrumb, cx: &Context<Self>) -> AnyElement {
         let Breadcrumb { root, album } = breadcrumb;
         div()
-            .flex_1()
             .h_full()
+            .flex_none()
             .px(px(BREADCRUMB_PADDING_X))
             .flex()
             .items_center()
@@ -151,8 +186,6 @@ mod tests {
     use super::*;
     use crate::app_shell::test_support::{FIRST_ALBUM_TITLE, click, open_first_album, open_shell};
 
-    const TITLE_BAR_ID: &str = "title-bar";
-
     fn breadcrumb(shell: &Entity<AppShell>, cx: &mut TestAppContext) -> Option<Breadcrumb> {
         cx.update(|cx| shell.update(cx, |shell, cx| shell.breadcrumb(cx)))
     }
@@ -178,6 +211,18 @@ mod tests {
 
         assert!(finds(cx, connect_window, TITLE_BAR_ID));
         assert!(finds(cx, library.window, TITLE_BAR_ID));
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[gpui::test]
+    fn draws_the_three_traffic_lights_where_the_system_does_not(cx: &mut TestAppContext) {
+        let opened = open_shell(cx, Arc::default(), None);
+        assert!(opened.is_ok(), "the connect screen opens");
+        let Ok((window, _)) = opened else { return };
+
+        for button in window_frame::WindowButton::ALL {
+            assert!(finds(cx, window, button.id()), "{} is drawn", button.id());
+        }
     }
 
     #[gpui::test]

@@ -86,7 +86,7 @@ impl AppShell {
 }
 
 impl Render for AppShell {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content: AnyElement = match &self.screen {
             Screen::Connect(form) => Self::render_connect(form, cx).into_any_element(),
             Screen::Library {
@@ -111,7 +111,7 @@ impl Render for AppShell {
             .text_color(palette::text())
             .flex()
             .flex_col()
-            .child(self.render_title_bar(cx))
+            .child(self.render_title_bar(window, cx))
             .child(div().flex_1().min_h_0().child(content))
     }
 }
