@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString,
     Styled, Subscription, Window, div, px,
@@ -9,10 +10,11 @@ use loom_domain::{AlbumId, Server};
 use super::album_detail::AlbumPage;
 use super::album_grid::{AlbumGrid, OpenAlbum};
 use super::cover_cache::CoverCache;
+use super::player_bar::PlayerBar;
 use super::sidebar::LibraryView;
 use super::{AppShell, Screen};
 use crate::music_library::MusicLibrary;
-use crate::playback::PlaybackControl;
+use crate::playback::Playback;
 use crate::server_connector::{ConnectError, ServerConnector, Session};
 use crate::theme::palette;
 
@@ -22,11 +24,12 @@ const PAGE_PADDING: f32 = 40.0;
 const SECTION_GAP: f32 = 8.0;
 const TITLE_SIZE: f32 = 32.0;
 const BODY_SIZE: f32 = 14.0;
+const PLAYER_BAR_INSET: f32 = 16.0;
 
 pub(super) struct Browser {
     library: Arc<dyn MusicLibrary>,
-    player: Option<Arc<dyn PlaybackControl>>,
     covers: Entity<CoverCache>,
+    pub(super) player_bar: Option<Entity<PlayerBar>>,
     pub(super) grid: Entity<AlbumGrid>,
     pub(super) album: Option<(Entity<AlbumPage>, Subscription)>,
     _album_opened: Subscription,
@@ -41,10 +44,15 @@ pub(super) enum LibraryContent {
 impl LibraryContent {
     pub(super) fn ready(
         library: Arc<dyn MusicLibrary>,
-        player: Option<Arc<dyn PlaybackControl>>,
+        playback: Option<Playback>,
+        window: &mut Window,
         cx: &mut Context<AppShell>,
     ) -> Self {
         let covers = cx.new(|_| CoverCache::new(Arc::clone(&library)));
+        let player_bar = playback.map(|playback| {
+            let covers = covers.clone();
+            cx.new(|cx| PlayerBar::new(playback, covers, window, cx))
+        });
         let grid = cx.new(|cx| AlbumGrid::new(Arc::clone(&library), covers.clone(), cx));
         let album_opened = cx.subscribe(&grid, |shell, _, OpenAlbum(id), cx| {
             shell.open_album(id.clone(), cx);
@@ -52,8 +60,8 @@ impl LibraryContent {
 
         Self::Ready(Browser {
             library,
-            player,
             covers,
+            player_bar,
             grid,
             album: None,
             _album_opened: album_opened,
@@ -73,7 +81,9 @@ impl AppShell {
                 .background_spawn(async move { connector.resume(server) })
                 .await;
             if shell
-                .update(cx, |shell, cx| shell.finish_resume(result, cx))
+                .update_in(cx, |shell, window, cx| {
+                    shell.finish_resume(result, window, cx);
+                })
                 .is_err()
             {
                 tracing::debug!("the app shell closed before the server reconnected");
@@ -93,7 +103,7 @@ impl AppShell {
         let (library, covers, player) = (
             Arc::clone(&browser.library),
             browser.covers.clone(),
-            browser.player.clone(),
+            browser.player_bar.clone(),
         );
         let page = cx.new(|cx| AlbumPage::new(id, library, covers, player, cx));
         let observed = cx.observe(&page, |_, _, cx| cx.notify());
@@ -120,9 +130,14 @@ impl AppShell {
         cx.notify();
     }
 
-    fn finish_resume(&mut self, result: Result<Session, ConnectError>, cx: &mut Context<Self>) {
+    fn finish_resume(
+        &mut self,
+        result: Result<Session, ConnectError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let content = match result {
-            Ok(session) => LibraryContent::ready(session.library, session.player, cx),
+            Ok(session) => LibraryContent::ready(session.library, session.playback, window, cx),
             Err(error) => LibraryContent::Failed(error),
         };
         if let Screen::Library {
@@ -158,17 +173,33 @@ impl AppShell {
             }
         };
 
+        let player_bar = match content {
+            LibraryContent::Ready(browser) => browser.player_bar.clone(),
+            LibraryContent::Connecting | LibraryContent::Failed(_) => None,
+        };
+
         div()
             .size_full()
             .flex()
             .child(Self::render_sidebar(view, cx))
             .child(
                 div()
+                    .relative()
                     .flex_1()
                     .h_full()
                     .border_t_1()
                     .border_color(palette::border())
-                    .child(main),
+                    .child(main)
+                    .when_some(player_bar, |main, player_bar| {
+                        main.child(
+                            div()
+                                .absolute()
+                                .bottom(px(PLAYER_BAR_INSET))
+                                .left(px(PLAYER_BAR_INSET))
+                                .right(px(PLAYER_BAR_INSET))
+                                .child(player_bar),
+                        )
+                    }),
             )
     }
 

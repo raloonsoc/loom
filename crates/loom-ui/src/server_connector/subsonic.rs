@@ -7,7 +7,7 @@ use loom_subsonic::SubsonicClient;
 
 use super::track_source::SubsonicTrackSource;
 use super::{ConnectError, ServerConnector, Session};
-use crate::playback::PlaybackControl;
+use crate::playback::Playback;
 
 pub struct SubsonicConnector {
     database: Mutex<Database>,
@@ -76,18 +76,21 @@ fn open_client(url: ServerUrl, credentials: Credentials) -> Result<SubsonicClien
 
 fn session(server: Server, client: SubsonicClient) -> Session {
     let client = Arc::new(client);
-    let player = Engine::spawn(
+    let playback = Engine::spawn(
         DeviceOutput::open_default,
         SubsonicTrackSource::new(Arc::clone(&client)),
         Arc::new(Codecs::default()),
     )
-    .map(|(engine, _events)| Arc::new(engine) as Arc<dyn PlaybackControl>)
+    .map(|(engine, events)| Playback {
+        control: Arc::new(engine),
+        events,
+    })
     .inspect_err(|error| tracing::error!(%error, "playback is unavailable"))
     .ok();
 
     Session {
         server,
         library: client,
-        player,
+        playback,
     }
 }

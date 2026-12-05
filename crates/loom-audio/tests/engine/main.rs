@@ -16,7 +16,7 @@ use loom_audio::{
 };
 use loom_domain::{
     Advance, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, ShuffleSeed, Track,
-    TrackFailure,
+    TrackFailure, Volume,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -32,6 +32,7 @@ const SAMPLE_TOLERANCE: f32 = 1.0e-4;
 const FIXTURE_SAMPLES: usize = 2 * 44_100 * 2;
 const SHUFFLE_SEED: ShuffleSeed = ShuffleSeed(7);
 const SHUFFLED_TRACKS: usize = 6;
+const HALF_VOLUME_PERCENT: u8 = 50;
 
 const LOADING: PlaybackEvent = PlaybackEvent::StateChanged(PlaybackState::Loading);
 const PLAYING: PlaybackEvent = PlaybackEvent::StateChanged(PlaybackState::Playing);
@@ -294,6 +295,30 @@ fn seeking_a_source_without_offsets_discards_audio_up_to_the_position() -> TestR
 #[test]
 fn seeking_a_source_with_offsets_starts_the_stream_at_the_position() -> TestResult {
     seek_while_playing(Offsets::Honored)
+}
+
+#[test]
+fn the_volume_applies_to_every_track_opened_after_it_was_set() -> TestResult {
+    let song = track("song")?;
+    let (output, device) = FakeOutput::ramp(Pace::Realtime)?;
+    let (source, _opens) = FakeSource::new(&[(&song, Clip::Ramp(LONG_CLIP))], Offsets::Honored);
+    let (engine, events) = spawn(output, source)?;
+    let half = Volume::try_from(HALF_VOLUME_PERCENT)?;
+
+    engine.send(Command::SetVolume(half))?;
+    engine.send(Command::Play(queue(&[&song])?))?;
+    wait_for(&events, &PLAYING)?;
+    device.first_samples.recv_timeout(EVENT_TIMEOUT)?;
+    engine.send(Command::Seek(SEEK_TARGET))?;
+    wait_for(&events, &PLAYING)?;
+
+    let resumed = device.first_samples.recv_timeout(EVENT_TIMEOUT)?;
+    let expected = ramp_sample_at(SEEK_TARGET) * half.gain();
+    assert!(
+        (resumed - expected).abs() <= SAMPLE_TOLERANCE,
+        "first sample at half volume was {resumed}, expected {expected}"
+    );
+    Ok(())
 }
 
 #[test]

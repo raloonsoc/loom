@@ -3,6 +3,7 @@ mod album_grid;
 mod connect_server;
 mod cover_cache;
 mod library;
+mod player_bar;
 mod sidebar;
 #[cfg(test)]
 mod test_support;
@@ -73,12 +74,12 @@ impl AppShell {
         let Session {
             server,
             library,
-            player,
+            playback,
         } = session;
         self.screen = Screen::Library {
             server,
             view: LibraryView::default(),
-            content: LibraryContent::ready(library, player, cx),
+            content: LibraryContent::ready(library, playback, window, cx),
         };
         self.focus_handle.focus(window, cx);
         cx.notify();

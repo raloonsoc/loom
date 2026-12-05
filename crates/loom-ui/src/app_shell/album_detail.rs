@@ -7,13 +7,12 @@ use gpui_kit::{
     IntoElement, ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement,
     Styled, StyledImage, Subscription, Task, TestSupportExt, Window, div, img, px, svg,
 };
-use loom_audio::Command;
-use loom_domain::{AlbumDetail, AlbumId, CoverArtId, PlaybackQueue, Track};
+use loom_domain::{AlbumDetail, AlbumId, CoverArtId, Track};
 
 use super::cover_cache::CoverCache;
+use super::player_bar::PlayerBar;
 use crate::assets::IconName;
 use crate::music_library::MusicLibrary;
-use crate::playback::PlaybackControl;
 use crate::theme::palette;
 
 const PLAY_ID: &str = "album-play";
@@ -101,7 +100,7 @@ enum AlbumState {
 pub(super) struct AlbumPage {
     state: AlbumState,
     covers: Entity<CoverCache>,
-    player: Option<Arc<dyn PlaybackControl>>,
+    player: Option<Entity<PlayerBar>>,
     tabular: FontFeatures,
     _loading: Task<()>,
     _covers_changed: Subscription,
@@ -116,7 +115,7 @@ impl AlbumPage {
         id: AlbumId,
         library: Arc<dyn MusicLibrary>,
         covers: Entity<CoverCache>,
-        player: Option<Arc<dyn PlaybackControl>>,
+        player: Option<Entity<PlayerBar>>,
         cx: &mut Context<Self>,
     ) -> Self {
         let loading = cx.spawn(async move |page, cx| {
@@ -165,7 +164,7 @@ impl AlbumPage {
         }
     }
 
-    fn play_from(&self, index: usize) {
+    fn play_from(&self, index: usize, cx: &mut Context<Self>) {
         let AlbumState::Ready(album) = &self.state else {
             return;
         };
@@ -173,16 +172,8 @@ impl AlbumPage {
             tracing::warn!("playback is unavailable");
             return;
         };
-        let queue = match PlaybackQueue::new(album.tracks.clone(), index) {
-            Ok(queue) => queue,
-            Err(error) => {
-                tracing::warn!(%error, "could not queue the album");
-                return;
-            }
-        };
-        if let Err(error) = player.send(Command::Play(queue)) {
-            tracing::error!(%error, "could not start playback");
-        }
+        let tracks = album.tracks.clone();
+        player.update(cx, |player, _| player.play(tracks, index));
     }
 
     fn render_header(&self, album: &LoadedAlbum, cx: &mut Context<Self>) -> impl IntoElement {
@@ -253,7 +244,7 @@ impl AlbumPage {
                                     gpui_kit::component::Icon::empty().path(IconName::Play.path()),
                                 )
                                 .label(PLAY_LABEL)
-                                .on_click(cx.listener(|page, _, _, _| page.play_from(0))),
+                                .on_click(cx.listener(|page, _, _, cx| page.play_from(0, cx))),
                         ),
                     ),
             )
@@ -288,7 +279,7 @@ impl AlbumPage {
                     .text_size(px(ROW_TEXT_SIZE))
                     .cursor_pointer()
                     .hover(|style| style.bg(palette::hover_background()))
-                    .on_click(cx.listener(move |page, _, _, _| page.play_from(index)))
+                    .on_click(cx.listener(move |page, _, _, cx| page.play_from(index, cx)))
                     .child(
                         div()
                             .w(px(NUMBER_WIDTH))
@@ -338,7 +329,7 @@ impl Render for AlbumPage {
     }
 }
 
-fn format_duration(duration: Duration) -> String {
+pub(super) fn format_duration(duration: Duration) -> String {
     let seconds = duration.as_secs();
     format!(
         "{}:{:02}",
@@ -378,7 +369,8 @@ fn summary(detail: &AlbumDetail) -> String {
 mod tests {
     use gpui_kit as gpui;
     use gpui_kit::TestAppContext;
-    use loom_domain::AlbumId;
+    use loom_audio::Command;
+    use loom_domain::{AlbumId, PlaybackQueue};
 
     use super::*;
     use crate::app_shell::test_support::{FakeLibrary, TRACKS_PER_ALBUM, click, open_first_album};
