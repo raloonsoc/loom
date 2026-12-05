@@ -4,7 +4,7 @@ use gpui_kit::{
 };
 use std::sync::Arc;
 
-use loom_ui::{AppAssets, AppShell, ServerConnector, register_fonts};
+use loom_ui::{AppAssets, AppShell, ServerConnector, bind_keys, register_fonts};
 
 use crate::storage::Storage;
 
@@ -20,6 +20,11 @@ pub(crate) fn run(storage: Storage) {
             init(cx);
             if let Err(error) = register_fonts(cx) {
                 tracing::error!(%error, "could not register the UI fonts");
+                cx.quit();
+                return;
+            }
+            if let Err(error) = bind_keys(cx) {
+                tracing::error!(%error, "could not register the keyboard shortcuts");
                 cx.quit();
                 return;
             }

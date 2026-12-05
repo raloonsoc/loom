@@ -50,11 +50,17 @@ icons! {
     MusicNote => "music-note-01.svg",
 }
 
+pub(crate) const LOGO_PATH: &str = "loom-brand/loom-logo.svg";
+const LOGO_BYTES: &[u8] = include_bytes!("../../../assets/brand/loom-logo.svg");
+
 #[derive(Debug, Default, Clone, Copy)]
 pub struct AppAssets;
 
 impl AssetSource for AppAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if path == LOGO_PATH {
+            return Ok(Some(Cow::Borrowed(LOGO_BYTES)));
+        }
         match IconName::ALL.iter().find(|name| name.path() == path) {
             Some(name) => Ok(Some(Cow::Borrowed(name.bytes()))),
             None => gpui_kit::assets::Assets.load(path),
@@ -65,6 +71,7 @@ impl AssetSource for AppAssets {
         let mut entries: Vec<SharedString> = IconName::ALL
             .iter()
             .map(|name| name.path())
+            .chain([LOGO_PATH])
             .filter(|asset| asset.starts_with(path))
             .map(SharedString::from)
             .collect();
@@ -102,6 +109,22 @@ mod tests {
                 "{name:?} does not use currentColor"
             );
         }
+
+        Ok(())
+    }
+
+    #[test]
+    fn the_logo_loads_as_a_themeable_svg() -> Result<()> {
+        let loaded = AppAssets
+            .load(LOGO_PATH)?
+            .ok_or_else(|| Error::new(ErrorKind::NotFound, "the logo did not load"))?;
+        let contents = std::str::from_utf8(&loaded)?;
+
+        assert!(contents.contains("<svg"), "the logo is not an SVG");
+        assert!(
+            contents.contains("currentColor"),
+            "the logo does not use currentColor"
+        );
 
         Ok(())
     }

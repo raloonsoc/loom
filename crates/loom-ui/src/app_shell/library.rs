@@ -1,12 +1,11 @@
-use gpui_kit::{FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px};
+use gpui_kit::{Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px};
 use loom_domain::Server;
 
 use super::AppShell;
+use super::sidebar::LibraryView;
 use crate::theme::palette;
 
-const TITLE: &str = "Library";
 const CONNECTED_LABEL: &str = "Connected";
-const SIGNED_IN_AS: &str = "Signed in as";
 
 const PAGE_PADDING: f32 = 40.0;
 const SECTION_GAP: f32 = 8.0;
@@ -19,31 +18,40 @@ const PILL_RADIUS: f32 = 6.0;
 const PILL_DOT_SIZE: f32 = 6.0;
 
 impl AppShell {
-    pub(super) fn render_library(server: &Server) -> impl IntoElement {
+    pub(super) fn render_library(
+        server: &Server,
+        view: LibraryView,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
         div()
             .size_full()
-            .p(px(PAGE_PADDING))
             .flex()
-            .flex_col()
-            .gap(px(SECTION_GAP))
-            .bg(palette::surface())
+            .child(Self::render_sidebar(view, cx))
             .child(
                 div()
-                    .text_size(px(TITLE_SIZE))
-                    .font_weight(FontWeight::BOLD)
-                    .child(TITLE),
-            )
-            .child(
-                div()
+                    .flex_1()
+                    .h_full()
+                    .p(px(PAGE_PADDING))
                     .flex()
-                    .items_center()
+                    .flex_col()
                     .gap(px(SECTION_GAP))
-                    .text_size(px(BODY_SIZE))
-                    .text_color(palette::muted_text())
-                    .child(Self::render_connected_pill())
-                    .child(SharedString::from(server.url.as_str().to_owned()))
-                    .child(SIGNED_IN_AS)
-                    .child(SharedString::from(server.username.clone())),
+                    .bg(palette::surface())
+                    .child(
+                        div()
+                            .text_size(px(TITLE_SIZE))
+                            .font_weight(FontWeight::BOLD)
+                            .child(view.label()),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(SECTION_GAP))
+                            .text_size(px(BODY_SIZE))
+                            .text_color(palette::muted_text())
+                            .child(Self::render_connected_pill())
+                            .child(SharedString::from(server.url.as_str().to_owned())),
+                    ),
             )
     }
 

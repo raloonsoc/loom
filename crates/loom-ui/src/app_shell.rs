@@ -1,26 +1,42 @@
 mod connect_server;
 mod library;
+mod sidebar;
 #[cfg(test)]
 mod test_support;
 
 use std::sync::Arc;
 
-use gpui_kit::{AnyElement, Context, IntoElement, ParentElement, Render, Styled, Window, div};
+use gpui_kit::{
+    AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render,
+    Styled, Window, div,
+};
 use loom_domain::Server;
 
 use crate::UI_FONT_FAMILY;
+use crate::keymap::{APP_SHELL_CONTEXT, ShowAlbums, ShowArtists};
 use crate::server_connector::ServerConnector;
 use crate::theme::palette;
 use connect_server::ConnectForm;
+use sidebar::LibraryView;
 
 enum Screen {
     Connect(ConnectForm),
-    Library(Server),
+    Library { server: Server, view: LibraryView },
+}
+
+impl Screen {
+    fn library(server: Server) -> Self {
+        Self::Library {
+            server,
+            view: LibraryView::default(),
+        }
+    }
 }
 
 pub struct AppShell {
     connector: Arc<dyn ServerConnector>,
     screen: Screen,
+    focus_handle: FocusHandle,
 }
 
 impl AppShell {
@@ -31,12 +47,26 @@ impl AppShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let focus_handle = cx.focus_handle();
         let screen = match saved_server {
-            Some(server) => Screen::Library(server),
+            Some(server) => {
+                focus_handle.focus(window, cx);
+                Screen::library(server)
+            }
             None => Screen::Connect(ConnectForm::new(window, cx)),
         };
 
-        Self { connector, screen }
+        Self {
+            connector,
+            screen,
+            focus_handle,
+        }
+    }
+
+    fn open_library(&mut self, server: Server, window: &mut Window, cx: &mut Context<Self>) {
+        self.screen = Screen::library(server);
+        self.focus_handle.focus(window, cx);
+        cx.notify();
     }
 }
 
@@ -44,10 +74,20 @@ impl Render for AppShell {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content: AnyElement = match &self.screen {
             Screen::Connect(form) => Self::render_connect(form, cx).into_any_element(),
-            Screen::Library(server) => Self::render_library(server).into_any_element(),
+            Screen::Library { server, view } => {
+                Self::render_library(server, *view, cx).into_any_element()
+            }
         };
 
         div()
+            .key_context(APP_SHELL_CONTEXT)
+            .track_focus(&self.focus_handle)
+            .on_action(cx.listener(|shell, _: &ShowAlbums, _, cx| {
+                shell.show_view(LibraryView::Albums, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &ShowArtists, _, cx| {
+                shell.show_view(LibraryView::Artists, cx);
+            }))
             .font_family(UI_FONT_FAMILY)
             .size_full()
             .bg(palette::page_background())

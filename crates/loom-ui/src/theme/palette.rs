@@ -51,3 +51,15 @@ pub(crate) fn success_surface() -> Rgba {
 pub(crate) fn success_text() -> Rgba {
     rgb(0x0015_803d)
 }
+
+pub(crate) fn sidebar_background() -> Rgba {
+    rgb(0x00fa_fafa)
+}
+
+pub(crate) fn selected_background() -> Rgba {
+    rgb(0x00eb_ebeb)
+}
+
+pub(crate) fn hover_background() -> Rgba {
+    rgb(0x00f1_f1f2)
+}
