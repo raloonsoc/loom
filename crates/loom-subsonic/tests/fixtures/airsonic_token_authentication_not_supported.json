@@ -1,0 +1,12 @@
+{
+  "subsonic-response": {
+    "status": "failed",
+    "version": "1.16.1",
+    "type": "airsonic",
+    "serverVersion": "10.6.0",
+    "error": {
+      "code": 41,
+      "message": "Token authentication not supported for LDAP users."
+    }
+  }
+}
