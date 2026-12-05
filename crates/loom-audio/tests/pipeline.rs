@@ -12,6 +12,8 @@ use loom_audio::{AudioFormat, ChannelCount, Codecs, DecodeError, Decoder, Pipeli
 type TestResult = Result<(), Box<dyn Error>>;
 
 const FIXTURE: &str = "tests/fixtures/sine_44100_stereo.flac";
+const OPUS_FIXTURE: &str = "tests/fixtures/sine_48000_stereo.opus";
+const OPUS_SAMPLE_RATE: u32 = 48_000;
 const FIXTURE_DURATION: Duration = Duration::from_secs(2);
 const FIXTURE_SAMPLE_RATE: u32 = 44_100;
 const DEVICE_SAMPLE_RATE: u32 = 48_000;
@@ -20,8 +22,8 @@ const FRAME_COUNT_TOLERANCE: f64 = 0.001;
 const GARBAGE_LENGTH: usize = 64 * 1024;
 const GARBAGE_BYTE: u8 = 0x5A;
 
-fn fixture_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE)
+fn fixture_path(fixture: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(fixture)
 }
 
 fn stereo_format(sample_rate: u32) -> Result<AudioFormat, Box<dyn Error>> {
@@ -31,8 +33,8 @@ fn stereo_format(sample_rate: u32) -> Result<AudioFormat, Box<dyn Error>> {
     })
 }
 
-fn render_fixture(output: AudioFormat) -> Result<Vec<f32>, Box<dyn Error>> {
-    let decoder = Decoder::open(File::open(fixture_path())?, &Codecs::default())?;
+fn render_fixture(fixture: &str, output: AudioFormat) -> Result<Vec<f32>, Box<dyn Error>> {
+    let decoder = Decoder::open(File::open(fixture_path(fixture))?, &Codecs::default())?;
     let mut pipeline = Pipeline::new(decoder, output)?;
     let mut samples = Vec::new();
     while let Some(block) = pipeline.next_block()? {
@@ -55,7 +57,7 @@ fn frame_count_f64(samples: &[f32]) -> f64 {
 
 #[test]
 fn resamples_a_44_1_khz_flac_to_48_khz_without_changing_its_duration() -> TestResult {
-    let samples = render_fixture(stereo_format(DEVICE_SAMPLE_RATE)?)?;
+    let samples = render_fixture(FIXTURE, stereo_format(DEVICE_SAMPLE_RATE)?)?;
 
     let expected = expected_frames(DEVICE_SAMPLE_RATE);
     let deviation = (frame_count_f64(&samples) - expected).abs() / expected;
@@ -69,7 +71,7 @@ fn resamples_a_44_1_khz_flac_to_48_khz_without_changing_its_duration() -> TestRe
 
 #[test]
 fn keeps_the_exact_frame_count_when_the_device_matches_the_source_rate() -> TestResult {
-    let samples = render_fixture(stereo_format(FIXTURE_SAMPLE_RATE)?)?;
+    let samples = render_fixture(FIXTURE, stereo_format(FIXTURE_SAMPLE_RATE)?)?;
 
     let expected = FIXTURE_DURATION.as_secs() * u64::from(FIXTURE_SAMPLE_RATE);
     assert_eq!(u64::try_from(frame_count(&samples))?, expected);
@@ -78,9 +80,18 @@ fn keeps_the_exact_frame_count_when_the_device_matches_the_source_rate() -> Test
 
 #[test]
 fn reports_the_source_format_of_the_fixture() -> TestResult {
-    let decoder = Decoder::open(File::open(fixture_path())?, &Codecs::default())?;
+    let decoder = Decoder::open(File::open(fixture_path(FIXTURE))?, &Codecs::default())?;
 
     assert_eq!(decoder.format(), stereo_format(FIXTURE_SAMPLE_RATE)?);
+    Ok(())
+}
+
+#[test]
+fn decodes_an_ogg_opus_fixture_to_pcm_matching_its_duration() -> TestResult {
+    let samples = render_fixture(OPUS_FIXTURE, stereo_format(OPUS_SAMPLE_RATE)?)?;
+
+    let expected = FIXTURE_DURATION.as_secs() * u64::from(OPUS_SAMPLE_RATE);
+    assert_eq!(u64::try_from(frame_count(&samples))?, expected);
     Ok(())
 }
 

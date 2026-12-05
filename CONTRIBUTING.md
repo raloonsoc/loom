@@ -42,7 +42,8 @@ S-needs-triage ──► triaged (A-*, P-*) ──► sub-issue of an epic ─�
 
 1. Install Rust through `rustup`. The toolchain is pinned in `rust-toolchain.toml` and installs automatically.
 2. Install [`just`](https://github.com/casey/just) and [`taplo`](https://taplo.tamasfe.dev/).
-3. Build and run the checks:
+3. Install [`cmake`](https://cmake.org/download/) and a C compiler, and make sure `cmake` is on your `PATH`. `loom-audio` compiles the bundled `libopus` from source.
+4. Build and run the checks:
 
    ```bash
    cargo check
