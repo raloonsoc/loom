@@ -1,6 +1,7 @@
 mod auth;
 mod client;
 mod error;
+mod extensions;
 mod response;
 mod server_url;
 
