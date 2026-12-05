@@ -1,8 +1,10 @@
-use loom_domain::Credentials;
-use serde::de::{DeserializeOwned, IgnoredAny};
+use loom_domain::{Credentials, ServerCapabilities};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use crate::auth::AuthMethod;
 use crate::error::RequestError;
+use crate::extensions::ExtensionsPayload;
 use crate::response::parse_response;
 use crate::server_url::ServerUrl;
 use crate::{ErrorCode, SubsonicError};
@@ -14,14 +16,22 @@ const VERSION_PARAM: &str = "v";
 const CLIENT_PARAM: &str = "c";
 const FORMAT_PARAM: &str = "f";
 const PING_ENDPOINT: &str = "ping";
+const EXTENSIONS_ENDPOINT: &str = "getOpenSubsonicExtensions";
 const REST_PATH: &str = "rest";
 const PATH_SEPARATOR: &str = "/";
+
+#[derive(Deserialize)]
+struct PingPayload {
+    #[serde(rename = "openSubsonic", default)]
+    open_subsonic: bool,
+}
 
 pub struct SubsonicClient {
     agent: ureq::Agent,
     server: ServerUrl,
     credentials: Credentials,
     auth_method: AuthMethod,
+    capabilities: ServerCapabilities,
 }
 
 impl SubsonicClient {
@@ -31,26 +41,30 @@ impl SubsonicClient {
     /// the request fails, or when the token fallback cannot be performed.
     #[tracing::instrument(skip_all)]
     pub fn connect(server: ServerUrl, credentials: Credentials) -> Result<Self, SubsonicError> {
-        let mut client = Self {
-            agent: ureq::Agent::new_with_defaults(),
-            server,
-            credentials,
-            auth_method: AuthMethod::Token,
-        };
+        let mut client = Self::new(server, credentials);
 
-        match client.ping() {
-            Ok(()) => return Ok(client),
+        let open_subsonic = match client.ping_payload() {
+            Ok(payload) => payload.open_subsonic,
             Err(SubsonicError::Server {
                 code: ErrorCode::TokenAuthenticationNotSupported,
                 ..
-            }) => {}
+            }) => {
+                client.auth_method = AuthMethod::LegacyPassword;
+                client.ping_payload()?.open_subsonic
+            }
             Err(error) => return Err(error),
+        };
+
+        if open_subsonic {
+            client.capabilities = client.fetch_capabilities();
         }
 
-        client.auth_method = AuthMethod::LegacyPassword;
-        client.ping()?;
-
         Ok(client)
+    }
+
+    #[must_use]
+    pub fn capabilities(&self) -> &ServerCapabilities {
+        &self.capabilities
     }
 
     /// # Errors
@@ -58,8 +72,31 @@ impl SubsonicClient {
     /// Returns [`SubsonicError`] when the ping request fails or the server
     /// reports an error response.
     pub fn ping(&self) -> Result<(), SubsonicError> {
-        let _: IgnoredAny = self.get(PING_ENDPOINT)?;
-        Ok(())
+        self.ping_payload().map(|_| ())
+    }
+
+    fn new(server: ServerUrl, credentials: Credentials) -> Self {
+        Self {
+            agent: ureq::Agent::new_with_defaults(),
+            server,
+            credentials,
+            auth_method: AuthMethod::Token,
+            capabilities: ServerCapabilities::default(),
+        }
+    }
+
+    fn ping_payload(&self) -> Result<PingPayload, SubsonicError> {
+        self.get(PING_ENDPOINT)
+    }
+
+    fn fetch_capabilities(&self) -> ServerCapabilities {
+        match self.get::<ExtensionsPayload>(EXTENSIONS_ENDPOINT) {
+            Ok(payload) => payload.into_capabilities(),
+            Err(error) => {
+                tracing::warn!(%error, "failed to fetch OpenSubsonic extensions");
+                ServerCapabilities::default()
+            }
+        }
     }
 
     #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.auth_method))]

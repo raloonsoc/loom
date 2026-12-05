@@ -1,73 +1,17 @@
-use std::fmt::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use loom_domain::Credentials;
-use loom_subsonic::{ErrorCode, RequestError, ServerUrl, SubsonicClient, SubsonicError};
-use md5::{Digest, Md5};
+use loom_subsonic::{ErrorCode, RequestError, SubsonicClient, SubsonicError};
 use mockito::Matcher;
 
-const PING_PATH: &str = "/rest/ping";
-const USERNAME: &str = "alice";
-const PASSWORD: &str = "correct horse battery staple";
-const API_VERSION: &str = "1.16.1";
-const CLIENT_NAME: &str = "loom";
-const FORMAT: &str = "json";
+use crate::support::{
+    API_VERSION, CLIENT_NAME, FORMAT, PASSWORD, PING_PATH, USERNAME, common_query_matchers,
+    credentials, hex_encode, query_param, server_url, token_is_valid,
+};
+
 const TOKEN_AUTHENTICATION_NOT_SUPPORTED: &str =
-    include_str!("fixtures/airsonic_token_authentication_not_supported.json");
-const WRONG_CREDENTIALS: &str = include_str!("fixtures/navidrome_wrong_credentials.json");
-const PING_OK: &str = include_str!("fixtures/gonic_ping_ok.json");
-
-fn hex_encode(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut encoded, byte| {
-        let _ = write!(encoded, "{byte:02x}");
-        encoded
-    })
-}
-
-fn md5_hex(input: &[u8]) -> String {
-    hex_encode(&Md5::digest(input))
-}
-
-fn expected_token(salt: &str) -> String {
-    md5_hex(format!("{PASSWORD}{salt}").as_bytes())
-}
-
-fn query_param<'a>(path_and_query: &'a str, key: &str) -> Option<&'a str> {
-    let (_, query) = path_and_query.split_once('?')?;
-
-    query
-        .split('&')
-        .filter_map(|pair| pair.split_once('='))
-        .find_map(|(name, value)| (name == key).then_some(value))
-}
-
-fn token_is_valid(path_and_query: &str) -> bool {
-    let Some(salt) = query_param(path_and_query, "s") else {
-        return false;
-    };
-    let Some(token) = query_param(path_and_query, "t") else {
-        return false;
-    };
-
-    !salt.is_empty() && token == expected_token(salt)
-}
-
-fn common_query_matchers() -> Matcher {
-    Matcher::AllOf(vec![
-        Matcher::UrlEncoded("u".into(), USERNAME.into()),
-        Matcher::UrlEncoded("v".into(), API_VERSION.into()),
-        Matcher::UrlEncoded("c".into(), CLIENT_NAME.into()),
-        Matcher::UrlEncoded("f".into(), FORMAT.into()),
-    ])
-}
-
-fn credentials() -> Credentials {
-    Credentials::new(USERNAME, PASSWORD)
-}
-
-fn server_url(server: &mockito::ServerGuard) -> Result<ServerUrl, loom_subsonic::ServerUrlError> {
-    ServerUrl::try_from(server.url().as_str())
-}
+    include_str!("../fixtures/airsonic_token_authentication_not_supported.json");
+const WRONG_CREDENTIALS: &str = include_str!("../fixtures/navidrome_wrong_credentials.json");
+const PING_OK: &str = include_str!("../fixtures/gonic_ping_ok.json");
 
 #[test]
 fn connect_with_token_authentication_pings_successfully() -> Result<(), Box<dyn std::error::Error>>
