@@ -4351,6 +4351,13 @@ dependencies = [
 [[package]]
 name = "loom-audio"
 version = "0.1.0"
+dependencies = [
+ "loom-domain",
+ "mockito",
+ "thiserror 2.0.21",
+ "tracing",
+ "ureq",
+]
 
 [[package]]
 name = "loom-cache"
