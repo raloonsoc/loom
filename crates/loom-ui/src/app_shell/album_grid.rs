@@ -1,16 +1,18 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
     ObjectFit, ParentElement, Pixels, Render, SharedString, StatefulInteractiveElement, Styled,
     StyledImage, Subscription, Task, TestSupportExt, UniformListScrollHandle, Window, div, img, px,
-    svg, uniform_list,
+    rgba, svg, uniform_list,
 };
-use loom_domain::{Album, AlbumId, CoverArtId};
+use loom_domain::{Album, AlbumId, CoverArtId, PlaybackState};
 use loom_subsonic::{MAX_PAGE_SIZE, Page};
 
 use super::cover_cache::CoverCache;
+use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use super::sidebar::SIDEBAR_WIDTH;
 use crate::assets::IconName;
 use crate::music_library::MusicLibrary;
@@ -38,6 +40,16 @@ const COVER_RADIUS: f32 = 8.0;
 const PLACEHOLDER_ICON_SIZE: f32 = 32.0;
 const NAME_SIZE: f32 = 14.0;
 const ARTIST_SIZE: f32 = 13.0;
+pub(super) const NOW_PLAYING_TOGGLE_ID: &str = "album-card-toggle";
+const TOGGLE_INSET: f32 = 10.0;
+const TOGGLE_SIZE: f32 = 28.0;
+const TOGGLE_ICON_SIZE: f32 = 11.0;
+const TOGGLE_GLASS: u32 = 0xffff_ffcc;
+const TOGGLE_EDGE: u32 = 0xffff_ffe6;
+const PLAYING_MARK_GAP: f32 = 6.0;
+const PLAYING_BAR_WIDTH: f32 = 2.0;
+const PLAYING_BAR_GAP: f32 = 1.5;
+const PLAYING_BAR_HEIGHTS: [f32; 3] = [6.0, 10.0, 7.0];
 
 struct AlbumCard {
     id: AlbumId,
@@ -72,8 +84,11 @@ pub(super) struct AlbumGrid {
     pub(super) load: AlbumLoad,
     covers: Entity<CoverCache>,
     pub(super) scroll: UniformListScrollHandle,
+    player: Option<Entity<PlayerBar>>,
+    now_playing: Option<NowPlaying>,
     _loading: Task<()>,
     _covers_changed: Subscription,
+    _now_playing_changed: Option<Subscription>,
 }
 
 impl EventEmitter<OpenAlbum> for AlbumGrid {}
@@ -86,10 +101,17 @@ impl AlbumGrid {
     pub(super) fn new(
         library: Arc<dyn MusicLibrary>,
         covers: Entity<CoverCache>,
+        player: Option<Entity<PlayerBar>>,
         cx: &mut Context<Self>,
     ) -> Self {
         let loading = Self::load_albums(library, cx);
         let covers_changed = cx.observe(&covers, |_, _, cx| cx.notify());
+        let now_playing_changed = player.as_ref().map(|player| {
+            cx.subscribe(player, |grid, _, NowPlayingChanged(now), cx| {
+                grid.now_playing.clone_from(now);
+                cx.notify();
+            })
+        });
 
         Self {
             cards: Vec::new(),
@@ -97,8 +119,11 @@ impl AlbumGrid {
             load: AlbumLoad::Loading,
             covers,
             scroll: UniformListScrollHandle::new(),
+            player,
+            now_playing: None,
             _loading: loading,
             _covers_changed: covers_changed,
+            _now_playing_changed: now_playing_changed,
         }
     }
 
@@ -216,6 +241,11 @@ impl AlbumGrid {
             return div().into_any_element();
         };
         let (album, name, artist) = (card.id.clone(), card.name.clone(), card.artist.clone());
+        let playing = self
+            .now_playing
+            .as_ref()
+            .filter(|now| now.album == album)
+            .map(|now| now.state);
 
         div()
             .id(card_id(index))
@@ -233,12 +263,14 @@ impl AlbumGrid {
                     .flex()
                     .items_center()
                     .justify_center()
+                    .relative()
                     .rounded(px(COVER_RADIUS))
                     .overflow_hidden()
                     .bg(palette::icon_surface())
                     .child(match cover {
                         Some(image) => img(image)
                             .size_full()
+                            .rounded(px(COVER_RADIUS))
                             .object_fit(ObjectFit::Cover)
                             .into_any_element(),
                         None => svg()
@@ -246,9 +278,21 @@ impl AlbumGrid {
                             .size(px(PLACEHOLDER_ICON_SIZE))
                             .text_color(palette::muted_text())
                             .into_any_element(),
+                    })
+                    .when_some(playing, |cover, state| {
+                        cover.child(self.render_now_playing_toggle(state, cx))
                     }),
             )
-            .child(div().text_size(px(NAME_SIZE)).truncate().child(name))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(PLAYING_MARK_GAP))
+                    .when(playing.is_some(), |title| {
+                        title.child(render_playing_mark())
+                    })
+                    .child(div().text_size(px(NAME_SIZE)).truncate().child(name)),
+            )
             .child(
                 div()
                     .text_size(px(ARTIST_SIZE))
@@ -257,6 +301,45 @@ impl AlbumGrid {
                     .child(artist),
             )
             .into_any_element()
+    }
+
+    fn render_now_playing_toggle(
+        &self,
+        state: PlaybackState,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let icon = match state {
+            PlaybackState::Playing | PlaybackState::Loading => IconName::Pause,
+            PlaybackState::Paused | PlaybackState::Stopped => IconName::Play,
+        };
+        let player = self.player.clone();
+        div()
+            .id(NOW_PLAYING_TOGGLE_ID)
+            .absolute()
+            .left(px(TOGGLE_INSET))
+            .bottom(px(TOGGLE_INSET))
+            .size(px(TOGGLE_SIZE))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .border_1()
+            .border_color(rgba(TOGGLE_EDGE))
+            .bg(rgba(TOGGLE_GLASS))
+            .shadow_sm()
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.stop_propagation();
+                if let Some(player) = &player {
+                    player.read(cx).toggle();
+                }
+            }))
+            .test_support()
+            .child(
+                svg()
+                    .path(icon.path())
+                    .size(px(TOGGLE_ICON_SIZE))
+                    .text_color(palette::text()),
+            )
     }
 
     fn render_header(&self) -> impl IntoElement {
@@ -284,6 +367,21 @@ impl AlbumGrid {
                     .child(subtitle),
             )
     }
+}
+
+fn render_playing_mark() -> impl IntoElement {
+    div()
+        .flex_none()
+        .flex()
+        .items_end()
+        .gap(px(PLAYING_BAR_GAP))
+        .children(PLAYING_BAR_HEIGHTS.map(|height| {
+            div()
+                .w(px(PLAYING_BAR_WIDTH))
+                .h(px(height))
+                .rounded_full()
+                .bg(palette::playing_accent())
+        }))
 }
 
 impl Render for AlbumGrid {

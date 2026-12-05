@@ -53,7 +53,8 @@ impl LibraryContent {
             let covers = covers.clone();
             cx.new(|cx| PlayerBar::new(playback, covers, window, cx))
         });
-        let grid = cx.new(|cx| AlbumGrid::new(Arc::clone(&library), covers.clone(), cx));
+        let grid = cx
+            .new(|cx| AlbumGrid::new(Arc::clone(&library), covers.clone(), player_bar.clone(), cx));
         let album_opened = cx.subscribe(&grid, |shell, _, OpenAlbum(id), cx| {
             shell.open_album(id.clone(), cx);
         });

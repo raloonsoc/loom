@@ -201,6 +201,7 @@ impl AlbumPage {
                     .child(match cover {
                         Some(image) => img(image)
                             .size_full()
+                            .rounded(px(COVER_RADIUS))
                             .object_fit(ObjectFit::Cover)
                             .into_any_element(),
                         None => svg()

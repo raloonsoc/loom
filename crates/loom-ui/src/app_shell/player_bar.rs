@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
@@ -6,9 +7,14 @@ use std::time::Duration;
 mod view;
 
 use gpui_kit::component::slider::{SliderEvent, SliderState};
-use gpui_kit::{AppContext, Context, Entity, FontFeatures, Subscription, Task, Window};
+use gpui_kit::{
+    AppContext, Context, Entity, EventEmitter, FontFeatures, Subscription, Task, Window,
+};
 use loom_audio::Command;
-use loom_domain::{PlaybackEvent, PlaybackQueue, PlaybackState, Track, TrackId, Volume};
+use loom_domain::{
+    AlbumId, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, ShuffleMode, ShuffleSeed,
+    Track, TrackId, Volume,
+};
 
 use super::cover_cache::CoverCache;
 use crate::playback::{Playback, PlaybackControl};
@@ -16,12 +22,22 @@ use crate::playback::{Playback, PlaybackControl};
 pub(super) const PREVIOUS_ID: &str = "player-previous";
 pub(super) const TOGGLE_ID: &str = "player-toggle";
 pub(super) const NEXT_ID: &str = "player-next";
+pub(super) const SHUFFLE_ID: &str = "player-shuffle";
+pub(super) const REPEAT_ID: &str = "player-repeat";
 pub(super) const PROGRESS_ID: &str = "player-progress";
 const TABULAR_FIGURES: &str = "tnum";
 
 pub(super) const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(16);
 const PROGRESS_RESOLUTION: f32 = 1_000.0;
 const MAX_VOLUME_PERCENT: u8 = 100;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct NowPlaying {
+    pub(super) album: AlbumId,
+    pub(super) state: PlaybackState,
+}
+
+pub(super) struct NowPlayingChanged(pub(super) Option<NowPlaying>);
 
 pub(super) struct PlayerBar {
     control: Arc<dyn PlaybackControl>,
@@ -31,12 +47,16 @@ pub(super) struct PlayerBar {
     pub(super) state: PlaybackState,
     pub(super) position: Duration,
     seeking: bool,
+    shuffle: ShuffleMode,
+    repeat: RepeatMode,
     progress: Entity<SliderState>,
     volume: Entity<SliderState>,
     tabular: FontFeatures,
     _events: Task<()>,
     _subscriptions: [Subscription; 3],
 }
+
+impl EventEmitter<NowPlayingChanged> for PlayerBar {}
 
 impl PlayerBar {
     pub(super) fn new(
@@ -77,6 +97,8 @@ impl PlayerBar {
             state: PlaybackState::Stopped,
             position: Duration::ZERO,
             seeking: false,
+            shuffle: ShuffleMode::Off,
+            repeat: RepeatMode::Off,
             progress,
             volume,
             tabular: FontFeatures(Arc::new(vec![(TABULAR_FIGURES.into(), 1)])),
@@ -86,7 +108,7 @@ impl PlayerBar {
     }
 
     pub(super) fn play(&mut self, tracks: Vec<Track>, start: usize) {
-        let queue = match PlaybackQueue::new(tracks.clone(), start) {
+        let mut queue = match PlaybackQueue::new(tracks.clone(), start) {
             Ok(queue) => queue,
             Err(error) => {
                 tracing::warn!(%error, "could not build the playback queue");
@@ -97,7 +119,31 @@ impl PlayerBar {
             .into_iter()
             .map(|track| (track.id.clone(), track))
             .collect();
+        queue.set_repeat(self.repeat);
+        if self.shuffle == ShuffleMode::On {
+            queue.enable_shuffle(random_seed());
+        }
         self.send(Command::Play(queue));
+    }
+
+    fn toggle_shuffle(&mut self, cx: &mut Context<Self>) {
+        let (shuffle, command) = match self.shuffle {
+            ShuffleMode::Off => (ShuffleMode::On, Command::EnableShuffle(random_seed())),
+            ShuffleMode::On => (ShuffleMode::Off, Command::DisableShuffle),
+        };
+        self.shuffle = shuffle;
+        self.send(command);
+        cx.notify();
+    }
+
+    fn cycle_repeat(&mut self, cx: &mut Context<Self>) {
+        self.repeat = match self.repeat {
+            RepeatMode::Off => RepeatMode::All,
+            RepeatMode::All => RepeatMode::One,
+            RepeatMode::One => RepeatMode::Off,
+        };
+        self.send(Command::SetRepeat(self.repeat));
+        cx.notify();
     }
 
     fn listen(events: Receiver<PlaybackEvent>, window: &Window, cx: &Context<Self>) -> Task<()> {
@@ -109,8 +155,13 @@ impl PlayerBar {
                     continue;
                 }
                 let updated = bar.update_in(cx, |bar, window, cx| {
+                    let before = bar.now_playing();
                     for event in received {
                         bar.receive(event, window, cx);
+                    }
+                    let after = bar.now_playing();
+                    if after != before {
+                        cx.emit(NowPlayingChanged(after));
                     }
                     cx.notify();
                 });
@@ -170,7 +221,15 @@ impl PlayerBar {
         }
     }
 
-    fn toggle(&self) {
+    pub(super) fn now_playing(&self) -> Option<NowPlaying> {
+        let album = self.current()?.album_id.clone()?;
+        Some(NowPlaying {
+            album,
+            state: self.state,
+        })
+    }
+
+    pub(super) fn toggle(&self) {
         self.send(match self.state {
             PlaybackState::Playing | PlaybackState::Loading => Command::Pause,
             PlaybackState::Paused | PlaybackState::Stopped => Command::Resume,
@@ -220,6 +279,10 @@ fn drain(events: &Receiver<PlaybackEvent>) -> (Vec<PlaybackEvent>, bool) {
     }
 }
 
+fn random_seed() -> ShuffleSeed {
+    ShuffleSeed(RandomState::new().hash_one(()))
+}
+
 fn volume_at(value: f32) -> Option<Volume> {
     (0..=MAX_VOLUME_PERCENT)
         .find(|percent| f32::from(*percent) >= value.round())
@@ -237,8 +300,10 @@ mod tests {
     use super::*;
     use crate::app_shell::Screen;
     use crate::app_shell::album_detail::track_id;
+    use crate::app_shell::album_grid::NOW_PLAYING_TOGGLE_ID;
     use crate::app_shell::library::LibraryContent;
     use crate::app_shell::test_support::{OpenedAlbum, click, open_first_album};
+    use crate::app_shell::title_bar::BREADCRUMB_ROOT_ID;
 
     const SLIDER_TRACK_ID: &str = "slider-bar-container";
     const FIRST_TRACK: &str = "album-0-track-0";
@@ -356,6 +421,62 @@ mod tests {
         assert!(click(cx, opened.window, PREVIOUS_ID).is_some());
 
         assert_eq!(last_command(&opened), Some(Command::Previous));
+    }
+
+    #[gpui::test]
+    fn shuffle_toggles_on_and_off(cx: &mut TestAppContext) {
+        let started = start_first_track(cx);
+        assert!(started.is_some(), "the first track starts");
+        let Some((opened, _bar)) = started else {
+            return;
+        };
+
+        assert!(click(cx, opened.window, SHUFFLE_ID).is_some());
+        assert!(matches!(
+            last_command(&opened),
+            Some(Command::EnableShuffle(_))
+        ));
+        assert!(click(cx, opened.window, SHUFFLE_ID).is_some());
+
+        assert_eq!(last_command(&opened), Some(Command::DisableShuffle));
+    }
+
+    #[gpui::test]
+    fn repeat_cycles_through_all_one_and_off(cx: &mut TestAppContext) {
+        let started = start_first_track(cx);
+        assert!(started.is_some(), "the first track starts");
+        let Some((opened, _bar)) = started else {
+            return;
+        };
+
+        let mut sent = Vec::new();
+        for _ in 0..3 {
+            assert!(click(cx, opened.window, REPEAT_ID).is_some());
+            sent.extend(last_command(&opened));
+        }
+
+        assert_eq!(
+            sent,
+            [RepeatMode::All, RepeatMode::One, RepeatMode::Off].map(Command::SetRepeat)
+        );
+    }
+
+    #[gpui::test]
+    fn the_playing_albums_card_toggles_playback(cx: &mut TestAppContext) {
+        let started = start_first_track(cx);
+        assert!(started.is_some(), "the first track starts");
+        let Some((opened, _bar)) = started else {
+            return;
+        };
+        assert!(click(cx, opened.window, BREADCRUMB_ROOT_ID).is_some());
+
+        assert!(click(cx, opened.window, NOW_PLAYING_TOGGLE_ID).is_some());
+
+        assert_eq!(last_command(&opened), Some(Command::Pause));
+        assert!(
+            opened.album_page(cx).is_none(),
+            "the toggle does not open the album"
+        );
     }
 
     #[gpui::test]
