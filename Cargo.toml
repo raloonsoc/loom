@@ -12,6 +12,7 @@ anyhow = "1"
 dirs = "7.0"
 gpui-kit = "=0.11.0"
 loom-ui = { path = "crates/loom-ui" }
+thiserror = "2"
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
