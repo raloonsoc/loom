@@ -1,0 +1,180 @@
+mod decoder;
+mod events;
+mod source;
+mod state;
+mod worker;
+
+use std::{
+    sync::{
+        Arc,
+        mpsc::{self, Receiver, Sender, SyncSender},
+    },
+    thread::{self, JoinHandle},
+    time::Duration,
+};
+
+use events::Events;
+use loom_domain::{PlaybackEvent, PlaybackQueue, RepeatMode, ShuffleSeed, TrackFailure};
+pub use source::{OpenedTrack, TrackSource};
+use thiserror::Error;
+use worker::Worker;
+
+use crate::{AudioOutput, Codecs, OutputError};
+
+const ENGINE_THREAD_NAME: &str = "loom-audio-engine";
+const EVENT_CAPACITY: usize = 64;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    Play(PlaybackQueue),
+    Pause,
+    Resume,
+    Seek(Duration),
+    Next,
+    Previous,
+    Stop,
+    SetRepeat(RepeatMode),
+    EnableShuffle(ShuffleSeed),
+    DisableShuffle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum EngineError {
+    #[error(transparent)]
+    Output(#[from] OutputError),
+    #[error("failed to start the playback engine thread")]
+    Thread,
+    #[error("playback engine has stopped")]
+    Stopped,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Generation(u64);
+
+impl Generation {
+    fn next(self) -> Self {
+        Self(self.0.wrapping_add(1))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Report {
+    Ready { position: Duration },
+    Failed(TrackFailure),
+}
+
+enum Message {
+    Command(Command),
+    Decoder {
+        generation: Generation,
+        report: Report,
+    },
+    Shutdown,
+}
+
+pub struct Engine {
+    inbox: Sender<Message>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Engine {
+    /// # Errors
+    ///
+    /// Returns [`EngineError`] when the engine thread cannot be spawned or the
+    /// audio output cannot be opened on it.
+    #[tracing::instrument(skip_all)]
+    pub fn spawn<F, O, S>(
+        open_output: F,
+        source: S,
+        codecs: Arc<Codecs>,
+    ) -> Result<(Self, Receiver<PlaybackEvent>), EngineError>
+    where
+        F: FnOnce() -> Result<O, OutputError> + Send + 'static,
+        O: AudioOutput + 'static,
+        S: TrackSource + 'static,
+    {
+        let (inbox, messages) = mpsc::channel();
+        let (event_sender, events) = mpsc::sync_channel(EVENT_CAPACITY);
+        let (opened_sender, opened) = mpsc::sync_channel(1);
+        let reports = inbox.clone();
+        let source: Arc<dyn TrackSource> = Arc::new(source);
+        let span = tracing::Span::current();
+        let thread = thread::Builder::new()
+            .name(ENGINE_THREAD_NAME.into())
+            .spawn(move || {
+                span.in_scope(|| {
+                    let Some(output) = open_on_engine_thread(open_output, &opened_sender) else {
+                        return;
+                    };
+                    Worker::new(
+                        output,
+                        source,
+                        codecs,
+                        messages,
+                        reports,
+                        Events::new(event_sender),
+                    )
+                    .run();
+                });
+            })
+            .map_err(|error| {
+                tracing::error!(%error, "failed to spawn the playback engine");
+                EngineError::Thread
+            })?;
+        let engine = Self {
+            inbox,
+            thread: Some(thread),
+        };
+        match opened.recv() {
+            Ok(Ok(())) => {
+                tracing::info!("playback engine started");
+                Ok((engine, events))
+            }
+            Ok(Err(error)) => Err(error.into()),
+            Err(_) => Err(EngineError::Thread),
+        }
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`EngineError::Stopped`] when the engine thread is no longer
+    /// running.
+    pub fn send(&self, command: Command) -> Result<(), EngineError> {
+        self.inbox
+            .send(Message::Command(command))
+            .map_err(|_| EngineError::Stopped)
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        if self.inbox.send(Message::Shutdown).is_err() {
+            tracing::debug!("playback engine already stopped");
+        }
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
+        if thread.join().is_err() {
+            tracing::error!("playback engine thread panicked");
+        }
+    }
+}
+
+fn open_on_engine_thread<F, O>(
+    open_output: F,
+    opened: &SyncSender<Result<(), OutputError>>,
+) -> Option<O>
+where
+    F: FnOnce() -> Result<O, OutputError>,
+{
+    let outcome = open_output();
+    let report = outcome.as_ref().map(drop).map_err(|error| *error);
+    if let Err(error) = &report {
+        tracing::error!(%error, "audio output failed to open");
+    }
+    if opened.send(report).is_err() {
+        tracing::debug!("engine spawner is gone");
+        return None;
+    }
+    outcome.ok()
+}

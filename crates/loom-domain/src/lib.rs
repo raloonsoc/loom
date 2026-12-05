@@ -3,6 +3,7 @@ mod capabilities;
 mod credentials;
 mod id;
 mod library;
+mod playback;
 mod queue;
 mod server;
 mod server_url;
@@ -12,6 +13,7 @@ pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtensi
 pub use credentials::Credentials;
 pub use id::{AlbumId, ArtistId, CoverArtId, IdError, PlaylistId, ServerId, TrackId};
 pub use library::{Album, AlbumDetail, Artist, Track};
+pub use playback::{PlaybackEvent, PlaybackState, TrackFailure};
 pub use queue::{
     Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, RepeatMode,
     ShuffleMode, ShuffleSeed,

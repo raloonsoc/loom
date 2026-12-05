@@ -1,10 +1,12 @@
 mod device;
 mod ring;
+mod transport;
 
 pub use device::DeviceOutput;
 pub use ring::SampleConsumer;
 pub(crate) use ring::{Delivery, SampleProducer, sample_ring};
 use thiserror::Error;
+pub(crate) use transport::{Gate, Transport};
 
 use crate::AudioFormat;
 
@@ -25,4 +27,6 @@ pub trait AudioOutput {
     ///
     /// Returns [`OutputError`] when the output cannot start consuming samples.
     fn start(&mut self, samples: SampleConsumer) -> Result<(), OutputError>;
+
+    fn stop(&mut self);
 }
