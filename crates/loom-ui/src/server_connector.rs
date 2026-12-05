@@ -1,4 +1,5 @@
 mod subsonic;
+mod track_source;
 
 use std::sync::Arc;
 
@@ -9,10 +10,12 @@ use thiserror::Error;
 pub use subsonic::SubsonicConnector;
 
 use crate::music_library::MusicLibrary;
+use crate::playback::PlaybackControl;
 
 pub struct Session {
     pub server: Server,
     pub library: Arc<dyn MusicLibrary>,
+    pub player: Option<Arc<dyn PlaybackControl>>,
 }
 
 pub trait ServerConnector: Send + Sync {

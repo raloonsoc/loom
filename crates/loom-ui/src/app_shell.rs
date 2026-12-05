@@ -1,5 +1,7 @@
+mod album_detail;
 mod album_grid;
 mod connect_server;
+mod cover_cache;
 mod library;
 mod sidebar;
 #[cfg(test)]
@@ -66,10 +68,15 @@ impl AppShell {
     }
 
     fn open_session(&mut self, session: Session, window: &mut Window, cx: &mut Context<Self>) {
+        let Session {
+            server,
+            library,
+            player,
+        } = session;
         self.screen = Screen::Library {
-            server: session.server,
+            server,
             view: LibraryView::default(),
-            content: LibraryContent::ready(session.library, cx),
+            content: LibraryContent::ready(library, player, cx),
         };
         self.focus_handle.focus(window, cx);
         cx.notify();

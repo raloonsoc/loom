@@ -4,12 +4,19 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext, WindowOptions};
-use loom_domain::{Album, AlbumId, CoverArtId, Credentials, Server, ServerId, ServerUrl};
+use std::time::Duration;
+
+use loom_audio::{Command, EngineError};
+use loom_domain::{
+    Album, AlbumDetail, AlbumId, CoverArtId, Credentials, Server, ServerId, ServerUrl, Track,
+    TrackId,
+};
 use loom_subsonic::{Page, SubsonicError};
 
 use super::AppShell;
 use crate::keymap::bind_keys;
 use crate::music_library::MusicLibrary;
+use crate::playback::PlaybackControl;
 use crate::server_connector::{ConnectError, ServerConnector, Session};
 
 pub(super) const VALID_URL: &str = "https://music.example.com";
@@ -19,6 +26,8 @@ pub(super) const PASSWORD: &str = "correct horse";
 pub(super) const WRONG_PASSWORD: &str = "wrong horse";
 const SERVER_ID: &str = "server-1";
 const DEFAULT_ALBUM_COUNT: usize = 3;
+pub(super) const TRACKS_PER_ALBUM: usize = 5;
+const TRACK_SECONDS: u64 = 180;
 const ONE_PIXEL_PNG: &[u8] = &[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
     0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
@@ -45,6 +54,27 @@ impl FakeLibrary {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    pub(super) fn tracks(album: &AlbumId) -> Result<Vec<Track>, SubsonicError> {
+        (0..TRACKS_PER_ALBUM)
+            .map(|number| {
+                Ok(Track {
+                    id: TrackId::try_from(format!("{album}-track-{number}"))?,
+                    title: format!("Track {number}"),
+                    album: None,
+                    album_id: Some(album.clone()),
+                    artist: None,
+                    artist_id: None,
+                    track_number: u32::try_from(number + 1).ok(),
+                    disc_number: None,
+                    year: None,
+                    genre: None,
+                    duration: Some(Duration::from_secs(TRACK_SECONDS)),
+                    cover_art: None,
+                })
+            })
+            .collect()
     }
 
     fn album(index: usize) -> Result<Album, SubsonicError> {
@@ -80,6 +110,19 @@ impl MusicLibrary for FakeLibrary {
         (start..end).map(Self::album).collect()
     }
 
+    fn album(&self, id: &AlbumId) -> Result<AlbumDetail, SubsonicError> {
+        let index = id
+            .as_ref()
+            .trim_start_matches("album-")
+            .parse()
+            .unwrap_or_default();
+
+        Ok(AlbumDetail {
+            album: Self::album(index)?,
+            tracks: Self::tracks(id)?,
+        })
+    }
+
     fn cover_art(&self, id: &CoverArtId, _size: NonZeroU32) -> Result<Vec<u8>, SubsonicError> {
         *self
             .cover_fetches
@@ -93,9 +136,34 @@ impl MusicLibrary for FakeLibrary {
 }
 
 #[derive(Default)]
+pub(super) struct FakePlayer {
+    commands: Mutex<Vec<Command>>,
+}
+
+impl FakePlayer {
+    pub(super) fn commands(&self) -> Vec<Command> {
+        self.commands
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl PlaybackControl for FakePlayer {
+    fn send(&self, command: Command) -> Result<(), EngineError> {
+        self.commands
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(command);
+        Ok(())
+    }
+}
+
+#[derive(Default)]
 pub(super) struct FakeConnector {
     attempts: Mutex<Vec<ServerUrl>>,
     pub(super) library: Arc<FakeLibrary>,
+    pub(super) player: Arc<FakePlayer>,
 }
 
 impl FakeConnector {
@@ -103,6 +171,7 @@ impl FakeConnector {
         Self {
             attempts: Mutex::default(),
             library: Arc::new(library),
+            player: Arc::default(),
         }
     }
 
@@ -110,6 +179,7 @@ impl FakeConnector {
         Session {
             server,
             library: Arc::clone(&self.library) as Arc<dyn MusicLibrary>,
+            player: Some(Arc::clone(&self.player) as Arc<dyn PlaybackControl>),
         }
     }
 

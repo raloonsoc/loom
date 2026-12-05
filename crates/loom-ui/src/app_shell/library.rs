@@ -2,14 +2,17 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString,
-    Styled, Window, div, px,
+    Styled, Subscription, Window, div, px,
 };
-use loom_domain::Server;
+use loom_domain::{AlbumId, Server};
 
-use super::album_grid::AlbumGrid;
+use super::album_detail::{AlbumPage, CloseAlbum};
+use super::album_grid::{AlbumGrid, OpenAlbum};
+use super::cover_cache::CoverCache;
 use super::sidebar::LibraryView;
 use super::{AppShell, Screen};
 use crate::music_library::MusicLibrary;
+use crate::playback::PlaybackControl;
 use crate::server_connector::{ConnectError, ServerConnector, Session};
 use crate::theme::palette;
 
@@ -20,15 +23,41 @@ const SECTION_GAP: f32 = 8.0;
 const TITLE_SIZE: f32 = 32.0;
 const BODY_SIZE: f32 = 14.0;
 
+pub(super) struct Browser {
+    library: Arc<dyn MusicLibrary>,
+    player: Option<Arc<dyn PlaybackControl>>,
+    covers: Entity<CoverCache>,
+    pub(super) grid: Entity<AlbumGrid>,
+    pub(super) album: Option<(Entity<AlbumPage>, Subscription)>,
+    _album_opened: Subscription,
+}
+
 pub(super) enum LibraryContent {
     Connecting,
-    Ready(Entity<AlbumGrid>),
+    Ready(Browser),
     Failed(ConnectError),
 }
 
 impl LibraryContent {
-    pub(super) fn ready(library: Arc<dyn MusicLibrary>, cx: &mut Context<AppShell>) -> Self {
-        Self::Ready(cx.new(|cx| AlbumGrid::new(library, cx)))
+    pub(super) fn ready(
+        library: Arc<dyn MusicLibrary>,
+        player: Option<Arc<dyn PlaybackControl>>,
+        cx: &mut Context<AppShell>,
+    ) -> Self {
+        let covers = cx.new(|_| CoverCache::new(Arc::clone(&library)));
+        let grid = cx.new(|cx| AlbumGrid::new(Arc::clone(&library), covers.clone(), cx));
+        let album_opened = cx.subscribe(&grid, |shell, _, OpenAlbum(id), cx| {
+            shell.open_album(id.clone(), cx);
+        });
+
+        Self::Ready(Browser {
+            library,
+            player,
+            covers,
+            grid,
+            album: None,
+            _album_opened: album_opened,
+        })
     }
 }
 
@@ -53,9 +82,47 @@ impl AppShell {
         .detach();
     }
 
+    fn open_album(&mut self, id: AlbumId, cx: &mut Context<Self>) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        let (library, covers, player) = (
+            Arc::clone(&browser.library),
+            browser.covers.clone(),
+            browser.player.clone(),
+        );
+        let page = cx.new(|cx| AlbumPage::new(id, library, covers, player, cx));
+        let closed = cx.subscribe(&page, |shell, _, CloseAlbum, cx| shell.close_album(cx));
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        browser.album = Some((page, closed));
+        cx.notify();
+    }
+
+    pub(super) fn close_album(&mut self, cx: &mut Context<Self>) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        browser.album = None;
+        cx.notify();
+    }
+
     fn finish_resume(&mut self, result: Result<Session, ConnectError>, cx: &mut Context<Self>) {
         let content = match result {
-            Ok(session) => LibraryContent::ready(session.library, cx),
+            Ok(session) => LibraryContent::ready(session.library, session.player, cx),
             Err(error) => LibraryContent::Failed(error),
         };
         if let Screen::Library {
@@ -74,7 +141,10 @@ impl AppShell {
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let main: AnyElement = match (view, content) {
-            (LibraryView::Albums, LibraryContent::Ready(grid)) => grid.clone().into_any_element(),
+            (LibraryView::Albums, LibraryContent::Ready(browser)) => match &browser.album {
+                Some((page, _)) => page.clone().into_any_element(),
+                None => browser.grid.clone().into_any_element(),
+            },
             (LibraryView::Albums, LibraryContent::Connecting) => Self::render_placeholder(
                 view,
                 format!("{CONNECTING_LABEL} {}…", server.url.as_str()).into(),

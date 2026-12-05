@@ -66,6 +66,9 @@ impl AppShell {
             return;
         };
         *active = view;
+        if view == LibraryView::Albums {
+            self.close_album(cx);
+        }
         cx.notify();
     }
 
