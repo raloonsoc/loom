@@ -1,0 +1,436 @@
+mod shuffle;
+
+use std::time::Duration;
+
+use thiserror::Error;
+
+use crate::library::Track;
+
+pub use shuffle::ShuffleSeed;
+
+pub const PREVIOUS_RESTART_THRESHOLD: Duration = Duration::from_secs(3);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RepeatMode {
+    #[default]
+    Off,
+    All,
+    One,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ShuffleMode {
+    #[default]
+    Off,
+    On,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Advance {
+    EndOfTrack,
+    Skip,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Previous {
+    RestartCurrent,
+    Moved,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum QueueError {
+    #[error("start position {start} is outside a queue of {len} tracks")]
+    StartOutOfRange { start: usize, len: usize },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PlaybackQueue {
+    tracks: Vec<Track>,
+    order: Vec<usize>,
+    cursor: usize,
+    repeat: RepeatMode,
+    shuffle: ShuffleMode,
+}
+
+impl PlaybackQueue {
+    /// # Errors
+    ///
+    /// Returns [`QueueError::StartOutOfRange`] when `start` does not index a track in `tracks`.
+    pub fn new(tracks: Vec<Track>, start: usize) -> Result<Self, QueueError> {
+        if start >= tracks.len() {
+            return Err(QueueError::StartOutOfRange {
+                start,
+                len: tracks.len(),
+            });
+        }
+
+        Ok(Self {
+            order: (0..tracks.len()).collect(),
+            tracks,
+            cursor: start,
+            repeat: RepeatMode::default(),
+            shuffle: ShuffleMode::default(),
+        })
+    }
+
+    #[must_use]
+    pub fn current(&self) -> Option<&Track> {
+        self.order
+            .get(self.cursor)
+            .and_then(|&index| self.tracks.get(index))
+    }
+
+    pub fn upcoming(&self) -> impl Iterator<Item = &Track> {
+        self.order
+            .iter()
+            .skip(self.cursor + 1)
+            .filter_map(|&index| self.tracks.get(index))
+    }
+
+    #[must_use]
+    pub fn repeat_mode(&self) -> RepeatMode {
+        self.repeat
+    }
+
+    #[must_use]
+    pub fn shuffle_mode(&self) -> ShuffleMode {
+        self.shuffle
+    }
+
+    pub fn set_repeat(&mut self, repeat: RepeatMode) {
+        self.repeat = repeat;
+    }
+
+    pub fn advance(&mut self, advance: Advance) -> Option<&Track> {
+        if self.order.is_empty() {
+            return None;
+        }
+        if advance == Advance::EndOfTrack && self.repeat == RepeatMode::One {
+            return self.current();
+        }
+
+        let next = self.cursor + 1;
+        if next < self.order.len() {
+            self.cursor = next;
+        } else if self.wraps() {
+            self.cursor = 0;
+        } else {
+            return None;
+        }
+
+        self.current()
+    }
+
+    pub fn previous(&mut self, elapsed: Duration) -> Option<Previous> {
+        if self.order.is_empty() {
+            return None;
+        }
+        if elapsed >= PREVIOUS_RESTART_THRESHOLD {
+            return Some(Previous::RestartCurrent);
+        }
+
+        if let Some(previous) = self.cursor.checked_sub(1) {
+            self.cursor = previous;
+        } else if self.wraps() {
+            self.cursor = self.order.len() - 1;
+        } else {
+            return Some(Previous::RestartCurrent);
+        }
+
+        Some(Previous::Moved)
+    }
+
+    pub fn enable_shuffle(&mut self, seed: ShuffleSeed) {
+        if self.shuffle == ShuffleMode::On {
+            return;
+        }
+        self.shuffle = ShuffleMode::On;
+        let Some(&playing) = self.order.get(self.cursor) else {
+            return;
+        };
+
+        let mut remaining: Vec<usize> = (0..self.tracks.len())
+            .filter(|&index| index != playing)
+            .collect();
+        shuffle::shuffle(&mut remaining, seed);
+
+        self.order = std::iter::once(playing).chain(remaining).collect();
+        self.cursor = 0;
+    }
+
+    pub fn disable_shuffle(&mut self) {
+        if self.shuffle == ShuffleMode::Off {
+            return;
+        }
+        self.shuffle = ShuffleMode::Off;
+        let playing = self.order.get(self.cursor).copied().unwrap_or_default();
+
+        self.order = (0..self.tracks.len()).collect();
+        self.cursor = playing;
+    }
+
+    fn wraps(&self) -> bool {
+        self.repeat != RepeatMode::Off
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::id::{IdError, TrackId};
+
+    const SEED: ShuffleSeed = ShuffleSeed(42);
+    const TRACK_COUNT: usize = 10;
+
+    fn track(id: &str) -> Result<Track, IdError> {
+        Ok(Track {
+            id: TrackId::try_from(id)?,
+            title: id.to_owned(),
+            album: None,
+            album_id: None,
+            artist: None,
+            artist_id: None,
+            track_number: None,
+            disc_number: None,
+            year: None,
+            genre: None,
+            duration: None,
+            cover_art: None,
+        })
+    }
+
+    fn tracks(count: usize) -> Result<Vec<Track>, IdError> {
+        (0..count).map(|n| track(&format!("track-{n}"))).collect()
+    }
+
+    fn queue(count: usize, start: usize) -> Result<PlaybackQueue, Box<dyn std::error::Error>> {
+        Ok(PlaybackQueue::new(tracks(count)?, start)?)
+    }
+
+    fn current_title(queue: &PlaybackQueue) -> Option<&str> {
+        queue.current().map(|track| track.title.as_str())
+    }
+
+    fn upcoming_titles(queue: &PlaybackQueue) -> Vec<&str> {
+        queue.upcoming().map(|track| track.title.as_str()).collect()
+    }
+
+    #[test]
+    fn enabling_shuffle_keeps_current_track_and_disabling_resumes_original_order_from_it()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(TRACK_COUNT, 3)?;
+        let original_upcoming: Vec<String> = upcoming_titles(&queue)
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+
+        queue.enable_shuffle(SEED);
+
+        assert_eq!(queue.shuffle_mode(), ShuffleMode::On);
+        assert_eq!(current_title(&queue), Some("track-3"));
+        assert_ne!(upcoming_titles(&queue), original_upcoming);
+
+        let playing = queue
+            .advance(Advance::Skip)
+            .map(|track| track.title.clone())
+            .ok_or("shuffled queue should have a next track")?;
+
+        queue.disable_shuffle();
+
+        assert_eq!(queue.shuffle_mode(), ShuffleMode::Off);
+        assert_eq!(current_title(&queue), Some(playing.as_str()));
+        let position: usize = playing.trim_start_matches("track-").parse()?;
+        let expected: Vec<String> = (position + 1..TRACK_COUNT)
+            .map(|n| format!("track-{n}"))
+            .collect();
+        assert_eq!(upcoming_titles(&queue), expected);
+
+        Ok(())
+    }
+
+    #[test]
+    fn shuffled_queue_plays_every_track_exactly_once() -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(TRACK_COUNT, 5)?;
+
+        queue.enable_shuffle(SEED);
+
+        let mut played: Vec<&str> = current_title(&queue).into_iter().collect();
+        played.extend(upcoming_titles(&queue));
+        played.sort_unstable();
+        let mut expected = tracks(TRACK_COUNT)?;
+        expected.sort_unstable_by(|left, right| left.title.cmp(&right.title));
+        let expected: Vec<&str> = expected.iter().map(|track| track.title.as_str()).collect();
+        assert_eq!(played, expected);
+
+        Ok(())
+    }
+
+    #[test]
+    fn same_seed_shuffles_the_queue_into_the_same_order() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut first = queue(TRACK_COUNT, 0)?;
+        let mut second = queue(TRACK_COUNT, 0)?;
+
+        first.enable_shuffle(SEED);
+        second.enable_shuffle(SEED);
+
+        assert_eq!(upcoming_titles(&first), upcoming_titles(&second));
+
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_a_start_position_outside_the_queue() -> Result<(), IdError> {
+        assert_eq!(
+            PlaybackQueue::new(tracks(2)?, 2),
+            Err(QueueError::StartOutOfRange { start: 2, len: 2 })
+        );
+        assert_eq!(
+            PlaybackQueue::new(Vec::new(), 0),
+            Err(QueueError::StartOutOfRange { start: 0, len: 0 })
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn empty_queue_has_no_current_track_and_never_moves() {
+        let mut queue = PlaybackQueue::default();
+
+        queue.enable_shuffle(SEED);
+        queue.set_repeat(RepeatMode::All);
+
+        assert_eq!(queue.current(), None);
+        assert_eq!(queue.advance(Advance::Skip), None);
+        assert_eq!(queue.advance(Advance::EndOfTrack), None);
+        assert_eq!(queue.previous(Duration::ZERO), None);
+        assert_eq!(queue.upcoming().count(), 0);
+
+        queue.disable_shuffle();
+
+        assert_eq!(queue.current(), None);
+    }
+
+    #[test]
+    fn advances_to_the_next_track_in_order() -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(3, 0)?;
+
+        let next = queue
+            .advance(Advance::EndOfTrack)
+            .map(|track| track.title.clone());
+
+        assert_eq!(next.as_deref(), Some("track-1"));
+        assert_eq!(current_title(&queue), Some("track-1"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn stops_at_the_end_without_repeat_and_keeps_the_last_track_current()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(3, 2)?;
+
+        assert_eq!(queue.advance(Advance::EndOfTrack), None);
+        assert_eq!(queue.advance(Advance::Skip), None);
+        assert_eq!(current_title(&queue), Some("track-2"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn wraps_to_the_first_track_with_repeat_all() -> Result<(), Box<dyn std::error::Error>> {
+        for advance in [Advance::EndOfTrack, Advance::Skip] {
+            let mut queue = queue(3, 2)?;
+            queue.set_repeat(RepeatMode::All);
+
+            let next = queue.advance(advance).map(|track| track.title.clone());
+
+            assert_eq!(next.as_deref(), Some("track-0"));
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn repeat_one_replays_the_track_at_end_of_track() -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(3, 1)?;
+        queue.set_repeat(RepeatMode::One);
+
+        let next = queue
+            .advance(Advance::EndOfTrack)
+            .map(|track| track.title.clone());
+
+        assert_eq!(next.as_deref(), Some("track-1"));
+        assert_eq!(queue.repeat_mode(), RepeatMode::One);
+
+        Ok(())
+    }
+
+    #[test]
+    fn repeat_one_skips_to_the_next_track_and_wraps() -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(2, 0)?;
+        queue.set_repeat(RepeatMode::One);
+
+        let next = queue
+            .advance(Advance::Skip)
+            .map(|track| track.title.clone());
+        assert_eq!(next.as_deref(), Some("track-1"));
+
+        let wrapped = queue
+            .advance(Advance::Skip)
+            .map(|track| track.title.clone());
+        assert_eq!(wrapped.as_deref(), Some("track-0"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn previous_restarts_the_track_after_the_threshold() -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(3, 1)?;
+
+        assert_eq!(
+            queue.previous(PREVIOUS_RESTART_THRESHOLD),
+            Some(Previous::RestartCurrent)
+        );
+        assert_eq!(current_title(&queue), Some("track-1"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn previous_moves_back_before_the_threshold() -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(3, 1)?;
+        let elapsed = PREVIOUS_RESTART_THRESHOLD.saturating_sub(Duration::from_millis(1));
+
+        assert_eq!(queue.previous(elapsed), Some(Previous::Moved));
+        assert_eq!(current_title(&queue), Some("track-0"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn previous_at_the_first_track_restarts_it_without_repeat()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(3, 0)?;
+
+        assert_eq!(
+            queue.previous(Duration::ZERO),
+            Some(Previous::RestartCurrent)
+        );
+        assert_eq!(current_title(&queue), Some("track-0"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn previous_at_the_first_track_wraps_to_the_last_with_repeat_all()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(3, 0)?;
+        queue.set_repeat(RepeatMode::All);
+
+        assert_eq!(queue.previous(Duration::ZERO), Some(Previous::Moved));
+        assert_eq!(current_title(&queue), Some("track-2"));
+
+        Ok(())
+    }
+}
