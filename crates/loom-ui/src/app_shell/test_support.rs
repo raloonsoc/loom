@@ -11,10 +11,10 @@ use std::time::Duration;
 use loom_audio::{Command, EngineError};
 use loom_cache::CacheError;
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, CoverArtId, Credentials, PlaybackEvent, Server, ServerId,
-    ServerUrl, Settings, Track, TrackId,
+    Album, AlbumDetail, AlbumId, CoverArtId, Credentials, Favorite, PlaybackEvent, Server,
+    ServerId, ServerUrl, Settings, Track, TrackId,
 };
-use loom_subsonic::{Page, SubsonicError};
+use loom_subsonic::{ErrorCode, Page, StarTarget, SubsonicError};
 
 use super::album_detail::AlbumPage;
 use super::album_grid::card_id;
@@ -37,6 +37,7 @@ pub(super) const TRACKS_PER_ALBUM: usize = 5;
 pub(super) const FIRST_ALBUM_TITLE: &str = "Album 00000";
 pub(super) const FEATURING_TRACK: usize = 1;
 pub(super) const FEATURED_ARTIST: &str = "Guest";
+pub(super) const STARRED_TRACK: usize = 3;
 const TRACK_SECONDS: u64 = 180;
 const ONE_PIXEL_PNG: &[u8] = &[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
@@ -46,9 +47,18 @@ const ONE_PIXEL_PNG: &[u8] = &[
     0x42, 0x60, 0x82,
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum FavoriteReplies {
+    #[default]
+    Accept,
+    Reject,
+}
+
 pub(super) struct FakeLibrary {
     album_count: usize,
     cover_fetches: Mutex<HashMap<CoverArtId, usize>>,
+    favorite_replies: FavoriteReplies,
+    favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
 }
 
 impl FakeLibrary {
@@ -56,7 +66,23 @@ impl FakeLibrary {
         Self {
             album_count,
             cover_fetches: Mutex::new(HashMap::new()),
+            favorite_replies: FavoriteReplies::Accept,
+            favorite_changes: Mutex::default(),
         }
+    }
+
+    pub(super) fn rejecting_favorites() -> Self {
+        Self {
+            favorite_replies: FavoriteReplies::Reject,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn favorite_changes(&self) -> Vec<(StarTarget, Favorite)> {
+        self.favorite_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub(super) fn cover_fetches(&self) -> HashMap<CoverArtId, usize> {
@@ -86,6 +112,11 @@ impl FakeLibrary {
                     genre: None,
                     duration: Some(Duration::from_secs(TRACK_SECONDS)),
                     cover_art: None,
+                    favorite: if number == STARRED_TRACK {
+                        Favorite::Starred
+                    } else {
+                        Favorite::Unstarred
+                    },
                 })
             })
             .collect()
@@ -102,6 +133,7 @@ impl FakeLibrary {
             track_count: None,
             duration: None,
             cover_art: Some(CoverArtId::try_from(format!("cover-{index}"))?),
+            favorite: Favorite::Unstarred,
         })
     }
 }
@@ -146,6 +178,20 @@ impl MusicLibrary for FakeLibrary {
             .or_default() += 1;
 
         Ok(ONE_PIXEL_PNG.to_vec())
+    }
+
+    fn set_favorite(&self, target: &StarTarget, favorite: Favorite) -> Result<(), SubsonicError> {
+        self.favorite_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((target.clone(), favorite));
+        match self.favorite_replies {
+            FavoriteReplies::Accept => Ok(()),
+            FavoriteReplies::Reject => Err(SubsonicError::Server {
+                code: ErrorCode::NotAuthorized,
+                message: None,
+            }),
+        }
     }
 }
 

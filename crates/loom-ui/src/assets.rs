@@ -53,6 +53,8 @@ icons! {
     Expand => "arrow-up-01.svg",
     Collapse => "arrow-down-01.svg",
     Clock => "clock-01.svg",
+    Heart => "favourite.svg",
+    HeartFilled => "favourite-filled.svg",
 }
 
 pub(crate) const LOGO_PATH: &str = "loom-brand/loom-logo.svg";

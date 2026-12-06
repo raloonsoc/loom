@@ -7,8 +7,9 @@ use gpui_kit::{
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
     Window, div, px,
 };
-use loom_domain::{AlbumDetail, AlbumId, CoverArtId, Track};
+use loom_domain::{AlbumDetail, AlbumId, CoverArtId, Favorite, Track};
 
+mod favorites;
 mod header;
 mod title;
 mod tracks;
@@ -17,6 +18,7 @@ use super::cover_cache::CoverCache;
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
+use favorites::heart_icon;
 use title::split_featuring;
 #[cfg(test)]
 pub(super) use tracks::track_id;
@@ -47,6 +49,8 @@ struct TrackRow {
 }
 
 struct LoadedAlbum {
+    id: AlbumId,
+    favorite: Favorite,
     title: SharedString,
     artist: Option<SharedString>,
     details: SharedString,
@@ -81,6 +85,8 @@ impl From<AlbumDetail> for LoadedAlbum {
             .collect();
 
         Self {
+            id: detail.album.id.clone(),
+            favorite: detail.album.favorite,
             title: detail.album.name.clone().into(),
             artist: detail.album.artist.clone().map(SharedString::from),
             details: details(&detail).into(),
@@ -99,6 +105,7 @@ enum AlbumState {
 
 pub(super) struct AlbumPage {
     state: AlbumState,
+    library: Arc<dyn MusicLibrary>,
     covers: Entity<CoverCache>,
     player: Option<Entity<PlayerBar>>,
     filter: Entity<InputState>,
@@ -118,8 +125,9 @@ impl AlbumPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let loader = Arc::clone(&library);
         let loading = cx.spawn(async move |page, cx| {
-            let result = cx.background_spawn(async move { library.album(&id) }).await;
+            let result = cx.background_spawn(async move { loader.album(&id) }).await;
             let state = match result {
                 Ok(detail) => AlbumState::Ready(detail.into()),
                 Err(error) => {
@@ -158,6 +166,7 @@ impl AlbumPage {
 
         Self {
             state: AlbumState::Loading,
+            library,
             covers,
             player,
             filter,

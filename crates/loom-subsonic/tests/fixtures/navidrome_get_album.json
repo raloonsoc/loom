@@ -17,6 +17,7 @@
       "created": "2024-01-15T10:30:00Z",
       "year": 1971,
       "genre": "Folk",
+      "starred": "2026-11-02T18:04:11Z",
       "song": [
         {
           "id": "tr-all-i-want",
@@ -36,6 +37,7 @@
           "bitRate": 900,
           "path": "Joni Mitchell/Blue/01 All I Want.flac",
           "playCount": 7,
+          "starred": "2026-11-03T09:12:45Z",
           "discNumber": 1,
           "created": "2024-01-15T10:30:00Z",
           "albumId": "al-blue",

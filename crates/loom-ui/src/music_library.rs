@@ -1,7 +1,7 @@
 use std::num::NonZeroU32;
 
-use loom_domain::{Album, AlbumDetail, AlbumId, CoverArtId};
-use loom_subsonic::{AlbumListType, Page, SubsonicClient, SubsonicError};
+use loom_domain::{Album, AlbumDetail, AlbumId, CoverArtId, Favorite};
+use loom_subsonic::{AlbumListType, Page, StarTarget, SubsonicClient, SubsonicError};
 
 pub trait MusicLibrary: Send + Sync {
     /// # Errors
@@ -18,6 +18,11 @@ pub trait MusicLibrary: Send + Sync {
     ///
     /// Returns [`SubsonicError`] when the cover art cannot be fetched.
     fn cover_art(&self, id: &CoverArtId, size: NonZeroU32) -> Result<Vec<u8>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not record the change.
+    fn set_favorite(&self, target: &StarTarget, favorite: Favorite) -> Result<(), SubsonicError>;
 }
 
 impl MusicLibrary for SubsonicClient {
@@ -31,5 +36,9 @@ impl MusicLibrary for SubsonicClient {
 
     fn cover_art(&self, id: &CoverArtId, size: NonZeroU32) -> Result<Vec<u8>, SubsonicError> {
         SubsonicClient::cover_art(self, id, Some(size))
+    }
+
+    fn set_favorite(&self, target: &StarTarget, favorite: Favorite) -> Result<(), SubsonicError> {
+        SubsonicClient::set_favorite(self, target, favorite)
     }
 }

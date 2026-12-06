@@ -1,5 +1,8 @@
+mod annotation;
 mod browse;
 mod media;
+
+pub use annotation::StarTarget;
 
 use loom_domain::{AuthenticatedUrl, Credentials, ServerCapabilities, ServerUrl};
 use serde::Deserialize;

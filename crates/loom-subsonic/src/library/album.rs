@@ -2,8 +2,9 @@ use std::time::Duration;
 
 use loom_domain::{Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Track, TrackId};
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 
-use super::AlbumHeader;
+use super::{AlbumHeader, favorite};
 use crate::SubsonicError;
 
 #[derive(Debug, Deserialize)]
@@ -35,6 +36,7 @@ struct SongPayload {
     genre: Option<String>,
     duration: Option<u64>,
     cover_art: Option<String>,
+    starred: Option<IgnoredAny>,
 }
 
 impl AlbumDetailPayload {
@@ -67,6 +69,7 @@ impl TryFrom<SongPayload> for Track {
             genre: payload.genre,
             duration: payload.duration.map(Duration::from_secs),
             cover_art: payload.cover_art.map(CoverArtId::try_from).transpose()?,
+            favorite: favorite(payload.starred.as_ref()),
         })
     }
 }
@@ -75,7 +78,9 @@ impl TryFrom<SongPayload> for Track {
 mod tests {
     use std::time::Duration;
 
-    use loom_domain::{Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Track, TrackId};
+    use loom_domain::{
+        Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Favorite, Track, TrackId,
+    };
 
     use super::AlbumDetailPayload;
     use crate::{SubsonicError, parse_response};
@@ -103,6 +108,7 @@ mod tests {
                 track_count: Some(2),
                 duration: Some(Duration::from_secs(386)),
                 cover_art: Some(CoverArtId::try_from("al-blue")?),
+                favorite: Favorite::Starred,
             }
         );
         assert_eq!(
@@ -121,6 +127,7 @@ mod tests {
                     genre: Some("Folk".to_owned()),
                     duration: Some(Duration::from_secs(203)),
                     cover_art: Some(CoverArtId::try_from("al-blue")?),
+                    favorite: Favorite::Starred,
                 },
                 Track {
                     id: TrackId::try_from("tr-a-case-of-you")?,
@@ -135,6 +142,7 @@ mod tests {
                     genre: Some("Folk".to_owned()),
                     duration: Some(Duration::from_secs(183)),
                     cover_art: Some(CoverArtId::try_from("al-blue")?),
+                    favorite: Favorite::Unstarred,
                 },
             ]
         );
@@ -150,6 +158,8 @@ mod tests {
         assert_eq!(detail.album.year, None);
         assert_eq!(detail.album.genre, None);
         assert_eq!(detail.album.cover_art, None);
+        assert_eq!(detail.album.favorite, Favorite::Unstarred);
+        assert_eq!(detail.tracks[0].favorite, Favorite::Unstarred);
         assert_eq!(detail.tracks.len(), 2);
         assert_eq!(detail.tracks[0].track_number, None);
         assert_eq!(detail.tracks[0].disc_number, None);

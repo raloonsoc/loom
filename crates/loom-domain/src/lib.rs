@@ -16,7 +16,7 @@ pub use authenticated_url::AuthenticatedUrl;
 pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtension};
 pub use credentials::Credentials;
 pub use id::{AlbumId, ArtistId, CoverArtId, IdError, PlaylistId, ServerId, TrackId};
-pub use library::{Album, AlbumDetail, Artist, Track};
+pub use library::{Album, AlbumDetail, Artist, Favorite, Track};
 pub use playback::{PlaybackEvent, PlaybackState, TrackFailure};
 pub use queue::{
     Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, RepeatMode,
