@@ -15,10 +15,13 @@ mod title;
 mod tracks;
 
 use super::cover_cache::CoverCache;
+use super::favorite_sync::{FavoriteChanged, FavoriteSync};
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
 use favorites::heart_icon;
+#[cfg(test)]
+pub(super) use header::ALBUM_HEART_ID;
 use title::split_featuring;
 #[cfg(test)]
 pub(super) use tracks::track_id;
@@ -107,8 +110,8 @@ enum AlbumState {
 
 pub(super) struct AlbumPage {
     state: AlbumState,
-    library: Arc<dyn MusicLibrary>,
     covers: Entity<CoverCache>,
+    favorites: Entity<FavoriteSync>,
     player: Option<Entity<PlayerBar>>,
     filter: Entity<InputState>,
     visible: Vec<usize>,
@@ -121,13 +124,14 @@ pub(super) struct AlbumPage {
 impl AlbumPage {
     pub(super) fn new(
         id: AlbumId,
-        library: Arc<dyn MusicLibrary>,
+        library: &Arc<dyn MusicLibrary>,
         covers: Entity<CoverCache>,
+        favorites: Entity<FavoriteSync>,
         player: Option<Entity<PlayerBar>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let loader = Arc::clone(&library);
+        let loader = Arc::clone(library);
         let loading = cx.spawn(async move |page, cx| {
             let album_loader = Arc::clone(&loader);
             let result = cx
@@ -176,6 +180,9 @@ impl AlbumPage {
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder(FILTER_PLACEHOLDER));
         let mut subscriptions = vec![
             cx.observe(&covers, |_, _, cx| cx.notify()),
+            cx.subscribe(&favorites, |page, _, change: &FavoriteChanged, cx| {
+                page.apply_favorite(change, cx);
+            }),
             cx.subscribe(&filter, |page, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     page.refresh_visible(cx);
@@ -194,8 +201,8 @@ impl AlbumPage {
 
         Self {
             state: AlbumState::Loading,
-            library,
             covers,
+            favorites,
             player,
             filter,
             visible: Vec::new(),

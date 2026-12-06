@@ -6,17 +6,20 @@ use gpui_kit::{
     AnyElement, App, AppContext, Context, Div, Entity, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Subscription, Window, div, px,
 };
-use loom_domain::{AlbumId, ArtistId, MediaControlRequest, Server, Settings};
+use loom_domain::{MediaControlRequest, Server, Settings};
 
 use super::album_detail::AlbumPage;
 use super::album_grid::{AlbumGrid, OpenAlbum};
+use super::album_tile::OpenArtist;
 use super::artist_page::ArtistPage;
 use super::cover_cache::CoverCache;
+use super::favorite_sync::FavoriteSync;
+use super::favorites::FavoritesView;
 use super::media_bridge::MediaBridge;
 use super::player_bar::{
     MediaChanged, ModesChanged, PlayerBar, PlayerPreferences, Sheet, SheetChanged,
 };
-use super::search::{OpenArtist, SearchView};
+use super::search::SearchView;
 use super::sidebar::LibraryView;
 use super::{AppShell, Page, Screen};
 use crate::music_library::MusicLibrary;
@@ -33,15 +36,18 @@ const BODY_SIZE: f32 = 14.0;
 const PLAYER_BAR_INSET: f32 = 16.0;
 
 pub(super) struct Browser {
-    library: Arc<dyn MusicLibrary>,
-    covers: Entity<CoverCache>,
+    pub(super) library: Arc<dyn MusicLibrary>,
+    pub(super) covers: Entity<CoverCache>,
     pub(super) player_bar: Option<Entity<PlayerBar>>,
     pub(super) grid: Entity<AlbumGrid>,
     pub(super) album: Option<(Entity<AlbumPage>, Subscription)>,
     pub(super) artist: Option<(Entity<ArtistPage>, [Subscription; 2])>,
     pub(super) search: Entity<SearchView>,
+    pub(super) favorites: Entity<FavoritesView>,
+    pub(super) favorite_sync: Entity<FavoriteSync>,
     _album_opened: Subscription,
     _search_events: [Subscription; 3],
+    _favorites_events: [Subscription; 2],
     _modes_changed: Option<Subscription>,
     _sheet_changed: Option<Subscription>,
     _media_requests: Option<Subscription>,
@@ -119,17 +125,88 @@ impl LibraryContent {
         let album_opened = cx.subscribe_in(&grid, window, |shell, _, OpenAlbum(id), window, cx| {
             shell.open_album(id.clone(), window, cx);
         });
+        let favorite_sync = cx.new(|_| FavoriteSync::new(Arc::clone(&library)));
+        let (favorites, favorites_events) = Self::favorites(
+            &library,
+            &covers,
+            &favorite_sync,
+            player_bar.as_ref(),
+            window,
+            cx,
+        );
+        let (search, search_events) =
+            Self::search(&library, &covers, player_bar.as_ref(), window, cx);
+
+        Self::Ready(Box::new(Browser {
+            library,
+            covers,
+            player_bar,
+            grid,
+            album: None,
+            artist: None,
+            search,
+            favorites,
+            favorite_sync,
+            _album_opened: album_opened,
+            _search_events: search_events,
+            _favorites_events: favorites_events,
+            _modes_changed: modes_changed,
+            _sheet_changed: sheet_changed,
+            _media_requests: media_requests,
+            _media_changed: media_changed,
+        }))
+    }
+
+    fn favorites(
+        library: &Arc<dyn MusicLibrary>,
+        covers: &Entity<CoverCache>,
+        favorite_sync: &Entity<FavoriteSync>,
+        player_bar: Option<&Entity<PlayerBar>>,
+        window: &Window,
+        cx: &mut Context<AppShell>,
+    ) -> (Entity<FavoritesView>, [Subscription; 2]) {
+        let favorites = cx.new(|cx| {
+            FavoritesView::new(
+                Arc::clone(library),
+                covers.clone(),
+                favorite_sync,
+                player_bar.cloned(),
+                cx,
+            )
+        });
+        let events = [
+            cx.subscribe_in(&favorites, window, |shell, _, OpenAlbum(id), window, cx| {
+                shell.open_album(id.clone(), window, cx);
+            }),
+            cx.subscribe_in(
+                &favorites,
+                window,
+                |shell, _, OpenArtist(id), window, cx| {
+                    shell.open_artist(id.clone(), window, cx);
+                },
+            ),
+        ];
+        (favorites, events)
+    }
+
+    fn search(
+        library: &Arc<dyn MusicLibrary>,
+        covers: &Entity<CoverCache>,
+        player_bar: Option<&Entity<PlayerBar>>,
+        window: &mut Window,
+        cx: &mut Context<AppShell>,
+    ) -> (Entity<SearchView>, [Subscription; 3]) {
         let search = cx.new(|cx| {
             SearchView::new(
-                Arc::clone(&library),
+                Arc::clone(library),
                 covers.clone(),
-                player_bar.clone(),
+                player_bar.cloned(),
                 window,
                 cx,
             )
         });
         let search_input = search.read(cx).input.clone();
-        let search_events = [
+        let events = [
             cx.subscribe_in(&search, window, |shell, _, OpenAlbum(id), window, cx| {
                 shell.open_album(id.clone(), window, cx);
             }),
@@ -142,22 +219,7 @@ impl LibraryContent {
                 }
             }),
         ];
-
-        Self::Ready(Box::new(Browser {
-            library,
-            covers,
-            player_bar,
-            grid,
-            album: None,
-            artist: None,
-            search,
-            _album_opened: album_opened,
-            _search_events: search_events,
-            _modes_changed: modes_changed,
-            _sheet_changed: sheet_changed,
-            _media_requests: media_requests,
-            _media_changed: media_changed,
-        }))
+        (search, events)
     }
 }
 
@@ -182,126 +244,6 @@ impl AppShell {
             }
         })
         .detach();
-    }
-
-    fn open_album(&mut self, id: AlbumId, window: &mut Window, cx: &mut Context<Self>) {
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &mut self.screen
-        else {
-            return;
-        };
-        let (library, covers, player) = (
-            Arc::clone(&browser.library),
-            browser.covers.clone(),
-            browser.player_bar.clone(),
-        );
-        let page = cx.new(|cx| AlbumPage::new(id, library, covers, player, window, cx));
-        let observed = cx.observe(&page, |_, _, cx| cx.notify());
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &mut self.screen
-        else {
-            return;
-        };
-        browser.album = Some((page, observed));
-        cx.notify();
-    }
-
-    fn open_artist(&mut self, id: ArtistId, window: &Window, cx: &mut Context<Self>) {
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &mut self.screen
-        else {
-            return;
-        };
-        let (library, covers) = (Arc::clone(&browser.library), browser.covers.clone());
-        let page = cx.new(|cx| ArtistPage::new(id, library, covers, cx));
-        let subscriptions = [
-            cx.observe(&page, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&page, window, |shell, _, OpenAlbum(id), window, cx| {
-                shell.open_album(id.clone(), window, cx);
-            }),
-        ];
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &mut self.screen
-        else {
-            return;
-        };
-        browser.album = None;
-        browser.artist = Some((page, subscriptions));
-        cx.notify();
-    }
-
-    pub(super) fn collapse_now_playing(&self, cx: &mut Context<Self>) {
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &self.screen
-        else {
-            return;
-        };
-        if let Some(bar) = &browser.player_bar {
-            bar.update(cx, PlayerBar::collapse);
-        }
-    }
-
-    pub(super) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &self.screen
-        else {
-            return;
-        };
-        let input = browser.search.read(cx).input.clone();
-        self.show_view(LibraryView::Search, cx);
-        input.update(cx, |input, cx| input.focus(window, cx));
-    }
-
-    pub(super) fn move_search_highlight(&self, step: isize, cx: &mut Context<Self>) {
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &self.screen
-        else {
-            return;
-        };
-        browser
-            .search
-            .update(cx, |search, cx| search.move_highlight(step, cx));
-    }
-
-    pub(super) fn close_detail(&mut self, cx: &mut Context<Self>) {
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &mut self.screen
-        else {
-            return;
-        };
-        if browser.album.take().is_none() {
-            browser.artist = None;
-        }
-        cx.notify();
-    }
-
-    pub(super) fn close_details(&mut self, cx: &mut Context<Self>) {
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &mut self.screen
-        else {
-            return;
-        };
-        browser.album = None;
-        browser.artist = None;
-        cx.notify();
     }
 
     fn finish_resume(
@@ -397,14 +339,18 @@ impl AppShell {
             (LibraryView::Search, LibraryContent::Ready(browser)) => {
                 browser.search.clone().into_any_element()
             }
-            (LibraryView::Albums | LibraryView::Search, LibraryContent::Connecting) => {
-                Self::render_placeholder(
-                    view,
-                    format!("{CONNECTING_LABEL} {}…", server.url.as_str()).into(),
-                    false,
-                    cx,
-                )
+            (LibraryView::Favorites, LibraryContent::Ready(browser)) => {
+                browser.favorites.clone().into_any_element()
             }
+            (
+                LibraryView::Albums | LibraryView::Search | LibraryView::Favorites,
+                LibraryContent::Connecting,
+            ) => Self::render_placeholder(
+                view,
+                format!("{CONNECTING_LABEL} {}…", server.url.as_str()).into(),
+                false,
+                cx,
+            ),
             (_, LibraryContent::Failed(error)) => {
                 Self::render_placeholder(view, error.to_string().into(), true, cx)
             }

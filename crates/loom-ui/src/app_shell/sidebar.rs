@@ -38,16 +38,18 @@ pub(super) enum LibraryView {
     #[default]
     Albums,
     Artists,
+    Favorites,
     Search,
 }
 
 impl LibraryView {
-    const ALL: [Self; 2] = [Self::Albums, Self::Artists];
+    const ALL: [Self; 3] = [Self::Albums, Self::Artists, Self::Favorites];
 
     pub(super) const fn label(self) -> &'static str {
         match self {
             Self::Albums => "Albums",
             Self::Artists => "Artists",
+            Self::Favorites => "Favorites",
             Self::Search => "Search",
         }
     }
@@ -56,6 +58,7 @@ impl LibraryView {
         match self {
             Self::Albums => IconName::Album,
             Self::Artists => IconName::Artist,
+            Self::Favorites => IconName::Heart,
             Self::Search => IconName::Search,
         }
     }
@@ -64,6 +67,7 @@ impl LibraryView {
         match self {
             Self::Albums => "sidebar-albums",
             Self::Artists => "sidebar-artists",
+            Self::Favorites => "sidebar-favorites",
             Self::Search => SEARCH_FIELD_ID,
         }
     }
@@ -87,6 +91,9 @@ impl AppShell {
         self.collapse_now_playing(cx);
         if !unchanged || view != LibraryView::Search {
             self.close_details(cx);
+        }
+        if view == LibraryView::Favorites {
+            self.reload_favorites(cx);
         }
         cx.notify();
     }

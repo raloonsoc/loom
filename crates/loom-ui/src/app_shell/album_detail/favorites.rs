@@ -1,10 +1,9 @@
-use std::sync::Arc;
-
-use gpui_kit::{AppContext, Context};
+use gpui_kit::Context;
 use loom_domain::Favorite;
 use loom_subsonic::StarTarget;
 
 use super::{AlbumPage, AlbumState};
+use crate::app_shell::favorite_sync::FavoriteChanged;
 use crate::assets::IconName;
 
 pub(super) const fn heart_icon(favorite: Favorite) -> IconName {
@@ -15,58 +14,33 @@ pub(super) const fn heart_icon(favorite: Favorite) -> IconName {
 }
 
 impl AlbumPage {
-    pub(super) fn toggle_track_favorite(&mut self, index: usize, cx: &mut Context<Self>) {
+    pub(super) fn toggle_track_favorite(&self, index: usize, cx: &mut Context<Self>) {
+        let AlbumState::Ready(album) = &self.state else {
+            return;
+        };
+        let Some(track) = album.tracks.get(index) else {
+            return;
+        };
+        let (target, favorite) = (StarTarget::Track(track.id.clone()), !track.favorite);
+        self.favorites
+            .update(cx, |favorites, cx| favorites.set(target, favorite, cx));
+    }
+
+    pub(super) fn toggle_album_favorite(&self, cx: &mut Context<Self>) {
+        let AlbumState::Ready(album) = &self.state else {
+            return;
+        };
+        let (target, favorite) = (StarTarget::Album(album.id.clone()), !album.favorite);
+        self.favorites
+            .update(cx, |favorites, cx| favorites.set(target, favorite, cx));
+    }
+
+    pub(super) fn apply_favorite(&mut self, change: &FavoriteChanged, cx: &mut Context<Self>) {
         let AlbumState::Ready(album) = &mut self.state else {
             return;
         };
-        let Some(track) = album.tracks.get_mut(index) else {
-            return;
-        };
-        track.favorite = !track.favorite;
-        let (target, favorite) = (StarTarget::Track(track.id.clone()), track.favorite);
-        self.sync_favorite(target, favorite, cx);
-    }
-
-    pub(super) fn toggle_album_favorite(&mut self, cx: &mut Context<Self>) {
-        let AlbumState::Ready(album) = &mut self.state else {
-            return;
-        };
-        album.favorite = !album.favorite;
-        let (target, favorite) = (StarTarget::Album(album.id.clone()), album.favorite);
-        self.sync_favorite(target, favorite, cx);
-    }
-
-    fn sync_favorite(&self, target: StarTarget, favorite: Favorite, cx: &mut Context<Self>) {
-        cx.notify();
-        let library = Arc::clone(&self.library);
-        cx.spawn(async move |page, cx| {
-            let sent = target.clone();
-            let result = cx
-                .background_spawn(async move { library.set_favorite(&sent, favorite) })
-                .await;
-            let Err(error) = result else {
-                return;
-            };
-            tracing::warn!(%error, "the server did not record the favorite");
-            if page
-                .update(cx, |page, cx| page.restore_favorite(&target, !favorite, cx))
-                .is_err()
-            {
-                tracing::debug!("the album page closed before the favorite was restored");
-            }
-        })
-        .detach();
-    }
-
-    fn restore_favorite(
-        &mut self,
-        target: &StarTarget,
-        favorite: Favorite,
-        cx: &mut Context<Self>,
-    ) {
-        let AlbumState::Ready(album) = &mut self.state else {
-            return;
-        };
+        let FavoriteChanged { target, favorite } = change;
+        let favorite = *favorite;
         match target {
             StarTarget::Album(id) if *id == album.id => album.favorite = favorite,
             StarTarget::Track(id) => album
@@ -85,8 +59,8 @@ mod tests {
     use std::sync::Arc;
 
     use gpui_kit as gpui;
-    use gpui_kit::TestAppContext;
     use gpui_kit::test::TestWindowExt;
+    use gpui_kit::{AppContext, TestAppContext};
     use loom_domain::{AlbumId, TrackId};
 
     use super::*;

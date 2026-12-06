@@ -4,18 +4,18 @@ use std::time::Duration;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Task, Window, div, px,
+    IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Task,
+    Window, div, px,
 };
-use loom_domain::{Album, AlbumId, Artist, ArtistId, LibraryItems, SearchQuery};
+use loom_domain::{Album, Artist, LibraryItems, SearchQuery};
 use loom_subsonic::{Page, PageError, SearchPages, SubsonicError};
 
 use super::album_grid::OpenAlbum;
-use super::album_tile::{Tile, TileShape, render_tile};
+use super::album_tile::{AlbumSubtitle, OpenArtist, render_album_tiles, render_artist_tiles};
 use super::cover_cache::CoverCache;
+use super::page_section::{render_section, render_status};
 use super::player_bar::PlayerBar;
 use super::track_table::TrackTable;
-use crate::assets::IconName;
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
 
@@ -34,7 +34,6 @@ const NO_RESULTS_PREFIX: &str = "No results for";
 const ARTISTS_HEADING: &str = "Artists";
 const ALBUMS_HEADING: &str = "Albums";
 const SONGS_HEADING: &str = "Songs";
-const ALBUM_COUNT_SUFFIX: &str = "albums";
 
 const ARTIST_RESULTS: u16 = 12;
 const ALBUM_RESULTS: u16 = 24;
@@ -43,14 +42,7 @@ const TRACK_RESULTS: u16 = 50;
 const PAGE_PADDING: f32 = 40.0;
 const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const TITLE_SIZE: f32 = 32.0;
-const STATUS_SIZE: f32 = 15.0;
-const HEADING_SIZE: f32 = 18.0;
 const SECTION_GAP: f32 = 32.0;
-const HEADING_GAP: f32 = 12.0;
-const TILE_WIDTH: f32 = 160.0;
-const TILE_GAP: f32 = 20.0;
-
-pub(super) struct OpenArtist(pub(super) ArtistId);
 
 enum SearchState {
     Idle,
@@ -204,111 +196,11 @@ impl SearchView {
             .update(cx, |tracks, cx| tracks.move_highlight(step, cx));
     }
 
-    fn render_status(message: SharedString, cx: &App) -> AnyElement {
-        div()
-            .text_size(px(STATUS_SIZE))
-            .text_color(palette(cx).muted_text)
-            .child(message)
-            .into_any_element()
-    }
-
-    fn render_section(heading: &'static str, body: impl IntoElement) -> AnyElement {
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(HEADING_GAP))
-            .child(
-                div()
-                    .text_size(px(HEADING_SIZE))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(heading),
-            )
-            .child(body)
-            .into_any_element()
-    }
-
-    fn render_artists(&self, artists: &[Artist], cx: &mut Context<Self>) -> AnyElement {
-        let tiles = artists
-            .iter()
-            .enumerate()
-            .map(|(position, artist)| {
-                let cover = artist
-                    .cover_art
-                    .as_ref()
-                    .and_then(|id| self.covers.update(cx, |covers, cx| covers.cover(id, cx)));
-                let id = artist.id.clone();
-                let view = cx.entity().downgrade();
-                render_tile(
-                    Tile {
-                        id: (ARTIST_TILE_PREFIX, position).into(),
-                        name: artist.name.clone().into(),
-                        subtitle: artist
-                            .album_count
-                            .map_or_else(String::new, |count| {
-                                format!("{count} {ALBUM_COUNT_SUFFIX}")
-                            })
-                            .into(),
-                        cover,
-                        placeholder: IconName::Artist,
-                        shape: TileShape::Round,
-                    },
-                    px(TILE_WIDTH),
-                    move |_, _, cx| {
-                        if let Some(view) = view.upgrade() {
-                            view.update(cx, |_, cx| cx.emit(OpenArtist(id.clone())));
-                        }
-                    },
-                    cx,
-                )
-            })
-            .collect::<Vec<_>>();
-        Self::render_section(
-            ARTISTS_HEADING,
-            div().flex().flex_wrap().gap(px(TILE_GAP)).children(tiles),
-        )
-    }
-
-    fn render_albums(&self, albums: &[Album], cx: &mut Context<Self>) -> AnyElement {
-        let tiles = albums
-            .iter()
-            .enumerate()
-            .map(|(position, album)| {
-                let cover = album
-                    .cover_art
-                    .as_ref()
-                    .and_then(|id| self.covers.update(cx, |covers, cx| covers.cover(id, cx)));
-                let id: AlbumId = album.id.clone();
-                let view = cx.entity().downgrade();
-                render_tile(
-                    Tile {
-                        id: (ALBUM_TILE_PREFIX, position).into(),
-                        name: album.name.clone().into(),
-                        subtitle: album.artist.clone().unwrap_or_default().into(),
-                        cover,
-                        placeholder: IconName::Album,
-                        shape: TileShape::Square,
-                    },
-                    px(TILE_WIDTH),
-                    move |_, _, cx| {
-                        if let Some(view) = view.upgrade() {
-                            view.update(cx, |_, cx| cx.emit(OpenAlbum(id.clone())));
-                        }
-                    },
-                    cx,
-                )
-            })
-            .collect::<Vec<_>>();
-        Self::render_section(
-            ALBUMS_HEADING,
-            div().flex().flex_wrap().gap(px(TILE_GAP)).children(tiles),
-        )
-    }
-
     fn render_results(&self, cx: &mut Context<Self>) -> AnyElement {
         let (query, artists, albums) = match &self.state {
-            SearchState::Idle => return Self::render_status(HINT.into(), cx),
-            SearchState::Searching => return Self::render_status(SEARCHING_LABEL.into(), cx),
-            SearchState::Failed => return Self::render_status(FAILED_LABEL.into(), cx),
+            SearchState::Idle => return render_status(HINT, cx),
+            SearchState::Searching => return render_status(SEARCHING_LABEL, cx),
+            SearchState::Failed => return render_status(FAILED_LABEL, cx),
             SearchState::Ready {
                 query,
                 artists,
@@ -317,17 +209,25 @@ impl SearchView {
         };
         let has_tracks = !self.tracks.read(cx).tracks().is_empty();
         if artists.is_empty() && albums.is_empty() && !has_tracks {
-            return Self::render_status(format!("{NO_RESULTS_PREFIX} “{query}”.").into(), cx);
+            return render_status(format!("{NO_RESULTS_PREFIX} “{query}”."), cx);
         }
         let mut sections = Vec::new();
         if !artists.is_empty() {
-            sections.push(self.render_artists(artists, cx));
+            let tiles = render_artist_tiles(ARTIST_TILE_PREFIX, artists, &self.covers, cx);
+            sections.push(render_section(ARTISTS_HEADING, tiles));
         }
         if !albums.is_empty() {
-            sections.push(self.render_albums(albums, cx));
+            let tiles = render_album_tiles(
+                ALBUM_TILE_PREFIX,
+                albums,
+                AlbumSubtitle::Artist,
+                &self.covers,
+                cx,
+            );
+            sections.push(render_section(ALBUMS_HEADING, tiles));
         }
         if has_tracks {
-            sections.push(Self::render_section(SONGS_HEADING, self.tracks.clone()));
+            sections.push(render_section(SONGS_HEADING, self.tracks.clone()));
         }
         div()
             .flex()
