@@ -5,6 +5,7 @@ mod cover_cache;
 mod library;
 mod line_slider;
 mod player_bar;
+mod playing_mark;
 mod settings;
 mod sidebar;
 #[cfg(test)]

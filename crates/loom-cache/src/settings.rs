@@ -5,14 +5,16 @@ use crate::database::Database;
 use crate::error::{CacheError, InvalidRow};
 
 const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view, \
-     window_material, accent FROM settings WHERE id = 1";
+     window_material, accent, motion FROM settings WHERE id = 1";
 const UPSERT_SETTINGS: &str = "INSERT INTO settings \
-     (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material, accent) \
-     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
+     (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material, accent, \
+     motion) \
+     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
      ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume, \
      mode_memory = excluded.mode_memory, shuffle = excluded.shuffle, \
      repeat = excluded.repeat, start_view = excluded.start_view, \
-     window_material = excluded.window_material, accent = excluded.accent";
+     window_material = excluded.window_material, accent = excluded.accent, \
+     motion = excluded.motion";
 
 struct SettingsRow {
     theme: String,
@@ -23,6 +25,7 @@ struct SettingsRow {
     start_view: String,
     window_material: String,
     accent: String,
+    motion: String,
 }
 
 impl TryFrom<SettingsRow> for Settings {
@@ -38,6 +41,7 @@ impl TryFrom<SettingsRow> for Settings {
             start_view: row.start_view.parse()?,
             window_material: row.window_material.parse()?,
             accent: row.accent.parse()?,
+            motion: row.motion.parse()?,
         })
     }
 }
@@ -61,6 +65,7 @@ impl Database {
                     start_view: row.get(5)?,
                     window_material: row.get(6)?,
                     accent: row.get(7)?,
+                    motion: row.get(8)?,
                 })
             })
             .optional()?;
@@ -87,6 +92,7 @@ impl Database {
                 settings.start_view.to_string(),
                 settings.window_material.to_string(),
                 settings.accent.to_string(),
+                settings.motion.to_string(),
             ],
         )?;
 
@@ -99,8 +105,8 @@ mod tests {
     use std::error::Error;
 
     use loom_domain::{
-        AccentColor, HexColor, ModeMemory, RepeatMode, Settings, ShuffleMode, StartView, Theme,
-        Volume, WindowMaterial,
+        AccentColor, HexColor, ModeMemory, MotionPreference, RepeatMode, Settings, ShuffleMode,
+        StartView, Theme, Volume, WindowMaterial,
     };
     use rusqlite::Connection;
 
@@ -131,6 +137,7 @@ mod tests {
             start_view: StartView::Artists,
             window_material: WindowMaterial::Mica,
             accent: AccentColor::Custom("#ff00aa".parse::<HexColor>()?),
+            motion: MotionPreference::Always,
         })
     }
 
@@ -218,6 +225,7 @@ mod tests {
 
         assert_eq!(settings.theme, Theme::Dark);
         assert_eq!(settings.accent, AccentColor::Theme);
+        assert_eq!(settings.motion, MotionPreference::System);
 
         Ok(())
     }

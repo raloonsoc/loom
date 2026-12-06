@@ -9,10 +9,11 @@ mod shortcuts;
 
 use std::sync::Arc;
 
+use gpui_kit::base::{ReduceMotionPreference, set_reduce_motion_preference};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task, Window, WindowAppearance};
-use loom_domain::{ModeMemory, Settings};
+use loom_domain::{ModeMemory, MotionPreference, Settings};
 
 use self::accent::custom_accent_field;
 use super::connect_server::ConnectForm;
@@ -130,6 +131,16 @@ pub(super) fn apply_look(
 ) {
     let appearance = apply_palette(settings, system, cx);
     apply_material(window, settings.window_material, appearance.is_dark());
+    apply_motion(settings.motion, cx);
+}
+
+fn apply_motion(motion: MotionPreference, cx: &mut App) {
+    let preference = match motion {
+        MotionPreference::System => ReduceMotionPreference::System,
+        MotionPreference::Always => ReduceMotionPreference::Allow,
+        MotionPreference::Reduced => ReduceMotionPreference::Reduce,
+    };
+    set_reduce_motion_preference(preference, cx);
 }
 
 fn apply_palette(settings: Settings, system: WindowAppearance, cx: &mut App) -> Appearance {
@@ -266,12 +277,15 @@ mod tests {
     use gpui_kit::{AnyWindowHandle, Hsla, MouseButton, TestAppContext, WindowAppearance, point};
     use loom_audio::Command;
     use loom_domain::{
-        AccentColor, Hue, PlaybackEvent, RepeatMode, ShuffleMode, StartView, Theme, TrackId,
-        Volume, WindowMaterial,
+        AccentColor, Hue, MotionPreference, PlaybackEvent, RepeatMode, ShuffleMode, StartView,
+        Theme, TrackId, Volume, WindowMaterial,
     };
 
     use super::accent::{ACCENT_THEME_ID, CUSTOM_ACCENT_INPUT_ID, swatch_id};
-    use super::appearance::{BLURRED_MATERIAL_ID, DARK_THEME_ID, OPAQUE_MATERIAL_ID};
+    use super::appearance::{
+        ALWAYS_ANIMATE_ID, BLURRED_MATERIAL_ID, DARK_THEME_ID, OPAQUE_MATERIAL_ID,
+        REDUCED_MOTION_ID,
+    };
     use super::general::START_ON_ARTISTS_ID;
     use super::playback::{REMEMBER_MODES_ID, STARTUP_VOLUME_ID};
     use super::servers::SIGN_OUT_ID;
@@ -433,6 +447,26 @@ mod tests {
         let (monochrome, _, text, _) = accent(cx);
         assert_eq!(saved(&settings).accent, AccentColor::Theme);
         assert_eq!(monochrome, text);
+    }
+
+    #[gpui::test]
+    fn choosing_always_animates_even_when_the_system_reduces_motion(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = open(cx, &settings);
+        assert!(opened.is_some(), "the library opens");
+        let Some(opened) = opened else { return };
+        cx.update(|cx| cx.set_reduce_motion(true));
+
+        open_section(cx, &opened, SettingsSection::Appearance);
+        assert!(click(cx, opened.window, ALWAYS_ANIMATE_ID).is_some());
+
+        assert_eq!(saved(&settings).motion, MotionPreference::Always);
+        assert!(!cx.read(App::reduce_motion));
+
+        assert!(click(cx, opened.window, REDUCED_MOTION_ID).is_some());
+
+        assert_eq!(saved(&settings).motion, MotionPreference::Reduced);
+        assert!(cx.read(App::reduce_motion));
     }
 
     #[gpui::test]

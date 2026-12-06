@@ -38,6 +38,14 @@ pub enum WindowMaterial {
     Glass,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum MotionPreference {
+    #[default]
+    System,
+    Always,
+    Reduced,
+}
+
 impl WindowMaterial {
     #[must_use]
     pub const fn is_translucent(self) -> bool {
@@ -55,6 +63,7 @@ pub struct Settings {
     pub start_view: StartView,
     pub window_material: WindowMaterial,
     pub accent: AccentColor,
+    pub motion: MotionPreference,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -103,6 +112,14 @@ impl StoredName for WindowMaterial {
     ];
 }
 
+impl StoredName for MotionPreference {
+    const NAMES: &'static [(Self, &'static str)] = &[
+        (Self::System, "system"),
+        (Self::Always, "always"),
+        (Self::Reduced, "reduced"),
+    ];
+}
+
 impl StoredName for StartView {
     const NAMES: &'static [(Self, &'static str)] =
         &[(Self::Albums, "albums"), (Self::Artists, "artists")];
@@ -146,7 +163,8 @@ stored_name_conversions!(
     ModeMemory,
     ShuffleMode,
     RepeatMode,
-    WindowMaterial
+    WindowMaterial,
+    MotionPreference
 );
 
 #[cfg(test)]
@@ -175,6 +193,11 @@ mod tests {
             WindowMaterial::Mica,
             WindowMaterial::Glass,
         ]);
+        round_trips(&[
+            MotionPreference::System,
+            MotionPreference::Always,
+            MotionPreference::Reduced,
+        ]);
     }
 
     #[test]
@@ -196,5 +219,6 @@ mod tests {
         assert_eq!(settings.window_material, WindowMaterial::Opaque);
         assert!(!settings.window_material.is_translucent());
         assert_eq!(settings.accent, AccentColor::Theme);
+        assert_eq!(settings.motion, MotionPreference::System);
     }
 }

@@ -1,0 +1,1 @@
+ALTER TABLE settings ADD COLUMN motion TEXT NOT NULL DEFAULT 'system';
