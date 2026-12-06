@@ -166,7 +166,7 @@ impl AlbumPage {
                     .icon(Icon::empty().path(heart_icon(favorite).path()))
                     .on_click(cx.listener(|page, _, _, cx| page.toggle_album_favorite(cx))),
             )
-            .children(self.render_add_to_playlist(&album.id))
+            .children(self.render_more_button(cx))
     }
 }
 

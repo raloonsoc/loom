@@ -1,21 +1,20 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
-    ObjectFit, ParentElement, Pixels, Render, SharedString, StatefulInteractiveElement, Styled,
-    StyledImage, Subscription, Task, TestSupportExt, UniformListScrollHandle, Window, div, img, px,
-    svg, uniform_list,
+    MouseButton, MouseDownEvent, ObjectFit, ParentElement, Pixels, Render, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage, Subscription, Task, TestSupportExt,
+    UniformListScrollHandle, Window, div, img, px, svg, uniform_list,
 };
 use loom_domain::{Album, AlbumId, CoverArtId, PlaybackState};
 use loom_subsonic::{MAX_PAGE_SIZE, Page, SubsonicError};
 
+use super::action_menu::{ActionMenu, MenuTarget};
 use super::cover_cache::CoverCache;
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use super::playing_mark::render_playing_mark;
-use super::playlists::{Playlists, TrackSource, add_to_playlist_menu};
 use super::sidebar::SIDEBAR_WIDTH;
 use crate::assets::IconName;
 use crate::music_library::MusicLibrary;
@@ -50,6 +49,7 @@ const TOGGLE_ICON_SIZE: f32 = 11.0;
 const PLAYING_MARK_GAP: f32 = 6.0;
 
 struct AlbumCard {
+    album: Album,
     id: AlbumId,
     name: SharedString,
     artist: SharedString,
@@ -59,10 +59,11 @@ struct AlbumCard {
 impl From<Album> for AlbumCard {
     fn from(album: Album) -> Self {
         Self {
-            id: album.id,
-            name: album.name.into(),
-            artist: album.artist.unwrap_or_default().into(),
-            cover_art: album.cover_art,
+            id: album.id.clone(),
+            name: album.name.clone().into(),
+            artist: album.artist.clone().unwrap_or_default().into(),
+            cover_art: album.cover_art.clone(),
+            album,
         }
     }
 }
@@ -84,7 +85,7 @@ pub(super) struct AlbumGrid {
     covers: Entity<CoverCache>,
     pub(super) scroll: UniformListScrollHandle,
     player: Option<Entity<PlayerBar>>,
-    playlists: Entity<Playlists>,
+    menu: Entity<ActionMenu>,
     now_playing: Option<NowPlaying>,
     loading: Task<()>,
     _covers_changed: Subscription,
@@ -102,7 +103,7 @@ impl AlbumGrid {
         library: Arc<dyn MusicLibrary>,
         covers: Entity<CoverCache>,
         player: Option<Entity<PlayerBar>>,
-        playlists: Entity<Playlists>,
+        menu: Entity<ActionMenu>,
         cx: &mut Context<Self>,
     ) -> Self {
         let loading = Self::load_albums(Arc::clone(&library), cx);
@@ -122,7 +123,7 @@ impl AlbumGrid {
             covers,
             scroll: UniformListScrollHandle::new(),
             player,
-            playlists,
+            menu,
             now_playing: None,
             loading,
             _covers_changed: covers_changed,
@@ -273,7 +274,7 @@ impl AlbumGrid {
             return div().into_any_element();
         };
         let (album, name, artist) = (card.id.clone(), card.name.clone(), card.artist.clone());
-        let (playlists, source) = (self.playlists.clone(), TrackSource::Album(album.clone()));
+        let (menu, target) = (self.menu.clone(), MenuTarget::Album(card.album.clone()));
         let playing = self
             .now_playing
             .as_ref()
@@ -333,9 +334,14 @@ impl AlbumGrid {
                     .truncate()
                     .child(artist),
             )
-            .context_menu(move |menu, window, cx| {
-                add_to_playlist_menu(menu, &playlists, &source, window, cx)
-            })
+            .on_mouse_down(
+                MouseButton::Right,
+                move |event: &MouseDownEvent, window, cx| {
+                    menu.update(cx, |menu, cx| {
+                        menu.open(target.clone(), event.position, window, cx);
+                    });
+                },
+            )
             .into_any_element()
     }
 

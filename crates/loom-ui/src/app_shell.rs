@@ -1,3 +1,4 @@
+mod action_menu;
 mod album_detail;
 mod album_grid;
 mod album_tile;
@@ -6,10 +7,12 @@ mod connect_server;
 mod cover_cache;
 mod favorite_sync;
 mod favorites;
+mod glass;
 mod library;
 mod library_refresh;
 mod line_slider;
 mod media_bridge;
+mod menu_requests;
 mod navigation;
 mod page_section;
 mod player_bar;
@@ -202,6 +205,7 @@ impl Render for AppShell {
             .flex_col()
             .child(self.render_title_bar(window, cx))
             .child(div().flex_1().min_h_0().child(content))
+            .children(self.action_menu())
     }
 }
 

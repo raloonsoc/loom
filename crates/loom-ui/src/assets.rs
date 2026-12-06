@@ -58,6 +58,10 @@ icons! {
     Add => "add-01.svg",
     Delete => "delete-02.svg",
     Refresh => "refresh.svg",
+    More => "more-horizontal.svg",
+    AddToQueue => "play-list-add.svg",
+    ChevronRight => "arrow-right-01.svg",
+    ChevronLeft => "arrow-left-01.svg",
 }
 
 pub(crate) const LOGO_PATH: &str = "loom-brand/loom-logo.svg";

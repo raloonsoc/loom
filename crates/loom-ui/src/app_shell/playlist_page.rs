@@ -10,6 +10,7 @@ use gpui_kit::{
 };
 use loom_domain::{Playlist, PlaylistDetail, PlaylistId};
 
+use super::action_menu::ActionMenu;
 use super::album_tile::{TileShape, render_cover};
 use super::cover_cache::CoverCache;
 use super::page_section::render_status;
@@ -92,11 +93,12 @@ impl PlaylistPage {
         covers: Entity<CoverCache>,
         player: Option<Entity<PlayerBar>>,
         playlists: Entity<Playlists>,
+        menu: Entity<ActionMenu>,
         cx: &mut Context<Self>,
     ) -> Self {
         let tracks = cx.new(|cx| {
             TrackTable::new(TRACKS_LIST_ID, TableHeight::Fill, player, cx)
-                .with_playlists(playlists.clone(), RowEditing::Editable)
+                .with_menu(menu, RowEditing::Playlist(id.clone()))
         });
         let subscriptions = [
             cx.observe(&covers, |_, _, cx| cx.notify()),
@@ -124,7 +126,7 @@ impl PlaylistPage {
         &self.id
     }
 
-    fn edit(&self, edit: TableEdit, cx: &mut Context<Self>) {
+    pub(super) fn edit(&self, edit: TableEdit, cx: &mut Context<Self>) {
         let id = self.id.clone();
         match edit {
             TableEdit::Remove(index) => {

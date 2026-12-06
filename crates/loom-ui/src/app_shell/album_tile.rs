@@ -1,12 +1,15 @@
 use std::sync::Arc;
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, ElementId, Entity, EventEmitter, Image,
-    InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, TestSupportExt, Window, div, img, px, svg,
+    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ObjectFit, ParentElement, Pixels,
+    SharedString, StatefulInteractiveElement, Styled, StyledImage, TestSupportExt, Window, div,
+    img, px, svg,
 };
 use loom_domain::{Album, Artist, ArtistId};
 
+use super::action_menu::{ActionMenu, MenuTarget};
 use super::album_grid::OpenAlbum;
 use super::cover_cache::CoverCache;
 use crate::assets::IconName;
@@ -73,10 +76,16 @@ pub(super) fn render_cover(
     })
 }
 
+pub(super) struct TileMenu {
+    pub(super) menu: Entity<ActionMenu>,
+    pub(super) target: MenuTarget,
+}
+
 pub(super) fn render_tile(
     tile: Tile,
     width: Pixels,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    menu: Option<TileMenu>,
     cx: &App,
 ) -> AnyElement {
     div()
@@ -84,6 +93,16 @@ pub(super) fn render_tile(
         .test_support()
         .cursor_pointer()
         .on_click(on_click)
+        .when_some(menu, |tile, TileMenu { menu, target }| {
+            tile.on_mouse_down(
+                MouseButton::Right,
+                move |event: &MouseDownEvent, window, cx| {
+                    menu.update(cx, |menu, cx| {
+                        menu.open(target.clone(), event.position, window, cx);
+                    });
+                },
+            )
+        })
         .w(width)
         .flex_none()
         .flex()
@@ -127,6 +146,7 @@ pub(super) fn render_album_tiles<V: EventEmitter<OpenAlbum>>(
     albums: &[Album],
     subtitle: AlbumSubtitle,
     covers: &Entity<CoverCache>,
+    menu: Option<&Entity<ActionMenu>>,
     cx: &mut Context<V>,
 ) -> AnyElement {
     let tiles = albums
@@ -154,6 +174,10 @@ pub(super) fn render_album_tiles<V: EventEmitter<OpenAlbum>>(
                         view.update(cx, |_, cx| cx.emit(OpenAlbum(id.clone())));
                     }
                 },
+                menu.map(|menu| TileMenu {
+                    menu: menu.clone(),
+                    target: MenuTarget::Album(album.clone()),
+                }),
                 cx,
             )
         })
@@ -200,6 +224,7 @@ pub(super) fn render_artist_tiles<V: EventEmitter<OpenArtist>>(
                         view.update(cx, |_, cx| cx.emit(OpenArtist(id.clone())));
                     }
                 },
+                None,
                 cx,
             )
         })

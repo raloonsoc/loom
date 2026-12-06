@@ -6,6 +6,7 @@ use std::time::Duration;
 
 mod lyrics;
 mod media_requests;
+mod queue_edits;
 mod sheet;
 mod side_panel;
 mod up_next;
@@ -429,7 +430,7 @@ pub(super) fn volume_at(value: f32) -> Option<Volume> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use gpui_kit as gpui;
 
     use super::view::BAR_ID;
@@ -480,7 +481,7 @@ mod tests {
         cx.run_until_parked();
     }
 
-    pub(super) fn start_first_track(
+    pub(in crate::app_shell) fn start_first_track(
         cx: &mut TestAppContext,
     ) -> Option<(OpenedAlbum, Entity<PlayerBar>)> {
         start_first_track_from(cx, Arc::new(FakeConnector::default()))
@@ -508,7 +509,7 @@ mod tests {
         cx.read(|cx| bar.read(cx).position)
     }
 
-    pub(super) fn last_command(opened: &OpenedAlbum) -> Option<Command> {
+    pub(in crate::app_shell) fn last_command(opened: &OpenedAlbum) -> Option<Command> {
         opened.connector.player.commands().pop()
     }
 

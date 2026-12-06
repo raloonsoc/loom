@@ -1,20 +1,20 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, AppContext, Context, ElementId, Entity, EventEmitter, FontFeatures,
-    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, TestSupportExt, UniformListScrollHandle,
-    Window, div, px, uniform_list,
+    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point,
+    Render, SharedString, StatefulInteractiveElement, Styled, Subscription, TestSupportExt,
+    UniformListScrollHandle, Window, div, px, svg, uniform_list,
 };
-use loom_domain::Track;
+use loom_domain::{PlaylistId, Track};
 
+use super::action_menu::{ActionMenu, MenuTarget, PlaylistEntry};
 use super::album_detail::format_duration;
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use super::playing_mark::render_playing_mark;
-use super::playlists::{Playlists, TrackSource, add_to_playlist_menu};
+use crate::assets::IconName;
 use crate::theme::palette;
 
 const TABULAR_FIGURES: &str = "tnum";
@@ -27,7 +27,12 @@ const NUMBER_WIDTH: f32 = 32.0;
 const COLUMN_GAP: f32 = 16.0;
 const ROW_TEXT_SIZE: f32 = 14.0;
 const ALBUM_WIDTH_FRACTION: f32 = 0.3;
-const REMOVE_LABEL: &str = "Remove from playlist";
+pub(super) const MORE_BUTTON_ID: &str = "track-more";
+const MORE_SIZE: f32 = 28.0;
+const MORE_ICON_SIZE: f32 = 16.0;
+const MORE_RADIUS: f32 = 6.0;
+const HIDDEN: f32 = 0.0;
+const SHOWN: f32 = 1.0;
 const DRAG_PREVIEW_PADDING: f32 = 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,10 +41,10 @@ pub(super) enum TableEdit {
     Move { from: usize, to: usize },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum RowEditing {
     Locked,
-    Editable,
+    Playlist(PlaylistId),
 }
 
 #[derive(Clone)]
@@ -97,7 +102,7 @@ pub(super) struct TrackTable {
     tracks: Vec<Track>,
     rows: Vec<TableRow>,
     player: Option<Entity<PlayerBar>>,
-    playlists: Option<Entity<Playlists>>,
+    menu: Option<Entity<ActionMenu>>,
     editing: RowEditing,
     now_playing: Option<NowPlaying>,
     pub(super) highlighted: Option<usize>,
@@ -135,7 +140,7 @@ impl TrackTable {
             tracks: Vec::new(),
             rows: Vec::new(),
             player,
-            playlists: None,
+            menu: None,
             editing: RowEditing::Locked,
             now_playing,
             highlighted: None,
@@ -146,12 +151,8 @@ impl TrackTable {
     }
 
     #[must_use]
-    pub(super) fn with_playlists(
-        mut self,
-        playlists: Entity<Playlists>,
-        editing: RowEditing,
-    ) -> Self {
-        self.playlists = Some(playlists);
+    pub(super) fn with_menu(mut self, menu: Entity<ActionMenu>, editing: RowEditing) -> Self {
+        self.menu = Some(menu);
         self.editing = editing;
         self
     }
@@ -211,15 +212,33 @@ impl TrackTable {
     }
 
     pub(super) fn move_row(&self, from: usize, to: usize, cx: &mut Context<Self>) {
-        if self.editing == RowEditing::Editable && from != to && to < self.tracks.len() {
+        if self.editing != RowEditing::Locked && from != to && to < self.tracks.len() {
             cx.emit(TableEdit::Move { from, to });
         }
     }
 
-    pub(super) fn remove_row(&self, index: usize, cx: &mut Context<Self>) {
-        if self.editing == RowEditing::Editable && index < self.tracks.len() {
-            cx.emit(TableEdit::Remove(index));
-        }
+    fn open_menu(
+        &self,
+        index: usize,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(menu), Some(track)) = (&self.menu, self.tracks.get(index)) else {
+            return;
+        };
+        let entry = match &self.editing {
+            RowEditing::Playlist(playlist) => Some(PlaylistEntry {
+                playlist: playlist.clone(),
+                index,
+            }),
+            RowEditing::Locked => None,
+        };
+        let target = MenuTarget::Track {
+            track: track.clone(),
+            entry,
+        };
+        menu.update(cx, |menu, cx| menu.open(target, position, window, cx));
     }
 
     fn is_playing(&self, index: usize) -> bool {
@@ -300,8 +319,16 @@ impl TrackTable {
                     .font_features(self.tabular.clone())
                     .child(row.duration.clone()),
             )
+            .when(self.menu.is_some(), |element| {
+                element.child(Self::render_more(index, cx)).on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |table, event: &MouseDownEvent, window, cx| {
+                        table.open_menu(index, event.position, window, cx);
+                    }),
+                )
+            })
             .map(|element| self.make_draggable(element, index, row, cx))
-            .map(|element| self.with_menu(element, index, cx))
+            .into_any_element()
     }
 
     fn make_draggable<E: StatefulInteractiveElement>(
@@ -332,33 +359,31 @@ impl TrackTable {
             }))
     }
 
-    fn with_menu<E: ContextMenuExt + IntoElement + 'static>(
-        &self,
-        element: E,
-        index: usize,
-        cx: &Context<Self>,
-    ) -> AnyElement {
-        let (Some(playlists), Some(track)) = (self.playlists.clone(), self.tracks.get(index))
-        else {
-            return element.into_any_element();
-        };
-        let source = TrackSource::Tracks(vec![track.id.clone()]);
-        let table = cx.entity().downgrade();
-        let editing = self.editing;
-        element
-            .context_menu(move |menu, window, cx| {
-                let menu = add_to_playlist_menu(menu, &playlists, &source, window, cx);
-                if editing == RowEditing::Locked {
-                    return menu;
-                }
-                let table = table.clone();
-                menu.item(PopupMenuItem::new(REMOVE_LABEL).on_click(move |_, _, cx| {
-                    if let Some(table) = table.upgrade() {
-                        table.update(cx, |table, cx| table.remove_row(index, cx));
-                    }
-                }))
-            })
-            .into_any_element()
+    fn render_more(index: usize, cx: &Context<Self>) -> impl IntoElement {
+        div()
+            .id(MORE_BUTTON_ID)
+            .test_support()
+            .size(px(MORE_SIZE))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(MORE_RADIUS))
+            .opacity(HIDDEN)
+            .group_hover(ROW_GROUP, |style| style.opacity(SHOWN))
+            .hover(|style| style.bg(palette(cx).hover_background))
+            .on_click(
+                cx.listener(move |table, event: &gpui_kit::ClickEvent, window, cx| {
+                    cx.stop_propagation();
+                    table.open_menu(index, event.position(), window, cx);
+                }),
+            )
+            .child(
+                svg()
+                    .path(IconName::More.path())
+                    .size(px(MORE_ICON_SIZE))
+                    .text_color(palette(cx).muted_text),
+            )
     }
 
     fn render_number(&self, row: &TableRow, playing: bool, cx: &Context<Self>) -> AnyElement {

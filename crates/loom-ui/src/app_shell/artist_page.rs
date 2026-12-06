@@ -8,6 +8,7 @@ use gpui_kit::{
 use loom_domain::{ArtistDetail, ArtistId};
 use loom_subsonic::SubsonicError;
 
+use super::action_menu::ActionMenu;
 use super::album_grid::OpenAlbum;
 use super::album_tile::{AlbumSubtitle, TileShape, render_album_tiles, render_cover};
 use super::cover_cache::CoverCache;
@@ -42,6 +43,7 @@ pub(super) struct ArtistPage {
     library: Arc<dyn MusicLibrary>,
     state: ArtistState,
     covers: Entity<CoverCache>,
+    menu: Option<Entity<ActionMenu>>,
     loading: Task<()>,
     _covers_changed: Subscription,
 }
@@ -63,9 +65,16 @@ impl ArtistPage {
             library,
             state: ArtistState::Loading,
             covers,
+            menu: None,
             loading,
             _covers_changed: covers_changed,
         }
+    }
+
+    #[must_use]
+    pub(super) fn with_menu(mut self, menu: Entity<ActionMenu>) -> Self {
+        self.menu = Some(menu);
+        self
     }
 
     fn load(id: ArtistId, library: Arc<dyn MusicLibrary>, cx: &mut Context<Self>) -> Task<()> {
@@ -136,6 +145,7 @@ impl ArtistPage {
             &detail.albums,
             AlbumSubtitle::Year,
             &self.covers,
+            self.menu.as_ref(),
             cx,
         );
 

@@ -142,7 +142,8 @@ impl AlbumPage {
                     .font_features(self.tabular.clone())
                     .child(row.duration.clone()),
             )
-            .map(|element| self.with_track_menu(element, index))
+            .map(|element| self.with_track_menu(element, index, ROW_GROUP, cx))
+            .into_any_element()
     }
 
     fn render_heart(
