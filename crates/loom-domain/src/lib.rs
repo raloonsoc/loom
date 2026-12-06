@@ -20,7 +20,7 @@ pub use authenticated_url::AuthenticatedUrl;
 pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtension};
 pub use credentials::Credentials;
 pub use id::{AlbumId, ArtistId, CoverArtId, IdError, PlaylistId, ServerId, TrackId};
-pub use library::{Album, AlbumDetail, Artist, Favorite, LibraryItems, Track};
+pub use library::{Album, AlbumDetail, Artist, ArtistDetail, Favorite, LibraryItems, Track};
 pub use lyrics::{EmptyLyrics, LyricLine, Lyrics, LyricsOffset, SyncedLyrics};
 pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffset};
 pub use playback::{PlaybackEvent, PlaybackState, TrackFailure};

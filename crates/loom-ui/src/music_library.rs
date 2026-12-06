@@ -1,9 +1,10 @@
 use std::num::NonZeroU32;
 
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, Artist, ArtistId, CoverArtId, Favorite, Lyrics, Track,
+    Album, AlbumDetail, AlbumId, ArtistDetail, ArtistId, CoverArtId, Favorite, LibraryItems,
+    Lyrics, SearchQuery, Track,
 };
-use loom_subsonic::{AlbumListType, Page, StarTarget, SubsonicClient, SubsonicError};
+use loom_subsonic::{AlbumListType, Page, SearchPages, StarTarget, SubsonicClient, SubsonicError};
 
 pub trait MusicLibrary: Send + Sync {
     /// # Errors
@@ -19,7 +20,16 @@ pub trait MusicLibrary: Send + Sync {
     /// # Errors
     ///
     /// Returns [`SubsonicError`] when the artist cannot be fetched.
-    fn artist(&self, id: &ArtistId) -> Result<Artist, SubsonicError>;
+    fn artist(&self, id: &ArtistId) -> Result<ArtistDetail, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the search cannot be run.
+    fn search(
+        &self,
+        query: &SearchQuery,
+        pages: SearchPages,
+    ) -> Result<LibraryItems, SubsonicError>;
 
     /// # Errors
     ///
@@ -46,8 +56,16 @@ impl MusicLibrary for SubsonicClient {
         SubsonicClient::album(self, id)
     }
 
-    fn artist(&self, id: &ArtistId) -> Result<Artist, SubsonicError> {
+    fn artist(&self, id: &ArtistId) -> Result<ArtistDetail, SubsonicError> {
         SubsonicClient::artist(self, id)
+    }
+
+    fn search(
+        &self,
+        query: &SearchQuery,
+        pages: SearchPages,
+    ) -> Result<LibraryItems, SubsonicError> {
+        SubsonicClient::search(self, query, pages)
     }
 
     fn cover_art(&self, id: &CoverArtId, size: NonZeroU32) -> Result<Vec<u8>, SubsonicError> {

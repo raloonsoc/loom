@@ -4,11 +4,15 @@ use gpui_kit::{
 };
 
 use gpui_kit::TestSupportExt;
+use gpui_kit::component::input::Input;
 use gpui_kit::prelude::FluentBuilder;
 
+use super::library::LibraryContent;
+use super::search::{PLACEHOLDER, SEARCH_FIELD_ID};
 use super::settings::SettingsSection;
 use super::{AppShell, Page, Screen};
 use crate::assets::IconName;
+use crate::keymap::{SEARCH_FIELD_CONTEXT, SelectNextResult, SelectPreviousResult};
 use crate::theme::palette;
 
 const LIBRARY_SECTION: &str = "Library";
@@ -27,12 +31,14 @@ const ENTRY_ICON_SIZE: f32 = 16.0;
 const ENTRY_TEXT_SIZE: f32 = 14.0;
 const SECTION_LABEL_SIZE: f32 = 12.0;
 const SECTION_LABEL_GAP: f32 = 6.0;
+const SEARCH_ICON_SIZE: f32 = 14.0;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum LibraryView {
     #[default]
     Albums,
     Artists,
+    Search,
 }
 
 impl LibraryView {
@@ -42,6 +48,7 @@ impl LibraryView {
         match self {
             Self::Albums => "Albums",
             Self::Artists => "Artists",
+            Self::Search => "Search",
         }
     }
 
@@ -49,6 +56,7 @@ impl LibraryView {
         match self {
             Self::Albums => IconName::Album,
             Self::Artists => IconName::Artist,
+            Self::Search => IconName::Search,
         }
     }
 
@@ -56,6 +64,7 @@ impl LibraryView {
         match self {
             Self::Albums => "sidebar-albums",
             Self::Artists => "sidebar-artists",
+            Self::Search => SEARCH_FIELD_ID,
         }
     }
 }
@@ -73,15 +82,52 @@ impl AppShell {
         let Screen::Library { page, .. } = &mut self.screen else {
             return;
         };
+        let unchanged = *page == Page::Library(view);
         *page = Page::Library(view);
         self.collapse_now_playing(cx);
-        if view == LibraryView::Albums {
-            self.close_album(cx);
+        if !unchanged || view != LibraryView::Search {
+            self.close_details(cx);
         }
         cx.notify();
     }
 
-    pub(super) fn render_sidebar(page: Page, cx: &Context<Self>) -> impl IntoElement {
+    fn render_search_field(
+        content: &LibraryContent,
+        cx: &Context<Self>,
+    ) -> Option<impl IntoElement> {
+        let LibraryContent::Ready(browser) = content else {
+            return None;
+        };
+        let input = browser.search.read(cx).input.clone();
+        Some(
+            div()
+                .key_context(SEARCH_FIELD_CONTEXT)
+                .on_action(cx.listener(|shell, _: &SelectNextResult, _, cx| {
+                    shell.move_search_highlight(1, cx);
+                }))
+                .on_action(cx.listener(|shell, _: &SelectPreviousResult, _, cx| {
+                    shell.move_search_highlight(-1, cx);
+                }))
+                .child(
+                    Input::new(&input)
+                        .id(SEARCH_FIELD_ID)
+                        .aria_label(PLACEHOLDER)
+                        .cleanable(true)
+                        .prefix(
+                            svg()
+                                .path(IconName::Search.path())
+                                .size(px(SEARCH_ICON_SIZE))
+                                .text_color(palette(cx).muted_text),
+                        ),
+                ),
+        )
+    }
+
+    pub(super) fn render_sidebar(
+        page: Page,
+        content: &LibraryContent,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
         div()
             .w(px(SIDEBAR_WIDTH))
             .h_full()
@@ -93,6 +139,7 @@ impl AppShell {
             .bg(palette(cx).sidebar_background)
             .border_r_1()
             .border_color(palette(cx).border)
+            .children(Self::render_search_field(content, cx))
             .child(
                 div()
                     .flex()

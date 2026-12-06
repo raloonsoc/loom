@@ -1,5 +1,7 @@
 mod album_detail;
 mod album_grid;
+mod album_tile;
+mod artist_page;
 mod connect_server;
 mod cover_cache;
 mod library;
@@ -7,11 +9,13 @@ mod line_slider;
 mod media_bridge;
 mod player_bar;
 mod playing_mark;
+mod search;
 mod settings;
 mod sidebar;
 #[cfg(test)]
 mod test_support;
 mod title_bar;
+mod track_table;
 
 use std::sync::Arc;
 
@@ -22,7 +26,7 @@ use gpui_kit::{
 use loom_domain::{Server, Settings, StartView};
 
 use crate::UI_FONT_FAMILY;
-use crate::keymap::{APP_SHELL_CONTEXT, OpenSettings, ShowAlbums, ShowArtists};
+use crate::keymap::{APP_SHELL_CONTEXT, FocusSearch, OpenSettings, ShowAlbums, ShowArtists};
 use crate::server_connector::{ServerConnector, Session};
 use crate::settings_store::SettingsStore;
 use crate::system_media::SystemMedia;
@@ -170,6 +174,9 @@ impl Render for AppShell {
             }))
             .on_action(cx.listener(|shell, _: &ShowArtists, _, cx| {
                 shell.show_view(LibraryView::Artists, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &FocusSearch, window, cx| {
+                shell.focus_search(window, cx);
             }))
             .on_action(cx.listener(|shell, _: &OpenSettings, _, cx| {
                 shell.open_settings(SettingsSection::default(), cx);
