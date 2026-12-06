@@ -70,6 +70,13 @@ impl Page {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SearchPages {
+    pub artists: Page,
+    pub albums: Page,
+    pub tracks: Page,
+}
+
 #[cfg(test)]
 mod tests {
     use super::{AlbumListType, MAX_PAGE_SIZE, Page, PageError};

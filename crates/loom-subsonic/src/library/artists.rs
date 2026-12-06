@@ -27,7 +27,7 @@ struct ArtistIndex {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ArtistPayload {
+pub(crate) struct ArtistPayload {
     id: String,
     name: String,
     album_count: Option<u32>,
