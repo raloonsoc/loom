@@ -28,5 +28,8 @@ pub enum PlaybackEvent {
         track: TrackId,
         reason: TrackFailure,
     },
+    QueueChanged {
+        upcoming: Vec<TrackId>,
+    },
     QueueFinished,
 }

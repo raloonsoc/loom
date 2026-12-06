@@ -7,15 +7,18 @@ use gpui_kit::{
 use loom_audio::Command;
 use loom_domain::{PlaybackState, RepeatMode, ShuffleMode, Track};
 
-use super::{NEXT_ID, PREVIOUS_ID, PROGRESS_ID, PlayerBar, REPEAT_ID, SHUFFLE_ID, TOGGLE_ID};
+use super::{
+    EXPAND_ID, NEXT_ID, PREVIOUS_ID, PROGRESS_ID, PlayerBar, REPEAT_ID, SHUFFLE_ID, Sheet,
+    TOGGLE_ID,
+};
 use crate::app_shell::album_detail::format_duration;
 use crate::app_shell::line_slider::render_line;
 use crate::assets::IconName;
 use crate::theme::palette;
 
 pub(super) const BAR_ID: &str = "player-bar";
-const VOLUME_ID: &str = "player-volume";
-const UNKNOWN_TIME: &str = "–:––";
+pub(super) const VOLUME_ID: &str = "player-volume";
+pub(super) const UNKNOWN_TIME: &str = "–:––";
 
 const GLASS_ANGLE: f32 = 180.0;
 const HOVER_OPACITY: f32 = 0.6;
@@ -23,7 +26,7 @@ const HOVER_OPACITY: f32 = 0.6;
 const BAR_HEIGHT: f32 = 60.0;
 const BAR_RADIUS: f32 = 16.0;
 const BAR_PADDING_LEFT: f32 = 8.0;
-const BAR_PADDING_RIGHT: f32 = 18.0;
+const BAR_PADDING_RIGHT: f32 = 12.0;
 const BAR_GAP: f32 = 20.0;
 const SHADOW_OFFSET_Y: f32 = 16.0;
 const SHADOW_BLUR: f32 = 44.0;
@@ -37,15 +40,52 @@ const TRACK_WIDTH: f32 = 200.0;
 const TRACK_GAP: f32 = 14.0;
 const TITLE_SIZE: f32 = 14.0;
 const ARTIST_SIZE: f32 = 12.0;
-const CONTROLS_GAP: f32 = 15.0;
 const CONTROL_ICON_SIZE: f32 = 15.0;
-const TOGGLE_SIZE: f32 = 34.0;
-const TOGGLE_ICON_SIZE: f32 = 13.0;
+const BAR_CONTROLS: ControlSizes = ControlSizes {
+    gap: 15.0,
+    icon: CONTROL_ICON_SIZE,
+    toggle: 34.0,
+    toggle_icon: 13.0,
+};
+const EXPAND_SIZE: f32 = 28.0;
 const TIME_SIZE: f32 = 11.0;
 const TIME_WIDTH: f32 = 34.0;
 const PROGRESS_GAP: f32 = 8.0;
 const VOLUME_WIDTH: f32 = 64.0;
 const VOLUME_GAP: f32 = 8.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct ControlSizes {
+    pub(super) gap: f32,
+    pub(super) icon: f32,
+    pub(super) toggle: f32,
+    pub(super) toggle_icon: f32,
+}
+
+pub(super) fn render_round_button(
+    id: &'static str,
+    icon: IconName,
+    size: f32,
+    icon_size: f32,
+    cx: &App,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    div()
+        .id(id)
+        .size(px(size))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .cursor_pointer()
+        .hover(|style| style.bg(palette(cx).hover_background))
+        .child(
+            svg()
+                .path(icon.path())
+                .size(px(icon_size))
+                .text_color(palette(cx).text),
+        )
+}
 
 impl PlayerBar {
     fn render_track(&self, track: &Track, cx: &mut Context<Self>) -> impl IntoElement {
@@ -99,7 +139,11 @@ impl PlayerBar {
             )
     }
 
-    fn render_controls(&self, cx: &Context<Self>) -> impl IntoElement {
+    pub(super) fn render_controls(
+        &self,
+        sizes: ControlSizes,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
         let toggle_icon = match self.state {
             PlaybackState::Playing | PlaybackState::Loading => IconName::Pause,
             PlaybackState::Paused | PlaybackState::Stopped => IconName::Play,
@@ -108,26 +152,33 @@ impl PlayerBar {
             .flex_none()
             .flex()
             .items_center()
-            .gap(px(CONTROLS_GAP))
+            .justify_between()
+            .gap(px(sizes.gap))
             .child(
                 Self::render_control(
                     SHUFFLE_ID,
                     IconName::Shuffle,
+                    sizes.icon,
                     mode_color(self.shuffle == ShuffleMode::On, cx),
                 )
                 .on_click(cx.listener(|bar, _, _, cx| bar.toggle_shuffle(cx)))
                 .test_support(),
             )
             .child(
-                Self::render_control(PREVIOUS_ID, IconName::Previous, palette(cx).text)
-                    .on_click(cx.listener(|bar, _, _, _| bar.send(Command::Previous)))
-                    .test_support(),
+                Self::render_control(
+                    PREVIOUS_ID,
+                    IconName::Previous,
+                    sizes.icon,
+                    palette(cx).text,
+                )
+                .on_click(cx.listener(|bar, _, _, _| bar.send(Command::Previous)))
+                .test_support(),
             )
             .child(
                 div()
                     .id(TOGGLE_ID)
                     .test_support()
-                    .size(px(TOGGLE_SIZE))
+                    .size(px(sizes.toggle))
                     .flex_none()
                     .flex()
                     .items_center()
@@ -139,12 +190,12 @@ impl PlayerBar {
                     .child(
                         svg()
                             .path(toggle_icon.path())
-                            .size(px(TOGGLE_ICON_SIZE))
+                            .size(px(sizes.toggle_icon))
                             .text_color(palette(cx).on_accent),
                     ),
             )
             .child(
-                Self::render_control(NEXT_ID, IconName::Next, palette(cx).text)
+                Self::render_control(NEXT_ID, IconName::Next, sizes.icon, palette(cx).text)
                     .on_click(cx.listener(|bar, _, _, _| bar.send(Command::Next)))
                     .test_support(),
             )
@@ -152,6 +203,7 @@ impl PlayerBar {
                 Self::render_control(
                     REPEAT_ID,
                     IconName::Repeat,
+                    sizes.icon,
                     mode_color(self.repeat != RepeatMode::Off, cx),
                 )
                 .on_click(cx.listener(|bar, _, _, cx| bar.cycle_repeat(cx)))
@@ -162,6 +214,7 @@ impl PlayerBar {
     fn render_control(
         id: &'static str,
         icon: IconName,
+        size: f32,
         color: impl Into<Hsla>,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
         div()
@@ -169,12 +222,7 @@ impl PlayerBar {
             .flex_none()
             .cursor_pointer()
             .hover(|style| style.opacity(HOVER_OPACITY))
-            .child(
-                svg()
-                    .path(icon.path())
-                    .size(px(CONTROL_ICON_SIZE))
-                    .text_color(color),
-            )
+            .child(svg().path(icon.path()).size(px(size)).text_color(color))
     }
 
     fn render_time(&self, label: SharedString, cx: &App) -> impl IntoElement {
@@ -230,6 +278,15 @@ impl PlayerBar {
 
 impl Render for PlayerBar {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        match self.sheet {
+            Sheet::Closed => self.render_bar(cx),
+            Sheet::Open | Sheet::Closing => self.render_sheet(cx),
+        }
+    }
+}
+
+impl PlayerBar {
+    fn render_bar(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let Some(track) = self.current().cloned() else {
             return div().into_any_element();
         };
@@ -282,9 +339,20 @@ impl Render for PlayerBar {
                     .items_center()
                     .gap(px(BAR_GAP))
                     .child(self.render_track(&track, cx))
-                    .child(self.render_controls(cx))
+                    .child(self.render_controls(BAR_CONTROLS, cx))
                     .child(self.render_progress(cx))
-                    .child(self.render_volume(cx)),
+                    .child(self.render_volume(cx))
+                    .child(
+                        render_round_button(
+                            EXPAND_ID,
+                            IconName::Expand,
+                            EXPAND_SIZE,
+                            CONTROL_ICON_SIZE,
+                            cx,
+                        )
+                        .on_click(cx.listener(|bar, _, _, cx| bar.expand(cx)))
+                        .test_support(),
+                    ),
             )
             .into_any_element()
     }

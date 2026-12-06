@@ -7,7 +7,7 @@ use std::{
 };
 
 use loom_domain::{
-    Advance, PlaybackEvent, PlaybackQueue, PlaybackState, TrackFailure, TrackId, Volume,
+    Advance, PlaybackEvent, PlaybackQueue, PlaybackState, Previous, TrackFailure, TrackId, Volume,
 };
 
 use super::{
@@ -110,6 +110,7 @@ impl<O: AudioOutput> Worker<O> {
             Command::Play(queue) => {
                 self.queue = queue;
                 self.failures = 0;
+                self.publish_queue();
                 self.open(Input::Load, Duration::ZERO);
             }
             Command::Pause => self.apply(Input::Pause),
@@ -120,17 +121,43 @@ impl<O: AudioOutput> Worker<O> {
                 }
             }
             Command::Next => self.advance(Advance::Skip),
-            Command::Previous => {
-                if self.queue.previous(self.position()).is_some() {
-                    self.open(Input::Load, Duration::ZERO);
+            Command::Previous => match self.queue.previous(self.position()) {
+                Some(Previous::Moved) => self.start_current(),
+                Some(Previous::RestartCurrent) => self.open(Input::Load, Duration::ZERO),
+                None => {}
+            },
+            Command::JumpTo(track) => {
+                if self.queue.jump_to(&track).is_some() {
+                    self.start_current();
                 }
             }
             Command::Stop => self.halt(),
             Command::SetRepeat(repeat) => self.queue.set_repeat(repeat),
-            Command::EnableShuffle(seed) => self.queue.enable_shuffle(seed),
-            Command::DisableShuffle => self.queue.disable_shuffle(),
+            Command::EnableShuffle(seed) => {
+                self.queue.enable_shuffle(seed);
+                self.publish_queue();
+            }
+            Command::DisableShuffle => {
+                self.queue.disable_shuffle();
+                self.publish_queue();
+            }
             Command::SetVolume(volume) => self.set_volume(volume),
         }
+    }
+
+    fn start_current(&mut self) {
+        self.publish_queue();
+        self.open(Input::Load, Duration::ZERO);
+    }
+
+    fn publish_queue(&self) {
+        let upcoming = self
+            .queue
+            .upcoming()
+            .map(|track| track.id.clone())
+            .collect();
+        self.events
+            .publish(PlaybackEvent::QueueChanged { upcoming });
     }
 
     fn set_volume(&mut self, volume: Volume) {
@@ -188,7 +215,7 @@ impl<O: AudioOutput> Worker<O> {
             return;
         }
         if self.queue.advance(advance).is_some() {
-            self.open(Input::Load, Duration::ZERO);
+            self.start_current();
             return;
         }
         self.events.publish(PlaybackEvent::QueueFinished);

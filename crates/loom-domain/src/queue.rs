@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use thiserror::Error;
 
+use crate::id::TrackId;
 use crate::library::Track;
 
 pub use shuffle::ShuffleSeed;
@@ -140,6 +141,15 @@ impl PlaybackQueue {
         Some(Previous::Moved)
     }
 
+    pub fn jump_to(&mut self, track: &TrackId) -> Option<&Track> {
+        self.cursor = self.order.iter().position(|&index| {
+            self.tracks
+                .get(index)
+                .is_some_and(|queued| &queued.id == track)
+        })?;
+        self.current()
+    }
+
     pub fn enable_shuffle(&mut self, seed: ShuffleSeed) {
         if self.shuffle == ShuffleMode::On {
             return;
@@ -177,7 +187,7 @@ impl PlaybackQueue {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::id::{IdError, TrackId};
+    use crate::id::IdError;
 
     const SEED: ShuffleSeed = ShuffleSeed(42);
     const TRACK_COUNT: usize = 10;
@@ -430,6 +440,53 @@ mod tests {
 
         assert_eq!(queue.previous(Duration::ZERO), Some(Previous::Moved));
         assert_eq!(current_title(&queue), Some("track-2"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn jumps_forward_and_back_to_a_track_in_the_queue() -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(5, 1)?;
+
+        let jumped = queue
+            .jump_to(&TrackId::try_from("track-3")?)
+            .map(|track| track.title.clone());
+        assert_eq!(jumped.as_deref(), Some("track-3"));
+        assert_eq!(upcoming_titles(&queue), ["track-4"]);
+
+        queue.jump_to(&TrackId::try_from("track-0")?);
+        assert_eq!(current_title(&queue), Some("track-0"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn jumping_keeps_the_shuffled_order() -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(TRACK_COUNT, 0)?;
+        queue.enable_shuffle(SEED);
+        let shuffled: Vec<String> = upcoming_titles(&queue)
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let target = shuffled
+            .get(2)
+            .ok_or("shuffled queue has upcoming tracks")?;
+
+        queue.jump_to(&TrackId::try_from(target.as_str())?);
+
+        assert_eq!(current_title(&queue), Some(target.as_str()));
+        assert_eq!(upcoming_titles(&queue), shuffled[3..]);
+
+        Ok(())
+    }
+
+    #[test]
+    fn jumping_to_an_unknown_track_leaves_the_queue_unchanged()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(3, 1)?;
+
+        assert_eq!(queue.jump_to(&TrackId::try_from("elsewhere")?), None);
+        assert_eq!(current_title(&queue), Some("track-1"));
 
         Ok(())
     }

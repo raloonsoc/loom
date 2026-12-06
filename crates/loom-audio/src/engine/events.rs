@@ -15,6 +15,7 @@ impl Backpressure {
             PlaybackEvent::StateChanged(_)
             | PlaybackEvent::TrackStarted(_)
             | PlaybackEvent::TrackFailed { .. }
+            | PlaybackEvent::QueueChanged { .. }
             | PlaybackEvent::QueueFinished => Self::WaitForRoom,
         }
     }

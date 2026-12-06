@@ -4,7 +4,11 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
+mod sheet;
+mod up_next;
 mod view;
+
+pub(super) use sheet::NOW_PLAYING_LABEL;
 
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::{
@@ -25,6 +29,7 @@ pub(super) const NEXT_ID: &str = "player-next";
 pub(super) const SHUFFLE_ID: &str = "player-shuffle";
 pub(super) const REPEAT_ID: &str = "player-repeat";
 pub(super) const PROGRESS_ID: &str = "player-progress";
+pub(super) const EXPAND_ID: &str = "player-expand";
 const TABULAR_FIGURES: &str = "tnum";
 
 pub(super) const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(16);
@@ -38,6 +43,16 @@ pub(super) struct NowPlaying {
 }
 
 pub(super) struct NowPlayingChanged(pub(super) Option<NowPlaying>);
+
+pub(super) struct SheetChanged;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum Sheet {
+    #[default]
+    Closed,
+    Open,
+    Closing,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct ModesChanged {
@@ -73,6 +88,10 @@ pub(super) struct PlayerBar {
     pub(super) now: Option<TrackId>,
     pub(super) state: PlaybackState,
     pub(super) position: Duration,
+    upcoming: Vec<TrackId>,
+    pub(super) sheet: Sheet,
+    sheet_generation: usize,
+    sheet_closing: Option<Task<()>>,
     seeking: bool,
     shuffle: ShuffleMode,
     repeat: RepeatMode,
@@ -86,6 +105,8 @@ pub(super) struct PlayerBar {
 impl EventEmitter<NowPlayingChanged> for PlayerBar {}
 
 impl EventEmitter<ModesChanged> for PlayerBar {}
+
+impl EventEmitter<SheetChanged> for PlayerBar {}
 
 impl PlayerBar {
     pub(super) fn new(
@@ -131,6 +152,10 @@ impl PlayerBar {
             now: None,
             state: PlaybackState::Stopped,
             position: Duration::ZERO,
+            upcoming: Vec::new(),
+            sheet: Sheet::Closed,
+            sheet_generation: 0,
+            sheet_closing: None,
             seeking: false,
             shuffle,
             repeat,
@@ -237,7 +262,12 @@ impl PlayerBar {
             PlaybackEvent::TrackFailed { track, reason } => {
                 tracing::warn!(%track, ?reason, "a track could not be played");
             }
-            PlaybackEvent::QueueFinished => self.now = None,
+            PlaybackEvent::QueueChanged { upcoming } => self.upcoming = upcoming,
+            PlaybackEvent::QueueFinished => {
+                self.now = None;
+                self.upcoming.clear();
+                self.set_sheet(Sheet::Closed, cx);
+            }
         }
     }
 
@@ -288,6 +318,10 @@ impl PlayerBar {
             PlaybackState::Playing | PlaybackState::Loading => Command::Pause,
             PlaybackState::Paused | PlaybackState::Stopped => Command::Resume,
         });
+    }
+
+    fn jump_to(&self, track: TrackId) {
+        self.send(Command::JumpTo(track));
     }
 
     fn send(&self, command: Command) {
@@ -370,7 +404,10 @@ mod tests {
     const HALF_OF_THE_TRACK: Duration = Duration::from_secs(90);
     const AFTER_THE_SEEK: Duration = Duration::from_secs(91);
 
-    fn player_bar(opened: &OpenedAlbum, cx: &TestAppContext) -> Option<Entity<PlayerBar>> {
+    pub(super) fn player_bar(
+        opened: &OpenedAlbum,
+        cx: &TestAppContext,
+    ) -> Option<Entity<PlayerBar>> {
         cx.read(|cx| match &opened.shell.read(cx).screen {
             Screen::Library {
                 content: LibraryContent::Ready(browser),
@@ -380,7 +417,11 @@ mod tests {
         })
     }
 
-    fn deliver(opened: &OpenedAlbum, cx: &mut TestAppContext, events: Vec<PlaybackEvent>) {
+    pub(super) fn deliver(
+        opened: &OpenedAlbum,
+        cx: &mut TestAppContext,
+        events: Vec<PlaybackEvent>,
+    ) {
         for event in events {
             opened.connector.emit(event);
         }
@@ -388,7 +429,9 @@ mod tests {
         cx.run_until_parked();
     }
 
-    fn start_first_track(cx: &mut TestAppContext) -> Option<(OpenedAlbum, Entity<PlayerBar>)> {
+    pub(super) fn start_first_track(
+        cx: &mut TestAppContext,
+    ) -> Option<(OpenedAlbum, Entity<PlayerBar>)> {
         start_first_track_from(cx, Arc::new(FakeConnector::default()))
     }
 
@@ -414,7 +457,7 @@ mod tests {
         cx.read(|cx| bar.read(cx).position)
     }
 
-    fn last_command(opened: &OpenedAlbum) -> Option<Command> {
+    pub(super) fn last_command(opened: &OpenedAlbum) -> Option<Command> {
         opened.connector.player.commands().pop()
     }
 

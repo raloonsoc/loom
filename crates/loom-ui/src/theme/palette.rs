@@ -20,6 +20,8 @@ pub(crate) struct Palette {
     pub(crate) playing_accent: Rgba,
     pub(crate) positive_surface: Rgba,
     pub(crate) raised_surface: Rgba,
+    pub(crate) sheet_surface: Rgba,
+    pub(crate) sheet_panel: Rgba,
     pub(crate) switch_on: Rgba,
     pub(crate) switch_off: Rgba,
     pub(crate) switch_knob: Rgba,
@@ -52,6 +54,8 @@ pub(crate) const LIGHT: Palette = Palette {
     playing_accent: hex(0x5a9e_1aff),
     positive_surface: hex(0xecfd_f0ff),
     raised_surface: hex(0xffff_ffff),
+    sheet_surface: hex(0xffff_ffff),
+    sheet_panel: hex(0xfafa_faff),
     switch_on: hex(0x1818_1bff),
     switch_off: hex(0xe4e4_e7ff),
     switch_knob: hex(0xffff_ffff),
@@ -84,6 +88,8 @@ pub(crate) const DARK: Palette = Palette {
     playing_accent: hex(0x8bd1_4aff),
     positive_surface: hex(0x1c33_1cff),
     raised_surface: hex(0x3a3a_3fff),
+    sheet_surface: hex(0x1a1a_1dff),
+    sheet_panel: hex(0x1515_17ff),
     switch_on: hex(0x8bd1_4aff),
     switch_off: hex(0x3f3f_46ff),
     switch_knob: hex(0xffff_ffff),
@@ -147,5 +153,7 @@ mod tests {
         assert!((glass.sidebar_background.a - 0.3).abs() < f32::EPSILON);
         assert_eq!(glass.text, LIGHT.text);
         assert_eq!(glass.glass_top, LIGHT.glass_top);
+        assert_eq!(glass.sheet_surface, LIGHT.sheet_surface);
+        assert_eq!(glass.sheet_panel, LIGHT.sheet_panel);
     }
 }
