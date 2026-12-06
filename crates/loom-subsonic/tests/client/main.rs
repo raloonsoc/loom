@@ -6,5 +6,6 @@ mod lyrics;
 mod media;
 mod playlist_edits;
 mod playlists;
+mod scrobble;
 mod search;
 mod support;
