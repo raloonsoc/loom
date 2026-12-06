@@ -102,7 +102,7 @@ It is written in Rust and drawn with [GPUI](https://www.gpui.rs/), the GPU-accel
 ### Build and run
 
 ```bash
-git clone https://github.com/raloonsoc/loom-private.git loom
+git clone https://github.com/raloonsoc/loom.git loom
 cd loom
 cargo run --release -p loom-app
 ```

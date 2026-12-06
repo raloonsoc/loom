@@ -6,7 +6,7 @@ Loom is pre-1.0. Only the latest release receives security fixes.
 
 ## Reporting a Vulnerability
 
-Report vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/raloonsoc/loom-private/security/advisories/new). Do not open a public issue, pull request, or discussion.
+Report vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/raloonsoc/loom/security/advisories/new). Do not open a public issue, pull request, or discussion.
 
 Include:
 

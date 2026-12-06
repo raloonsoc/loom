@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Rules and rationale: [`docs/CONVENTIONS.md`](https://github.com/raloonsoc/loom-private/blob/main/docs/CONVENTIONS.md).
+        Rules and rationale: [`docs/CONVENTIONS.md`](https://github.com/raloonsoc/loom/blob/main/docs/CONVENTIONS.md).
         Make this a sub-issue of its epic and the parent of its tasks. Add the area label of the block.
   - type: textarea
     id: scope
