@@ -74,6 +74,7 @@ impl AppShell {
             return;
         };
         *page = Page::Library(view);
+        self.collapse_now_playing(cx);
         if view == LibraryView::Albums {
             self.close_album(cx);
         }

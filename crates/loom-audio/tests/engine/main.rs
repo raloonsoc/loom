@@ -87,7 +87,12 @@ fn wait_until(condition: impl Fn() -> bool) -> TestResult {
 fn lifecycle(events: &[PlaybackEvent]) -> Vec<PlaybackEvent> {
     events
         .iter()
-        .filter(|event| !matches!(event, PlaybackEvent::Progress { .. }))
+        .filter(|event| {
+            !matches!(
+                event,
+                PlaybackEvent::Progress { .. } | PlaybackEvent::QueueChanged { .. }
+            )
+        })
         .cloned()
         .collect()
 }
@@ -115,6 +120,12 @@ fn failed(track: &Track, reason: TrackFailure) -> PlaybackEvent {
     PlaybackEvent::TrackFailed {
         track: track.id.clone(),
         reason,
+    }
+}
+
+fn upcoming(tracks: &[&Track]) -> PlaybackEvent {
+    PlaybackEvent::QueueChanged {
+        upcoming: tracks.iter().map(|track| track.id.clone()).collect(),
     }
 }
 
@@ -220,6 +231,47 @@ fn next_and_previous_move_through_the_queue() -> TestResult {
 
     let seen = wait_for(&events, &started(two))?;
     assert_eq!(lifecycle(&seen), [PLAYING, LOADING, started(two)]);
+    Ok(())
+}
+
+#[test]
+fn playing_and_skipping_publish_the_upcoming_tracks() -> TestResult {
+    let tracks = [track("one")?, track("two")?, track("three")?];
+    let (output, _device) = FakeOutput::ramp(Pace::Realtime)?;
+    let clips: Vec<(&Track, Clip)> = tracks
+        .iter()
+        .map(|track| (track, Clip::Ramp(LONG_CLIP)))
+        .collect();
+    let (source, _) = FakeSource::new(&clips, Offsets::Ignored);
+    let (engine, events) = spawn(output, source)?;
+    let [one, two, three] = &tracks;
+
+    engine.send(Command::Play(queue(&[one, two, three])?))?;
+    wait_for(&events, &upcoming(&[two, three]))?;
+    engine.send(Command::Next)?;
+
+    wait_for(&events, &upcoming(&[three]))?;
+    Ok(())
+}
+
+#[test]
+fn jumping_to_a_track_starts_it_and_publishes_what_follows() -> TestResult {
+    let tracks = [track("one")?, track("two")?, track("three")?];
+    let (output, _device) = FakeOutput::ramp(Pace::Realtime)?;
+    let clips: Vec<(&Track, Clip)> = tracks
+        .iter()
+        .map(|track| (track, Clip::Ramp(LONG_CLIP)))
+        .collect();
+    let (source, _) = FakeSource::new(&clips, Offsets::Ignored);
+    let (engine, events) = spawn(output, source)?;
+    let [one, two, three] = &tracks;
+    engine.send(Command::Play(queue(&[one, two, three])?))?;
+    wait_for(&events, &started(one))?;
+
+    engine.send(Command::JumpTo(two.id.clone()))?;
+
+    let seen = wait_for(&events, &started(two))?;
+    assert!(seen.contains(&upcoming(&[three])), "saw {seen:?}");
     Ok(())
 }
 
@@ -427,6 +479,30 @@ fn enabling_shuffle_skips_to_the_shuffled_next_track() -> TestResult {
 
     let seen = wait_for(&events, &PLAYING)?;
     assert_eq!(lifecycle(&seen), [LOADING, started(next), PLAYING]);
+    Ok(())
+}
+
+#[test]
+fn enabling_shuffle_publishes_the_shuffled_upcoming_tracks() -> TestResult {
+    let tracks = (0..SHUFFLED_TRACKS)
+        .map(|index| track(&format!("track-{index}")))
+        .collect::<Result<Vec<_>, _>>()?;
+    let (output, _device) = FakeOutput::ramp(Pace::Realtime)?;
+    let clips: Vec<(&Track, Clip)> = tracks
+        .iter()
+        .map(|track| (track, Clip::Ramp(LONG_CLIP)))
+        .collect();
+    let (source, _) = FakeSource::new(&clips, Offsets::Ignored);
+    let (engine, events) = spawn(output, source)?;
+    let mut expected = PlaybackQueue::new(tracks.clone(), 0)?;
+    expected.enable_shuffle(SHUFFLE_SEED);
+    let shuffled: Vec<&Track> = expected.upcoming().collect();
+    engine.send(Command::Play(PlaybackQueue::new(tracks.clone(), 0)?))?;
+    wait_for(&events, &PLAYING)?;
+
+    engine.send(Command::EnableShuffle(SHUFFLE_SEED))?;
+
+    wait_for(&events, &upcoming(&shuffled))?;
     Ok(())
 }
 

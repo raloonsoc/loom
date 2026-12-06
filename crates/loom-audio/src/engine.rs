@@ -14,7 +14,9 @@ use std::{
 };
 
 use events::Events;
-use loom_domain::{PlaybackEvent, PlaybackQueue, RepeatMode, ShuffleSeed, TrackFailure, Volume};
+use loom_domain::{
+    PlaybackEvent, PlaybackQueue, RepeatMode, ShuffleSeed, TrackFailure, TrackId, Volume,
+};
 pub use source::{OpenedTrack, TrackSource};
 use thiserror::Error;
 use worker::Worker;
@@ -32,6 +34,7 @@ pub enum Command {
     Seek(Duration),
     Next,
     Previous,
+    JumpTo(TrackId),
     Stop,
     SetRepeat(RepeatMode),
     EnableShuffle(ShuffleSeed),

@@ -50,6 +50,8 @@ icons! {
     MusicNote => "music-note-01.svg",
     Keyboard => "keyboard.svg",
     PaintBoard => "paint-board.svg",
+    Expand => "arrow-up-01.svg",
+    Collapse => "arrow-down-01.svg",
 }
 
 pub(crate) const LOGO_PATH: &str = "loom-brand/loom-logo.svg";

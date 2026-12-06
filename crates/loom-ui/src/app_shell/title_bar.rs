@@ -8,6 +8,7 @@ use gpui_kit::{
 };
 
 use super::library::LibraryContent;
+use super::player_bar::{NOW_PLAYING_LABEL, Sheet};
 use super::settings::SettingsSection;
 use super::sidebar::SIDEBAR_WIDTH;
 use super::{AppShell, Page, Screen};
@@ -74,6 +75,9 @@ impl AppShell {
             }
         };
         let album = match content {
+            LibraryContent::Ready(browser) if browser.sheet(cx) != Sheet::Closed => {
+                Some(NOW_PLAYING_LABEL.into())
+            }
             LibraryContent::Ready(browser) => browser
                 .album
                 .as_ref()
@@ -87,6 +91,15 @@ impl AppShell {
     }
 
     fn leave_breadcrumb_leaf(&mut self, cx: &mut Context<Self>) {
+        if let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &self.screen
+            && browser.sheet(cx) == Sheet::Open
+        {
+            self.collapse_now_playing(cx);
+            return;
+        }
         match &self.screen {
             Screen::Library {
                 page: Page::Settings(_),

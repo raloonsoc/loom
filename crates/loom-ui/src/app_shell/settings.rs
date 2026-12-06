@@ -159,6 +159,7 @@ impl AppShell {
             return;
         };
         *page = Page::Settings(section);
+        self.collapse_now_playing(cx);
         cx.notify();
     }
 

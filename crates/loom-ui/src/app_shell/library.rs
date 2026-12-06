@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement,
+    AnyElement, App, AppContext, Context, Div, Entity, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Subscription, Window, div, px,
 };
 use loom_domain::{AlbumId, Server, Settings};
@@ -10,7 +10,7 @@ use loom_domain::{AlbumId, Server, Settings};
 use super::album_detail::AlbumPage;
 use super::album_grid::{AlbumGrid, OpenAlbum};
 use super::cover_cache::CoverCache;
-use super::player_bar::{ModesChanged, PlayerBar, PlayerPreferences};
+use super::player_bar::{ModesChanged, PlayerBar, PlayerPreferences, Sheet, SheetChanged};
 use super::sidebar::LibraryView;
 use super::{AppShell, Page, Screen};
 use crate::music_library::MusicLibrary;
@@ -34,11 +34,20 @@ pub(super) struct Browser {
     pub(super) album: Option<(Entity<AlbumPage>, Subscription)>,
     _album_opened: Subscription,
     _modes_changed: Option<Subscription>,
+    _sheet_changed: Option<Subscription>,
+}
+
+impl Browser {
+    pub(super) fn sheet(&self, cx: &App) -> Sheet {
+        self.player_bar
+            .as_ref()
+            .map_or(Sheet::Closed, |bar| bar.read(cx).sheet)
+    }
 }
 
 pub(super) enum LibraryContent {
     Connecting,
-    Ready(Browser),
+    Ready(Box<Browser>),
     Failed(ConnectError),
 }
 
@@ -61,13 +70,16 @@ impl LibraryContent {
                 shell.remember_modes(*modes, cx);
             })
         });
+        let sheet_changed = player_bar
+            .as_ref()
+            .map(|bar| cx.subscribe(bar, |_, _, _: &SheetChanged, cx| cx.notify()));
         let grid = cx
             .new(|cx| AlbumGrid::new(Arc::clone(&library), covers.clone(), player_bar.clone(), cx));
         let album_opened = cx.subscribe(&grid, |shell, _, OpenAlbum(id), cx| {
             shell.open_album(id.clone(), cx);
         });
 
-        Self::Ready(Browser {
+        Self::Ready(Box::new(Browser {
             library,
             covers,
             player_bar,
@@ -75,7 +87,8 @@ impl LibraryContent {
             album: None,
             _album_opened: album_opened,
             _modes_changed: modes_changed,
-        })
+            _sheet_changed: sheet_changed,
+        }))
     }
 }
 
@@ -128,6 +141,19 @@ impl AppShell {
         cx.notify();
     }
 
+    pub(super) fn collapse_now_playing(&self, cx: &mut Context<Self>) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &self.screen
+        else {
+            return;
+        };
+        if let Some(bar) = &browser.player_bar {
+            bar.update(cx, PlayerBar::collapse);
+        }
+    }
+
     pub(super) fn close_album(&mut self, cx: &mut Context<Self>) {
         let Screen::Library {
             content: LibraryContent::Ready(browser),
@@ -173,9 +199,9 @@ impl AppShell {
             Page::Settings(section) => self.render_settings(section, server, content, cx),
         };
 
-        let player_bar = match content {
-            LibraryContent::Ready(browser) => browser.player_bar.clone(),
-            LibraryContent::Connecting | LibraryContent::Failed(_) => None,
+        let (player_bar, sheet) = match content {
+            LibraryContent::Ready(browser) => (browser.player_bar.clone(), browser.sheet(cx)),
+            LibraryContent::Connecting | LibraryContent::Failed(_) => (None, Sheet::Closed),
         };
 
         div()
@@ -187,20 +213,26 @@ impl AppShell {
                     .relative()
                     .flex_1()
                     .h_full()
+                    .overflow_hidden()
                     .border_t_1()
                     .border_color(palette(cx).border)
                     .child(main)
                     .when_some(player_bar, |main, player_bar| {
-                        main.child(
-                            div()
-                                .absolute()
-                                .bottom(px(PLAYER_BAR_INSET))
-                                .left(px(PLAYER_BAR_INSET))
-                                .right(px(PLAYER_BAR_INSET))
-                                .child(player_bar),
-                        )
+                        main.child(Self::place_player(player_bar, sheet))
                     }),
             )
+    }
+
+    fn place_player(player_bar: Entity<PlayerBar>, sheet: Sheet) -> Div {
+        match sheet {
+            Sheet::Closed => div()
+                .absolute()
+                .bottom(px(PLAYER_BAR_INSET))
+                .left(px(PLAYER_BAR_INSET))
+                .right(px(PLAYER_BAR_INSET))
+                .child(player_bar),
+            Sheet::Open | Sheet::Closing => div().absolute().inset_0().child(player_bar),
+        }
     }
 
     fn render_library_view(
