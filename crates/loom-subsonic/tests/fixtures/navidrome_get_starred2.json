@@ -1,0 +1,52 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.53.3 (13af8ed4)",
+    "openSubsonic": true,
+    "starred2": {
+      "artist": [
+        {
+          "id": "ar-joni-mitchell",
+          "name": "Joni Mitchell",
+          "coverArt": "ar-joni-mitchell",
+          "albumCount": 1,
+          "starred": "2024-02-01T12:00:00Z"
+        }
+      ],
+      "album": [
+        {
+          "id": "al-blue",
+          "name": "Blue",
+          "artist": "Joni Mitchell",
+          "artistId": "ar-joni-mitchell",
+          "coverArt": "al-blue",
+          "songCount": 10,
+          "duration": 2565,
+          "year": 1971,
+          "genre": "Folk",
+          "starred": "2024-02-01T12:00:00Z"
+        }
+      ],
+      "song": [
+        {
+          "id": "tr-a-case-of-you",
+          "parent": "al-blue",
+          "isDir": false,
+          "title": "A Case of You",
+          "album": "Blue",
+          "artist": "Joni Mitchell",
+          "track": 8,
+          "year": 1971,
+          "coverArt": "al-blue",
+          "duration": 260,
+          "albumId": "al-blue",
+          "artistId": "ar-joni-mitchell",
+          "starred": "2024-02-03T09:30:00Z",
+          "type": "music"
+        }
+      ]
+    }
+  }
+}

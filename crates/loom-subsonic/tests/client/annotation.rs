@@ -6,6 +6,8 @@ use crate::support::{PING_PATH, common_query_matchers, credentials, server_url, 
 
 const STAR_PATH: &str = "/rest/star";
 const UNSTAR_PATH: &str = "/rest/unstar";
+const STARRED_PATH: &str = "/rest/getStarred2";
+const NAVIDROME_STARRED: &str = include_str!("../fixtures/navidrome_get_starred2.json");
 const TRACK: &str = "tr-all-i-want";
 const ALBUM: &str = "al-blue";
 const CLASSIC_PING_OK: &str = include_str!("../fixtures/subsonic_classic_ping_ok.json");
@@ -78,6 +80,28 @@ fn a_rejected_star_reports_the_server_error() -> Result<(), Box<dyn std::error::
     assert!(
         matches!(result, Err(SubsonicError::Server { .. })),
         "{result:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn starred_lists_every_starred_item() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connected(&mut server)?;
+    let starred = server
+        .mock("GET", STARRED_PATH)
+        .match_query(common_query_matchers())
+        .match_request(|request| token_is_valid(request.path_and_query()))
+        .with_body(NAVIDROME_STARRED)
+        .expect(1)
+        .create();
+
+    let items = client.starred()?;
+
+    starred.assert();
+    assert_eq!(
+        (items.artists.len(), items.albums.len(), items.tracks.len()),
+        (1, 1, 1)
     );
     Ok(())
 }
