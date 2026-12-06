@@ -1,8 +1,8 @@
 use std::num::NonZeroU32;
 
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, ArtistDetail, ArtistId, CoverArtId, Favorite, LibraryItems,
-    Lyrics, Playlist, PlaylistDetail, PlaylistId, SearchQuery, Track, TrackId,
+    Album, AlbumDetail, AlbumId, AlbumSort, ArtistDetail, ArtistId, CoverArtId, Favorite,
+    LibraryItems, Lyrics, Playlist, PlaylistDetail, PlaylistId, SearchQuery, Track, TrackId,
 };
 use loom_subsonic::{
     AlbumListType, Page, PlaylistChanges, SearchPages, StarTarget, SubsonicClient, SubsonicError,
@@ -12,7 +12,7 @@ pub trait MusicLibrary: Send + Sync {
     /// # Errors
     ///
     /// Returns [`SubsonicError`] when the page cannot be fetched.
-    fn albums(&self, page: Page) -> Result<Vec<Album>, SubsonicError>;
+    fn albums(&self, sort: AlbumSort, page: Page) -> Result<Vec<Album>, SubsonicError>;
 
     /// # Errors
     ///
@@ -97,8 +97,8 @@ pub trait MusicLibrary: Send + Sync {
 }
 
 impl MusicLibrary for SubsonicClient {
-    fn albums(&self, page: Page) -> Result<Vec<Album>, SubsonicError> {
-        self.album_list(AlbumListType::AlphabeticalByName, page)
+    fn albums(&self, sort: AlbumSort, page: Page) -> Result<Vec<Album>, SubsonicError> {
+        self.album_list(AlbumListType::from(sort), page)
     }
 
     fn album(&self, id: &AlbumId) -> Result<AlbumDetail, SubsonicError> {

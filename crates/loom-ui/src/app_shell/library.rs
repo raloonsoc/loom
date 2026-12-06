@@ -6,11 +6,11 @@ use gpui_kit::{
     AnyElement, App, AppContext, Context, Div, Entity, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Subscription, Task, Window, div, px,
 };
-use loom_domain::{MediaControlRequest, Server, Settings};
+use loom_domain::{AlbumSort, MediaControlRequest, Server, Settings};
 
 use super::action_menu::{ActionMenu, MenuRequest, MenuServices};
 use super::album_detail::AlbumPage;
-use super::album_grid::{AlbumGrid, OpenAlbum};
+use super::album_grid::{AlbumGrid, AlbumSortChanged, OpenAlbum};
 use super::album_tile::OpenArtist;
 use super::artist_page::ArtistPage;
 use super::cover_cache::CoverCache;
@@ -54,7 +54,7 @@ pub(super) struct Browser {
     pub(super) favorite_sync: Entity<FavoriteSync>,
     pub(super) action_menu: Entity<ActionMenu>,
     _menu_requests: Subscription,
-    _album_opened: Subscription,
+    _album_events: [Subscription; 2],
     _search_events: [Subscription; 3],
     _favorites_events: [Subscription; 2],
     _playlist_events: [Subscription; 2],
@@ -144,18 +144,15 @@ impl LibraryContent {
             window,
             cx,
         );
-        let grid = cx.new(|cx| {
-            AlbumGrid::new(
-                Arc::clone(&library),
-                covers.clone(),
-                player_bar.clone(),
-                action_menu.clone(),
-                cx,
-            )
-        });
-        let album_opened = cx.subscribe_in(&grid, window, |shell, _, OpenAlbum(id), window, cx| {
-            shell.open_album(id.clone(), window, cx);
-        });
+        let (grid, album_events) = Self::album_grid(
+            &library,
+            &covers,
+            player_bar.as_ref(),
+            &action_menu,
+            settings.album_sort,
+            window,
+            cx,
+        );
         let (favorites, favorites_events) = Self::favorites(
             &library,
             &covers,
@@ -189,7 +186,7 @@ impl LibraryContent {
             favorite_sync,
             action_menu,
             _menu_requests: menu_requests,
-            _album_opened: album_opened,
+            _album_events: album_events,
             _search_events: search_events,
             _favorites_events: favorites_events,
             _playlist_events: playlist_events,
@@ -199,6 +196,37 @@ impl LibraryContent {
             _media_changed: media_changed,
             _auto_refresh: AppShell::schedule_library_refresh(cx),
         }))
+    }
+
+    fn album_grid(
+        library: &Arc<dyn MusicLibrary>,
+        covers: &Entity<CoverCache>,
+        player_bar: Option<&Entity<PlayerBar>>,
+        menu: &Entity<ActionMenu>,
+        sort: AlbumSort,
+        window: &mut Window,
+        cx: &mut Context<AppShell>,
+    ) -> (Entity<AlbumGrid>, [Subscription; 2]) {
+        let grid = cx.new(|cx| {
+            AlbumGrid::new(
+                Arc::clone(library),
+                covers.clone(),
+                player_bar.cloned(),
+                menu.clone(),
+                sort,
+                cx,
+            )
+        });
+        let events = [
+            cx.subscribe_in(&grid, window, |shell, _, OpenAlbum(id), window, cx| {
+                shell.open_album(id.clone(), window, cx);
+            }),
+            cx.subscribe(&grid, |shell, _, AlbumSortChanged(sort), cx| {
+                let sort = *sort;
+                shell.change_settings(|settings| settings.album_sort = sort, cx);
+            }),
+        ];
+        (grid, events)
     }
 
     fn action_menu(
