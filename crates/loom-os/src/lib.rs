@@ -8,8 +8,11 @@ mod test_support;
     not(any(target_os = "macos", target_os = "ios", target_os = "android"))
 ))]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(not(any(
     target_os = "windows",
+    target_os = "macos",
     all(
         unix,
         not(any(target_os = "macos", target_os = "ios", target_os = "android"))
@@ -24,8 +27,11 @@ mod windows;
     not(any(target_os = "macos", target_os = "ios", target_os = "android"))
 ))]
 use linux as platform;
+#[cfg(target_os = "macos")]
+use macos as platform;
 #[cfg(not(any(
     target_os = "windows",
+    target_os = "macos",
     all(
         unix,
         not(any(target_os = "macos", target_os = "ios", target_os = "android"))
