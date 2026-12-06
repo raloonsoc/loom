@@ -35,7 +35,7 @@ pub(super) fn render_line(
                             .left_0()
                             .w(relative(filled))
                             .rounded_full()
-                            .bg(palette(cx).text),
+                            .bg(palette(cx).accent),
                     ),
             ),
     )

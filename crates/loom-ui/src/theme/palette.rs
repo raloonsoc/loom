@@ -31,6 +31,8 @@ pub(crate) struct Palette {
     pub(crate) shadow_near: Rgba,
     pub(crate) line_track: Rgba,
     pub(crate) muted_control: Rgba,
+    pub(crate) accent: Rgba,
+    pub(crate) on_accent: Rgba,
 }
 
 pub(crate) const LIGHT: Palette = Palette {
@@ -61,6 +63,8 @@ pub(crate) const LIGHT: Palette = Palette {
     shadow_near: hex(0x0000_000f),
     line_track: hex(0x1818_1b1f),
     muted_control: hex(0x7171_7aff),
+    accent: hex(0x1818_1bff),
+    on_accent: hex(0xffff_ffff),
 };
 
 pub(crate) const DARK: Palette = Palette {
@@ -91,6 +95,8 @@ pub(crate) const DARK: Palette = Palette {
     shadow_near: hex(0x0000_0040),
     line_track: hex(0xffff_ff2e),
     muted_control: hex(0xa1a1_aaff),
+    accent: hex(0xf4f4_f5ff),
+    on_accent: hex(0x1111_13ff),
 };
 
 impl Palette {
@@ -103,7 +109,7 @@ impl Palette {
     }
 }
 
-const fn hex(rgba: u32) -> Rgba {
+pub(super) const fn hex(rgba: u32) -> Rgba {
     let [r, g, b, a] = rgba.to_be_bytes();
     Rgba {
         r: channel(r),

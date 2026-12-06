@@ -5,14 +5,14 @@ use crate::database::Database;
 use crate::error::{CacheError, InvalidRow};
 
 const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view, \
-     window_material FROM settings WHERE id = 1";
+     window_material, accent FROM settings WHERE id = 1";
 const UPSERT_SETTINGS: &str = "INSERT INTO settings \
-     (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material) \
-     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+     (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material, accent) \
+     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
      ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume, \
      mode_memory = excluded.mode_memory, shuffle = excluded.shuffle, \
      repeat = excluded.repeat, start_view = excluded.start_view, \
-     window_material = excluded.window_material";
+     window_material = excluded.window_material, accent = excluded.accent";
 
 struct SettingsRow {
     theme: String,
@@ -22,6 +22,7 @@ struct SettingsRow {
     repeat: String,
     start_view: String,
     window_material: String,
+    accent: String,
 }
 
 impl TryFrom<SettingsRow> for Settings {
@@ -36,6 +37,7 @@ impl TryFrom<SettingsRow> for Settings {
             repeat: row.repeat.parse()?,
             start_view: row.start_view.parse()?,
             window_material: row.window_material.parse()?,
+            accent: row.accent.parse()?,
         })
     }
 }
@@ -58,6 +60,7 @@ impl Database {
                     repeat: row.get(4)?,
                     start_view: row.get(5)?,
                     window_material: row.get(6)?,
+                    accent: row.get(7)?,
                 })
             })
             .optional()?;
@@ -83,6 +86,7 @@ impl Database {
                 settings.repeat.to_string(),
                 settings.start_view.to_string(),
                 settings.window_material.to_string(),
+                settings.accent.to_string(),
             ],
         )?;
 
@@ -95,7 +99,8 @@ mod tests {
     use std::error::Error;
 
     use loom_domain::{
-        ModeMemory, RepeatMode, Settings, ShuffleMode, StartView, Theme, Volume, WindowMaterial,
+        AccentColor, HexColor, ModeMemory, RepeatMode, Settings, ShuffleMode, StartView, Theme,
+        Volume, WindowMaterial,
     };
     use rusqlite::Connection;
 
@@ -111,6 +116,7 @@ mod tests {
     const INSERT_DARK_VERSION_TWO: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'dark', 100, 'forget', 'off', 'off', 'albums')";
+    const CREATE_VERSION_THREE: &str = include_str!("migrations/0003_add_window_material.sql");
     const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
@@ -124,6 +130,7 @@ mod tests {
             repeat: RepeatMode::One,
             start_view: StartView::Artists,
             window_material: WindowMaterial::Mica,
+            accent: AccentColor::Custom("#ff00aa".parse::<HexColor>()?),
         })
     }
 
@@ -190,6 +197,27 @@ mod tests {
 
         assert_eq!(settings.theme, Theme::Dark);
         assert_eq!(settings.window_material, WindowMaterial::Opaque);
+
+        Ok(())
+    }
+
+    #[test]
+    fn upgrading_from_the_window_material_schema_keeps_it_and_uses_the_theme_accent()
+    -> Result<(), Box<dyn Error>> {
+        let temporary = TemporaryDatabase::new();
+        {
+            let connection = Connection::open(&temporary.path)?;
+            connection.execute_batch(CREATE_VERSION_ONE)?;
+            connection.execute_batch(CREATE_VERSION_TWO)?;
+            connection.execute_batch(CREATE_VERSION_THREE)?;
+            connection.execute(INSERT_DARK_VERSION_TWO, [])?;
+            connection.pragma_update(None, "user_version", 3)?;
+        }
+
+        let settings = Database::open(&temporary.path)?.settings()?;
+
+        assert_eq!(settings.theme, Theme::Dark);
+        assert_eq!(settings.accent, AccentColor::Theme);
 
         Ok(())
     }

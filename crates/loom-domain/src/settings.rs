@@ -3,6 +3,7 @@ use std::str::FromStr;
 
 use thiserror::Error;
 
+use crate::accent::AccentColor;
 use crate::queue::{RepeatMode, ShuffleMode};
 use crate::volume::Volume;
 
@@ -53,11 +54,18 @@ pub struct Settings {
     pub repeat: RepeatMode,
     pub start_view: StartView,
     pub window_material: WindowMaterial,
+    pub accent: AccentColor,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("unknown setting value {0:?}")]
 pub struct UnknownSetting(String);
+
+impl UnknownSetting {
+    pub(crate) fn new(text: &str) -> Self {
+        Self(text.to_owned())
+    }
+}
 
 trait StoredName: Sized + Copy + PartialEq + 'static {
     const NAMES: &'static [(Self, &'static str)];
@@ -74,7 +82,7 @@ trait StoredName: Sized + Copy + PartialEq + 'static {
             .iter()
             .find(|(_, name)| *name == text)
             .map(|(value, _)| *value)
-            .ok_or_else(|| UnknownSetting(text.to_owned()))
+            .ok_or_else(|| UnknownSetting::new(text))
     }
 }
 
@@ -187,5 +195,6 @@ mod tests {
         assert_eq!(settings.start_view, StartView::Albums);
         assert_eq!(settings.window_material, WindowMaterial::Opaque);
         assert!(!settings.window_material.is_translucent());
+        assert_eq!(settings.accent, AccentColor::Theme);
     }
 }

@@ -107,7 +107,7 @@ impl AppShell {
         Self {
             connector,
             settings_store,
-            controls: SettingsControls::new(settings, cx),
+            controls: SettingsControls::new(settings, window, cx),
             settings,
             system_appearance,
             screen,

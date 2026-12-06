@@ -6,7 +6,7 @@ use gpui_kit::{
     App, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
     ObjectFit, ParentElement, Pixels, Render, SharedString, StatefulInteractiveElement, Styled,
     StyledImage, Subscription, Task, TestSupportExt, UniformListScrollHandle, Window, div, img, px,
-    rgba, svg, uniform_list,
+    svg, uniform_list,
 };
 use loom_domain::{Album, AlbumId, CoverArtId, PlaybackState};
 use loom_subsonic::{MAX_PAGE_SIZE, Page};
@@ -44,8 +44,6 @@ pub(super) const NOW_PLAYING_TOGGLE_ID: &str = "album-card-toggle";
 const TOGGLE_INSET: f32 = 10.0;
 const TOGGLE_SIZE: f32 = 28.0;
 const TOGGLE_ICON_SIZE: f32 = 11.0;
-const TOGGLE_GLASS: u32 = 0xffff_ffcc;
-const TOGGLE_EDGE: u32 = 0xffff_ffe6;
 const PLAYING_MARK_GAP: f32 = 6.0;
 const PLAYING_BAR_WIDTH: f32 = 2.0;
 const PLAYING_BAR_GAP: f32 = 1.5;
@@ -324,8 +322,8 @@ impl AlbumGrid {
             .justify_center()
             .rounded_full()
             .border_1()
-            .border_color(rgba(TOGGLE_EDGE))
-            .bg(rgba(TOGGLE_GLASS))
+            .border_color(palette(cx).glass_edge)
+            .bg(palette(cx).accent)
             .shadow_sm()
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.stop_propagation();
@@ -338,7 +336,7 @@ impl AlbumGrid {
                 svg()
                     .path(icon.path())
                     .size(px(TOGGLE_ICON_SIZE))
-                    .text_color(palette(cx).text),
+                    .text_color(palette(cx).on_accent),
             )
     }
 

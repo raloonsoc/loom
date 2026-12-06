@@ -1,3 +1,4 @@
+mod accent;
 mod appearance;
 mod controls;
 mod general;
@@ -8,10 +9,12 @@ mod shortcuts;
 
 use std::sync::Arc;
 
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task, Window, WindowAppearance};
 use loom_domain::{ModeMemory, Settings};
 
+use self::accent::custom_accent_field;
 use super::connect_server::ConnectForm;
 use super::library::LibraryContent;
 use super::player_bar::{ModesChanged, PlayerBar, volume_at};
@@ -84,12 +87,14 @@ impl SettingsSection {
 
 pub(super) struct SettingsControls {
     startup_volume: Entity<SliderState>,
+    custom_accent: Entity<InputState>,
     saving: Option<Task<()>>,
     _startup_volume_changed: Subscription,
+    _custom_accent_typed: Subscription,
 }
 
 impl SettingsControls {
-    pub(super) fn new(settings: Settings, cx: &mut Context<AppShell>) -> Self {
+    pub(super) fn new(settings: Settings, window: &mut Window, cx: &mut Context<AppShell>) -> Self {
         let startup_volume = cx.new(|_| {
             SliderState::new()
                 .min(0.0)
@@ -106,10 +111,13 @@ impl SettingsControls {
                     shell.change_settings(|settings| settings.volume = volume, cx);
                 }
             });
+        let (custom_accent, custom_accent_typed) = custom_accent_field(settings, window, cx);
         Self {
             startup_volume,
+            custom_accent,
             saving: None,
             _startup_volume_changed: startup_volume_changed,
+            _custom_accent_typed: custom_accent_typed,
         }
     }
 }
@@ -128,6 +136,7 @@ fn apply_palette(settings: Settings, system: WindowAppearance, cx: &mut App) -> 
     apply_theme(
         settings.theme,
         usable_material(settings.window_material),
+        settings.accent,
         system,
         cx,
     )
@@ -254,12 +263,14 @@ mod tests {
     use gpui_kit as gpui;
     use gpui_kit::component::Theme as KitTheme;
     use gpui_kit::test::{TestEventExt, TestWindowExt};
-    use gpui_kit::{AnyWindowHandle, MouseButton, TestAppContext, WindowAppearance, point};
+    use gpui_kit::{AnyWindowHandle, Hsla, MouseButton, TestAppContext, WindowAppearance, point};
     use loom_audio::Command;
     use loom_domain::{
-        PlaybackEvent, RepeatMode, ShuffleMode, StartView, Theme, TrackId, Volume, WindowMaterial,
+        AccentColor, Hue, PlaybackEvent, RepeatMode, ShuffleMode, StartView, Theme, TrackId,
+        Volume, WindowMaterial,
     };
 
+    use super::accent::{ACCENT_THEME_ID, CUSTOM_ACCENT_INPUT_ID, swatch_id};
     use super::appearance::{BLURRED_MATERIAL_ID, DARK_THEME_ID, OPAQUE_MATERIAL_ID};
     use super::general::START_ON_ARTISTS_ID;
     use super::playback::{REMEMBER_MODES_ID, STARTUP_VOLUME_ID};
@@ -274,12 +285,15 @@ mod tests {
     };
     use crate::app_shell::title_bar::Breadcrumb;
     use crate::keymap::OPEN_SETTINGS_KEYS;
-    use crate::theme::{Appearance, active_appearance, palette};
+    use crate::theme::{Appearance, active_appearance, contrast, hue_color, palette};
 
     const SLIDER_TRACK_ID: &str = "slider-bar-container";
     const FIRST_TRACK: &str = "album-0-track-0";
     const HALFWAY: f32 = 0.5;
     const HALF_VOLUME: u8 = 50;
+    const READABLE_CONTRAST: f32 = 4.5;
+    const PARTIAL_HEX: &str = "#ff00";
+    const HEX_REST: &str = "aa";
 
     struct Opened {
         window: AnyWindowHandle,
@@ -329,6 +343,7 @@ mod tests {
             apply_theme(
                 Theme::Light,
                 WindowMaterial::Opaque,
+                AccentColor::Theme,
                 WindowAppearance::Light,
                 cx,
             )
@@ -338,12 +353,17 @@ mod tests {
         assert!(click(cx, opened.window, DARK_THEME_ID).is_some());
 
         assert_eq!(cx.read(active_appearance), Appearance::Dark);
+        assert!(
+            cx.read(|cx| KitTheme::global(cx).mode.is_dark()),
+            "the input fields and buttons turn dark too"
+        );
         assert_eq!(saved(&settings).theme, Theme::Dark);
 
         cx.update(|cx| {
             apply_theme(
                 Theme::Light,
                 WindowMaterial::Opaque,
+                AccentColor::Theme,
                 WindowAppearance::Light,
                 cx,
             )
@@ -379,6 +399,66 @@ mod tests {
         assert_eq!(saved(&settings).window_material, WindowMaterial::Opaque);
         assert!((shell_alpha(cx) - 1.0).abs() < f32::EPSILON);
         assert!((kit_alpha(cx) - 1.0).abs() < f32::EPSILON);
+    }
+
+    #[gpui::test]
+    fn choosing_an_accent_colors_the_play_buttons_and_stays_readable(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = open(cx, &settings);
+        assert!(opened.is_some(), "the library opens");
+        let Some(opened) = opened else { return };
+        let accent = |cx: &TestAppContext| {
+            cx.read(|cx| {
+                let colors = palette(cx);
+                (
+                    colors.accent,
+                    colors.on_accent,
+                    colors.text,
+                    KitTheme::global(cx).button_primary,
+                )
+            })
+        };
+
+        open_section(cx, &opened, SettingsSection::Appearance);
+        assert!(click(cx, opened.window, swatch_id(Hue::Pink)).is_some());
+
+        let (pink, label, _, primary) = accent(cx);
+        assert_eq!(saved(&settings).accent, AccentColor::Swatch(Hue::Pink));
+        assert_eq!(pink, hue_color(Hue::Pink));
+        assert!(contrast(label, pink) >= READABLE_CONTRAST);
+        assert_eq!(primary, Hsla::from(pink));
+
+        assert!(click(cx, opened.window, ACCENT_THEME_ID).is_some());
+
+        let (monochrome, _, text, _) = accent(cx);
+        assert_eq!(saved(&settings).accent, AccentColor::Theme);
+        assert_eq!(monochrome, text);
+    }
+
+    #[gpui::test]
+    fn typing_a_custom_color_saves_it_and_ignores_invalid_text(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = open(cx, &settings);
+        assert!(opened.is_some(), "the library opens");
+        let Some(opened) = opened else { return };
+        open_section(cx, &opened, SettingsSection::Appearance);
+        let mut type_text = |text: &str| {
+            let typed = cx.update_window(opened.window, |_, window, cx| {
+                window.click(CUSTOM_ACCENT_INPUT_ID, cx);
+                window.input(text, cx);
+            });
+            cx.run_until_parked();
+            typed.is_ok()
+        };
+
+        assert!(type_text(PARTIAL_HEX));
+        assert_eq!(saved(&settings).accent, AccentColor::Theme);
+
+        assert!(type_text(HEX_REST));
+        assert_eq!(
+            saved(&settings).accent.to_string(),
+            format!("{PARTIAL_HEX}{HEX_REST}")
+        );
     }
 
     #[gpui::test]
