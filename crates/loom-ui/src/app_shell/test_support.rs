@@ -14,8 +14,8 @@ use loom_audio::{Command, EngineError};
 use loom_cache::{CacheError, CoverArtStore};
 use loom_domain::{
     Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, CoverArtId, Credentials, Favorite,
-    LibraryItems, Lyrics, NowPlaying, PlaybackEvent, SearchQuery, Server, ServerId, ServerUrl,
-    Settings, Track, TrackId,
+    LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId,
+    PlaylistVisibility, SearchQuery, Server, ServerId, ServerUrl, Settings, Track, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{ErrorCode, Page, SearchPages, StarTarget, SubsonicError};
@@ -47,6 +47,10 @@ pub(super) const ALBUM_WITH_ARTIST_ART: usize = 0;
 pub(super) const ALBUM_WITHOUT_ARTIST_ART: usize = 1;
 pub(super) const ALBUM_WITH_MISSING_ARTIST: usize = 2;
 pub(super) const STARRED_ALBUM: usize = 1;
+pub(super) const LONG_PLAYLIST: usize = 0;
+pub(super) const LONG_PLAYLIST_TRACKS: usize = 300;
+const SHORT_PLAYLIST_TRACKS: usize = 3;
+const PLAYLIST_OWNER: &str = "alice";
 const ARTIST_ID_PREFIX: &str = "artist-";
 const ARTIST_COVER_PREFIX: &str = "artist-cover-";
 const TRACK_SECONDS: u64 = 180;
@@ -76,6 +80,7 @@ pub(super) struct FakeLibrary {
     lyrics: Option<Lyrics>,
     lyrics_requests: Mutex<Vec<TrackId>>,
     search_requests: Mutex<Vec<SearchQuery>>,
+    playlists: Mutex<Vec<PlaylistDetail>>,
 }
 
 impl FakeLibrary {
@@ -89,7 +94,66 @@ impl FakeLibrary {
             lyrics: None,
             lyrics_requests: Mutex::default(),
             search_requests: Mutex::default(),
+            playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
         }
+    }
+
+    fn initial_playlists() -> Result<Vec<PlaylistDetail>, SubsonicError> {
+        [LONG_PLAYLIST_TRACKS, SHORT_PLAYLIST_TRACKS]
+            .into_iter()
+            .enumerate()
+            .map(|(index, count)| {
+                let tracks = (0..count)
+                    .map(|number| Self::playlist_track(index, number))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(PlaylistDetail {
+                    playlist: Self::playlist_header(
+                        PlaylistId::try_from(format!("playlist-{index}"))?,
+                        format!("Playlist {index}"),
+                        &tracks,
+                    ),
+                    tracks,
+                })
+            })
+            .collect()
+    }
+
+    pub(super) fn playlist_track(playlist: usize, number: usize) -> Result<Track, SubsonicError> {
+        Ok(Track {
+            id: TrackId::try_from(format!("playlist-{playlist}-track-{number}"))?,
+            title: format!("Song {number}"),
+            album: Some(format!("Album {number}")),
+            album_id: Some(AlbumId::try_from(format!("album-{number}"))?),
+            artist: Some(format!("Artist {number}")),
+            artist_id: None,
+            track_number: None,
+            disc_number: None,
+            year: None,
+            genre: None,
+            duration: Some(Duration::from_secs(TRACK_SECONDS)),
+            cover_art: None,
+            favorite: Favorite::Unstarred,
+        })
+    }
+
+    fn playlist_header(id: PlaylistId, name: String, tracks: &[Track]) -> Playlist {
+        Playlist {
+            id,
+            name,
+            owner: Some(PLAYLIST_OWNER.to_owned()),
+            comment: None,
+            track_count: u32::try_from(tracks.len()).unwrap_or(u32::MAX),
+            duration: tracks.iter().filter_map(|track| track.duration).sum(),
+            cover_art: None,
+            visibility: PlaylistVisibility::Private,
+        }
+    }
+
+    pub(super) fn stored_playlists(&self) -> Vec<PlaylistDetail> {
+        self.playlists
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub(super) fn search_requests(&self) -> Vec<SearchQuery> {
@@ -308,6 +372,24 @@ impl MusicLibrary for FakeLibrary {
 
     fn starred(&self) -> Result<LibraryItems, SubsonicError> {
         self.starred_items()
+    }
+
+    fn playlists(&self) -> Result<Vec<Playlist>, SubsonicError> {
+        Ok(self
+            .stored_playlists()
+            .into_iter()
+            .map(|detail| detail.playlist)
+            .collect())
+    }
+
+    fn playlist(&self, id: &PlaylistId) -> Result<PlaylistDetail, SubsonicError> {
+        self.stored_playlists()
+            .into_iter()
+            .find(|detail| detail.playlist.id == *id)
+            .ok_or(SubsonicError::Server {
+                code: ErrorCode::NotFound,
+                message: None,
+            })
     }
 
     fn artist(&self, id: &ArtistId) -> Result<ArtistDetail, SubsonicError> {

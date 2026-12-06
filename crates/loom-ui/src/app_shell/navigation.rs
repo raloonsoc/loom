@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui_kit::{AppContext, Context, Window};
-use loom_domain::{AlbumId, ArtistId};
+use loom_domain::{AlbumId, ArtistId, PlaylistId};
 
 use super::album_detail::AlbumPage;
 use super::album_grid::OpenAlbum;
@@ -9,10 +9,55 @@ use super::artist_page::ArtistPage;
 use super::favorites::FavoritesView;
 use super::library::LibraryContent;
 use super::player_bar::PlayerBar;
+use super::playlist_page::PlaylistPage;
 use super::sidebar::LibraryView;
 use super::{AppShell, Screen};
 
 impl AppShell {
+    pub(super) fn open_playlist(&mut self, id: PlaylistId, cx: &mut Context<Self>) {
+        self.show_view(LibraryView::Playlists, cx);
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        let (library, covers, player, playlists) = (
+            Arc::clone(&browser.library),
+            browser.covers.clone(),
+            browser.player_bar.clone(),
+            browser.shelf.clone(),
+        );
+        playlists.update(cx, |shelf, cx| shelf.select(Some(id.clone()), cx));
+        let page = cx.new(|cx| PlaylistPage::new(id, library, covers, player, cx));
+        let observed = cx.observe(&page, |_, _, cx| cx.notify());
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        browser.playlist = Some((page, observed));
+        cx.notify();
+    }
+
+    pub(super) fn close_playlist(&mut self, cx: &mut Context<Self>) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        if browser.playlist.take().is_none() {
+            return;
+        }
+        browser.shelf.update(cx, |shelf, cx| shelf.select(None, cx));
+        cx.notify();
+    }
+
     pub(super) fn open_album(&mut self, id: AlbumId, window: &mut Window, cx: &mut Context<Self>) {
         let Screen::Library {
             content: LibraryContent::Ready(browser),

@@ -15,7 +15,7 @@ use super::album_tile::{AlbumSubtitle, OpenArtist, render_album_tiles, render_ar
 use super::cover_cache::CoverCache;
 use super::page_section::{render_section, render_status};
 use super::player_bar::PlayerBar;
-use super::track_table::TrackTable;
+use super::track_table::{TableHeight, TrackTable};
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
 
@@ -78,7 +78,7 @@ impl SearchView {
         cx: &mut Context<Self>,
     ) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(PLACEHOLDER));
-        let tracks = cx.new(|cx| TrackTable::new(TRACKS_LIST_ID, player, cx));
+        let tracks = cx.new(|cx| TrackTable::new(TRACKS_LIST_ID, TableHeight::Content, player, cx));
         let subscriptions = vec![
             cx.subscribe(&input, |view, _, event: &InputEvent, cx| match event {
                 InputEvent::Change => view.schedule_search(cx),
