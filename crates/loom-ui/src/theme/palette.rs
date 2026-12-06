@@ -93,6 +93,16 @@ pub(crate) const DARK: Palette = Palette {
     muted_control: hex(0xa1a1_aaff),
 };
 
+impl Palette {
+    pub(crate) const fn translucent(self, shell: f32, pane: f32) -> Self {
+        let mut palette = self;
+        palette.page_background.a = shell;
+        palette.sidebar_background.a = pane;
+        palette.surface.a = pane;
+        palette
+    }
+}
+
 const fn hex(rgba: u32) -> Rgba {
     let [r, g, b, a] = rgba.to_be_bytes();
     Rgba {
@@ -120,5 +130,16 @@ mod tests {
     fn hex_matches_the_gpui_colour_parser() {
         assert_eq!(hex(WHITE), rgba(WHITE));
         assert_eq!(hex(TRANSLUCENT_GREY), rgba(TRANSLUCENT_GREY));
+    }
+
+    #[test]
+    fn a_translucent_palette_only_thins_the_shell_layers() {
+        let glass = LIGHT.translucent(0.8, 0.3);
+
+        assert!((glass.page_background.a - 0.8).abs() < f32::EPSILON);
+        assert!((glass.surface.a - 0.3).abs() < f32::EPSILON);
+        assert!((glass.sidebar_background.a - 0.3).abs() < f32::EPSILON);
+        assert_eq!(glass.text, LIGHT.text);
+        assert_eq!(glass.glass_top, LIGHT.glass_top);
     }
 }

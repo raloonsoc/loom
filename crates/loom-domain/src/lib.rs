@@ -22,5 +22,5 @@ pub use queue::{
 };
 pub use server::Server;
 pub use server_url::{ServerUrl, ServerUrlError};
-pub use settings::{ModeMemory, Settings, StartView, Theme, UnknownSetting};
+pub use settings::{ModeMemory, Settings, StartView, Theme, UnknownSetting, WindowMaterial};
 pub use volume::{Volume, VolumeError};

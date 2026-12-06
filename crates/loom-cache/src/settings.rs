@@ -4,8 +4,15 @@ use rusqlite::OptionalExtension;
 use crate::database::Database;
 use crate::error::{CacheError, InvalidRow};
 
-const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view      FROM settings WHERE id = 1";
-const UPSERT_SETTINGS: &str = "INSERT INTO settings      (id, theme, volume, mode_memory, shuffle, repeat, start_view)      VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)      ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume,      mode_memory = excluded.mode_memory, shuffle = excluded.shuffle,      repeat = excluded.repeat, start_view = excluded.start_view";
+const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view, \
+     window_material FROM settings WHERE id = 1";
+const UPSERT_SETTINGS: &str = "INSERT INTO settings \
+     (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material) \
+     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+     ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume, \
+     mode_memory = excluded.mode_memory, shuffle = excluded.shuffle, \
+     repeat = excluded.repeat, start_view = excluded.start_view, \
+     window_material = excluded.window_material";
 
 struct SettingsRow {
     theme: String,
@@ -14,6 +21,7 @@ struct SettingsRow {
     shuffle: String,
     repeat: String,
     start_view: String,
+    window_material: String,
 }
 
 impl TryFrom<SettingsRow> for Settings {
@@ -27,6 +35,7 @@ impl TryFrom<SettingsRow> for Settings {
             shuffle: row.shuffle.parse()?,
             repeat: row.repeat.parse()?,
             start_view: row.start_view.parse()?,
+            window_material: row.window_material.parse()?,
         })
     }
 }
@@ -48,6 +57,7 @@ impl Database {
                     shuffle: row.get(3)?,
                     repeat: row.get(4)?,
                     start_view: row.get(5)?,
+                    window_material: row.get(6)?,
                 })
             })
             .optional()?;
@@ -72,6 +82,7 @@ impl Database {
                 settings.shuffle.to_string(),
                 settings.repeat.to_string(),
                 settings.start_view.to_string(),
+                settings.window_material.to_string(),
             ],
         )?;
 
@@ -83,7 +94,9 @@ impl Database {
 mod tests {
     use std::error::Error;
 
-    use loom_domain::{ModeMemory, RepeatMode, Settings, ShuffleMode, StartView, Theme, Volume};
+    use loom_domain::{
+        ModeMemory, RepeatMode, Settings, ShuffleMode, StartView, Theme, Volume, WindowMaterial,
+    };
     use rusqlite::Connection;
 
     use super::Database;
@@ -94,6 +107,10 @@ mod tests {
     const CREATE_VERSION_ONE: &str = include_str!("migrations/0001_create_servers.sql");
     const INSERT_SERVER: &str = "INSERT INTO servers (id, url, username) \
          VALUES ('server-1', 'https://music.example.com', 'alice')";
+    const CREATE_VERSION_TWO: &str = include_str!("migrations/0002_create_settings.sql");
+    const INSERT_DARK_VERSION_TWO: &str = "INSERT INTO settings \
+         (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
+         VALUES (1, 'dark', 100, 'forget', 'off', 'off', 'albums')";
     const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
@@ -106,6 +123,7 @@ mod tests {
             shuffle: ShuffleMode::On,
             repeat: RepeatMode::One,
             start_view: StartView::Artists,
+            window_material: WindowMaterial::Mica,
         })
     }
 
@@ -152,6 +170,26 @@ mod tests {
             database.settings(),
             Err(CacheError::InvalidRow(_))
         ));
+
+        Ok(())
+    }
+
+    #[test]
+    fn upgrading_from_the_settings_schema_keeps_them_and_stays_opaque() -> Result<(), Box<dyn Error>>
+    {
+        let temporary = TemporaryDatabase::new();
+        {
+            let connection = Connection::open(&temporary.path)?;
+            connection.execute_batch(CREATE_VERSION_ONE)?;
+            connection.execute_batch(CREATE_VERSION_TWO)?;
+            connection.execute(INSERT_DARK_VERSION_TWO, [])?;
+            connection.pragma_update(None, "user_version", 2)?;
+        }
+
+        let settings = Database::open(&temporary.path)?.settings()?;
+
+        assert_eq!(settings.theme, Theme::Dark);
+        assert_eq!(settings.window_material, WindowMaterial::Opaque);
 
         Ok(())
     }

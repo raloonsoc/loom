@@ -9,7 +9,7 @@ mod shortcuts;
 use std::sync::Arc;
 
 use gpui_kit::component::slider::{SliderEvent, SliderState};
-use gpui_kit::{AppContext, Context, Entity, Subscription, Task, Window};
+use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task, Window, WindowAppearance};
 use loom_domain::{ModeMemory, Settings};
 
 use super::connect_server::ConnectForm;
@@ -17,7 +17,8 @@ use super::library::LibraryContent;
 use super::player_bar::{ModesChanged, PlayerBar, volume_at};
 use super::{AppShell, Page, Screen};
 use crate::assets::IconName;
-use crate::theme::apply_theme;
+use crate::theme::{Appearance, apply_theme};
+use crate::window_material::{apply_material, usable_material};
 
 const MAX_VOLUME_PERCENT: f32 = 100.0;
 
@@ -113,6 +114,25 @@ impl SettingsControls {
     }
 }
 
+pub(super) fn apply_look(
+    settings: Settings,
+    system: WindowAppearance,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let appearance = apply_palette(settings, system, cx);
+    apply_material(window, settings.window_material, appearance.is_dark());
+}
+
+fn apply_palette(settings: Settings, system: WindowAppearance, cx: &mut App) -> Appearance {
+    apply_theme(
+        settings.theme,
+        usable_material(settings.window_material),
+        system,
+        cx,
+    )
+}
+
 impl AppShell {
     pub(super) fn open_settings(&mut self, section: SettingsSection, cx: &mut Context<Self>) {
         let Screen::Library { page, .. } = &mut self.screen else {
@@ -133,7 +153,7 @@ impl AppShell {
             return;
         }
         self.settings = changed;
-        apply_theme(changed.theme, self.system_appearance, cx);
+        apply_palette(changed, self.system_appearance, cx);
         self.save_settings(cx);
         cx.notify();
     }
@@ -150,6 +170,16 @@ impl AppShell {
                 tracing::warn!(%error, "could not save the settings");
             }
         }));
+    }
+
+    pub(super) fn change_look(
+        &mut self,
+        change: impl FnOnce(&mut Settings),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.change_settings(change, cx);
+        apply_look(self.settings, self.system_appearance, window, cx);
     }
 
     pub(super) fn remember_modes(&mut self, modes: ModesChanged, cx: &mut Context<Self>) {
@@ -222,12 +252,15 @@ mod tests {
     use std::sync::Arc;
 
     use gpui_kit as gpui;
+    use gpui_kit::component::Theme as KitTheme;
     use gpui_kit::test::{TestEventExt, TestWindowExt};
     use gpui_kit::{AnyWindowHandle, MouseButton, TestAppContext, WindowAppearance, point};
     use loom_audio::Command;
-    use loom_domain::{PlaybackEvent, RepeatMode, ShuffleMode, StartView, Theme, TrackId, Volume};
+    use loom_domain::{
+        PlaybackEvent, RepeatMode, ShuffleMode, StartView, Theme, TrackId, Volume, WindowMaterial,
+    };
 
-    use super::appearance::DARK_THEME_ID;
+    use super::appearance::{BLURRED_MATERIAL_ID, DARK_THEME_ID, OPAQUE_MATERIAL_ID};
     use super::general::START_ON_ARTISTS_ID;
     use super::playback::{REMEMBER_MODES_ID, STARTUP_VOLUME_ID};
     use super::servers::SIGN_OUT_ID;
@@ -241,7 +274,7 @@ mod tests {
     };
     use crate::app_shell::title_bar::Breadcrumb;
     use crate::keymap::OPEN_SETTINGS_KEYS;
-    use crate::theme::{Appearance, active_appearance};
+    use crate::theme::{Appearance, active_appearance, palette};
 
     const SLIDER_TRACK_ID: &str = "slider-bar-container";
     const FIRST_TRACK: &str = "album-0-track-0";
@@ -292,7 +325,14 @@ mod tests {
         let opened = open(cx, &settings);
         assert!(opened.is_some(), "the library opens");
         let Some(opened) = opened else { return };
-        cx.update(|cx| apply_theme(Theme::Light, WindowAppearance::Light, cx));
+        cx.update(|cx| {
+            apply_theme(
+                Theme::Light,
+                WindowMaterial::Opaque,
+                WindowAppearance::Light,
+                cx,
+            )
+        });
 
         open_section(cx, &opened, SettingsSection::Appearance);
         assert!(click(cx, opened.window, DARK_THEME_ID).is_some());
@@ -300,10 +340,45 @@ mod tests {
         assert_eq!(cx.read(active_appearance), Appearance::Dark);
         assert_eq!(saved(&settings).theme, Theme::Dark);
 
-        cx.update(|cx| apply_theme(Theme::Light, WindowAppearance::Light, cx));
+        cx.update(|cx| {
+            apply_theme(
+                Theme::Light,
+                WindowMaterial::Opaque,
+                WindowAppearance::Light,
+                cx,
+            )
+        });
         let restarted = open(cx, &settings);
         assert!(restarted.is_some(), "the library opens again");
         assert_eq!(cx.read(active_appearance), Appearance::Dark);
+    }
+
+    #[gpui::test]
+    fn choosing_blurred_saves_it_and_makes_the_shell_translucent(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = open(cx, &settings);
+        assert!(opened.is_some(), "the library opens");
+        let Some(opened) = opened else { return };
+        let shell_alpha = |cx: &TestAppContext| cx.read(|cx| palette(cx).page_background.a);
+        let kit_alpha =
+            |cx: &TestAppContext| cx.read(|cx| KitTheme::global(cx).tokens.background.a);
+        assert!((shell_alpha(cx) - 1.0).abs() < f32::EPSILON);
+
+        open_section(cx, &opened, SettingsSection::Appearance);
+        assert!(click(cx, opened.window, BLURRED_MATERIAL_ID).is_some());
+
+        assert_eq!(saved(&settings).window_material, WindowMaterial::Blurred);
+        assert!(shell_alpha(cx) < 1.0, "the desktop shows through the shell");
+        assert!(
+            kit_alpha(cx).abs() < f32::EPSILON,
+            "nothing paints under the shell"
+        );
+
+        assert!(click(cx, opened.window, OPAQUE_MATERIAL_ID).is_some());
+
+        assert_eq!(saved(&settings).window_material, WindowMaterial::Opaque);
+        assert!((shell_alpha(cx) - 1.0).abs() < f32::EPSILON);
+        assert!((kit_alpha(cx) - 1.0).abs() < f32::EPSILON);
     }
 
     #[gpui::test]
