@@ -21,6 +21,7 @@ use super::player_bar::{
 };
 use super::playlist_page::PlaylistPage;
 use super::playlist_shelf::{OpenPlaylist, PlaylistShelf};
+use super::playlists::{PlaylistEvent, Playlists};
 use super::search::SearchView;
 use super::sidebar::LibraryView;
 use super::{AppShell, Page, Screen};
@@ -47,12 +48,13 @@ pub(super) struct Browser {
     pub(super) search: Entity<SearchView>,
     pub(super) favorites: Entity<FavoritesView>,
     pub(super) shelf: Entity<PlaylistShelf>,
+    pub(super) playlists: Entity<Playlists>,
     pub(super) playlist: Option<(Entity<PlaylistPage>, Subscription)>,
     pub(super) favorite_sync: Entity<FavoriteSync>,
     _album_opened: Subscription,
     _search_events: [Subscription; 3],
     _favorites_events: [Subscription; 2],
-    _playlist_opened: Subscription,
+    _playlist_events: [Subscription; 2],
     _modes_changed: Option<Subscription>,
     _sheet_changed: Option<Subscription>,
     _media_requests: Option<Subscription>,
@@ -125,8 +127,16 @@ impl LibraryContent {
                 media.update(cx, |bridge, cx| bridge.show(update.clone(), cx));
             })
         });
-        let grid = cx
-            .new(|cx| AlbumGrid::new(Arc::clone(&library), covers.clone(), player_bar.clone(), cx));
+        let (playlists, shelf, playlist_events) = Self::playlists(&library, &covers, window, cx);
+        let grid = cx.new(|cx| {
+            AlbumGrid::new(
+                Arc::clone(&library),
+                covers.clone(),
+                player_bar.clone(),
+                playlists.clone(),
+                cx,
+            )
+        });
         let album_opened = cx.subscribe_in(&grid, window, |shell, _, OpenAlbum(id), window, cx| {
             shell.open_album(id.clone(), window, cx);
         });
@@ -136,15 +146,18 @@ impl LibraryContent {
             &covers,
             &favorite_sync,
             player_bar.as_ref(),
+            &playlists,
             window,
             cx,
         );
-        let shelf = cx.new(|cx| PlaylistShelf::new(Arc::clone(&library), covers.clone(), cx));
-        let playlist_opened = cx.subscribe(&shelf, |shell, _, OpenPlaylist(id), cx| {
-            shell.open_playlist(id.clone(), cx);
-        });
-        let (search, search_events) =
-            Self::search(&library, &covers, player_bar.as_ref(), window, cx);
+        let (search, search_events) = Self::search(
+            &library,
+            &covers,
+            player_bar.as_ref(),
+            &playlists,
+            window,
+            cx,
+        );
 
         Self::Ready(Box::new(Browser {
             library,
@@ -156,12 +169,13 @@ impl LibraryContent {
             search,
             favorites,
             shelf,
+            playlists,
             playlist: None,
             favorite_sync,
             _album_opened: album_opened,
             _search_events: search_events,
             _favorites_events: favorites_events,
-            _playlist_opened: playlist_opened,
+            _playlist_events: playlist_events,
             _modes_changed: modes_changed,
             _sheet_changed: sheet_changed,
             _media_requests: media_requests,
@@ -169,11 +183,31 @@ impl LibraryContent {
         }))
     }
 
+    fn playlists(
+        library: &Arc<dyn MusicLibrary>,
+        covers: &Entity<CoverCache>,
+        window: &mut Window,
+        cx: &mut Context<AppShell>,
+    ) -> (Entity<Playlists>, Entity<PlaylistShelf>, [Subscription; 2]) {
+        let playlists = cx.new(|cx| Playlists::new(Arc::clone(library), cx));
+        let shelf = cx.new(|cx| PlaylistShelf::new(playlists.clone(), covers.clone(), window, cx));
+        let events = [
+            cx.subscribe(&shelf, |shell, _, OpenPlaylist(id), cx| {
+                shell.open_playlist(id.clone(), cx);
+            }),
+            cx.subscribe(&playlists, |shell, _, event: &PlaylistEvent, cx| {
+                shell.handle_playlist_event(event, cx);
+            }),
+        ];
+        (playlists, shelf, events)
+    }
+
     fn favorites(
         library: &Arc<dyn MusicLibrary>,
         covers: &Entity<CoverCache>,
         favorite_sync: &Entity<FavoriteSync>,
         player_bar: Option<&Entity<PlayerBar>>,
+        playlists: &Entity<Playlists>,
         window: &Window,
         cx: &mut Context<AppShell>,
     ) -> (Entity<FavoritesView>, [Subscription; 2]) {
@@ -183,6 +217,7 @@ impl LibraryContent {
                 covers.clone(),
                 favorite_sync,
                 player_bar.cloned(),
+                playlists,
                 cx,
             )
         });
@@ -205,6 +240,7 @@ impl LibraryContent {
         library: &Arc<dyn MusicLibrary>,
         covers: &Entity<CoverCache>,
         player_bar: Option<&Entity<PlayerBar>>,
+        playlists: &Entity<Playlists>,
         window: &mut Window,
         cx: &mut Context<AppShell>,
     ) -> (Entity<SearchView>, [Subscription; 3]) {
@@ -213,6 +249,7 @@ impl LibraryContent {
                 Arc::clone(library),
                 covers.clone(),
                 player_bar.cloned(),
+                playlists,
                 window,
                 cx,
             )

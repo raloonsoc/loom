@@ -31,11 +31,12 @@ pub struct PlaylistChanges {
 }
 
 impl PlaylistChanges {
-    fn removed_from_last(&self) -> Vec<String> {
+    #[must_use]
+    pub fn removal_order(&self) -> Vec<usize> {
         let mut removed = self.removed.clone();
         removed.sort_unstable_by(|left, right| right.cmp(left));
         removed.dedup();
-        removed.iter().map(ToString::to_string).collect()
+        removed
     }
 }
 
@@ -110,7 +111,11 @@ impl SubsonicClient {
         id: &PlaylistId,
         changes: &PlaylistChanges,
     ) -> Result<(), SubsonicError> {
-        let removed = changes.removed_from_last();
+        let removed = changes
+            .removal_order()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
         let parameters = [(PLAYLIST_ID_PARAM, id.as_ref())]
             .into_iter()
             .chain(changes.name.as_deref().map(|name| (NAME_PARAM, name)))

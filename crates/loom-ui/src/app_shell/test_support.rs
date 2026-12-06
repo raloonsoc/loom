@@ -18,7 +18,7 @@ use loom_domain::{
     PlaylistVisibility, SearchQuery, Server, ServerId, ServerUrl, Settings, Track, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
-use loom_subsonic::{ErrorCode, Page, SearchPages, StarTarget, SubsonicError};
+use loom_subsonic::{ErrorCode, Page, PlaylistChanges, SearchPages, StarTarget, SubsonicError};
 
 use super::album_detail::AlbumPage;
 use super::album_grid::card_id;
@@ -147,6 +147,53 @@ impl FakeLibrary {
             cover_art: None,
             visibility: PlaylistVisibility::Private,
         }
+    }
+
+    fn track_by_id(id: &TrackId) -> Result<Track, SubsonicError> {
+        let (album, number) = id
+            .as_ref()
+            .rsplit_once("-track-")
+            .ok_or(SubsonicError::Server {
+                code: ErrorCode::NotFound,
+                message: None,
+            })?;
+        let number: usize = number.parse().unwrap_or_default();
+        Self::tracks(&AlbumId::try_from(album)?)?
+            .into_iter()
+            .nth(number)
+            .map(|track| Track {
+                id: id.clone(),
+                ..track
+            })
+            .ok_or(SubsonicError::Server {
+                code: ErrorCode::NotFound,
+                message: None,
+            })
+    }
+
+    fn edit_playlist(
+        &self,
+        id: &PlaylistId,
+        edit: impl FnOnce(&mut PlaylistDetail) -> Result<(), SubsonicError>,
+    ) -> Result<(), SubsonicError> {
+        let mut playlists = self
+            .playlists
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let detail = playlists
+            .iter_mut()
+            .find(|detail| detail.playlist.id == *id)
+            .ok_or(SubsonicError::Server {
+                code: ErrorCode::NotFound,
+                message: None,
+            })?;
+        edit(detail)?;
+        detail.playlist = Self::playlist_header(
+            detail.playlist.id.clone(),
+            detail.playlist.name.clone(),
+            &detail.tracks,
+        );
+        Ok(())
     }
 
     pub(super) fn stored_playlists(&self) -> Vec<PlaylistDetail> {
@@ -372,6 +419,76 @@ impl MusicLibrary for FakeLibrary {
 
     fn starred(&self) -> Result<LibraryItems, SubsonicError> {
         self.starred_items()
+    }
+
+    fn create_playlist(
+        &self,
+        name: &str,
+        tracks: &[TrackId],
+    ) -> Result<Option<PlaylistDetail>, SubsonicError> {
+        let mut playlists = self
+            .playlists
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let id = PlaylistId::try_from(format!("playlist-{}", playlists.len()))?;
+        let tracks = tracks
+            .iter()
+            .map(Self::track_by_id)
+            .collect::<Result<Vec<_>, _>>()?;
+        let detail = PlaylistDetail {
+            playlist: Self::playlist_header(id, name.to_owned(), &tracks),
+            tracks,
+        };
+        playlists.push(detail.clone());
+        Ok(Some(detail))
+    }
+
+    fn update_playlist(
+        &self,
+        id: &PlaylistId,
+        changes: &PlaylistChanges,
+    ) -> Result<(), SubsonicError> {
+        self.edit_playlist(id, |detail| {
+            for index in changes.removal_order() {
+                if index < detail.tracks.len() {
+                    detail.tracks.remove(index);
+                }
+            }
+            for track in &changes.added {
+                detail.tracks.push(Self::track_by_id(track)?);
+            }
+            Ok(())
+        })
+    }
+
+    fn replace_playlist_tracks(
+        &self,
+        id: &PlaylistId,
+        tracks: &[TrackId],
+    ) -> Result<(), SubsonicError> {
+        self.edit_playlist(id, |detail| {
+            let replaced = tracks
+                .iter()
+                .map(|track| {
+                    detail
+                        .tracks
+                        .iter()
+                        .find(|existing| existing.id == *track)
+                        .cloned()
+                        .map_or_else(|| Self::track_by_id(track), Ok)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            detail.tracks = replaced;
+            Ok(())
+        })
+    }
+
+    fn delete_playlist(&self, id: &PlaylistId) -> Result<(), SubsonicError> {
+        self.playlists
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|detail| detail.playlist.id != *id);
+        Ok(())
     }
 
     fn playlists(&self) -> Result<Vec<Playlist>, SubsonicError> {

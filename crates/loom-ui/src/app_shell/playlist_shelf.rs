@@ -1,21 +1,25 @@
-use std::sync::Arc;
-
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::{Icon, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AppContext, Context, ElementId, Entity, EventEmitter, InteractiveElement, IntoElement,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription,
     TestSupportExt, Window, div, px,
 };
 use loom_domain::{Playlist, PlaylistId};
 
 use super::album_tile::{TileShape, render_cover};
 use super::cover_cache::CoverCache;
+use super::playlists::Playlists;
 use crate::assets::IconName;
-use crate::music_library::MusicLibrary;
 use crate::theme::palette;
 
 const SECTION_LABEL: &str = "Playlists";
 const ENTRY_ID_PREFIX: &str = "sidebar-playlist";
+pub(super) const NEW_PLAYLIST_ID: &str = "sidebar-new-playlist";
+pub(super) const NEW_PLAYLIST_NAME_ID: &str = "sidebar-new-playlist-name";
+const NEW_PLAYLIST_PLACEHOLDER: &str = "Playlist name";
 const SONG_SINGULAR: &str = "song";
 const SONG_PLURAL: &str = "songs";
 
@@ -41,8 +45,8 @@ struct ShelfEntry {
     count: SharedString,
 }
 
-impl From<Playlist> for ShelfEntry {
-    fn from(playlist: Playlist) -> Self {
+impl From<&Playlist> for ShelfEntry {
+    fn from(playlist: &Playlist) -> Self {
         let noun = if playlist.track_count == 1 {
             SONG_SINGULAR
         } else {
@@ -50,69 +54,92 @@ impl From<Playlist> for ShelfEntry {
         };
         Self {
             count: format!("{} {noun}", playlist.track_count).into(),
-            playlist,
+            playlist: playlist.clone(),
         }
     }
 }
 
 pub(super) struct PlaylistShelf {
-    library: Arc<dyn MusicLibrary>,
+    playlists: Entity<Playlists>,
     covers: Entity<CoverCache>,
     entries: Vec<ShelfEntry>,
     pub(super) selected: Option<PlaylistId>,
-    loading: Option<Task<()>>,
-    _covers_changed: Subscription,
+    new_name: Entity<InputState>,
+    naming: bool,
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<OpenPlaylist> for PlaylistShelf {}
 
 impl PlaylistShelf {
     pub(super) fn new(
-        library: Arc<dyn MusicLibrary>,
+        playlists: Entity<Playlists>,
         covers: Entity<CoverCache>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let covers_changed = cx.observe(&covers, |_, _, cx| cx.notify());
-        let mut shelf = Self {
-            library,
+        let new_name =
+            cx.new(|cx| InputState::new(window, cx).placeholder(NEW_PLAYLIST_PLACEHOLDER));
+        let subscriptions = [
+            cx.observe(&covers, |_, _, cx| cx.notify()),
+            cx.observe(&playlists, |shelf, playlists, cx| {
+                shelf.entries = playlists
+                    .read(cx)
+                    .entries
+                    .iter()
+                    .map(ShelfEntry::from)
+                    .collect();
+                cx.notify();
+            }),
+            cx.subscribe_in(
+                &new_name,
+                window,
+                |shelf, _, event: &InputEvent, window, cx| match event {
+                    InputEvent::PressEnter { .. } => shelf.create(window, cx),
+                    InputEvent::Blur => shelf.stop_naming(window, cx),
+                    InputEvent::Change | InputEvent::Focus => {}
+                },
+            ),
+        ];
+
+        Self {
+            playlists,
             covers,
             entries: Vec::new(),
             selected: None,
-            loading: None,
-            _covers_changed: covers_changed,
-        };
-        shelf.reload(cx);
-        shelf
-    }
-
-    pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
-        let library = Arc::clone(&self.library);
-        self.loading = Some(cx.spawn(async move |shelf, cx| {
-            let result = cx
-                .background_spawn(async move { library.playlists() })
-                .await;
-            let playlists = match result {
-                Ok(playlists) => playlists,
-                Err(error) => {
-                    tracing::warn!(%error, "could not load the playlists");
-                    return;
-                }
-            };
-            if shelf
-                .update(cx, |shelf, cx| {
-                    shelf.entries = playlists.into_iter().map(ShelfEntry::from).collect();
-                    cx.notify();
-                })
-                .is_err()
-            {
-                tracing::debug!("the playlist shelf closed before the playlists loaded");
-            }
-        }));
+            new_name,
+            naming: false,
+            _subscriptions: subscriptions,
+        }
     }
 
     pub(super) fn select(&mut self, playlist: Option<PlaylistId>, cx: &mut Context<Self>) {
         self.selected = playlist;
         cx.notify();
+    }
+
+    fn start_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.naming = true;
+        self.new_name
+            .update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
+    }
+
+    fn stop_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.naming = false;
+        self.new_name
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        cx.notify();
+    }
+
+    fn create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.new_name.read(cx).value().trim().to_owned();
+        self.stop_naming(window, cx);
+        if name.is_empty() {
+            return;
+        }
+        self.playlists
+            .update(cx, |playlists, cx| playlists.create(name, cx));
     }
 
     #[cfg(test)]
@@ -178,6 +205,28 @@ impl PlaylistShelf {
                     ),
             )
     }
+
+    fn render_header(cx: &Context<Self>) -> impl IntoElement {
+        div()
+            .pl(px(ENTRY_PADDING_X))
+            .pb(px(SECTION_LABEL_GAP))
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .text_size(px(SECTION_LABEL_SIZE))
+                    .text_color(palette(cx).muted_text)
+                    .child(SECTION_LABEL),
+            )
+            .child(
+                Button::new(NEW_PLAYLIST_ID)
+                    .ghost()
+                    .xsmall()
+                    .icon(Icon::empty().path(IconName::Add.path()))
+                    .on_click(cx.listener(|shelf, _, window, cx| shelf.start_naming(window, cx))),
+            )
+    }
 }
 
 impl Render for PlaylistShelf {
@@ -192,14 +241,14 @@ impl Render for PlaylistShelf {
             .flex()
             .flex_col()
             .gap(px(ENTRY_GAP))
-            .child(
-                div()
-                    .px(px(ENTRY_PADDING_X))
-                    .pb(px(SECTION_LABEL_GAP))
-                    .text_size(px(SECTION_LABEL_SIZE))
-                    .text_color(palette(cx).muted_text)
-                    .child(SECTION_LABEL),
-            )
+            .child(Self::render_header(cx))
+            .when(self.naming, |shelf| {
+                shelf.child(
+                    Input::new(&self.new_name)
+                        .id(NEW_PLAYLIST_NAME_ID)
+                        .aria_label(NEW_PLAYLIST_PLACEHOLDER),
+                )
+            })
             .children(entries)
     }
 }
