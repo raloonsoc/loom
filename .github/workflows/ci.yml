@@ -35,6 +35,8 @@ jobs:
         with:
           tool: just
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          cache-bin: ${{ runner.environment == 'github-hosted' }}
       - if: runner.environment == 'github-hosted'
         run: |
           sudo apt-get update
