@@ -46,6 +46,7 @@ pub(super) const STARRED_TRACK: usize = 3;
 pub(super) const ALBUM_WITH_ARTIST_ART: usize = 0;
 pub(super) const ALBUM_WITHOUT_ARTIST_ART: usize = 1;
 pub(super) const ALBUM_WITH_MISSING_ARTIST: usize = 2;
+pub(super) const STARRED_ALBUM: usize = 1;
 const ARTIST_ID_PREFIX: &str = "artist-";
 const ARTIST_COVER_PREFIX: &str = "artist-cover-";
 const TRACK_SECONDS: u64 = 180;
@@ -104,6 +105,48 @@ impl FakeLibrary {
             artists: vec![Self::artist_named(0)?],
             tracks: Self::tracks(&album.id)?,
             albums: vec![album],
+        })
+    }
+
+    pub(super) fn star_on_server(&self, target: StarTarget) {
+        self.favorite_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((target, Favorite::Starred));
+    }
+
+    fn is_starred(&self, target: &StarTarget, initially: Favorite) -> bool {
+        if self.favorite_replies == FavoriteReplies::Reject {
+            return initially == Favorite::Starred;
+        }
+        self.favorite_changes()
+            .iter()
+            .rev()
+            .find(|(changed, _)| changed == target)
+            .map_or(initially, |(_, favorite)| *favorite)
+            == Favorite::Starred
+    }
+
+    fn starred_items(&self) -> Result<LibraryItems, SubsonicError> {
+        let albums = (0..self.album_count)
+            .map(Self::album)
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .filter(|album| self.is_starred(&StarTarget::Album(album.id.clone()), album.favorite))
+            .map(|album| Album {
+                favorite: Favorite::Starred,
+                ..album
+            })
+            .collect();
+        let first_album = Self::album(0)?;
+        let tracks = Self::tracks(&first_album.id)?
+            .into_iter()
+            .filter(|track| self.is_starred(&StarTarget::Track(track.id.clone()), track.favorite))
+            .collect();
+        Ok(LibraryItems {
+            artists: Vec::new(),
+            albums,
+            tracks,
         })
     }
 
@@ -205,7 +248,11 @@ impl FakeLibrary {
             track_count: None,
             duration: None,
             cover_art: Some(CoverArtId::try_from(format!("cover-{index}"))?),
-            favorite: Favorite::Unstarred,
+            favorite: if index == STARRED_ALBUM {
+                Favorite::Starred
+            } else {
+                Favorite::Unstarred
+            },
         })
     }
 }
@@ -257,6 +304,10 @@ impl MusicLibrary for FakeLibrary {
             .unwrap_or_else(PoisonError::into_inner)
             .push(query.clone());
         Self::search_results()
+    }
+
+    fn starred(&self) -> Result<LibraryItems, SubsonicError> {
+        self.starred_items()
     }
 
     fn artist(&self, id: &ArtistId) -> Result<ArtistDetail, SubsonicError> {

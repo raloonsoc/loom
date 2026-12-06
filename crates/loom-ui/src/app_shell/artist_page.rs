@@ -8,7 +8,7 @@ use gpui_kit::{
 use loom_domain::{ArtistDetail, ArtistId};
 
 use super::album_grid::OpenAlbum;
-use super::album_tile::{Tile, TileShape, render_cover, render_tile};
+use super::album_tile::{AlbumSubtitle, TileShape, render_album_tiles, render_cover};
 use super::cover_cache::CoverCache;
 use crate::assets::IconName;
 use crate::music_library::MusicLibrary;
@@ -29,8 +29,6 @@ const PORTRAIT_SIZE: f32 = 160.0;
 const NAME_SIZE: f32 = 40.0;
 const SUMMARY_SIZE: f32 = 14.0;
 const STATUS_SIZE: f32 = 15.0;
-const TILE_WIDTH: f32 = 160.0;
-const TILE_GAP: f32 = 20.0;
 
 enum ArtistState {
     Loading,
@@ -120,39 +118,13 @@ impl ArtistPage {
         } else {
             ALBUM_PLURAL
         };
-        let tiles = detail
-            .albums
-            .iter()
-            .enumerate()
-            .map(|(position, album)| {
-                let cover = album
-                    .cover_art
-                    .as_ref()
-                    .and_then(|id| self.covers.update(cx, |covers, cx| covers.cover(id, cx)));
-                let id = album.id.clone();
-                let page = cx.entity().downgrade();
-                render_tile(
-                    Tile {
-                        id: (ALBUM_TILE_PREFIX, position).into(),
-                        name: album.name.clone().into(),
-                        subtitle: album
-                            .year
-                            .map_or_else(String::new, |year| year.to_string())
-                            .into(),
-                        cover,
-                        placeholder: IconName::Album,
-                        shape: TileShape::Square,
-                    },
-                    px(TILE_WIDTH),
-                    move |_, _, cx| {
-                        if let Some(page) = page.upgrade() {
-                            page.update(cx, |_, cx| cx.emit(OpenAlbum(id.clone())));
-                        }
-                    },
-                    cx,
-                )
-            })
-            .collect::<Vec<_>>();
+        let tiles = render_album_tiles(
+            ALBUM_TILE_PREFIX,
+            &detail.albums,
+            AlbumSubtitle::Year,
+            &self.covers,
+            cx,
+        );
 
         div()
             .flex()
@@ -188,7 +160,7 @@ impl ArtistPage {
                             ),
                     ),
             )
-            .child(div().flex().flex_wrap().gap(px(TILE_GAP)).children(tiles))
+            .child(tiles)
             .into_any_element()
     }
 }

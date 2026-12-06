@@ -14,7 +14,7 @@ use crate::theme::palette;
 
 pub(super) const PLAY_ID: &str = "album-play";
 pub(super) const SHUFFLE_ID: &str = "album-shuffle";
-pub(super) const ALBUM_HEART_ID: &str = "album-heart";
+pub(in crate::app_shell) const ALBUM_HEART_ID: &str = "album-heart";
 pub(super) const ARTIST_AVATAR_ID: &str = "album-artist-avatar";
 const EYEBROW: &str = "ALBUM";
 const PLAY_LABEL: &str = "Play";

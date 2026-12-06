@@ -33,6 +33,11 @@ pub trait MusicLibrary: Send + Sync {
 
     /// # Errors
     ///
+    /// Returns [`SubsonicError`] when the starred items cannot be fetched.
+    fn starred(&self) -> Result<LibraryItems, SubsonicError>;
+
+    /// # Errors
+    ///
     /// Returns [`SubsonicError`] when the cover art cannot be fetched.
     fn cover_art(&self, id: &CoverArtId, size: NonZeroU32) -> Result<Vec<u8>, SubsonicError>;
 
@@ -66,6 +71,10 @@ impl MusicLibrary for SubsonicClient {
         pages: SearchPages,
     ) -> Result<LibraryItems, SubsonicError> {
         SubsonicClient::search(self, query, pages)
+    }
+
+    fn starred(&self) -> Result<LibraryItems, SubsonicError> {
+        SubsonicClient::starred(self)
     }
 
     fn cover_art(&self, id: &CoverArtId, size: NonZeroU32) -> Result<Vec<u8>, SubsonicError> {

@@ -1,13 +1,22 @@
 use std::sync::Arc;
 
 use gpui_kit::{
-    AnyElement, App, ClickEvent, ElementId, Image, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, Pixels, SharedString, StatefulInteractiveElement, Styled, StyledImage,
-    TestSupportExt, Window, div, img, px, svg,
+    AnyElement, App, ClickEvent, Context, ElementId, Entity, EventEmitter, Image,
+    InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage, TestSupportExt, Window, div, img, px, svg,
 };
+use loom_domain::{Album, Artist, ArtistId};
 
+use super::album_grid::OpenAlbum;
+use super::cover_cache::CoverCache;
 use crate::assets::IconName;
 use crate::theme::palette;
+
+const ALBUM_COUNT_SUFFIX: &str = "albums";
+const TILE_WIDTH: f32 = 160.0;
+const TILE_GAP: f32 = 20.0;
+
+pub(super) struct OpenArtist(pub(super) ArtistId);
 
 const CARD_TEXT_GAP: f32 = 2.0;
 const COVER_TEXT_GAP: f32 = 8.0;
@@ -92,5 +101,113 @@ pub(super) fn render_tile(
                 .truncate()
                 .child(tile.subtitle),
         )
+        .into_any_element()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AlbumSubtitle {
+    Artist,
+    Year,
+}
+
+impl AlbumSubtitle {
+    fn of(self, album: &Album) -> SharedString {
+        match self {
+            Self::Artist => album.artist.clone().unwrap_or_default().into(),
+            Self::Year => album
+                .year
+                .map_or_else(String::new, |year| year.to_string())
+                .into(),
+        }
+    }
+}
+
+pub(super) fn render_album_tiles<V: EventEmitter<OpenAlbum>>(
+    prefix: &'static str,
+    albums: &[Album],
+    subtitle: AlbumSubtitle,
+    covers: &Entity<CoverCache>,
+    cx: &mut Context<V>,
+) -> AnyElement {
+    let tiles = albums
+        .iter()
+        .enumerate()
+        .map(|(position, album)| {
+            let cover = album
+                .cover_art
+                .as_ref()
+                .and_then(|id| covers.update(cx, |covers, cx| covers.cover(id, cx)));
+            let id = album.id.clone();
+            let view = cx.entity().downgrade();
+            render_tile(
+                Tile {
+                    id: (prefix, position).into(),
+                    name: album.name.clone().into(),
+                    subtitle: subtitle.of(album),
+                    cover,
+                    placeholder: IconName::Album,
+                    shape: TileShape::Square,
+                },
+                px(TILE_WIDTH),
+                move |_, _, cx| {
+                    if let Some(view) = view.upgrade() {
+                        view.update(cx, |_, cx| cx.emit(OpenAlbum(id.clone())));
+                    }
+                },
+                cx,
+            )
+        })
+        .collect::<Vec<_>>();
+    div()
+        .flex()
+        .flex_wrap()
+        .gap(px(TILE_GAP))
+        .children(tiles)
+        .into_any_element()
+}
+
+pub(super) fn render_artist_tiles<V: EventEmitter<OpenArtist>>(
+    prefix: &'static str,
+    artists: &[Artist],
+    covers: &Entity<CoverCache>,
+    cx: &mut Context<V>,
+) -> AnyElement {
+    let tiles = artists
+        .iter()
+        .enumerate()
+        .map(|(position, artist)| {
+            let cover = artist
+                .cover_art
+                .as_ref()
+                .and_then(|id| covers.update(cx, |covers, cx| covers.cover(id, cx)));
+            let id = artist.id.clone();
+            let view = cx.entity().downgrade();
+            render_tile(
+                Tile {
+                    id: (prefix, position).into(),
+                    name: artist.name.clone().into(),
+                    subtitle: artist
+                        .album_count
+                        .map_or_else(String::new, |count| format!("{count} {ALBUM_COUNT_SUFFIX}"))
+                        .into(),
+                    cover,
+                    placeholder: IconName::Artist,
+                    shape: TileShape::Round,
+                },
+                px(TILE_WIDTH),
+                move |_, _, cx| {
+                    if let Some(view) = view.upgrade() {
+                        view.update(cx, |_, cx| cx.emit(OpenArtist(id.clone())));
+                    }
+                },
+                cx,
+            )
+        })
+        .collect::<Vec<_>>();
+    div()
+        .flex()
+        .flex_wrap()
+        .gap(px(TILE_GAP))
+        .children(tiles)
         .into_any_element()
 }
