@@ -1,0 +1,23 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.55.0",
+    "openSubsonic": true,
+    "openSubsonicExtensions": [
+      {
+        "name": "indexBasedQueue",
+        "versions": [
+          1
+        ]
+      },
+      {
+        "name": "songLyrics",
+        "versions": [
+          1
+        ]
+      }
+    ]
+  }
+}

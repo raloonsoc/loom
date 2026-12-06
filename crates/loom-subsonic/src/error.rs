@@ -84,6 +84,8 @@ pub enum SubsonicError {
     Salt(#[from] getrandom::Error),
     #[error("subsonic response contains an invalid identifier")]
     InvalidId(#[from] loom_domain::IdError),
+    #[error("subsonic response contains an invalid play queue")]
+    InvalidQueue(#[from] loom_domain::QueueError),
 }
 
 #[cfg(test)]

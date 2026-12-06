@@ -2,6 +2,7 @@ mod annotation;
 mod browse;
 mod lyrics;
 mod media;
+mod play_queue;
 mod playlists;
 mod scrobble;
 mod search;

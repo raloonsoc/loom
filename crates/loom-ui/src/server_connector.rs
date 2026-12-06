@@ -62,7 +62,9 @@ impl From<SubsonicError> for ConnectError {
         match error {
             SubsonicError::Server { code, .. } => code.into(),
             SubsonicError::Request(request) => request.into(),
-            SubsonicError::MalformedResponse(_) | SubsonicError::InvalidId(_) => Self::NotSubsonic,
+            SubsonicError::MalformedResponse(_)
+            | SubsonicError::InvalidId(_)
+            | SubsonicError::InvalidQueue(_) => Self::NotSubsonic,
             SubsonicError::Salt(_) => Self::Rejected,
         }
     }
