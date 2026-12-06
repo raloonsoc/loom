@@ -4,8 +4,10 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
+mod lyrics;
 mod media_requests;
 mod sheet;
+mod side_panel;
 mod up_next;
 mod view;
 
@@ -13,7 +15,8 @@ pub(super) use sheet::NOW_PLAYING_LABEL;
 
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::{
-    AppContext, Context, Entity, EventEmitter, FontFeatures, Subscription, Task, Window,
+    AppContext, Context, Entity, EventEmitter, FontFeatures, ScrollHandle, Subscription, Task,
+    Window,
 };
 use loom_audio::Command;
 use loom_domain::{
@@ -23,7 +26,10 @@ use loom_domain::{
 
 use super::cover_cache::CoverCache;
 use super::media_bridge::MediaUpdate;
+use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
+use lyrics::TrackLyrics;
+use side_panel::PanelTab;
 
 pub(super) const PREVIOUS_ID: &str = "player-previous";
 pub(super) const TOGGLE_ID: &str = "player-toggle";
@@ -89,6 +95,7 @@ impl From<Settings> for PlayerPreferences {
 pub(super) struct PlayerBar {
     control: Arc<dyn PlaybackControl>,
     covers: Entity<CoverCache>,
+    library: Arc<dyn MusicLibrary>,
     tracks: HashMap<TrackId, Track>,
     pub(super) now: Option<TrackId>,
     pub(super) state: PlaybackState,
@@ -103,6 +110,11 @@ pub(super) struct PlayerBar {
     progress: Entity<SliderState>,
     volume: Entity<SliderState>,
     tabular: FontFeatures,
+    panel: PanelTab,
+    lyrics: Option<TrackLyrics>,
+    lyrics_line: Option<usize>,
+    lyrics_scroll: ScrollHandle,
+    lyrics_fetch: Option<Task<()>>,
     _events: Task<()>,
     _subscriptions: [Subscription; 3],
 }
@@ -119,6 +131,7 @@ impl PlayerBar {
     pub(super) fn new(
         playback: Playback,
         covers: Entity<CoverCache>,
+        library: Arc<dyn MusicLibrary>,
         preferences: PlayerPreferences,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -143,8 +156,8 @@ impl PlayerBar {
                 .default_value(f32::from(initial_volume.percent()))
         });
         let subscriptions = [
-            cx.subscribe_in(&progress, window, |bar, _, event, _, cx| {
-                bar.on_progress_slider(event, cx);
+            cx.subscribe_in(&progress, window, |bar, _, event, window, cx| {
+                bar.on_progress_slider(event, window, cx);
             }),
             cx.subscribe(&volume, |bar, _, event: &SliderEvent, _| {
                 bar.on_volume_slider(event);
@@ -155,6 +168,7 @@ impl PlayerBar {
         let bar = Self {
             control,
             covers,
+            library,
             tracks: HashMap::new(),
             now: None,
             state: PlaybackState::Stopped,
@@ -169,6 +183,11 @@ impl PlayerBar {
             progress,
             volume,
             tabular: FontFeatures(Arc::new(vec![(TABULAR_FIGURES.into(), 1)])),
+            panel: PanelTab::default(),
+            lyrics: None,
+            lyrics_line: None,
+            lyrics_scroll: ScrollHandle::new(),
+            lyrics_fetch: None,
             _events: Self::listen(events, window, cx),
             _subscriptions: subscriptions,
         };
@@ -279,6 +298,7 @@ impl PlayerBar {
             PlaybackEvent::TrackStarted(track) => {
                 self.now = Some(track);
                 self.show_position(Duration::ZERO, window, cx);
+                self.load_lyrics(cx);
             }
             PlaybackEvent::StateChanged(state) => self.state = state,
             PlaybackEvent::Progress { position } => self.show_position(position, window, cx),
@@ -296,6 +316,7 @@ impl PlayerBar {
 
     fn show_position(&mut self, position: Duration, window: &mut Window, cx: &mut Context<Self>) {
         self.position = position;
+        self.follow_lyrics();
         if self.seeking {
             return;
         }
@@ -304,20 +325,28 @@ impl PlayerBar {
             .update(cx, |slider, cx| slider.set_value(value, window, cx));
     }
 
-    fn on_progress_slider(&mut self, event: &SliderEvent, cx: &mut Context<Self>) {
+    fn on_progress_slider(
+        &mut self,
+        event: &SliderEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match event {
             SliderEvent::Change(_) => self.seeking = true,
             SliderEvent::Release(value) => {
                 self.seeking = false;
-                let Some(target) = self.position_at(value.end()) else {
-                    return;
-                };
-                self.position = target;
-                self.send(Command::Seek(target));
-                self.media_changed(cx);
-                cx.notify();
+                if let Some(target) = self.position_at(value.end()) {
+                    self.seek_to(target, window, cx);
+                }
             }
         }
+    }
+
+    fn seek_to(&mut self, target: Duration, window: &mut Window, cx: &mut Context<Self>) {
+        self.send(Command::Seek(target));
+        self.show_position(target, window, cx);
+        self.media_changed(cx);
+        cx.notify();
     }
 
     fn on_volume_slider(&self, event: &SliderEvent) {
@@ -460,7 +489,7 @@ mod tests {
         start_first_track_from(cx, Arc::new(FakeConnector::default()))
     }
 
-    fn start_first_track_from(
+    pub(super) fn start_first_track_from(
         cx: &mut TestAppContext,
         connector: Arc<FakeConnector>,
     ) -> Option<(OpenedAlbum, Entity<PlayerBar>)> {

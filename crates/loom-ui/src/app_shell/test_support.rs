@@ -13,8 +13,8 @@ use std::time::Duration;
 use loom_audio::{Command, EngineError};
 use loom_cache::{CacheError, CoverArtStore};
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, Artist, ArtistId, CoverArtId, Credentials, Favorite, NowPlaying,
-    PlaybackEvent, Server, ServerId, ServerUrl, Settings, Track, TrackId,
+    Album, AlbumDetail, AlbumId, Artist, ArtistId, CoverArtId, Credentials, Favorite, Lyrics,
+    NowPlaying, PlaybackEvent, Server, ServerId, ServerUrl, Settings, Track, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{ErrorCode, Page, StarTarget, SubsonicError};
@@ -71,6 +71,8 @@ pub(super) struct FakeLibrary {
     favorite_replies: FavoriteReplies,
     favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
     track_covers: bool,
+    lyrics: Option<Lyrics>,
+    lyrics_requests: Mutex<Vec<TrackId>>,
 }
 
 impl FakeLibrary {
@@ -81,7 +83,23 @@ impl FakeLibrary {
             favorite_replies: FavoriteReplies::Accept,
             favorite_changes: Mutex::default(),
             track_covers: false,
+            lyrics: None,
+            lyrics_requests: Mutex::default(),
         }
+    }
+
+    pub(super) fn with_lyrics(lyrics: Lyrics) -> Self {
+        Self {
+            lyrics: Some(lyrics),
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn lyrics_requests(&self) -> Vec<TrackId> {
+        self.lyrics_requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub(super) fn with_track_covers() -> Self {
@@ -250,6 +268,14 @@ impl MusicLibrary for FakeLibrary {
                 message: None,
             }),
         }
+    }
+
+    fn lyrics(&self, track: &Track) -> Result<Option<Lyrics>, SubsonicError> {
+        self.lyrics_requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(track.id.clone());
+        Ok(self.lyrics.clone())
     }
 }
 

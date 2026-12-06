@@ -97,7 +97,7 @@ impl PlayerBar {
             .flex()
             .bg(palette(cx).sheet_surface)
             .child(self.render_playing_column(cx))
-            .child(self.render_up_next(cx));
+            .child(self.render_side_panel(cx));
         let closing = self.sheet == Sheet::Closing;
         sheet
             .with_animation(

@@ -73,7 +73,8 @@ impl LibraryContent {
         let preferences = PlayerPreferences::from(settings);
         let player_bar = playback.map(|playback| {
             let covers = covers.clone();
-            cx.new(|cx| PlayerBar::new(playback, covers, preferences, window, cx))
+            let library = Arc::clone(&library);
+            cx.new(|cx| PlayerBar::new(playback, covers, library, preferences, window, cx))
         });
         let modes_changed = player_bar.as_ref().map(|bar| {
             cx.subscribe(bar, |shell, _, modes: &ModesChanged, cx| {
