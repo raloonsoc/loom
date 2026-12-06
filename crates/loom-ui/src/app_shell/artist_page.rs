@@ -6,6 +6,7 @@ use gpui_kit::{
     Subscription, Task, Window, div, px,
 };
 use loom_domain::{ArtistDetail, ArtistId};
+use loom_subsonic::SubsonicError;
 
 use super::album_grid::OpenAlbum;
 use super::album_tile::{AlbumSubtitle, TileShape, render_album_tiles, render_cover};
@@ -37,9 +38,11 @@ enum ArtistState {
 }
 
 pub(super) struct ArtistPage {
+    id: ArtistId,
+    library: Arc<dyn MusicLibrary>,
     state: ArtistState,
     covers: Entity<CoverCache>,
-    _loading: Task<()>,
+    loading: Task<()>,
     _covers_changed: Subscription,
 }
 
@@ -52,35 +55,45 @@ impl ArtistPage {
         covers: Entity<CoverCache>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let loading = cx.spawn(async move |page, cx| {
-            let result = cx
-                .background_spawn(async move { library.artist(&id) })
-                .await;
-            let state = match result {
-                Ok(detail) => ArtistState::Ready(detail),
-                Err(error) => {
-                    tracing::warn!(%error, "could not load the artist");
-                    ArtistState::Failed
-                }
-            };
-            if page
-                .update(cx, |page, cx| {
-                    page.state = state;
-                    cx.notify();
-                })
-                .is_err()
-            {
-                tracing::debug!("the artist page closed before the artist loaded");
-            }
-        });
+        let loading = Self::load(id.clone(), Arc::clone(&library), cx);
         let covers_changed = cx.observe(&covers, |_, _, cx| cx.notify());
 
         Self {
+            id,
+            library,
             state: ArtistState::Loading,
             covers,
-            _loading: loading,
+            loading,
             _covers_changed: covers_changed,
         }
+    }
+
+    fn load(id: ArtistId, library: Arc<dyn MusicLibrary>, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |page, cx| {
+            let result = cx
+                .background_spawn(async move { library.artist(&id) })
+                .await;
+            if page.update(cx, |page, cx| page.show(result, cx)).is_err() {
+                tracing::debug!("the artist page closed before the artist loaded");
+            }
+        })
+    }
+
+    pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
+        self.loading = Self::load(self.id.clone(), Arc::clone(&self.library), cx);
+    }
+
+    fn show(&mut self, result: Result<ArtistDetail, SubsonicError>, cx: &mut Context<Self>) {
+        match result {
+            Ok(detail) => self.state = ArtistState::Ready(detail),
+            Err(error) => {
+                tracing::warn!(%error, "could not load the artist");
+                if !matches!(self.state, ArtistState::Ready(_)) {
+                    self.state = ArtistState::Failed;
+                }
+            }
+        }
+        cx.notify();
     }
 
     pub(super) fn title(&self) -> Option<SharedString> {

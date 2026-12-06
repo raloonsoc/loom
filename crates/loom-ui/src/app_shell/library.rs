@@ -4,7 +4,7 @@ use gpui_kit::component::input::InputEvent;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Div, Entity, FontWeight, IntoElement, ParentElement,
-    SharedString, Styled, Subscription, Window, div, px,
+    SharedString, Styled, Subscription, Task, Window, div, px,
 };
 use loom_domain::{MediaControlRequest, Server, Settings};
 
@@ -59,6 +59,7 @@ pub(super) struct Browser {
     _sheet_changed: Option<Subscription>,
     _media_requests: Option<Subscription>,
     _media_changed: Option<Subscription>,
+    _auto_refresh: Task<()>,
 }
 
 impl Browser {
@@ -180,6 +181,7 @@ impl LibraryContent {
             _sheet_changed: sheet_changed,
             _media_requests: media_requests,
             _media_changed: media_changed,
+            _auto_refresh: AppShell::schedule_library_refresh(cx),
         }))
     }
 
