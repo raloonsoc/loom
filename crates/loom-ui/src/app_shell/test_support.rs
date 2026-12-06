@@ -16,7 +16,7 @@ use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumSort, Artist, ArtistDetail, ArtistId, CoverArtId,
     Credentials, Favorite, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist,
     PlaylistDetail, PlaylistId, PlaylistVisibility, SearchQuery, Server, ServerId, ServerUrl,
-    Settings, Track, TrackId,
+    Settings, Submission, Track, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{ErrorCode, Page, PlaylistChanges, SearchPages, StarTarget, SubsonicError};
@@ -83,6 +83,7 @@ pub(super) struct FakeLibrary {
     search_requests: Mutex<Vec<SearchQuery>>,
     album_requests: Mutex<Vec<AlbumSort>>,
     playlists: Mutex<Vec<PlaylistDetail>>,
+    scrobbles: Mutex<Vec<(TrackId, Submission)>>,
 }
 
 impl FakeLibrary {
@@ -98,6 +99,7 @@ impl FakeLibrary {
             search_requests: Mutex::default(),
             album_requests: Mutex::default(),
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
+            scrobbles: Mutex::default(),
         }
     }
 
@@ -324,6 +326,13 @@ impl FakeLibrary {
 
     pub(super) fn favorite_changes(&self) -> Vec<(StarTarget, Favorite)> {
         self.favorite_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn scrobbles(&self) -> Vec<(TrackId, Submission)> {
+        self.scrobbles
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -591,6 +600,14 @@ impl MusicLibrary for FakeLibrary {
             .unwrap_or_else(PoisonError::into_inner)
             .push(track.id.clone());
         Ok(self.lyrics.clone())
+    }
+
+    fn scrobble(&self, track: &TrackId, submission: &Submission) -> Result<(), SubsonicError> {
+        self.scrobbles
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((track.clone(), *submission));
+        Ok(())
     }
 }
 
