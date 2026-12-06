@@ -3,12 +3,34 @@ mod request;
 #[cfg(test)]
 mod test_support;
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(
+    unix,
+    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+))]
+mod linux;
+#[cfg(not(any(
+    target_os = "windows",
+    all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    )
+)))]
 mod unsupported;
 #[cfg(target_os = "windows")]
 mod windows;
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(
+    unix,
+    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+))]
+use linux as platform;
+#[cfg(not(any(
+    target_os = "windows",
+    all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    )
+)))]
 use unsupported as platform;
 #[cfg(target_os = "windows")]
 use windows as platform;
@@ -27,6 +49,8 @@ pub use request::{REQUEST_CAPACITY, RequestSender, request_channel};
 pub enum MediaSessionError {
     #[error("the window handle does not belong to this platform")]
     UnexpectedWindow,
+    #[error("no D-Bus session bus is available")]
+    NoSessionBus,
     #[error("system media controls are not supported on this platform")]
     Unsupported,
     #[error("the system media controls failed")]
