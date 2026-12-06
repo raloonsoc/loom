@@ -68,43 +68,44 @@ impl AppShell {
                 FALLS_BACK_TO_BLURRED
             }
         };
+        let looks = [
+            row(
+                THEME_LABEL,
+                Some(THEME_DESCRIPTION),
+                segmented(
+                    THEMES,
+                    self.settings.theme,
+                    |shell, theme, window, cx| {
+                        shell.change_look(|settings| settings.theme = theme, window, cx);
+                    },
+                    cx,
+                ),
+                cx,
+            ),
+            row(
+                MATERIAL_LABEL,
+                Some(material_description),
+                segmented(
+                    MATERIALS
+                        .into_iter()
+                        .filter(|choice| offered_materials().contains(&choice.value)),
+                    chosen,
+                    |shell, material, window, cx| {
+                        shell.change_look(
+                            |settings| settings.window_material = material,
+                            window,
+                            cx,
+                        );
+                    },
+                    cx,
+                ),
+                cx,
+            ),
+        ];
         card(
             CARD_TITLE,
             CARD_SUBTITLE,
-            [
-                row(
-                    THEME_LABEL,
-                    Some(THEME_DESCRIPTION),
-                    segmented(
-                        THEMES,
-                        self.settings.theme,
-                        |shell, theme, window, cx| {
-                            shell.change_look(|settings| settings.theme = theme, window, cx);
-                        },
-                        cx,
-                    ),
-                    cx,
-                ),
-                row(
-                    MATERIAL_LABEL,
-                    Some(material_description),
-                    segmented(
-                        MATERIALS
-                            .into_iter()
-                            .filter(|choice| offered_materials().contains(&choice.value)),
-                        chosen,
-                        |shell, material, window, cx| {
-                            shell.change_look(
-                                |settings| settings.window_material = material,
-                                window,
-                                cx,
-                            );
-                        },
-                        cx,
-                    ),
-                    cx,
-                ),
-            ],
+            looks.into_iter().chain(self.render_accent_rows(cx)),
             cx,
         )
         .into_any_element()

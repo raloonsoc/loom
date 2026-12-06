@@ -1,3 +1,4 @@
+mod accent;
 mod authenticated_url;
 mod capabilities;
 mod credentials;
@@ -10,6 +11,7 @@ mod server_url;
 mod settings;
 mod volume;
 
+pub use accent::{AccentColor, HexColor, Hue, InvalidHexColor};
 pub use authenticated_url::AuthenticatedUrl;
 pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtension};
 pub use credentials::Credentials;

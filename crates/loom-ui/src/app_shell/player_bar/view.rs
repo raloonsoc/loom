@@ -134,13 +134,13 @@ impl PlayerBar {
                     .justify_center()
                     .rounded_full()
                     .cursor_pointer()
-                    .bg(palette(cx).text)
+                    .bg(palette(cx).accent)
                     .on_click(cx.listener(|bar, _, _, _| bar.toggle()))
                     .child(
                         svg()
                             .path(toggle_icon.path())
                             .size(px(TOGGLE_ICON_SIZE))
-                            .text_color(palette(cx).surface),
+                            .text_color(palette(cx).on_accent),
                     ),
             )
             .child(

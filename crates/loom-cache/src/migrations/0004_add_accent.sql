@@ -1,0 +1,1 @@
+ALTER TABLE settings ADD COLUMN accent TEXT NOT NULL DEFAULT 'theme';
