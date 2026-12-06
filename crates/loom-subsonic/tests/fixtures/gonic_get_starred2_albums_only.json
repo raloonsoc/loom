@@ -1,0 +1,31 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "gonic",
+    "serverVersion": "v0.16.4",
+    "openSubsonic": true,
+    "starred2": {
+      "album": [
+        {
+          "id": "album-10",
+          "name": "Mezzanine",
+          "artist": "Massive Attack",
+          "artistId": "artist-1",
+          "songCount": 2,
+          "duration": 648,
+          "created": "2024-03-11T17:22:41Z"
+        },
+        {
+          "id": "album-11",
+          "name": "Heligoland",
+          "artist": "Massive Attack",
+          "artistId": "artist-1",
+          "songCount": 10,
+          "duration": 3240,
+          "created": "2024-03-11T17:22:41Z"
+        }
+      ]
+    }
+  }
+}
