@@ -1,4 +1,5 @@
 mod fakes;
+mod queue_insert;
 
 use std::{
     error::Error,

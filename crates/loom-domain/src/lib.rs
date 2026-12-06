@@ -26,8 +26,8 @@ pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffs
 pub use playback::{PlaybackEvent, PlaybackState, TrackFailure};
 pub use playlist::{Playlist, PlaylistDetail, PlaylistVisibility};
 pub use queue::{
-    Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, RepeatMode,
-    ShuffleMode, ShuffleSeed,
+    Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, QueuePlacement,
+    RepeatMode, ShuffleMode, ShuffleSeed,
 };
 pub use search::{EmptySearchQuery, SearchQuery};
 pub use server::Server;

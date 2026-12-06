@@ -15,7 +15,8 @@ use std::{
 
 use events::Events;
 use loom_domain::{
-    PlaybackEvent, PlaybackQueue, RepeatMode, ShuffleSeed, TrackFailure, TrackId, Volume,
+    PlaybackEvent, PlaybackQueue, QueuePlacement, RepeatMode, ShuffleSeed, Track, TrackFailure,
+    TrackId, Volume,
 };
 pub use source::{OpenedTrack, TrackSource};
 use thiserror::Error;
@@ -40,6 +41,10 @@ pub enum Command {
     EnableShuffle(ShuffleSeed),
     DisableShuffle,
     SetVolume(Volume),
+    Insert {
+        tracks: Vec<Track>,
+        placement: QueuePlacement,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]

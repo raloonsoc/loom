@@ -1,3 +1,4 @@
+mod insert;
 mod shuffle;
 
 use std::time::Duration;
@@ -7,6 +8,7 @@ use thiserror::Error;
 use crate::id::TrackId;
 use crate::library::Track;
 
+pub use insert::QueuePlacement;
 pub use shuffle::ShuffleSeed;
 
 pub const PREVIOUS_RESTART_THRESHOLD: Duration = Duration::from_secs(3);
@@ -185,15 +187,15 @@ impl PlaybackQueue {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::id::IdError;
     use crate::library::Favorite;
 
-    const SEED: ShuffleSeed = ShuffleSeed(42);
+    pub(crate) const SEED: ShuffleSeed = ShuffleSeed(42);
     const TRACK_COUNT: usize = 10;
 
-    fn track(id: &str) -> Result<Track, IdError> {
+    pub(crate) fn track(id: &str) -> Result<Track, IdError> {
         Ok(Track {
             id: TrackId::try_from(id)?,
             title: id.to_owned(),
@@ -215,15 +217,18 @@ mod tests {
         (0..count).map(|n| track(&format!("track-{n}"))).collect()
     }
 
-    fn queue(count: usize, start: usize) -> Result<PlaybackQueue, Box<dyn std::error::Error>> {
+    pub(crate) fn queue(
+        count: usize,
+        start: usize,
+    ) -> Result<PlaybackQueue, Box<dyn std::error::Error>> {
         Ok(PlaybackQueue::new(tracks(count)?, start)?)
     }
 
-    fn current_title(queue: &PlaybackQueue) -> Option<&str> {
+    pub(crate) fn current_title(queue: &PlaybackQueue) -> Option<&str> {
         queue.current().map(|track| track.title.as_str())
     }
 
-    fn upcoming_titles(queue: &PlaybackQueue) -> Vec<&str> {
+    pub(crate) fn upcoming_titles(queue: &PlaybackQueue) -> Vec<&str> {
         queue.upcoming().map(|track| track.title.as_str()).collect()
     }
 

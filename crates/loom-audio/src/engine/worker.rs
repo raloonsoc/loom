@@ -142,6 +142,15 @@ impl<O: AudioOutput> Worker<O> {
                 self.publish_queue();
             }
             Command::SetVolume(volume) => self.set_volume(volume),
+            Command::Insert { tracks, placement } => {
+                let was_empty = self.queue.current().is_none();
+                self.queue.insert(tracks, placement);
+                if was_empty {
+                    self.start_current();
+                } else {
+                    self.publish_queue();
+                }
+            }
         }
     }
 
