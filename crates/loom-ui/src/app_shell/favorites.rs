@@ -14,7 +14,8 @@ use super::cover_cache::CoverCache;
 use super::favorite_sync::{FavoriteChanged, FavoriteSync};
 use super::page_section::{render_section, render_status};
 use super::player_bar::PlayerBar;
-use super::track_table::{TableHeight, TrackTable};
+use super::playlists::Playlists;
+use super::track_table::{RowEditing, TableHeight, TrackTable};
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
 
@@ -63,9 +64,13 @@ impl FavoritesView {
         covers: Entity<CoverCache>,
         favorites: &Entity<FavoriteSync>,
         player: Option<Entity<PlayerBar>>,
+        playlists: &Entity<Playlists>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let tracks = cx.new(|cx| TrackTable::new(TRACKS_LIST_ID, TableHeight::Content, player, cx));
+        let tracks = cx.new(|cx| {
+            TrackTable::new(TRACKS_LIST_ID, TableHeight::Content, player, cx)
+                .with_playlists(playlists.clone(), RowEditing::Locked)
+        });
         let subscriptions = [
             cx.observe(&covers, |_, _, cx| cx.notify()),
             cx.observe(&tracks, |_, _, cx| cx.notify()),

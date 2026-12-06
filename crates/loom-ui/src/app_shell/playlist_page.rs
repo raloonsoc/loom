@@ -14,7 +14,8 @@ use super::album_tile::{TileShape, render_cover};
 use super::cover_cache::CoverCache;
 use super::page_section::render_status;
 use super::player_bar::PlayerBar;
-use super::track_table::{TableHeight, TrackTable};
+use super::playlists::{Playlists, move_entry};
+use super::track_table::{RowEditing, TableEdit, TableHeight, TrackTable};
 use crate::assets::IconName;
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
@@ -22,6 +23,12 @@ use crate::theme::palette;
 pub(super) const TRACKS_LIST_ID: &str = "playlist-track";
 pub(super) const PLAY_ID: &str = "playlist-play";
 pub(super) const SHUFFLE_ID: &str = "playlist-shuffle";
+pub(super) const DELETE_ID: &str = "playlist-delete";
+pub(super) const CONFIRM_DELETE_ID: &str = "playlist-confirm-delete";
+const CANCEL_DELETE_ID: &str = "playlist-cancel-delete";
+const DELETE_LABEL: &str = "Delete";
+const CONFIRM_DELETE_LABEL: &str = "Delete playlist";
+const CANCEL_LABEL: &str = "Cancel";
 const EYEBROW: &str = "PLAYLIST";
 const PLAY_LABEL: &str = "Play";
 const SHUFFLE_LABEL: &str = "Shuffle";
@@ -70,10 +77,12 @@ pub(super) struct PlaylistPage {
     id: PlaylistId,
     library: Arc<dyn MusicLibrary>,
     covers: Entity<CoverCache>,
+    playlists: Entity<Playlists>,
     pub(super) tracks: Entity<TrackTable>,
     state: PlaylistState,
+    confirming_delete: bool,
     loading: Option<Task<()>>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl PlaylistPage {
@@ -82,24 +91,75 @@ impl PlaylistPage {
         library: Arc<dyn MusicLibrary>,
         covers: Entity<CoverCache>,
         player: Option<Entity<PlayerBar>>,
+        playlists: Entity<Playlists>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let tracks = cx.new(|cx| TrackTable::new(TRACKS_LIST_ID, TableHeight::Fill, player, cx));
+        let tracks = cx.new(|cx| {
+            TrackTable::new(TRACKS_LIST_ID, TableHeight::Fill, player, cx)
+                .with_playlists(playlists.clone(), RowEditing::Editable)
+        });
         let subscriptions = [
             cx.observe(&covers, |_, _, cx| cx.notify()),
             cx.observe(&tracks, |_, _, cx| cx.notify()),
+            cx.subscribe(&tracks, |page, _, edit: &TableEdit, cx| {
+                page.edit(*edit, cx);
+            }),
         ];
         let mut page = Self {
             id,
             library,
             covers,
+            playlists,
             tracks,
             state: PlaylistState::Loading,
+            confirming_delete: false,
             loading: None,
             _subscriptions: subscriptions,
         };
         page.reload(cx);
         page
+    }
+
+    pub(super) fn id(&self) -> &PlaylistId {
+        &self.id
+    }
+
+    fn edit(&self, edit: TableEdit, cx: &mut Context<Self>) {
+        let id = self.id.clone();
+        match edit {
+            TableEdit::Remove(index) => {
+                self.tracks.update(cx, |table, cx| {
+                    let mut tracks = table.tracks().to_vec();
+                    tracks.remove(index);
+                    table.set_tracks(tracks, cx);
+                });
+                self.playlists
+                    .update(cx, |playlists, cx| playlists.remove(id, index, cx));
+            }
+            TableEdit::Move { from, to } => {
+                let order = self.tracks.update(cx, |table, cx| {
+                    let mut tracks = table.tracks().to_vec();
+                    move_entry(&mut tracks, from, to);
+                    let order = tracks.iter().map(|track| track.id.clone()).collect();
+                    table.set_tracks(tracks, cx);
+                    order
+                });
+                self.playlists
+                    .update(cx, |playlists, cx| playlists.reorder(id, order, cx));
+            }
+        }
+    }
+
+    fn set_confirming_delete(&mut self, confirming: bool, cx: &mut Context<Self>) {
+        self.confirming_delete = confirming;
+        cx.notify();
+    }
+
+    fn delete(&mut self, cx: &mut Context<Self>) {
+        self.confirming_delete = false;
+        let id = self.id.clone();
+        self.playlists
+            .update(cx, |playlists, cx| playlists.delete(id, cx));
     }
 
     pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
@@ -192,13 +252,40 @@ impl PlaylistPage {
                                 .child(comment),
                         )
                     })
-                    .child(self.render_actions()),
+                    .child(self.render_actions(cx)),
             )
             .into_any_element()
     }
 
-    fn render_actions(&self) -> impl IntoElement {
+    fn render_actions(&self, cx: &Context<Self>) -> impl IntoElement {
         let (play, shuffle) = (self.tracks.clone(), self.tracks.clone());
+        let deletion = if self.confirming_delete {
+            div()
+                .flex()
+                .gap(px(ACTIONS_GAP))
+                .child(
+                    Button::new(CONFIRM_DELETE_ID)
+                        .danger()
+                        .label(CONFIRM_DELETE_LABEL)
+                        .on_click(cx.listener(|page, _, _, cx| page.delete(cx))),
+                )
+                .child(
+                    Button::new(CANCEL_DELETE_ID)
+                        .ghost()
+                        .label(CANCEL_LABEL)
+                        .on_click(
+                            cx.listener(|page, _, _, cx| page.set_confirming_delete(false, cx)),
+                        ),
+                )
+                .into_any_element()
+        } else {
+            Button::new(DELETE_ID)
+                .outline()
+                .icon(Icon::empty().path(IconName::Delete.path()))
+                .label(DELETE_LABEL)
+                .on_click(cx.listener(|page, _, _, cx| page.set_confirming_delete(true, cx)))
+                .into_any_element()
+        };
         div()
             .pt(px(ACTIONS_TOP))
             .flex()
@@ -218,6 +305,7 @@ impl PlaylistPage {
                     .label(SHUFFLE_LABEL)
                     .on_click(move |_, _, cx| shuffle.update(cx, |table, cx| table.shuffle(cx))),
             )
+            .child(deletion)
     }
 }
 

@@ -1,6 +1,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
@@ -14,6 +15,7 @@ use loom_subsonic::{MAX_PAGE_SIZE, Page};
 use super::cover_cache::CoverCache;
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use super::playing_mark::render_playing_mark;
+use super::playlists::{Playlists, TrackSource, add_to_playlist_menu};
 use super::sidebar::SIDEBAR_WIDTH;
 use crate::assets::IconName;
 use crate::music_library::MusicLibrary;
@@ -81,6 +83,7 @@ pub(super) struct AlbumGrid {
     covers: Entity<CoverCache>,
     pub(super) scroll: UniformListScrollHandle,
     player: Option<Entity<PlayerBar>>,
+    playlists: Entity<Playlists>,
     now_playing: Option<NowPlaying>,
     _loading: Task<()>,
     _covers_changed: Subscription,
@@ -98,6 +101,7 @@ impl AlbumGrid {
         library: Arc<dyn MusicLibrary>,
         covers: Entity<CoverCache>,
         player: Option<Entity<PlayerBar>>,
+        playlists: Entity<Playlists>,
         cx: &mut Context<Self>,
     ) -> Self {
         let loading = Self::load_albums(library, cx);
@@ -116,6 +120,7 @@ impl AlbumGrid {
             covers,
             scroll: UniformListScrollHandle::new(),
             player,
+            playlists,
             now_playing: None,
             _loading: loading,
             _covers_changed: covers_changed,
@@ -237,6 +242,7 @@ impl AlbumGrid {
             return div().into_any_element();
         };
         let (album, name, artist) = (card.id.clone(), card.name.clone(), card.artist.clone());
+        let (playlists, source) = (self.playlists.clone(), TrackSource::Album(album.clone()));
         let playing = self
             .now_playing
             .as_ref()
@@ -296,6 +302,9 @@ impl AlbumGrid {
                     .truncate()
                     .child(artist),
             )
+            .context_menu(move |menu, window, cx| {
+                add_to_playlist_menu(menu, &playlists, &source, window, cx)
+            })
             .into_any_element()
     }
 

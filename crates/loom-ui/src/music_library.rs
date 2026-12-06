@@ -2,9 +2,11 @@ use std::num::NonZeroU32;
 
 use loom_domain::{
     Album, AlbumDetail, AlbumId, ArtistDetail, ArtistId, CoverArtId, Favorite, LibraryItems,
-    Lyrics, Playlist, PlaylistDetail, PlaylistId, SearchQuery, Track,
+    Lyrics, Playlist, PlaylistDetail, PlaylistId, SearchQuery, Track, TrackId,
 };
-use loom_subsonic::{AlbumListType, Page, SearchPages, StarTarget, SubsonicClient, SubsonicError};
+use loom_subsonic::{
+    AlbumListType, Page, PlaylistChanges, SearchPages, StarTarget, SubsonicClient, SubsonicError,
+};
 
 pub trait MusicLibrary: Send + Sync {
     /// # Errors
@@ -45,6 +47,38 @@ pub trait MusicLibrary: Send + Sync {
     ///
     /// Returns [`SubsonicError`] when the playlist cannot be fetched.
     fn playlist(&self, id: &PlaylistId) -> Result<PlaylistDetail, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not create the playlist.
+    fn create_playlist(
+        &self,
+        name: &str,
+        tracks: &[TrackId],
+    ) -> Result<Option<PlaylistDetail>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not apply the changes.
+    fn update_playlist(
+        &self,
+        id: &PlaylistId,
+        changes: &PlaylistChanges,
+    ) -> Result<(), SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not store the new order.
+    fn replace_playlist_tracks(
+        &self,
+        id: &PlaylistId,
+        tracks: &[TrackId],
+    ) -> Result<(), SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not delete the playlist.
+    fn delete_playlist(&self, id: &PlaylistId) -> Result<(), SubsonicError>;
 
     /// # Errors
     ///
@@ -93,6 +127,34 @@ impl MusicLibrary for SubsonicClient {
 
     fn playlist(&self, id: &PlaylistId) -> Result<PlaylistDetail, SubsonicError> {
         SubsonicClient::playlist(self, id)
+    }
+
+    fn create_playlist(
+        &self,
+        name: &str,
+        tracks: &[TrackId],
+    ) -> Result<Option<PlaylistDetail>, SubsonicError> {
+        SubsonicClient::create_playlist(self, name, tracks)
+    }
+
+    fn update_playlist(
+        &self,
+        id: &PlaylistId,
+        changes: &PlaylistChanges,
+    ) -> Result<(), SubsonicError> {
+        SubsonicClient::update_playlist(self, id, changes)
+    }
+
+    fn replace_playlist_tracks(
+        &self,
+        id: &PlaylistId,
+        tracks: &[TrackId],
+    ) -> Result<(), SubsonicError> {
+        SubsonicClient::replace_playlist_tracks(self, id, tracks)
+    }
+
+    fn delete_playlist(&self, id: &PlaylistId) -> Result<(), SubsonicError> {
+        SubsonicClient::delete_playlist(self, id)
     }
 
     fn cover_art(&self, id: &CoverArtId, size: NonZeroU32) -> Result<Vec<u8>, SubsonicError> {
