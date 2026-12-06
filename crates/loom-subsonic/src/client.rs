@@ -2,6 +2,7 @@ mod annotation;
 mod browse;
 mod lyrics;
 mod media;
+mod search;
 
 pub use annotation::StarTarget;
 

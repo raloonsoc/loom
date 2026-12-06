@@ -2,11 +2,13 @@ mod album;
 mod album_list;
 mod artists;
 mod lyrics;
+mod search;
 
-pub(crate) use album::AlbumDetailPayload;
+pub(crate) use album::{AlbumDetailPayload, SongPayload};
 pub(crate) use album_list::{AlbumHeader, AlbumListPayload};
-pub(crate) use artists::{ArtistDetailPayload, ArtistsPayload};
+pub(crate) use artists::{ArtistDetailPayload, ArtistPayload, ArtistsPayload};
 pub(crate) use lyrics::{ClassicLyricsPayload, LyricsListPayload};
+pub(crate) use search::SearchPayload;
 
 use loom_domain::Favorite;
 use serde::de::IgnoredAny;

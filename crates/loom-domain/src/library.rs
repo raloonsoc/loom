@@ -49,6 +49,13 @@ pub struct AlbumDetail {
     pub tracks: Vec<Track>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LibraryItems {
+    pub artists: Vec<Artist>,
+    pub albums: Vec<Album>,
+    pub tracks: Vec<Track>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Track {
     pub id: TrackId,
