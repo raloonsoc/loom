@@ -10,8 +10,13 @@ loom-audio.workspace = true
 loom-cache.workspace = true
 loom-domain.workspace = true
 loom-subsonic.workspace = true
+raw-window-handle.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

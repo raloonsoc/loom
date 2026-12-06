@@ -32,9 +32,9 @@ impl AppShell {
                 START_VIEW_LABEL,
                 Some(START_VIEW_DESCRIPTION),
                 segmented(
-                    &START_VIEWS,
+                    START_VIEWS,
                     self.settings.start_view,
-                    |shell, view, cx| {
+                    |shell, view, _, cx| {
                         shell.change_settings(|settings| settings.start_view = view, cx);
                     },
                     cx,

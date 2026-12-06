@@ -13,6 +13,8 @@ use super::sidebar::SIDEBAR_WIDTH;
 use super::{AppShell, Page, Screen};
 use crate::assets::LOGO_PATH;
 use crate::theme::palette;
+use crate::window_material::window_background;
+use loom_domain::{Settings, Theme};
 use window_frame::{LEADING_INSET, drag_region, window_controls};
 
 const APP_NAME: &str = "Loom";
@@ -35,8 +37,12 @@ const BREADCRUMB_GAP: f32 = 8.0;
 const BREADCRUMB_SIZE: f32 = 14.0;
 
 #[must_use]
-pub fn shell_window_options() -> WindowOptions {
+pub fn shell_window_options(settings: &Settings) -> WindowOptions {
     WindowOptions {
+        window_background: window_background(
+            settings.window_material,
+            settings.theme == Theme::Dark,
+        ),
         titlebar: Some(TitlebarOptions {
             title: Some(APP_NAME.into()),
             appears_transparent: true,

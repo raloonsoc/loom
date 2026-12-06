@@ -23,10 +23,10 @@ use crate::UI_FONT_FAMILY;
 use crate::keymap::{APP_SHELL_CONTEXT, OpenSettings, ShowAlbums, ShowArtists};
 use crate::server_connector::{ServerConnector, Session};
 use crate::settings_store::SettingsStore;
-use crate::theme::{apply_theme, palette};
+use crate::theme::palette;
 use connect_server::ConnectForm;
 use library::LibraryContent;
-use settings::{SettingsControls, SettingsSection};
+use settings::{SettingsControls, SettingsSection, apply_look};
 use sidebar::LibraryView;
 pub use title_bar::shell_window_options;
 
@@ -85,10 +85,10 @@ impl AppShell {
             settings,
         } = startup;
         let system_appearance = window.appearance();
-        apply_theme(settings.theme, system_appearance, cx);
+        apply_look(settings, system_appearance, window, cx);
         let appearance = cx.observe_window_appearance(window, |shell, window, cx| {
             shell.system_appearance = window.appearance();
-            apply_theme(shell.settings.theme, shell.system_appearance, cx);
+            apply_look(shell.settings, shell.system_appearance, window, cx);
         });
         let focus_handle = cx.focus_handle();
         let screen = match saved_server {

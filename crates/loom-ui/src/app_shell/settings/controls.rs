@@ -3,7 +3,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, BoxShadow, Context, Div, FontWeight, InteractiveElement, IntoElement,
     Keystroke, ParentElement, SharedString, StatefulInteractiveElement, Styled, TestSupportExt,
-    div, point, px,
+    Window, div, point, px,
 };
 
 use crate::app_shell::AppShell;
@@ -116,9 +116,9 @@ pub(super) fn row(
 }
 
 pub(super) fn segmented<T>(
-    choices: &[Choice<T>],
+    choices: impl IntoIterator<Item = Choice<T>>,
     selected: T,
-    on_select: fn(&mut AppShell, T, &mut Context<AppShell>),
+    on_select: fn(&mut AppShell, T, &mut Window, &mut Context<AppShell>),
     cx: &Context<AppShell>,
 ) -> impl IntoElement
 where
@@ -131,7 +131,7 @@ where
         .gap(px(SEGMENTED_PADDING))
         .rounded(px(SEGMENTED_RADIUS))
         .bg(theme.icon_surface)
-        .children(choices.iter().map(|choice| {
+        .children(choices.into_iter().map(|choice| {
             let value = choice.value;
             div()
                 .id(choice.id)
@@ -163,7 +163,9 @@ where
                             .hover(move |style| style.text_color(theme.text))
                     },
                 )
-                .on_click(cx.listener(move |shell, _, _, cx| on_select(shell, value, cx)))
+                .on_click(cx.listener(move |shell, _, window, cx| {
+                    on_select(shell, value, window, cx);
+                }))
                 .child(choice.label)
         }))
 }

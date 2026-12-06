@@ -6,6 +6,7 @@ mod playback;
 mod server_connector;
 mod settings_store;
 mod theme;
+mod window_material;
 
 pub use app_shell::{AppShell, Startup, shell_window_options};
 pub use assets::AppAssets;

@@ -28,6 +28,22 @@ pub enum ModeMemory {
     Remember,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum WindowMaterial {
+    #[default]
+    Opaque,
+    Blurred,
+    Mica,
+    Glass,
+}
+
+impl WindowMaterial {
+    #[must_use]
+    pub const fn is_translucent(self) -> bool {
+        !matches!(self, Self::Opaque)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Settings {
     pub theme: Theme,
@@ -36,6 +52,7 @@ pub struct Settings {
     pub shuffle: ShuffleMode,
     pub repeat: RepeatMode,
     pub start_view: StartView,
+    pub window_material: WindowMaterial,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -66,6 +83,15 @@ impl StoredName for Theme {
         (Self::Light, "light"),
         (Self::Dark, "dark"),
         (Self::System, "system"),
+    ];
+}
+
+impl StoredName for WindowMaterial {
+    const NAMES: &'static [(Self, &'static str)] = &[
+        (Self::Opaque, "opaque"),
+        (Self::Blurred, "blurred"),
+        (Self::Mica, "mica"),
+        (Self::Glass, "glass"),
     ];
 }
 
@@ -106,7 +132,14 @@ macro_rules! stored_name_conversions {
     )+};
 }
 
-stored_name_conversions!(Theme, StartView, ModeMemory, ShuffleMode, RepeatMode);
+stored_name_conversions!(
+    Theme,
+    StartView,
+    ModeMemory,
+    ShuffleMode,
+    RepeatMode,
+    WindowMaterial
+);
 
 #[cfg(test)]
 mod tests {
@@ -128,6 +161,12 @@ mod tests {
         round_trips(&[ModeMemory::Forget, ModeMemory::Remember]);
         round_trips(&[ShuffleMode::Off, ShuffleMode::On]);
         round_trips(&[RepeatMode::Off, RepeatMode::All, RepeatMode::One]);
+        round_trips(&[
+            WindowMaterial::Opaque,
+            WindowMaterial::Blurred,
+            WindowMaterial::Mica,
+            WindowMaterial::Glass,
+        ]);
     }
 
     #[test]
@@ -146,5 +185,7 @@ mod tests {
         assert_eq!(settings.volume, Volume::FULL);
         assert_eq!(settings.mode_memory, ModeMemory::Forget);
         assert_eq!(settings.start_view, StartView::Albums);
+        assert_eq!(settings.window_material, WindowMaterial::Opaque);
+        assert!(!settings.window_material.is_translucent());
     }
 }

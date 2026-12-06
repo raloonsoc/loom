@@ -57,7 +57,7 @@ fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
         WindowOptions {
             window_bounds: Some(window_bounds),
             is_resizable: true,
-            ..shell_window_options()
+            ..shell_window_options(&startup.settings)
         },
         cx,
         |window, cx| cx.new(|cx| AppShell::new(connector, settings_store, startup, window, cx)),

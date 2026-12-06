@@ -5,6 +5,7 @@ use crate::error::CacheError;
 pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_create_servers.sql"),
     include_str!("migrations/0002_create_settings.sql"),
+    include_str!("migrations/0003_add_window_material.sql"),
 ];
 
 const USER_VERSION_PRAGMA: &str = "user_version";
