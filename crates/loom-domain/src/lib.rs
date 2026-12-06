@@ -4,6 +4,7 @@ mod capabilities;
 mod credentials;
 mod id;
 mod library;
+mod lyrics;
 mod media_session;
 mod playback;
 mod queue;
@@ -18,6 +19,7 @@ pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtensi
 pub use credentials::Credentials;
 pub use id::{AlbumId, ArtistId, CoverArtId, IdError, PlaylistId, ServerId, TrackId};
 pub use library::{Album, AlbumDetail, Artist, Favorite, Track};
+pub use lyrics::{EmptyLyrics, LyricLine, Lyrics, LyricsOffset, SyncedLyrics};
 pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffset};
 pub use playback::{PlaybackEvent, PlaybackState, TrackFailure};
 pub use queue::{
