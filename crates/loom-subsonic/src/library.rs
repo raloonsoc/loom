@@ -5,3 +5,13 @@ mod artists;
 pub(crate) use album::AlbumDetailPayload;
 pub(crate) use album_list::{AlbumHeader, AlbumListPayload};
 pub(crate) use artists::ArtistsPayload;
+
+use loom_domain::Favorite;
+use serde::de::IgnoredAny;
+
+fn favorite(starred: Option<&IgnoredAny>) -> Favorite {
+    match starred {
+        Some(_) => Favorite::Starred,
+        None => Favorite::Unstarred,
+    }
+}

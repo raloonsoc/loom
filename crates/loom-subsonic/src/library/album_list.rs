@@ -2,7 +2,9 @@ use std::time::Duration;
 
 use loom_domain::{Album, AlbumId, ArtistId, CoverArtId};
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 
+use super::favorite;
 use crate::SubsonicError;
 
 #[derive(Debug, Deserialize)]
@@ -29,6 +31,7 @@ pub(crate) struct AlbumHeader {
     song_count: Option<u32>,
     duration: Option<u64>,
     cover_art: Option<String>,
+    starred: Option<IgnoredAny>,
 }
 
 impl AlbumListPayload {
@@ -55,6 +58,7 @@ impl TryFrom<AlbumHeader> for Album {
             track_count: header.song_count,
             duration: header.duration.map(Duration::from_secs),
             cover_art: header.cover_art.map(CoverArtId::try_from).transpose()?,
+            favorite: favorite(header.starred.as_ref()),
         })
     }
 }
@@ -63,7 +67,7 @@ impl TryFrom<AlbumHeader> for Album {
 mod tests {
     use std::time::Duration;
 
-    use loom_domain::{Album, AlbumId, ArtistId, CoverArtId};
+    use loom_domain::{Album, AlbumId, ArtistId, CoverArtId, Favorite};
 
     use super::AlbumListPayload;
     use crate::{SubsonicError, parse_response};
@@ -93,6 +97,7 @@ mod tests {
                     track_count: Some(10),
                     duration: Some(Duration::from_secs(2565)),
                     cover_art: Some(CoverArtId::try_from("al-blue")?),
+                    favorite: Favorite::Unstarred,
                 },
                 Album {
                     id: AlbumId::try_from("al-funeral")?,
@@ -104,6 +109,7 @@ mod tests {
                     track_count: Some(13),
                     duration: Some(Duration::from_secs(2948)),
                     cover_art: Some(CoverArtId::try_from("al-funeral")?),
+                    favorite: Favorite::Unstarred,
                 },
             ]
         );

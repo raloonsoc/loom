@@ -188,6 +188,7 @@ impl PlaybackQueue {
 mod tests {
     use super::*;
     use crate::id::IdError;
+    use crate::library::Favorite;
 
     const SEED: ShuffleSeed = ShuffleSeed(42);
     const TRACK_COUNT: usize = 10;
@@ -206,6 +207,7 @@ mod tests {
             genre: None,
             duration: None,
             cover_art: None,
+            favorite: Favorite::Unstarred,
         })
     }
 

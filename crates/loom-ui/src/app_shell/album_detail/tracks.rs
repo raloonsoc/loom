@@ -4,12 +4,15 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, TestSupportExt, div, px, svg,
 };
 
-use super::{AlbumPage, LoadedAlbum, TrackRow};
+use loom_domain::Favorite;
+
+use super::{AlbumPage, LoadedAlbum, TrackRow, heart_icon};
 use crate::app_shell::playing_mark::render_playing_mark;
 use crate::assets::IconName;
 use crate::theme::palette;
 
 const TRACK_ID_PREFIX: &str = "album-track";
+const HEART_ID_PREFIX: &str = "album-track-heart";
 const ROW_GROUP: &str = "album-track-row";
 const NUMBER_HEADER: &str = "#";
 const TITLE_HEADER: &str = "TITLE";
@@ -23,11 +26,17 @@ const HEADER_TEXT_SIZE: f32 = 11.0;
 const CLOCK_SIZE: f32 = 13.0;
 const ROW_PLAY_ICON_SIZE: f32 = 11.0;
 const FEATURING_GAP: f32 = 6.0;
+const HEART_SIZE: f32 = 14.0;
+const HEART_GAP: f32 = 20.0;
 const HIDDEN: f32 = 0.0;
 const SHOWN: f32 = 1.0;
 
 pub(in crate::app_shell) fn track_id(position: usize) -> (&'static str, usize) {
     (TRACK_ID_PREFIX, position)
+}
+
+pub(super) fn heart_id(position: usize) -> (&'static str, usize) {
+    (HEART_ID_PREFIX, position)
 }
 
 impl AlbumPage {
@@ -64,7 +73,8 @@ impl AlbumPage {
                     .enumerate()
                     .filter_map(|(position, &index)| {
                         let row = album.rows.get(index)?;
-                        Some(self.render_row(position, index, row, cx))
+                        let favorite = album.tracks.get(index)?.favorite;
+                        Some(self.render_row(position, index, row, favorite, cx))
                     }),
             )
     }
@@ -74,6 +84,7 @@ impl AlbumPage {
         position: usize,
         index: usize,
         row: &TrackRow,
+        favorite: Favorite,
         cx: &Context<Self>,
     ) -> AnyElement {
         let playing = self.is_playing(index);
@@ -124,6 +135,7 @@ impl AlbumPage {
                         )
                     }),
             )
+            .child(Self::render_heart(position, index, favorite, cx))
             .child(
                 div()
                     .text_color(palette(cx).muted_text)
@@ -131,6 +143,40 @@ impl AlbumPage {
                     .child(row.duration.clone()),
             )
             .into_any_element()
+    }
+
+    fn render_heart(
+        position: usize,
+        index: usize,
+        favorite: Favorite,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let starred = favorite == Favorite::Starred;
+        div()
+            .id(heart_id(position))
+            .test_support()
+            .flex_none()
+            .mr(px(HEART_GAP))
+            .cursor_pointer()
+            .when(!starred, |heart| {
+                heart
+                    .opacity(HIDDEN)
+                    .group_hover(ROW_GROUP, |style| style.opacity(SHOWN))
+            })
+            .on_click(cx.listener(move |page, _, _, cx| {
+                cx.stop_propagation();
+                page.toggle_track_favorite(index, cx);
+            }))
+            .child(
+                svg()
+                    .path(heart_icon(favorite).path())
+                    .size(px(HEART_SIZE))
+                    .text_color(if starred {
+                        palette(cx).playing_accent
+                    } else {
+                        palette(cx).muted_text
+                    }),
+            )
     }
 
     fn render_number(&self, row: &TrackRow, playing: bool, cx: &Context<Self>) -> AnyElement {

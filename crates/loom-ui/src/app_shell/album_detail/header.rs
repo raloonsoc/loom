@@ -6,12 +6,15 @@ use gpui_kit::{
     svg,
 };
 
-use super::{AlbumPage, LoadedAlbum, SUMMARY_SEPARATOR};
+use loom_domain::Favorite;
+
+use super::{AlbumPage, LoadedAlbum, SUMMARY_SEPARATOR, heart_icon};
 use crate::assets::IconName;
 use crate::theme::palette;
 
 pub(super) const PLAY_ID: &str = "album-play";
 pub(super) const SHUFFLE_ID: &str = "album-shuffle";
+pub(super) const ALBUM_HEART_ID: &str = "album-heart";
 const EYEBROW: &str = "ALBUM";
 const PLAY_LABEL: &str = "Play";
 const SHUFFLE_LABEL: &str = "Shuffle";
@@ -91,7 +94,7 @@ impl AlbumPage {
                             .child(album.title.clone()),
                     )
                     .child(Self::render_info(album, cx))
-                    .child(Self::render_actions(cx)),
+                    .child(Self::render_actions(album.favorite, cx)),
             )
     }
 
@@ -113,7 +116,7 @@ impl AlbumPage {
             .child(album.details.clone())
     }
 
-    fn render_actions(cx: &Context<Self>) -> impl IntoElement {
+    fn render_actions(favorite: Favorite, cx: &Context<Self>) -> impl IntoElement {
         div()
             .pt(px(ACTIONS_TOP))
             .flex()
@@ -132,6 +135,12 @@ impl AlbumPage {
                     .icon(Icon::empty().path(IconName::Shuffle.path()))
                     .label(SHUFFLE_LABEL)
                     .on_click(cx.listener(|page, _, _, cx| page.shuffle(cx))),
+            )
+            .child(
+                Button::new(ALBUM_HEART_ID)
+                    .outline()
+                    .icon(Icon::empty().path(heart_icon(favorite).path()))
+                    .on_click(cx.listener(|page, _, _, cx| page.toggle_album_favorite(cx))),
             )
     }
 }

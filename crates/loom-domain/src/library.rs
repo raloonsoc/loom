@@ -1,6 +1,25 @@
+use std::ops::Not;
 use std::time::Duration;
 
 use crate::id::{AlbumId, ArtistId, CoverArtId, TrackId};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Favorite {
+    #[default]
+    Unstarred,
+    Starred,
+}
+
+impl Not for Favorite {
+    type Output = Self;
+
+    fn not(self) -> Self {
+        match self {
+            Self::Unstarred => Self::Starred,
+            Self::Starred => Self::Unstarred,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Artist {
@@ -21,6 +40,7 @@ pub struct Album {
     pub track_count: Option<u32>,
     pub duration: Option<Duration>,
     pub cover_art: Option<CoverArtId>,
+    pub favorite: Favorite,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,4 +63,16 @@ pub struct Track {
     pub genre: Option<String>,
     pub duration: Option<Duration>,
     pub cover_art: Option<CoverArtId>,
+    pub favorite: Favorite,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negating_a_favorite_flips_it_back_and_forth() {
+        assert_eq!(!Favorite::Unstarred, Favorite::Starred);
+        assert_eq!(!!Favorite::Starred, Favorite::Starred);
+    }
 }
