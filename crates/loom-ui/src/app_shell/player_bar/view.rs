@@ -236,6 +236,7 @@ impl Render for PlayerBar {
         div()
             .id(BAR_ID)
             .test_support()
+            .block_mouse_except_scroll()
             .relative()
             .h(px(BAR_HEIGHT))
             .w_full()
