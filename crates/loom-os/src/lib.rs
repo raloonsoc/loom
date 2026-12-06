@@ -3,9 +3,15 @@ mod request;
 #[cfg(test)]
 mod test_support;
 
+#[cfg(not(target_os = "windows"))]
 mod unsupported;
+#[cfg(target_os = "windows")]
+mod windows;
 
+#[cfg(not(target_os = "windows"))]
 use unsupported as platform;
+#[cfg(target_os = "windows")]
+use windows as platform;
 
 use std::time::Duration;
 
@@ -19,6 +25,8 @@ pub use request::{REQUEST_CAPACITY, RequestSender, request_channel};
 
 #[derive(Debug, Error)]
 pub enum MediaSessionError {
+    #[error("the window handle does not belong to this platform")]
+    UnexpectedWindow,
     #[error("system media controls are not supported on this platform")]
     Unsupported,
     #[error("the system media controls failed")]
