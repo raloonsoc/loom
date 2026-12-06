@@ -1,0 +1,117 @@
+use loom_domain::{Favorite, Lyrics, Track, TrackId};
+use loom_subsonic::SubsonicClient;
+use mockito::Matcher;
+
+use crate::support::{PING_PATH, common_query_matchers, credentials, server_url, token_is_valid};
+
+const EXTENSIONS_PATH: &str = "/rest/getOpenSubsonicExtensions";
+const LYRICS_BY_SONG_ID_PATH: &str = "/rest/getLyricsBySongId";
+const LYRICS_PATH: &str = "/rest/getLyrics";
+const CLASSIC_PING_OK: &str = include_str!("../fixtures/subsonic_classic_ping_ok.json");
+const NAVIDROME_PING_OK: &str = include_str!("../fixtures/navidrome_ping_ok.json");
+const NAVIDROME_EXTENSIONS: &str =
+    include_str!("../fixtures/navidrome_open_subsonic_extensions.json");
+const NAVIDROME_LYRICS: &str = include_str!("../fixtures/navidrome_get_lyrics_by_song_id.json");
+const GONIC_LYRICS: &str = include_str!("../fixtures/gonic_get_lyrics.json");
+const TRACK_ID: &str = "tr-all-i-want";
+const TITLE: &str = "All I Want";
+const ARTIST: &str = "Joni Mitchell";
+
+fn track() -> Result<Track, loom_domain::IdError> {
+    Ok(Track {
+        id: TrackId::try_from(TRACK_ID)?,
+        title: TITLE.to_owned(),
+        album: None,
+        album_id: None,
+        artist: Some(ARTIST.to_owned()),
+        artist_id: None,
+        track_number: None,
+        disc_number: None,
+        year: None,
+        genre: None,
+        duration: None,
+        cover_art: None,
+        favorite: Favorite::Unstarred,
+    })
+}
+
+#[test]
+fn a_server_without_song_lyrics_is_asked_by_artist_and_title()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let ping = server
+        .mock("GET", PING_PATH)
+        .match_query(common_query_matchers())
+        .with_body(CLASSIC_PING_OK)
+        .expect(1)
+        .create();
+    let by_song_id = server
+        .mock("GET", LYRICS_BY_SONG_ID_PATH)
+        .match_query(Matcher::Any)
+        .expect(0)
+        .create();
+    let classic = server
+        .mock("GET", LYRICS_PATH)
+        .match_query(Matcher::AllOf(vec![
+            common_query_matchers(),
+            Matcher::UrlEncoded("artist".into(), ARTIST.into()),
+            Matcher::UrlEncoded("title".into(), TITLE.into()),
+        ]))
+        .match_request(|request| token_is_valid(request.path_and_query()))
+        .with_body(GONIC_LYRICS)
+        .expect(1)
+        .create();
+
+    let client = SubsonicClient::connect(server_url(&server)?, credentials())?;
+    let lyrics = client.lyrics(&track()?)?;
+
+    assert!(matches!(lyrics, Some(Lyrics::Plain(_))));
+    ping.assert();
+    by_song_id.assert();
+    classic.assert();
+
+    Ok(())
+}
+
+#[test]
+fn a_server_with_song_lyrics_is_asked_by_song_id() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let ping = server
+        .mock("GET", PING_PATH)
+        .match_query(common_query_matchers())
+        .with_body(NAVIDROME_PING_OK)
+        .expect(1)
+        .create();
+    let extensions = server
+        .mock("GET", EXTENSIONS_PATH)
+        .match_query(common_query_matchers())
+        .with_body(NAVIDROME_EXTENSIONS)
+        .expect(1)
+        .create();
+    let classic = server
+        .mock("GET", LYRICS_PATH)
+        .match_query(Matcher::Any)
+        .expect(0)
+        .create();
+    let by_song_id = server
+        .mock("GET", LYRICS_BY_SONG_ID_PATH)
+        .match_query(Matcher::AllOf(vec![
+            common_query_matchers(),
+            Matcher::UrlEncoded("id".into(), TRACK_ID.into()),
+        ]))
+        .match_request(|request| token_is_valid(request.path_and_query()))
+        .with_body(NAVIDROME_LYRICS)
+        .expect(1)
+        .create();
+
+    let client = SubsonicClient::connect(server_url(&server)?, credentials())?;
+    let lyrics = client.lyrics(&track()?)?;
+
+    assert!(matches!(lyrics, Some(Lyrics::Synced(_))));
+    ping.assert();
+    extensions.assert();
+    classic.assert();
+    by_song_id.assert();
+
+    Ok(())
+}

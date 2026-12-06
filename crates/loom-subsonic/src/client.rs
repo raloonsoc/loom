@@ -1,5 +1,6 @@
 mod annotation;
 mod browse;
+mod lyrics;
 mod media;
 
 pub use annotation::StarTarget;
