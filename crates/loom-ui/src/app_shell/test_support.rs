@@ -345,7 +345,13 @@ impl OpenedAlbum {
 }
 
 pub(super) fn open_first_album(cx: &mut TestAppContext) -> Option<OpenedAlbum> {
-    let connector = Arc::new(FakeConnector::default());
+    open_first_album_from(cx, Arc::new(FakeConnector::default()))
+}
+
+pub(super) fn open_first_album_from(
+    cx: &mut TestAppContext,
+    connector: Arc<FakeConnector>,
+) -> Option<OpenedAlbum> {
     let server = saved_server().ok()?;
     let (window, shell) = open_shell(cx, Arc::clone(&connector), Some(server)).ok()?;
     cx.run_until_parked();

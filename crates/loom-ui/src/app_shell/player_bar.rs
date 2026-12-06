@@ -349,17 +349,22 @@ mod tests {
 
     use super::view::BAR_ID;
     use gpui_kit::test::{TestEventExt, TestWindowExt};
-    use gpui_kit::{Entity, MouseButton, TestAppContext, point};
+    use gpui_kit::{Entity, MouseButton, Pixels, ScrollDelta, TestAppContext, point, px};
 
     use super::*;
     use crate::app_shell::Screen;
     use crate::app_shell::album_detail::track_id;
-    use crate::app_shell::album_grid::NOW_PLAYING_TOGGLE_ID;
+    use crate::app_shell::album_grid::{NOW_PLAYING_TOGGLE_ID, card_id};
     use crate::app_shell::library::LibraryContent;
-    use crate::app_shell::test_support::{OpenedAlbum, click, open_first_album};
+    use crate::app_shell::test_support::{
+        FakeConnector, FakeLibrary, OpenedAlbum, click, open_first_album, open_first_album_from,
+    };
     use crate::app_shell::title_bar::BREADCRUMB_ROOT_ID;
 
     const SLIDER_TRACK_ID: &str = "slider-bar-container";
+    const ALBUMS_UNDER_THE_BAR: usize = 24;
+    const EMPTY_SPOT_IN_THE_BAR: f32 = 30.0;
+    const WHEEL_STEP: f32 = -100.0;
     const FIRST_TRACK: &str = "album-0-track-0";
     const HALFWAY: f32 = 0.5;
     const HALF_OF_THE_TRACK: Duration = Duration::from_secs(90);
@@ -384,7 +389,14 @@ mod tests {
     }
 
     fn start_first_track(cx: &mut TestAppContext) -> Option<(OpenedAlbum, Entity<PlayerBar>)> {
-        let opened = open_first_album(cx)?;
+        start_first_track_from(cx, Arc::new(FakeConnector::default()))
+    }
+
+    fn start_first_track_from(
+        cx: &mut TestAppContext,
+        connector: Arc<FakeConnector>,
+    ) -> Option<(OpenedAlbum, Entity<PlayerBar>)> {
+        let opened = open_first_album_from(cx, connector)?;
         click(cx, opened.window, track_id(0))?;
         deliver(
             &opened,
@@ -554,5 +566,74 @@ mod tests {
         deliver(&opened, cx, started.into_iter().collect());
 
         assert!(shown(cx));
+    }
+
+    fn back_on_a_grid_under_the_bar(cx: &mut TestAppContext) -> Option<OpenedAlbum> {
+        let connector = Arc::new(FakeConnector::with_library(FakeLibrary::with_albums(
+            ALBUMS_UNDER_THE_BAR,
+        )));
+        let (opened, _bar) = start_first_track_from(cx, connector)?;
+        click(cx, opened.window, BREADCRUMB_ROOT_ID)?;
+        Some(opened)
+    }
+
+    fn card_under_the_bar(opened: &OpenedAlbum, cx: &mut TestAppContext) -> Option<usize> {
+        cx.update_window(opened.window, |_, window, _| {
+            let bar = window.find(BAR_ID).bounds();
+            (0..ALBUMS_UNDER_THE_BAR).find(|&index| {
+                window
+                    .try_find(card_id(index))
+                    .is_some_and(|card| card.bounds().intersects(&bar))
+            })
+        })
+        .ok()
+        .flatten()
+    }
+
+    fn top_of_the_first_card(opened: &OpenedAlbum, cx: &mut TestAppContext) -> Option<Pixels> {
+        cx.update_window(opened.window, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find(card_id(0)).map(|card| card.bounds().top())
+        })
+        .ok()
+        .flatten()
+    }
+
+    #[gpui::test]
+    fn clicking_the_bar_does_not_open_the_album_beneath(cx: &mut TestAppContext) {
+        let opened = back_on_a_grid_under_the_bar(cx);
+        assert!(opened.is_some(), "the grid shows under a playing bar");
+        let Some(opened) = opened else { return };
+        assert!(
+            card_under_the_bar(&opened, cx).is_some(),
+            "a card lies under the bar"
+        );
+
+        let clicked = cx.update_window(opened.window, |_, window, cx| {
+            let spot = point(px(EMPTY_SPOT_IN_THE_BAR), px(EMPTY_SPOT_IN_THE_BAR));
+            window.click_at(BAR_ID, spot, cx);
+        });
+        cx.run_until_parked();
+
+        assert!(clicked.is_ok());
+        assert!(opened.album_page(cx).is_none());
+    }
+
+    #[gpui::test]
+    fn the_wheel_over_the_bar_still_scrolls_the_grid(cx: &mut TestAppContext) {
+        let opened = back_on_a_grid_under_the_bar(cx);
+        assert!(opened.is_some(), "the grid shows under a playing bar");
+        let Some(opened) = opened else { return };
+        let before = top_of_the_first_card(&opened, cx);
+
+        let scrolled = cx.update_window(opened.window, |_, window, cx| {
+            let step = ScrollDelta::Pixels(point(px(0.0), px(WHEEL_STEP)));
+            window.scroll(BAR_ID, step, cx);
+        });
+        cx.run_until_parked();
+
+        assert!(scrolled.is_ok());
+        let after = top_of_the_first_card(&opened, cx);
+        assert!(after < before, "{before:?} then {after:?}");
     }
 }
