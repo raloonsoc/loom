@@ -2,7 +2,7 @@ use std::num::NonZeroU32;
 
 use loom_domain::{
     Album, AlbumDetail, AlbumId, ArtistDetail, ArtistId, CoverArtId, Favorite, LibraryItems,
-    Lyrics, SearchQuery, Track,
+    Lyrics, Playlist, PlaylistDetail, PlaylistId, SearchQuery, Track,
 };
 use loom_subsonic::{AlbumListType, Page, SearchPages, StarTarget, SubsonicClient, SubsonicError};
 
@@ -35,6 +35,16 @@ pub trait MusicLibrary: Send + Sync {
     ///
     /// Returns [`SubsonicError`] when the starred items cannot be fetched.
     fn starred(&self) -> Result<LibraryItems, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the playlists cannot be fetched.
+    fn playlists(&self) -> Result<Vec<Playlist>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the playlist cannot be fetched.
+    fn playlist(&self, id: &PlaylistId) -> Result<PlaylistDetail, SubsonicError>;
 
     /// # Errors
     ///
@@ -75,6 +85,14 @@ impl MusicLibrary for SubsonicClient {
 
     fn starred(&self) -> Result<LibraryItems, SubsonicError> {
         SubsonicClient::starred(self)
+    }
+
+    fn playlists(&self) -> Result<Vec<Playlist>, SubsonicError> {
+        SubsonicClient::playlists(self)
+    }
+
+    fn playlist(&self, id: &PlaylistId) -> Result<PlaylistDetail, SubsonicError> {
+        SubsonicClient::playlist(self, id)
     }
 
     fn cover_art(&self, id: &CoverArtId, size: NonZeroU32) -> Result<Vec<u8>, SubsonicError> {

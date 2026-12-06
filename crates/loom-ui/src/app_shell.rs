@@ -13,6 +13,8 @@ mod navigation;
 mod page_section;
 mod player_bar;
 mod playing_mark;
+mod playlist_page;
+mod playlist_shelf;
 mod search;
 mod settings;
 mod sidebar;

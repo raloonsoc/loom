@@ -87,7 +87,10 @@ impl AppShell {
             LibraryContent::Ready(browser) => match (&browser.album, &browser.artist) {
                 (Some((page, _)), _) => page.read(cx).title(),
                 (None, Some((page, _))) => page.read(cx).title(),
-                (None, None) => None,
+                (None, None) => browser
+                    .playlist
+                    .as_ref()
+                    .and_then(|(page, _)| page.read(cx).title()),
             },
             LibraryContent::Connecting | LibraryContent::Failed(_) => None,
         };

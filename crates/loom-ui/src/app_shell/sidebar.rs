@@ -1,6 +1,6 @@
 use gpui_kit::{
-    Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
-    div, px, svg,
+    Context, Entity, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Styled, div, px, svg,
 };
 
 use gpui_kit::TestSupportExt;
@@ -8,6 +8,7 @@ use gpui_kit::component::input::Input;
 use gpui_kit::prelude::FluentBuilder;
 
 use super::library::LibraryContent;
+use super::playlist_shelf::PlaylistShelf;
 use super::search::{PLACEHOLDER, SEARCH_FIELD_ID};
 use super::settings::SettingsSection;
 use super::{AppShell, Page, Screen};
@@ -18,6 +19,7 @@ use crate::theme::palette;
 const LIBRARY_SECTION: &str = "Library";
 const SETTINGS_LABEL: &str = "Settings";
 pub(super) const SETTINGS_ENTRY_ID: &str = "sidebar-settings";
+const PLAYLISTS_SCROLL_ID: &str = "sidebar-playlists-scroll";
 
 pub(super) const SIDEBAR_WIDTH: f32 = 232.0;
 const SIDEBAR_PADDING: f32 = 12.0;
@@ -40,6 +42,7 @@ pub(super) enum LibraryView {
     Artists,
     Favorites,
     Search,
+    Playlists,
 }
 
 impl LibraryView {
@@ -51,6 +54,7 @@ impl LibraryView {
             Self::Artists => "Artists",
             Self::Favorites => "Favorites",
             Self::Search => "Search",
+            Self::Playlists => "Playlists",
         }
     }
 
@@ -60,6 +64,7 @@ impl LibraryView {
             Self::Artists => IconName::Artist,
             Self::Favorites => IconName::Heart,
             Self::Search => IconName::Search,
+            Self::Playlists => IconName::Playlist,
         }
     }
 
@@ -69,6 +74,7 @@ impl LibraryView {
             Self::Artists => "sidebar-artists",
             Self::Favorites => "sidebar-favorites",
             Self::Search => SEARCH_FIELD_ID,
+            Self::Playlists => "sidebar-playlists",
         }
     }
 }
@@ -95,7 +101,17 @@ impl AppShell {
         if view == LibraryView::Favorites {
             self.reload_favorites(cx);
         }
+        if view != LibraryView::Playlists {
+            self.close_playlist(cx);
+        }
         cx.notify();
+    }
+
+    fn playlist_shelf(content: &LibraryContent) -> Option<Entity<PlaylistShelf>> {
+        match content {
+            LibraryContent::Ready(browser) => Some(browser.shelf.clone()),
+            LibraryContent::Connecting | LibraryContent::Failed(_) => None,
+        }
     }
 
     fn render_search_field(
@@ -173,7 +189,14 @@ impl AppShell {
                         )
                     })),
             )
-            .child(div().flex_1())
+            .child(
+                div()
+                    .id(PLAYLISTS_SCROLL_ID)
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .children(Self::playlist_shelf(content)),
+            )
             .child(Self::render_sidebar_entry(
                 SidebarEntry {
                     id: SETTINGS_ENTRY_ID,

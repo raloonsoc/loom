@@ -19,6 +19,8 @@ use super::media_bridge::MediaBridge;
 use super::player_bar::{
     MediaChanged, ModesChanged, PlayerBar, PlayerPreferences, Sheet, SheetChanged,
 };
+use super::playlist_page::PlaylistPage;
+use super::playlist_shelf::{OpenPlaylist, PlaylistShelf};
 use super::search::SearchView;
 use super::sidebar::LibraryView;
 use super::{AppShell, Page, Screen};
@@ -44,10 +46,13 @@ pub(super) struct Browser {
     pub(super) artist: Option<(Entity<ArtistPage>, [Subscription; 2])>,
     pub(super) search: Entity<SearchView>,
     pub(super) favorites: Entity<FavoritesView>,
+    pub(super) shelf: Entity<PlaylistShelf>,
+    pub(super) playlist: Option<(Entity<PlaylistPage>, Subscription)>,
     pub(super) favorite_sync: Entity<FavoriteSync>,
     _album_opened: Subscription,
     _search_events: [Subscription; 3],
     _favorites_events: [Subscription; 2],
+    _playlist_opened: Subscription,
     _modes_changed: Option<Subscription>,
     _sheet_changed: Option<Subscription>,
     _media_requests: Option<Subscription>,
@@ -134,6 +139,10 @@ impl LibraryContent {
             window,
             cx,
         );
+        let shelf = cx.new(|cx| PlaylistShelf::new(Arc::clone(&library), covers.clone(), cx));
+        let playlist_opened = cx.subscribe(&shelf, |shell, _, OpenPlaylist(id), cx| {
+            shell.open_playlist(id.clone(), cx);
+        });
         let (search, search_events) =
             Self::search(&library, &covers, player_bar.as_ref(), window, cx);
 
@@ -146,10 +155,13 @@ impl LibraryContent {
             artist: None,
             search,
             favorites,
+            shelf,
+            playlist: None,
             favorite_sync,
             _album_opened: album_opened,
             _search_events: search_events,
             _favorites_events: favorites_events,
+            _playlist_opened: playlist_opened,
             _modes_changed: modes_changed,
             _sheet_changed: sheet_changed,
             _media_requests: media_requests,
@@ -342,8 +354,17 @@ impl AppShell {
             (LibraryView::Favorites, LibraryContent::Ready(browser)) => {
                 browser.favorites.clone().into_any_element()
             }
+            (LibraryView::Playlists, LibraryContent::Ready(browser)) => {
+                browser.playlist.as_ref().map_or_else(
+                    || div().into_any_element(),
+                    |(page, _)| page.clone().into_any_element(),
+                )
+            }
             (
-                LibraryView::Albums | LibraryView::Search | LibraryView::Favorites,
+                LibraryView::Albums
+                | LibraryView::Search
+                | LibraryView::Favorites
+                | LibraryView::Playlists,
                 LibraryContent::Connecting,
             ) => Self::render_placeholder(
                 view,

@@ -25,6 +25,12 @@ const COLUMN_GAP: f32 = 16.0;
 const ROW_TEXT_SIZE: f32 = 14.0;
 const ALBUM_WIDTH_FRACTION: f32 = 0.3;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum TableHeight {
+    Fill,
+    Content,
+}
+
 struct TableRow {
     number: SharedString,
     title: SharedString,
@@ -50,6 +56,7 @@ impl TableRow {
 
 pub(super) struct TrackTable {
     list_id: &'static str,
+    height: TableHeight,
     tracks: Vec<Track>,
     rows: Vec<TableRow>,
     player: Option<Entity<PlayerBar>>,
@@ -67,6 +74,7 @@ pub(super) fn row_id(list_id: &'static str, position: usize) -> ElementId {
 impl TrackTable {
     pub(super) fn new(
         list_id: &'static str,
+        height: TableHeight,
         player: Option<Entity<PlayerBar>>,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -82,6 +90,7 @@ impl TrackTable {
 
         Self {
             list_id,
+            height,
             tracks: Vec::new(),
             rows: Vec::new(),
             player,
@@ -118,6 +127,15 @@ impl TrackTable {
         }
         let tracks = self.tracks.clone();
         player.update(cx, |player, _| player.play(tracks, index));
+    }
+
+    pub(super) fn shuffle(&self, cx: &mut Context<Self>) {
+        let Some(player) = &self.player else {
+            tracing::warn!("playback is unavailable");
+            return;
+        };
+        let tracks = self.tracks.clone();
+        player.update(cx, |player, cx| player.play_shuffled(tracks, cx));
     }
 
     pub(super) fn move_highlight(&mut self, step: isize, cx: &mut Context<Self>) {
@@ -242,11 +260,19 @@ impl Render for TrackTable {
             cx.processor(|table, range, _window, cx| table.render_rows(range, cx)),
         )
         .track_scroll(&self.scroll);
-        div()
-            .h(px(ROW_HEIGHT * row_count(self.rows.len())))
-            .flex()
-            .flex_col()
-            .child(list.flex_1())
+        match self.height {
+            TableHeight::Fill => div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(list.flex_1()),
+            TableHeight::Content => div()
+                .h(px(ROW_HEIGHT * row_count(self.rows.len())))
+                .flex()
+                .flex_col()
+                .child(list.flex_1()),
+        }
     }
 }
 
