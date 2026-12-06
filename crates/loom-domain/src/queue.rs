@@ -1,4 +1,5 @@
 mod insert;
+mod saved;
 mod shuffle;
 
 use std::time::Duration;
@@ -9,6 +10,7 @@ use crate::id::TrackId;
 use crate::library::Track;
 
 pub use insert::QueuePlacement;
+pub use saved::SavedQueue;
 pub use shuffle::ShuffleSeed;
 
 pub const PREVIOUS_RESTART_THRESHOLD: Duration = Duration::from_secs(3);

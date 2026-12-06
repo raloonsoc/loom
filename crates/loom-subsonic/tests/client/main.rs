@@ -4,6 +4,7 @@ mod browse;
 mod capabilities;
 mod lyrics;
 mod media;
+mod play_queue;
 mod playlist_edits;
 mod playlists;
 mod scrobble;

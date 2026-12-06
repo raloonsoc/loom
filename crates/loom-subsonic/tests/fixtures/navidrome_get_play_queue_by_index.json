@@ -1,0 +1,60 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.55.0",
+    "openSubsonic": true,
+    "playQueueByIndex": {
+      "entry": [
+        {
+          "id": "tr-a-case-of-you",
+          "parent": "al-blue",
+          "isDir": false,
+          "title": "A Case of You",
+          "album": "Blue",
+          "artist": "Joni Mitchell",
+          "track": 8,
+          "coverArt": "al-blue",
+          "duration": 260,
+          "albumId": "al-blue",
+          "artistId": "ar-joni-mitchell",
+          "type": "music"
+        },
+        {
+          "id": "tr-all-i-want",
+          "parent": "al-blue",
+          "isDir": false,
+          "title": "All I Want",
+          "album": "Blue",
+          "artist": "Joni Mitchell",
+          "track": 1,
+          "coverArt": "al-blue",
+          "duration": 260,
+          "albumId": "al-blue",
+          "artistId": "ar-joni-mitchell",
+          "type": "music"
+        },
+        {
+          "id": "tr-a-case-of-you",
+          "parent": "al-blue",
+          "isDir": false,
+          "title": "A Case of You",
+          "album": "Blue",
+          "artist": "Joni Mitchell",
+          "track": 8,
+          "coverArt": "al-blue",
+          "duration": 260,
+          "albumId": "al-blue",
+          "artistId": "ar-joni-mitchell",
+          "type": "music"
+        }
+      ],
+      "currentIndex": 2,
+      "position": 135000,
+      "username": "alice",
+      "changed": "2026-12-07T10:00:00Z",
+      "changedBy": "loom"
+    }
+  }
+}

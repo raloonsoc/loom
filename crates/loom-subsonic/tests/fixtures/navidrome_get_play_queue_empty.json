@@ -1,0 +1,14 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.55.0",
+    "openSubsonic": true,
+    "playQueue": {
+      "username": "alice",
+      "changed": "2026-12-07T10:00:00Z",
+      "changedBy": "loom"
+    }
+  }
+}

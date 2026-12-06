@@ -28,7 +28,7 @@ pub use playback::{PlaybackEvent, PlaybackState, TrackFailure};
 pub use playlist::{Playlist, PlaylistDetail, PlaylistVisibility};
 pub use queue::{
     Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, QueuePlacement,
-    RepeatMode, ShuffleMode, ShuffleSeed,
+    RepeatMode, SavedQueue, ShuffleMode, ShuffleSeed,
 };
 pub use scrobble::{Scrobble, ScrobbleTracker, Submission};
 pub use search::{EmptySearchQuery, SearchQuery};
