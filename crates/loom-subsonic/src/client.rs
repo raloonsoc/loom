@@ -3,6 +3,7 @@ mod browse;
 mod lyrics;
 mod media;
 mod playlists;
+mod scrobble;
 mod search;
 mod starred;
 
