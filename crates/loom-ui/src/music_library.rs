@@ -2,7 +2,8 @@ use std::num::NonZeroU32;
 
 use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumSort, ArtistDetail, ArtistId, CoverArtId, Favorite,
-    LibraryItems, Lyrics, Playlist, PlaylistDetail, PlaylistId, SearchQuery, Track, TrackId,
+    LibraryItems, Lyrics, Playlist, PlaylistDetail, PlaylistId, SearchQuery, Submission, Track,
+    TrackId,
 };
 use loom_subsonic::{
     AlbumListType, Page, PlaylistChanges, SearchPages, StarTarget, SubsonicClient, SubsonicError,
@@ -94,6 +95,11 @@ pub trait MusicLibrary: Send + Sync {
     ///
     /// Returns [`SubsonicError`] when the lyrics cannot be fetched.
     fn lyrics(&self, track: &Track) -> Result<Option<Lyrics>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not record the report.
+    fn scrobble(&self, track: &TrackId, submission: &Submission) -> Result<(), SubsonicError>;
 }
 
 impl MusicLibrary for SubsonicClient {
@@ -167,5 +173,9 @@ impl MusicLibrary for SubsonicClient {
 
     fn lyrics(&self, track: &Track) -> Result<Option<Lyrics>, SubsonicError> {
         SubsonicClient::lyrics(self, track)
+    }
+
+    fn scrobble(&self, track: &TrackId, submission: &Submission) -> Result<(), SubsonicError> {
+        SubsonicClient::scrobble(self, track, submission)
     }
 }

@@ -7,6 +7,7 @@ use std::time::Duration;
 mod lyrics;
 mod media_requests;
 mod queue_edits;
+mod scrobbling;
 mod sheet;
 mod side_panel;
 mod up_next;
@@ -29,6 +30,7 @@ use super::media_bridge::MediaUpdate;
 use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
 use lyrics::{LyricsView, TrackLyrics};
+use scrobbling::Listening;
 use side_panel::PanelTab;
 
 pub(super) const PREVIOUS_ID: &str = "player-previous";
@@ -114,6 +116,7 @@ pub(super) struct PlayerBar {
     lyrics: Option<TrackLyrics>,
     lyrics_view: LyricsView,
     lyrics_fetch: Option<Task<()>>,
+    listening: Option<Listening>,
     _events: Task<()>,
     _subscriptions: [Subscription; 3],
 }
@@ -186,6 +189,7 @@ impl PlayerBar {
             lyrics: None,
             lyrics_view: LyricsView::default(),
             lyrics_fetch: None,
+            listening: None,
             _events: Self::listen(events, window, cx),
             _subscriptions: subscriptions,
         };
@@ -294,12 +298,19 @@ impl PlayerBar {
     fn receive(&mut self, event: PlaybackEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             PlaybackEvent::TrackStarted(track) => {
+                self.begin_listening(&track, cx);
                 self.now = Some(track);
                 self.show_position(Duration::ZERO, window, cx);
                 self.load_lyrics(cx);
             }
-            PlaybackEvent::StateChanged(state) => self.state = state,
-            PlaybackEvent::Progress { position } => self.show_position(position, window, cx),
+            PlaybackEvent::StateChanged(state) => {
+                self.state = state;
+                self.announce(cx);
+            }
+            PlaybackEvent::Progress { position } => {
+                self.count_listened(position, cx);
+                self.show_position(position, window, cx);
+            }
             PlaybackEvent::TrackFailed { track, reason } => {
                 tracing::warn!(%track, ?reason, "a track could not be played");
             }
