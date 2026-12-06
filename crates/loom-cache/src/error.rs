@@ -1,3 +1,5 @@
+use std::num::TryFromIntError;
+
 use loom_domain::{IdError, ServerUrlError, UnknownSetting, VolumeError};
 use thiserror::Error;
 
@@ -27,6 +29,8 @@ pub enum InvalidRow {
     Setting(#[from] UnknownSetting),
     #[error("stored volume is invalid")]
     Volume(#[from] VolumeError),
+    #[error("stored timestamp is invalid")]
+    Timestamp(#[from] TryFromIntError),
 }
 
 #[cfg(test)]

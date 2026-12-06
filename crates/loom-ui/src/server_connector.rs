@@ -12,11 +12,13 @@ pub use subsonic::SubsonicConnector;
 
 use crate::music_library::MusicLibrary;
 use crate::playback::Playback;
+use crate::scrobble_backlog::ScrobbleBacklog;
 
 pub struct Session {
     pub server: Server,
     pub library: Arc<dyn MusicLibrary>,
     pub playback: Option<Playback>,
+    pub backlog: Arc<dyn ScrobbleBacklog>,
 }
 
 pub trait ServerConnector: Send + Sync {

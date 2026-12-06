@@ -1,7 +1,6 @@
-use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use gpui_kit::{AppContext, Context};
+use gpui_kit::Context;
 use loom_domain::{PlaybackState, Scrobble, ScrobbleTracker, Submission, TrackId};
 
 use super::PlayerBar;
@@ -62,14 +61,9 @@ impl PlayerBar {
         self.report(track, Submission::Played { started_at }, cx);
     }
 
-    fn report(&self, track: TrackId, submission: Submission, cx: &Context<Self>) {
-        let library = Arc::clone(&self.library);
-        cx.background_spawn(async move {
-            if let Err(error) = library.scrobble(&track, &submission) {
-                tracing::warn!(%error, %track, "the server did not record the playback report");
-            }
-        })
-        .detach();
+    fn report(&self, track: TrackId, submission: Submission, cx: &mut Context<Self>) {
+        self.scrobbles
+            .update(cx, |sync, cx| sync.report(track, submission, cx));
     }
 }
 
