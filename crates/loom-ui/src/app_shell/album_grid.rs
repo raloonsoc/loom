@@ -13,6 +13,7 @@ use loom_subsonic::{MAX_PAGE_SIZE, Page};
 
 use super::cover_cache::CoverCache;
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
+use super::playing_mark::render_playing_mark;
 use super::sidebar::SIDEBAR_WIDTH;
 use crate::assets::IconName;
 use crate::music_library::MusicLibrary;
@@ -45,9 +46,6 @@ const TOGGLE_INSET: f32 = 10.0;
 const TOGGLE_SIZE: f32 = 28.0;
 const TOGGLE_ICON_SIZE: f32 = 11.0;
 const PLAYING_MARK_GAP: f32 = 6.0;
-const PLAYING_BAR_WIDTH: f32 = 2.0;
-const PLAYING_BAR_GAP: f32 = 1.5;
-const PLAYING_BAR_HEIGHTS: [f32; 3] = [6.0, 10.0, 7.0];
 
 struct AlbumCard {
     id: AlbumId,
@@ -286,8 +284,8 @@ impl AlbumGrid {
                     .flex()
                     .items_center()
                     .gap(px(PLAYING_MARK_GAP))
-                    .when(playing.is_some(), |title| {
-                        title.child(render_playing_mark(cx))
+                    .when_some(playing, |title, state| {
+                        title.child(render_playing_mark(state, cx))
                     })
                     .child(div().text_size(px(NAME_SIZE)).truncate().child(name)),
             )
@@ -365,21 +363,6 @@ impl AlbumGrid {
                     .child(subtitle),
             )
     }
-}
-
-fn render_playing_mark(cx: &App) -> impl IntoElement {
-    div()
-        .flex_none()
-        .flex()
-        .items_end()
-        .gap(px(PLAYING_BAR_GAP))
-        .children(PLAYING_BAR_HEIGHTS.map(|height| {
-            div()
-                .w(px(PLAYING_BAR_WIDTH))
-                .h(px(height))
-                .rounded_full()
-                .bg(palette(cx).playing_accent)
-        }))
 }
 
 impl Render for AlbumGrid {

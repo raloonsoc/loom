@@ -1,5 +1,5 @@
 use gpui_kit::{AnyElement, Context, IntoElement};
-use loom_domain::{Theme, WindowMaterial};
+use loom_domain::{MotionPreference, Theme, WindowMaterial};
 
 use super::controls::{Choice, card, row, segmented};
 use crate::app_shell::AppShell;
@@ -16,6 +16,28 @@ const FALLS_BACK_TO_BLURRED: &str = "Not available on this system, so Loom blurs
 const FALLS_BACK_TO_OPAQUE: &str = "Transparency is off on this system, so Loom stays opaque";
 pub(super) const OPAQUE_MATERIAL_ID: &str = "material-opaque";
 pub(super) const BLURRED_MATERIAL_ID: &str = "material-blurred";
+const MOTION_LABEL: &str = "Animations";
+const MOTION_DESCRIPTION: &str = "System follows your accessibility settings";
+pub(super) const ALWAYS_ANIMATE_ID: &str = "motion-always";
+pub(super) const REDUCED_MOTION_ID: &str = "motion-reduced";
+
+const MOTIONS: [Choice<MotionPreference>; 3] = [
+    Choice {
+        value: MotionPreference::System,
+        id: "motion-system",
+        label: "System",
+    },
+    Choice {
+        value: MotionPreference::Always,
+        id: ALWAYS_ANIMATE_ID,
+        label: "Always",
+    },
+    Choice {
+        value: MotionPreference::Reduced,
+        id: REDUCED_MOTION_ID,
+        label: "Reduced",
+    },
+];
 
 const MATERIALS: [Choice<WindowMaterial>; 4] = [
     Choice {
@@ -96,6 +118,19 @@ impl AppShell {
                             window,
                             cx,
                         );
+                    },
+                    cx,
+                ),
+                cx,
+            ),
+            row(
+                MOTION_LABEL,
+                Some(MOTION_DESCRIPTION),
+                segmented(
+                    MOTIONS,
+                    self.settings.motion,
+                    |shell, motion, window, cx| {
+                        shell.change_look(|settings| settings.motion = motion, window, cx);
                     },
                     cx,
                 ),
