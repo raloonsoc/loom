@@ -95,6 +95,7 @@ impl AppShell {
         let unchanged = *page == Page::Library(view);
         *page = Page::Library(view);
         self.collapse_now_playing(cx);
+        self.close_action_menu(cx);
         if !unchanged || view != LibraryView::Search {
             self.close_details(cx);
         }

@@ -8,13 +8,13 @@ use gpui_kit::{
 use loom_domain::{Album, Artist, Favorite, LibraryItems};
 use loom_subsonic::StarTarget;
 
+use super::action_menu::ActionMenu;
 use super::album_grid::OpenAlbum;
 use super::album_tile::{AlbumSubtitle, OpenArtist, render_album_tiles, render_artist_tiles};
 use super::cover_cache::CoverCache;
 use super::favorite_sync::{FavoriteChanged, FavoriteSync};
 use super::page_section::{render_section, render_status};
 use super::player_bar::PlayerBar;
-use super::playlists::Playlists;
 use super::track_table::{RowEditing, TableHeight, TrackTable};
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
@@ -48,6 +48,7 @@ enum FavoritesState {
 pub(super) struct FavoritesView {
     library: Arc<dyn MusicLibrary>,
     covers: Entity<CoverCache>,
+    menu: Entity<ActionMenu>,
     tracks: Entity<TrackTable>,
     state: FavoritesState,
     loading: Option<Task<()>>,
@@ -64,12 +65,12 @@ impl FavoritesView {
         covers: Entity<CoverCache>,
         favorites: &Entity<FavoriteSync>,
         player: Option<Entity<PlayerBar>>,
-        playlists: &Entity<Playlists>,
+        menu: &Entity<ActionMenu>,
         cx: &mut Context<Self>,
     ) -> Self {
         let tracks = cx.new(|cx| {
             TrackTable::new(TRACKS_LIST_ID, TableHeight::Content, player, cx)
-                .with_playlists(playlists.clone(), RowEditing::Locked)
+                .with_menu(menu.clone(), RowEditing::Locked)
         });
         let subscriptions = [
             cx.observe(&covers, |_, _, cx| cx.notify()),
@@ -82,6 +83,7 @@ impl FavoritesView {
         Self {
             library,
             covers,
+            menu: menu.clone(),
             tracks,
             state: FavoritesState::Loading,
             loading: None,
@@ -185,6 +187,7 @@ impl FavoritesView {
                 albums,
                 AlbumSubtitle::Artist,
                 &self.covers,
+                Some(&self.menu),
                 cx,
             );
             sections.push(render_section(ALBUMS_HEADING, tiles));

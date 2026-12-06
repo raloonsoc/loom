@@ -23,15 +23,16 @@ impl AppShell {
         else {
             return;
         };
-        let (library, covers, player, playlists, sidebar_shelf) = (
+        let (library, covers, player, playlists, menu, sidebar_shelf) = (
             Arc::clone(&browser.library),
             browser.covers.clone(),
             browser.player_bar.clone(),
             browser.playlists.clone(),
+            browser.action_menu.clone(),
             browser.shelf.clone(),
         );
         sidebar_shelf.update(cx, |shelf, cx| shelf.select(Some(id.clone()), cx));
-        let page = cx.new(|cx| PlaylistPage::new(id, library, covers, player, playlists, cx));
+        let page = cx.new(|cx| PlaylistPage::new(id, library, covers, player, playlists, menu, cx));
         let observed = cx.observe(&page, |_, _, cx| cx.notify());
         let Screen::Library {
             content: LibraryContent::Ready(browser),
@@ -110,16 +111,15 @@ impl AppShell {
         else {
             return;
         };
-        let (library, covers, favorites, player, playlists) = (
+        let (library, covers, favorites, player, menu) = (
             Arc::clone(&browser.library),
             browser.covers.clone(),
             browser.favorite_sync.clone(),
             browser.player_bar.clone(),
-            browser.playlists.clone(),
+            browser.action_menu.clone(),
         );
         let page = cx.new(|cx| {
-            AlbumPage::new(id, &library, covers, favorites, player, window, cx)
-                .with_playlists(playlists)
+            AlbumPage::new(id, &library, covers, favorites, player, window, cx).with_menu(menu)
         });
         let observed = cx.observe(&page, |_, _, cx| cx.notify());
         let Screen::Library {
@@ -141,8 +141,12 @@ impl AppShell {
         else {
             return;
         };
-        let (library, covers) = (Arc::clone(&browser.library), browser.covers.clone());
-        let page = cx.new(|cx| ArtistPage::new(id, library, covers, cx));
+        let (library, covers, menu) = (
+            Arc::clone(&browser.library),
+            browser.covers.clone(),
+            browser.action_menu.clone(),
+        );
+        let page = cx.new(|cx| ArtistPage::new(id, library, covers, cx).with_menu(menu));
         let subscriptions = [
             cx.observe(&page, |_, _, cx| cx.notify()),
             cx.subscribe_in(&page, window, |shell, _, OpenAlbum(id), window, cx| {

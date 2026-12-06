@@ -10,12 +10,12 @@ use gpui_kit::{
 use loom_domain::{Album, Artist, LibraryItems, SearchQuery};
 use loom_subsonic::{Page, PageError, SearchPages, SubsonicError};
 
+use super::action_menu::ActionMenu;
 use super::album_grid::OpenAlbum;
 use super::album_tile::{AlbumSubtitle, OpenArtist, render_album_tiles, render_artist_tiles};
 use super::cover_cache::CoverCache;
 use super::page_section::{render_section, render_status};
 use super::player_bar::PlayerBar;
-use super::playlists::Playlists;
 use super::track_table::{RowEditing, TableHeight, TrackTable};
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
@@ -59,6 +59,7 @@ enum SearchState {
 pub(super) struct SearchView {
     library: Arc<dyn MusicLibrary>,
     covers: Entity<CoverCache>,
+    menu: Entity<ActionMenu>,
     pub(super) input: Entity<InputState>,
     pub(super) tracks: Entity<TrackTable>,
     state: SearchState,
@@ -75,14 +76,14 @@ impl SearchView {
         library: Arc<dyn MusicLibrary>,
         covers: Entity<CoverCache>,
         player: Option<Entity<PlayerBar>>,
-        playlists: &Entity<Playlists>,
+        menu: &Entity<ActionMenu>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(PLACEHOLDER));
         let tracks = cx.new(|cx| {
             TrackTable::new(TRACKS_LIST_ID, TableHeight::Content, player, cx)
-                .with_playlists(playlists.clone(), RowEditing::Locked)
+                .with_menu(menu.clone(), RowEditing::Locked)
         });
         let subscriptions = vec![
             cx.subscribe(&input, |view, _, event: &InputEvent, cx| match event {
@@ -100,6 +101,7 @@ impl SearchView {
         Self {
             library,
             covers,
+            menu: menu.clone(),
             input,
             tracks,
             state: SearchState::Idle,
@@ -235,6 +237,7 @@ impl SearchView {
                 albums,
                 AlbumSubtitle::Artist,
                 &self.covers,
+                Some(&self.menu),
                 cx,
             );
             sections.push(render_section(ALBUMS_HEADING, tiles));

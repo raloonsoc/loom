@@ -11,7 +11,19 @@ actions!(
         FocusSearch,
         RefreshLibrary,
         SelectNextResult,
-        SelectPreviousResult
+        SelectPreviousResult,
+        MenuUp,
+        MenuDown,
+        MenuConfirm,
+        MenuBack,
+        MenuPlay,
+        MenuPlayNext,
+        MenuAddToQueue,
+        MenuAddToPlaylist,
+        MenuFavorite,
+        MenuGoToAlbum,
+        MenuGoToArtist,
+        MenuRemove
     ]
 );
 
@@ -26,6 +38,51 @@ pub(crate) const SEARCH_FIELD_CONTEXT: &str = "SearchField";
 const SEARCH_INPUT_CONTEXT: &str = "SearchField > Input";
 const NEXT_RESULT_KEYS: &str = "down";
 const PREVIOUS_RESULT_KEYS: &str = "up";
+pub(crate) const ACTION_MENU_CONTEXT: &str = "ActionMenu";
+const MENU_UP_KEYS: &str = "up";
+const MENU_DOWN_KEYS: &str = "down";
+const MENU_CONFIRM_KEYS: &str = "enter";
+const MENU_BACK_KEYS: &str = "escape";
+const MENU_LEFT_KEYS: &str = "left";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MenuKey {
+    pub(crate) keys: &'static str,
+    pub(crate) cap: &'static str,
+}
+
+pub(crate) const MENU_PLAY_KEY: MenuKey = MenuKey {
+    keys: "p",
+    cap: "P",
+};
+pub(crate) const MENU_PLAY_NEXT_KEY: MenuKey = MenuKey {
+    keys: "n",
+    cap: "N",
+};
+pub(crate) const MENU_ADD_TO_QUEUE_KEY: MenuKey = MenuKey {
+    keys: "q",
+    cap: "Q",
+};
+pub(crate) const MENU_ADD_TO_PLAYLIST_KEY: MenuKey = MenuKey {
+    keys: "a",
+    cap: "A",
+};
+pub(crate) const MENU_FAVORITE_KEY: MenuKey = MenuKey {
+    keys: "l",
+    cap: "L",
+};
+pub(crate) const MENU_GO_TO_ALBUM_KEY: MenuKey = MenuKey {
+    keys: "g",
+    cap: "G",
+};
+pub(crate) const MENU_GO_TO_ARTIST_KEY: MenuKey = MenuKey {
+    keys: "r",
+    cap: "R",
+};
+pub(crate) const MENU_REMOVE_KEY: MenuKey = MenuKey {
+    keys: "backspace",
+    cap: "⌫",
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Shortcut {
@@ -62,7 +119,8 @@ pub(crate) const SHORTCUTS: [Shortcut; 5] = [
 pub fn bind_keys(cx: &mut App) -> gpui_kit::Result<()> {
     let context = Rc::new(KeyBindingContextPredicate::parse(APP_SHELL_CONTEXT)?);
     let search_context = Rc::new(KeyBindingContextPredicate::parse(SEARCH_INPUT_CONTEXT)?);
-    let actions: [(&str, Box<dyn Action>, &Rc<KeyBindingContextPredicate>); 8] = [
+    let menu = Rc::new(KeyBindingContextPredicate::parse(ACTION_MENU_CONTEXT)?);
+    let actions: [(&str, Box<dyn Action>, &Rc<KeyBindingContextPredicate>); 21] = [
         (SHOW_ALBUMS_KEYS, Box::new(ShowAlbums), &context),
         (SHOW_ARTISTS_KEYS, Box::new(ShowArtists), &context),
         (OPEN_SETTINGS_KEYS, Box::new(OpenSettings), &context),
@@ -83,6 +141,23 @@ pub fn bind_keys(cx: &mut App) -> gpui_kit::Result<()> {
             Box::new(SelectPreviousResult),
             &search_context,
         ),
+        (MENU_UP_KEYS, Box::new(MenuUp), &menu),
+        (MENU_DOWN_KEYS, Box::new(MenuDown), &menu),
+        (MENU_CONFIRM_KEYS, Box::new(MenuConfirm), &menu),
+        (MENU_BACK_KEYS, Box::new(MenuBack), &menu),
+        (MENU_LEFT_KEYS, Box::new(MenuBack), &menu),
+        (MENU_PLAY_KEY.keys, Box::new(MenuPlay), &menu),
+        (MENU_PLAY_NEXT_KEY.keys, Box::new(MenuPlayNext), &menu),
+        (MENU_ADD_TO_QUEUE_KEY.keys, Box::new(MenuAddToQueue), &menu),
+        (
+            MENU_ADD_TO_PLAYLIST_KEY.keys,
+            Box::new(MenuAddToPlaylist),
+            &menu,
+        ),
+        (MENU_FAVORITE_KEY.keys, Box::new(MenuFavorite), &menu),
+        (MENU_GO_TO_ALBUM_KEY.keys, Box::new(MenuGoToAlbum), &menu),
+        (MENU_GO_TO_ARTIST_KEY.keys, Box::new(MenuGoToArtist), &menu),
+        (MENU_REMOVE_KEY.keys, Box::new(MenuRemove), &menu),
     ];
     let bindings = actions
         .into_iter()

@@ -1,8 +1,8 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, BoxShadow, Context, FontWeight, Hsla, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, Render, Rgba, SharedString, StatefulInteractiveElement, Styled, StyledImage,
-    TestSupportExt, Window, div, img, linear_color_stop, linear_gradient, point, px, svg,
+    App, Context, FontWeight, Hsla, InteractiveElement, IntoElement, ObjectFit, ParentElement,
+    Render, Rgba, SharedString, StatefulInteractiveElement, Styled, StyledImage, TestSupportExt,
+    Window, div, img, px, svg,
 };
 use loom_audio::Command;
 use loom_domain::{PlaybackState, RepeatMode, ShuffleMode, Track};
@@ -12,6 +12,7 @@ use super::{
     TOGGLE_ID,
 };
 use crate::app_shell::album_detail::format_duration;
+use crate::app_shell::glass::glass_surface;
 use crate::app_shell::line_slider::render_line;
 use crate::assets::IconName;
 use crate::theme::palette;
@@ -20,7 +21,6 @@ pub(super) const BAR_ID: &str = "player-bar";
 pub(super) const VOLUME_ID: &str = "player-volume";
 pub(super) const UNKNOWN_TIME: &str = "–:––";
 
-const GLASS_ANGLE: f32 = 180.0;
 const HOVER_OPACITY: f32 = 0.6;
 
 const BAR_HEIGHT: f32 = 60.0;
@@ -28,12 +28,6 @@ const BAR_RADIUS: f32 = 16.0;
 const BAR_PADDING_LEFT: f32 = 8.0;
 const BAR_PADDING_RIGHT: f32 = 12.0;
 const BAR_GAP: f32 = 20.0;
-const SHADOW_OFFSET_Y: f32 = 16.0;
-const SHADOW_BLUR: f32 = 44.0;
-const SHADOW_NEAR_OFFSET_Y: f32 = 2.0;
-const SHADOW_NEAR_BLUR: f32 = 6.0;
-const HIGHLIGHT_OFFSET_Y: f32 = 1.0;
-const HIGHLIGHT_SPREAD: f32 = 0.5;
 const COVER_SIZE: f32 = 44.0;
 const COVER_RADIUS: f32 = 8.0;
 const TRACK_WIDTH: f32 = 200.0;
@@ -290,45 +284,15 @@ impl PlayerBar {
         let Some(track) = self.current().cloned() else {
             return div().into_any_element();
         };
-        div()
+        let bar = div()
             .id(BAR_ID)
             .test_support()
             .block_mouse_except_scroll()
             .relative()
             .h(px(BAR_HEIGHT))
             .w_full()
-            .overflow_hidden()
-            .rounded(px(BAR_RADIUS))
-            .border_1()
-            .border_color(palette(cx).glass_edge)
-            .bg(linear_gradient(
-                GLASS_ANGLE,
-                linear_color_stop(palette(cx).glass_top, 0.0),
-                linear_color_stop(palette(cx).glass_bottom, 1.0),
-            ))
-            .shadow(vec![
-                BoxShadow {
-                    color: palette(cx).shadow.into(),
-                    offset: point(px(0.0), px(SHADOW_OFFSET_Y)),
-                    blur_radius: px(SHADOW_BLUR),
-                    spread_radius: px(0.0),
-                    inset: false,
-                },
-                BoxShadow {
-                    color: palette(cx).shadow_near.into(),
-                    offset: point(px(0.0), px(SHADOW_NEAR_OFFSET_Y)),
-                    blur_radius: px(SHADOW_NEAR_BLUR),
-                    spread_radius: px(0.0),
-                    inset: false,
-                },
-                BoxShadow {
-                    color: palette(cx).glass_highlight.into(),
-                    offset: point(px(0.0), px(HIGHLIGHT_OFFSET_Y)),
-                    blur_radius: px(0.0),
-                    spread_radius: px(HIGHLIGHT_SPREAD),
-                    inset: true,
-                },
-            ])
+            .overflow_hidden();
+        glass_surface(bar, BAR_RADIUS, cx)
             .child(
                 div()
                     .relative()

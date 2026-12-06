@@ -1,14 +1,10 @@
 use std::sync::Arc;
 
-use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::{AppContext, AsyncApp, Context, Entity, EventEmitter, Task, WeakEntity, Window};
+use gpui_kit::{AppContext, AsyncApp, Context, EventEmitter, Task, WeakEntity};
 use loom_domain::{AlbumId, Playlist, PlaylistId, TrackId};
 use loom_subsonic::{PlaylistChanges, SubsonicError};
 
 use crate::music_library::MusicLibrary;
-
-pub(super) const ADD_TO_PLAYLIST_LABEL: &str = "Add to playlist";
-const NO_PLAYLISTS_LABEL: &str = "No playlists yet";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum PlaylistEvent {
@@ -194,44 +190,6 @@ fn send(
     }
 }
 
-pub(super) fn add_to_playlist_menu(
-    menu: PopupMenu,
-    playlists: &Entity<Playlists>,
-    source: &TrackSource,
-    window: &mut Window,
-    cx: &mut Context<PopupMenu>,
-) -> PopupMenu {
-    let (playlists, source) = (playlists.clone(), source.clone());
-    menu.submenu(ADD_TO_PLAYLIST_LABEL, window, cx, move |menu, _, cx| {
-        playlist_items(menu, &playlists, &source, cx)
-    })
-}
-
-pub(super) fn playlist_items(
-    menu: PopupMenu,
-    playlists: &Entity<Playlists>,
-    source: &TrackSource,
-    cx: &Context<PopupMenu>,
-) -> PopupMenu {
-    let entries = playlists
-        .read(cx)
-        .entries
-        .iter()
-        .map(|playlist| (playlist.id.clone(), playlist.name.clone()))
-        .collect::<Vec<_>>();
-    if entries.is_empty() {
-        return menu.item(PopupMenuItem::new(NO_PLAYLISTS_LABEL).disabled(true));
-    }
-    entries.into_iter().fold(menu, |menu, (id, name)| {
-        let (playlists, source) = (playlists.clone(), source.clone());
-        menu.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
-            playlists.update(cx, |playlists, cx| {
-                playlists.add(id.clone(), source.clone(), cx);
-            });
-        }))
-    })
-}
-
 pub(super) fn move_entry<T>(entries: &mut Vec<T>, from: usize, to: usize) {
     if from >= entries.len() || to >= entries.len() || from == to {
         return;
@@ -249,6 +207,7 @@ mod tests {
     use gpui_kit::{AnyWindowHandle, AppContext, ElementId, TestAppContext};
 
     use super::move_entry;
+    use crate::app_shell::action_menu::{command_row_id, playlist_row_id};
     use crate::app_shell::album_grid::card_id;
     use crate::app_shell::playlist_page::{CONFIRM_DELETE_ID, DELETE_ID, TRACKS_LIST_ID};
     use crate::app_shell::playlist_shelf::{NEW_PLAYLIST_ID, NEW_PLAYLIST_NAME_ID, entry_id};
@@ -258,10 +217,8 @@ mod tests {
 
     const NEW_PLAYLIST_NAME: &str = "Road trip";
     const NEW_PLAYLIST: usize = 2;
-    const MENU_ID: &str = "popup-menu";
-    const SUBMENU_ID: &str = "submenu";
-    const ADD_TO_PLAYLIST_ITEM: usize = 0;
-    const REMOVE_ITEM: usize = 1;
+    const ADD_TO_PLAYLIST_ROW: usize = 3;
+    const REMOVE_KEY: &str = "backspace";
     const LAST_ALBUM_TRACK: usize = 4;
     const SECOND_ROW: usize = 1;
 
@@ -302,28 +259,20 @@ mod tests {
             });
         }
 
-        fn pick_from_menu(
-            &self,
-            cx: &mut TestAppContext,
-            target: impl Into<ElementId>,
-            item: usize,
-        ) {
+        fn press_in_menu(&self, cx: &mut TestAppContext, target: impl Into<ElementId>, key: &str) {
             let target = target.into();
             self.act(cx, |window, cx| window.right_click(target, cx));
-            self.act(cx, |window, cx| window.within(MENU_ID).click(item, cx));
+            self.act(cx, |window, cx| window.press(key, cx));
         }
 
         fn add_to_playlist(&self, cx: &mut TestAppContext, target: impl Into<ElementId>) {
             let target = target.into();
             self.act(cx, |window, cx| window.right_click(target, cx));
             self.act(cx, |window, cx| {
-                window.within(MENU_ID).hover(ADD_TO_PLAYLIST_ITEM, cx);
+                window.click(command_row_id(ADD_TO_PLAYLIST_ROW), cx);
             });
             self.act(cx, |window, cx| {
-                window
-                    .within(SUBMENU_ID)
-                    .within(MENU_ID)
-                    .click(NEW_PLAYLIST, cx);
+                window.click(playlist_row_id(NEW_PLAYLIST), cx);
             });
         }
     }
@@ -363,7 +312,7 @@ mod tests {
                 cx,
             );
         });
-        opened.pick_from_menu(cx, row_id(TRACKS_LIST_ID, SECOND_ROW), REMOVE_ITEM);
+        opened.press_in_menu(cx, row_id(TRACKS_LIST_ID, SECOND_ROW), REMOVE_KEY);
 
         assert_eq!(
             opened.stored_titles(NEW_PLAYLIST_NAME),

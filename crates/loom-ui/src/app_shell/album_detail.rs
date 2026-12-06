@@ -7,23 +7,25 @@ use gpui_kit::{
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
     Window, div, px,
 };
-use loom_domain::{AlbumDetail, AlbumId, CoverArtId, Favorite, Track};
+use loom_domain::{Album, AlbumDetail, AlbumId, CoverArtId, Favorite, Track};
 
 mod favorites;
 mod header;
-mod playlist_menu;
+mod menus;
 mod title;
 mod tracks;
 
+use super::action_menu::ActionMenu;
 use super::cover_cache::CoverCache;
 use super::favorite_sync::{FavoriteChanged, FavoriteSync};
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
-use super::playlists::Playlists;
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
 use favorites::heart_icon;
 #[cfg(test)]
 pub(super) use header::ALBUM_HEART_ID;
+#[cfg(test)]
+pub(super) use menus::ALBUM_MORE_ID;
 use title::split_featuring;
 #[cfg(test)]
 pub(super) use tracks::track_id;
@@ -54,6 +56,7 @@ struct TrackRow {
 }
 
 struct LoadedAlbum {
+    album: Album,
     id: AlbumId,
     favorite: Favorite,
     title: SharedString,
@@ -97,7 +100,8 @@ impl From<AlbumDetail> for LoadedAlbum {
             artist: detail.album.artist.clone().map(SharedString::from),
             artist_cover: None,
             details: details(&detail).into(),
-            cover_art: detail.album.cover_art,
+            cover_art: detail.album.cover_art.clone(),
+            album: detail.album,
             tracks: detail.tracks,
             rows,
         }
@@ -106,7 +110,7 @@ impl From<AlbumDetail> for LoadedAlbum {
 
 enum AlbumState {
     Loading,
-    Ready(LoadedAlbum),
+    Ready(Box<LoadedAlbum>),
     Failed,
 }
 
@@ -117,7 +121,7 @@ pub(super) struct AlbumPage {
     covers: Entity<CoverCache>,
     favorites: Entity<FavoriteSync>,
     player: Option<Entity<PlayerBar>>,
-    playlists: Option<Entity<Playlists>>,
+    menu: Option<Entity<ActionMenu>>,
     filter: Entity<InputState>,
     visible: Vec<usize>,
     now_playing: Option<NowPlaying>,
@@ -166,7 +170,7 @@ impl AlbumPage {
             covers,
             favorites,
             player,
-            playlists: None,
+            menu: None,
             filter,
             visible: Vec::new(),
             now_playing,
@@ -185,7 +189,7 @@ impl AlbumPage {
             let (state, artist) = match result {
                 Ok(detail) => {
                     let artist = detail.album.artist_id.clone();
-                    (AlbumState::Ready(detail.into()), artist)
+                    (AlbumState::Ready(Box::new(detail.into())), artist)
                 }
                 Err(error) => {
                     tracing::warn!(%error, "could not load the album");

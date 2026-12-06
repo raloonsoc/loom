@@ -1,0 +1,100 @@
+use loom_domain::Favorite;
+
+use super::MenuTarget;
+use crate::assets::IconName;
+use crate::keymap::{
+    MENU_ADD_TO_PLAYLIST_KEY, MENU_ADD_TO_QUEUE_KEY, MENU_FAVORITE_KEY, MENU_GO_TO_ALBUM_KEY,
+    MENU_GO_TO_ARTIST_KEY, MENU_PLAY_KEY, MENU_PLAY_NEXT_KEY, MENU_REMOVE_KEY, MenuKey,
+};
+
+const PLAY_LABEL: &str = "Play";
+const PLAY_NEXT_LABEL: &str = "Play next";
+const ADD_TO_QUEUE_LABEL: &str = "Add to queue";
+pub(super) const ADD_TO_PLAYLIST_LABEL: &str = "Add to playlist";
+const FAVORITE_LABEL: &str = "Add to favorites";
+const UNFAVORITE_LABEL: &str = "Remove from favorites";
+const GO_TO_ALBUM_LABEL: &str = "Go to album";
+const GO_TO_ARTIST_LABEL: &str = "Go to artist";
+const REMOVE_LABEL: &str = "Remove from playlist";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::app_shell) enum MenuCommand {
+    Play,
+    PlayNext,
+    AddToQueue,
+    AddToPlaylist,
+    Favorite,
+    GoToAlbum,
+    GoToArtist,
+    RemoveFromPlaylist,
+}
+
+impl MenuCommand {
+    pub(super) fn available(target: &MenuTarget) -> Vec<Self> {
+        let always = [
+            Self::Play,
+            Self::PlayNext,
+            Self::AddToQueue,
+            Self::AddToPlaylist,
+            Self::Favorite,
+        ];
+        let optional = [
+            (Self::GoToAlbum, target.album().is_some()),
+            (Self::GoToArtist, target.artist().is_some()),
+            (Self::RemoveFromPlaylist, target.entry().is_some()),
+        ];
+        always
+            .into_iter()
+            .chain(
+                optional
+                    .into_iter()
+                    .filter_map(|(command, shown)| shown.then_some(command)),
+            )
+            .collect()
+    }
+
+    pub(super) const fn label(self, favorite: Favorite) -> &'static str {
+        match (self, favorite) {
+            (Self::Play, _) => PLAY_LABEL,
+            (Self::PlayNext, _) => PLAY_NEXT_LABEL,
+            (Self::AddToQueue, _) => ADD_TO_QUEUE_LABEL,
+            (Self::AddToPlaylist, _) => ADD_TO_PLAYLIST_LABEL,
+            (Self::Favorite, Favorite::Unstarred) => FAVORITE_LABEL,
+            (Self::Favorite, Favorite::Starred) => UNFAVORITE_LABEL,
+            (Self::GoToAlbum, _) => GO_TO_ALBUM_LABEL,
+            (Self::GoToArtist, _) => GO_TO_ARTIST_LABEL,
+            (Self::RemoveFromPlaylist, _) => REMOVE_LABEL,
+        }
+    }
+
+    pub(super) const fn icon(self, favorite: Favorite) -> IconName {
+        match (self, favorite) {
+            (Self::Play, _) => IconName::Play,
+            (Self::PlayNext, _) => IconName::Next,
+            (Self::AddToQueue, _) => IconName::AddToQueue,
+            (Self::AddToPlaylist, _) => IconName::Playlist,
+            (Self::Favorite, Favorite::Unstarred) => IconName::Heart,
+            (Self::Favorite, Favorite::Starred) => IconName::HeartFilled,
+            (Self::GoToAlbum, _) => IconName::Album,
+            (Self::GoToArtist, _) => IconName::Artist,
+            (Self::RemoveFromPlaylist, _) => IconName::Delete,
+        }
+    }
+
+    pub(super) const fn key(self) -> MenuKey {
+        match self {
+            Self::Play => MENU_PLAY_KEY,
+            Self::PlayNext => MENU_PLAY_NEXT_KEY,
+            Self::AddToQueue => MENU_ADD_TO_QUEUE_KEY,
+            Self::AddToPlaylist => MENU_ADD_TO_PLAYLIST_KEY,
+            Self::Favorite => MENU_FAVORITE_KEY,
+            Self::GoToAlbum => MENU_GO_TO_ALBUM_KEY,
+            Self::GoToArtist => MENU_GO_TO_ARTIST_KEY,
+            Self::RemoveFromPlaylist => MENU_REMOVE_KEY,
+        }
+    }
+
+    pub(super) const fn is_destructive(self) -> bool {
+        matches!(self, Self::RemoveFromPlaylist)
+    }
+}
