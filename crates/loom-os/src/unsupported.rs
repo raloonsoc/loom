@@ -1,16 +1,34 @@
-use std::path::Path;
+use std::time::Duration;
 
+use loom_domain::PlaybackState;
 use raw_window_handle::RawWindowHandle;
-use souvlaki::PlatformConfig;
 
-use crate::MediaSessionError;
+use crate::{MediaSessionError, RequestSender, Track};
 
-pub(crate) fn platform_config(
-    _window: RawWindowHandle,
-) -> Result<PlatformConfig<'static>, MediaSessionError> {
-    Err(MediaSessionError::Unsupported)
-}
+#[derive(Debug)]
+pub(crate) enum Controls {}
 
-pub(crate) fn artwork_url(_path: &Path) -> Option<String> {
-    None
+impl Controls {
+    pub(crate) fn open(
+        _window: RawWindowHandle,
+        _requests: RequestSender,
+    ) -> Result<Self, MediaSessionError> {
+        Err(MediaSessionError::Unsupported)
+    }
+
+    pub(crate) fn set_track(&mut self, _track: &Track) -> Result<(), MediaSessionError> {
+        match *self {}
+    }
+
+    pub(crate) fn set_playback(
+        &mut self,
+        _state: PlaybackState,
+        _position: Duration,
+    ) -> Result<(), MediaSessionError> {
+        match *self {}
+    }
+
+    pub(crate) fn clear(&mut self) -> Result<(), MediaSessionError> {
+        match *self {}
+    }
 }

@@ -3,7 +3,8 @@ use std::time::Duration;
 use loom_domain::{MediaControlRequest, SeekDirection, SeekOffset, Volume};
 use souvlaki::{MediaControlEvent, MediaPosition};
 
-pub const SEEK_STEP: Duration = Duration::from_secs(10);
+use crate::SEEK_STEP;
+
 const MAX_VOLUME_PERCENT: u8 = 100;
 
 pub(crate) fn request_for(event: MediaControlEvent) -> Option<MediaControlRequest> {

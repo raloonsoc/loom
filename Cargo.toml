@@ -49,6 +49,7 @@ ureq = { version = "3.5", default-features = false, features = [
   "json",
   "rustls",
 ] }
+zbus = "5.19"
 
 [profile.dev.package]
 gpui-pre = { opt-level = 3 }
