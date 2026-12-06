@@ -13,6 +13,8 @@ pub enum CacheError {
     InvalidRow(#[from] InvalidRow),
     #[error(transparent)]
     CredentialStore(#[from] CredentialStoreError),
+    #[error("cover art file operation failed")]
+    CoverArt(#[from] std::io::Error),
 }
 
 #[derive(Debug, Error)]

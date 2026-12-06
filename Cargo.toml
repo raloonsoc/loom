@@ -9,6 +9,7 @@ publish = false
 
 [workspace.dependencies]
 anyhow = "1"
+blake3 = "1.8"
 cpal = "0.18"
 dirs = "7.0"
 getrandom = "0.4"
