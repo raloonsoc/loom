@@ -2,8 +2,8 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Context, FontWeight, IntoElement, ObjectFit, ParentElement, Styled, StyledImage, div, img, px,
-    svg,
+    Context, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Styled,
+    StyledImage, TestSupportExt, div, img, px, svg,
 };
 
 use loom_domain::Favorite;
@@ -15,6 +15,7 @@ use crate::theme::palette;
 pub(super) const PLAY_ID: &str = "album-play";
 pub(super) const SHUFFLE_ID: &str = "album-shuffle";
 pub(super) const ALBUM_HEART_ID: &str = "album-heart";
+pub(super) const ARTIST_AVATAR_ID: &str = "album-artist-avatar";
 const EYEBROW: &str = "ALBUM";
 const PLAY_LABEL: &str = "Play";
 const SHUFFLE_LABEL: &str = "Shuffle";
@@ -30,6 +31,8 @@ const SUMMARY_SIZE: f32 = 15.0;
 const INFO_GAP: f32 = 8.0;
 const ACTIONS_TOP: f32 = 12.0;
 const ACTIONS_GAP: f32 = 8.0;
+const AVATAR_SIZE: f32 = 22.0;
+const AVATAR_GAP: f32 = 8.0;
 
 impl AlbumPage {
     pub(super) fn render_header(
@@ -93,17 +96,39 @@ impl AlbumPage {
                             .truncate()
                             .child(album.title.clone()),
                     )
-                    .child(Self::render_info(album, cx))
+                    .child(self.render_info(album, cx))
                     .child(Self::render_actions(album.favorite, cx)),
             )
     }
 
-    fn render_info(album: &LoadedAlbum, cx: &Context<Self>) -> impl IntoElement {
+    fn render_info(&self, album: &LoadedAlbum, cx: &mut Context<Self>) -> impl IntoElement {
+        let avatar = album
+            .artist_cover
+            .as_ref()
+            .and_then(|id| self.covers.update(cx, |covers, cx| covers.cover(id, cx)));
         div()
             .flex()
             .items_center()
             .text_size(px(SUMMARY_SIZE))
             .text_color(palette(cx).muted_text)
+            .when_some(avatar, |info, avatar| {
+                info.child(
+                    div()
+                        .id(ARTIST_AVATAR_ID)
+                        .test_support()
+                        .size(px(AVATAR_SIZE))
+                        .mr(px(AVATAR_GAP))
+                        .flex_none()
+                        .rounded_full()
+                        .overflow_hidden()
+                        .child(
+                            img(avatar)
+                                .size_full()
+                                .rounded_full()
+                                .object_fit(ObjectFit::Cover),
+                        ),
+                )
+            })
             .when_some(album.artist.clone(), |info, artist| {
                 info.child(
                     div()
@@ -142,5 +167,67 @@ impl AlbumPage {
                     .icon(Icon::empty().path(heart_icon(favorite).path()))
                     .on_click(cx.listener(|page, _, _, cx| page.toggle_album_favorite(cx))),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use gpui_kit as gpui;
+    use gpui_kit::test::TestWindowExt;
+    use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext};
+
+    use super::*;
+    use crate::app_shell::album_grid::card_id;
+    use crate::app_shell::test_support::{
+        ALBUM_WITH_ARTIST_ART, ALBUM_WITH_MISSING_ARTIST, ALBUM_WITHOUT_ARTIST_ART, FakeConnector,
+        click, open_shell, saved_server,
+    };
+
+    fn open_album(cx: &mut TestAppContext, index: usize) -> Option<AnyWindowHandle> {
+        let server = saved_server().ok()?;
+        let (window, _shell) =
+            open_shell(cx, Arc::new(FakeConnector::default()), Some(server)).ok()?;
+        cx.run_until_parked();
+        click(cx, window, card_id(index))?;
+        Some(window)
+    }
+
+    fn shows(cx: &mut TestAppContext, window: AnyWindowHandle, id: &'static str) -> bool {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find(id).is_some()
+        })
+        .unwrap_or(false)
+    }
+
+    #[gpui::test]
+    fn the_artist_avatar_shows_when_the_artist_has_art(cx: &mut TestAppContext) {
+        let window = open_album(cx, ALBUM_WITH_ARTIST_ART);
+        assert!(window.is_some(), "the album opens");
+        let Some(window) = window else { return };
+
+        assert!(shows(cx, window, ARTIST_AVATAR_ID));
+    }
+
+    #[gpui::test]
+    fn no_avatar_when_the_artist_has_no_art(cx: &mut TestAppContext) {
+        let window = open_album(cx, ALBUM_WITHOUT_ARTIST_ART);
+        assert!(window.is_some(), "the album opens");
+        let Some(window) = window else { return };
+
+        assert!(shows(cx, window, PLAY_ID), "the album loaded");
+        assert!(!shows(cx, window, ARTIST_AVATAR_ID));
+    }
+
+    #[gpui::test]
+    fn a_failing_artist_lookup_still_loads_the_album_without_an_avatar(cx: &mut TestAppContext) {
+        let window = open_album(cx, ALBUM_WITH_MISSING_ARTIST);
+        assert!(window.is_some(), "the album opens");
+        let Some(window) = window else { return };
+
+        assert!(shows(cx, window, PLAY_ID), "the album loaded");
+        assert!(!shows(cx, window, ARTIST_AVATAR_ID));
     }
 }

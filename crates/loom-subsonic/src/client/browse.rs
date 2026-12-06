@@ -1,11 +1,12 @@
-use loom_domain::{Album, AlbumDetail, AlbumId, Artist};
+use loom_domain::{Album, AlbumDetail, AlbumId, Artist, ArtistId};
 
 use super::SubsonicClient;
 use crate::SubsonicError;
 use crate::album_query::{AlbumListType, Page};
-use crate::library::{AlbumDetailPayload, AlbumListPayload, ArtistsPayload};
+use crate::library::{AlbumDetailPayload, AlbumListPayload, ArtistDetailPayload, ArtistsPayload};
 
 const ARTISTS_ENDPOINT: &str = "getArtists";
+const ARTIST_ENDPOINT: &str = "getArtist";
 const ALBUM_LIST_ENDPOINT: &str = "getAlbumList2";
 const ALBUM_ENDPOINT: &str = "getAlbum";
 const LIST_TYPE_PARAM: &str = "type";
@@ -21,6 +22,17 @@ impl SubsonicClient {
     pub fn artists(&self) -> Result<Vec<Artist>, SubsonicError> {
         self.get::<ArtistsPayload>(ARTISTS_ENDPOINT, &[])?
             .into_artists()
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the request fails, the artist is missing,
+    /// or the server sends an invalid identifier.
+    pub fn artist(&self, id: &ArtistId) -> Result<Artist, SubsonicError> {
+        let parameters = [(ID_PARAM, id.as_ref())];
+
+        self.get::<ArtistDetailPayload>(ARTIST_ENDPOINT, &parameters)?
+            .into_artist()
     }
 
     /// # Errors

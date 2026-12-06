@@ -53,6 +53,7 @@ struct LoadedAlbum {
     favorite: Favorite,
     title: SharedString,
     artist: Option<SharedString>,
+    artist_cover: Option<CoverArtId>,
     details: SharedString,
     cover_art: Option<CoverArtId>,
     tracks: Vec<Track>,
@@ -89,6 +90,7 @@ impl From<AlbumDetail> for LoadedAlbum {
             favorite: detail.album.favorite,
             title: detail.album.name.clone().into(),
             artist: detail.album.artist.clone().map(SharedString::from),
+            artist_cover: None,
             details: details(&detail).into(),
             cover_art: detail.album.cover_art,
             tracks: detail.tracks,
@@ -127,12 +129,18 @@ impl AlbumPage {
     ) -> Self {
         let loader = Arc::clone(&library);
         let loading = cx.spawn(async move |page, cx| {
-            let result = cx.background_spawn(async move { loader.album(&id) }).await;
-            let state = match result {
-                Ok(detail) => AlbumState::Ready(detail.into()),
+            let album_loader = Arc::clone(&loader);
+            let result = cx
+                .background_spawn(async move { album_loader.album(&id) })
+                .await;
+            let (state, artist) = match result {
+                Ok(detail) => {
+                    let artist = detail.album.artist_id.clone();
+                    (AlbumState::Ready(detail.into()), artist)
+                }
                 Err(error) => {
                     tracing::warn!(%error, "could not load the album");
-                    AlbumState::Failed
+                    (AlbumState::Failed, None)
                 }
             };
             if page
@@ -143,6 +151,26 @@ impl AlbumPage {
                 .is_err()
             {
                 tracing::debug!("the album page closed before the album loaded");
+                return;
+            }
+            let Some(artist) = artist else {
+                return;
+            };
+            let result = cx
+                .background_spawn(async move { loader.artist(&artist) })
+                .await;
+            let cover = match result {
+                Ok(artist) => artist.cover_art,
+                Err(error) => {
+                    tracing::warn!(%error, "could not load the album's artist");
+                    return;
+                }
+            };
+            if page
+                .update(cx, |page, cx| page.show_artist_cover(cover, cx))
+                .is_err()
+            {
+                tracing::debug!("the album page closed before the artist loaded");
             }
         });
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder(FILTER_PLACEHOLDER));
@@ -207,6 +235,14 @@ impl AlbumPage {
                 .get(index)
                 .is_some_and(|track| track.id == now.track)
         })
+    }
+
+    fn show_artist_cover(&mut self, cover: Option<CoverArtId>, cx: &mut Context<Self>) {
+        let AlbumState::Ready(album) = &mut self.state else {
+            return;
+        };
+        album.artist_cover = cover;
+        cx.notify();
     }
 
     fn refresh_visible(&mut self, cx: &mut Context<Self>) {

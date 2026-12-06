@@ -1,0 +1,29 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.53.3",
+    "openSubsonic": true,
+    "artist": {
+      "id": "ar-joni-mitchell",
+      "name": "Joni Mitchell",
+      "coverArt": "ar-joni-mitchell",
+      "albumCount": 1,
+      "artistImageUrl": "https://demo.navidrome.org/art/ar-joni-mitchell",
+      "album": [
+        {
+          "id": "al-blue",
+          "name": "Blue",
+          "artist": "Joni Mitchell",
+          "artistId": "ar-joni-mitchell",
+          "coverArt": "al-blue",
+          "songCount": 2,
+          "duration": 386,
+          "year": 1971,
+          "genre": "Folk"
+        }
+      ]
+    }
+  }
+}
