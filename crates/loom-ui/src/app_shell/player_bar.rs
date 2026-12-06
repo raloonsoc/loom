@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
+mod media_requests;
 mod sheet;
 mod up_next;
 mod view;
@@ -21,6 +22,7 @@ use loom_domain::{
 };
 
 use super::cover_cache::CoverCache;
+use super::media_bridge::MediaUpdate;
 use crate::playback::{Playback, PlaybackControl};
 
 pub(super) const PREVIOUS_ID: &str = "player-previous";
@@ -46,6 +48,8 @@ pub(super) struct NowPlaying {
 pub(super) struct NowPlayingChanged(pub(super) Option<NowPlaying>);
 
 pub(super) struct SheetChanged;
+
+pub(super) struct MediaChanged(pub(super) Option<MediaUpdate>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum Sheet {
@@ -108,6 +112,8 @@ impl EventEmitter<NowPlayingChanged> for PlayerBar {}
 impl EventEmitter<ModesChanged> for PlayerBar {}
 
 impl EventEmitter<SheetChanged> for PlayerBar {}
+
+impl EventEmitter<MediaChanged> for PlayerBar {}
 
 impl PlayerBar {
     pub(super) fn new(
@@ -248,12 +254,16 @@ impl PlayerBar {
                 }
                 let updated = bar.update_in(cx, |bar, window, cx| {
                     let before = bar.now_playing();
+                    let media_before = bar.media_key();
                     for event in received {
                         bar.receive(event, window, cx);
                     }
                     let after = bar.now_playing();
                     if after != before {
                         cx.emit(NowPlayingChanged(after));
+                    }
+                    if bar.media_key() != media_before {
+                        bar.media_changed(cx);
                     }
                     cx.notify();
                 });
@@ -304,6 +314,7 @@ impl PlayerBar {
                 };
                 self.position = target;
                 self.send(Command::Seek(target));
+                self.media_changed(cx);
                 cx.notify();
             }
         }
@@ -370,7 +381,7 @@ impl PlayerBar {
     }
 }
 
-fn drain(events: &Receiver<PlaybackEvent>) -> (Vec<PlaybackEvent>, bool) {
+pub(super) fn drain<T>(events: &Receiver<T>) -> (Vec<T>, bool) {
     let mut received = Vec::new();
     loop {
         match events.try_recv() {

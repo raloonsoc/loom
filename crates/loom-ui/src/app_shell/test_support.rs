@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::error::Error;
 use std::num::NonZeroU32;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -9,11 +11,12 @@ use gpui_kit::{AnyWindowHandle, AppContext, ElementId, Entity, TestAppContext, W
 use std::time::Duration;
 
 use loom_audio::{Command, EngineError};
-use loom_cache::CacheError;
+use loom_cache::{CacheError, CoverArtStore};
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, Artist, ArtistId, CoverArtId, Credentials, Favorite,
+    Album, AlbumDetail, AlbumId, Artist, ArtistId, CoverArtId, Credentials, Favorite, NowPlaying,
     PlaybackEvent, Server, ServerId, ServerUrl, Settings, Track, TrackId,
 };
+use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{ErrorCode, Page, StarTarget, SubsonicError};
 
 use super::album_detail::AlbumPage;
@@ -25,13 +28,14 @@ use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
 use crate::server_connector::{ConnectError, ServerConnector, Session};
 use crate::settings_store::SettingsStore;
+use crate::system_media::{MediaSessionPort, SystemMedia};
 
 pub(super) const VALID_URL: &str = "https://music.example.com";
 pub(super) const UNREACHABLE_URL: &str = "https://offline.example.com";
 pub(super) const USERNAME: &str = "alice";
 pub(super) const PASSWORD: &str = "correct horse";
 pub(super) const WRONG_PASSWORD: &str = "wrong horse";
-const SERVER_ID: &str = "server-1";
+pub(super) const SERVER_ID: &str = "server-1";
 const DEFAULT_ALBUM_COUNT: usize = 3;
 pub(super) const TRACKS_PER_ALBUM: usize = 5;
 pub(super) const FIRST_ALBUM_TITLE: &str = "Album 00000";
@@ -44,6 +48,8 @@ pub(super) const ALBUM_WITH_MISSING_ARTIST: usize = 2;
 const ARTIST_ID_PREFIX: &str = "artist-";
 const ARTIST_COVER_PREFIX: &str = "artist-cover-";
 const TRACK_SECONDS: u64 = 180;
+const TRACK_COVER_PREFIX: &str = "track-cover-";
+const COVERS_DIRECTORY_PREFIX: &str = "loom-ui-covers";
 const ONE_PIXEL_PNG: &[u8] = &[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
     0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
@@ -64,6 +70,7 @@ pub(super) struct FakeLibrary {
     cover_fetches: Mutex<HashMap<CoverArtId, usize>>,
     favorite_replies: FavoriteReplies,
     favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
+    track_covers: bool,
 }
 
 impl FakeLibrary {
@@ -73,7 +80,21 @@ impl FakeLibrary {
             cover_fetches: Mutex::new(HashMap::new()),
             favorite_replies: FavoriteReplies::Accept,
             favorite_changes: Mutex::default(),
+            track_covers: false,
         }
+    }
+
+    pub(super) fn with_track_covers() -> Self {
+        Self {
+            track_covers: true,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn track_cover(track: &TrackId) -> Result<CoverArtId, SubsonicError> {
+        Ok(CoverArtId::try_from(format!(
+            "{TRACK_COVER_PREFIX}{track}"
+        ))?)
     }
 
     pub(super) fn rejecting_favorites() -> Self {
@@ -168,9 +189,15 @@ impl MusicLibrary for FakeLibrary {
             .parse()
             .unwrap_or_default();
 
+        let mut tracks = Self::tracks(id)?;
+        if self.track_covers {
+            for track in &mut tracks {
+                track.cover_art = Some(Self::track_cover(&track.id)?);
+            }
+        }
         Ok(AlbumDetail {
             album: Self::album(index)?,
-            tracks: Self::tracks(id)?,
+            tracks,
         })
     }
 
@@ -396,6 +423,17 @@ pub(super) fn open_shell_with(
     settings: &Arc<MemorySettings>,
     saved_server: Option<Server>,
 ) -> gpui_kit::Result<(AnyWindowHandle, Entity<AppShell>)> {
+    let (media, _probe) = fake_media();
+    open_shell_with_media(cx, connector, settings, saved_server, media)
+}
+
+pub(super) fn open_shell_with_media(
+    cx: &mut TestAppContext,
+    connector: Arc<FakeConnector>,
+    settings: &Arc<MemorySettings>,
+    saved_server: Option<Server>,
+    media: SystemMedia,
+) -> gpui_kit::Result<(AnyWindowHandle, Entity<AppShell>)> {
     cx.update(|cx| {
         gpui_kit::init(cx);
         bind_keys(cx)
@@ -404,7 +442,7 @@ pub(super) fn open_shell_with(
     let store = Arc::clone(settings) as Arc<dyn SettingsStore>;
     cx.update(|cx| {
         gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| AppShell::new(connector, store, startup, window, cx))
+            cx.new(|cx| AppShell::new(connector, store, startup, media, window, cx))
         })
     })
 }
@@ -460,4 +498,73 @@ pub(super) fn click(
     .ok()?;
     cx.run_until_parked();
     Some(())
+}
+
+#[derive(Clone, Default)]
+pub(super) struct PublishedMedia(Arc<Mutex<Vec<Option<NowPlaying>>>>);
+
+impl PublishedMedia {
+    pub(super) fn updates(&self) -> Vec<Option<NowPlaying>> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn record(&self, update: Option<NowPlaying>) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(update);
+    }
+}
+
+struct FakeMediaSession(PublishedMedia);
+
+impl MediaSessionPort for FakeMediaSession {
+    fn publish(&mut self, now: &NowPlaying) {
+        self.0.record(Some(now.clone()));
+    }
+
+    fn clear(&mut self) {
+        self.0.record(None);
+    }
+}
+
+pub(super) struct MediaProbe {
+    pub(super) published: PublishedMedia,
+    pub(super) requests: RequestSender,
+    pub(super) artwork: Arc<CoverArtStore>,
+    covers_directory: PathBuf,
+}
+
+impl Drop for MediaProbe {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.covers_directory);
+    }
+}
+
+pub(super) fn fake_media() -> (SystemMedia, MediaProbe) {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let covers_directory = std::env::temp_dir().join(format!(
+        "{COVERS_DIRECTORY_PREFIX}-{}-{unique}",
+        std::process::id()
+    ));
+    let artwork = Arc::new(CoverArtStore::new(covers_directory.clone()));
+    let published = PublishedMedia::default();
+    let (requests, receiver) = request_channel();
+    let media = SystemMedia {
+        session: Box::new(FakeMediaSession(published.clone())),
+        requests: receiver,
+        artwork: Arc::clone(&artwork),
+    };
+    let probe = MediaProbe {
+        published,
+        requests,
+        artwork,
+        covers_directory,
+    };
+    (media, probe)
 }

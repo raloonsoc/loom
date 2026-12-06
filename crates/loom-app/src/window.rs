@@ -1,13 +1,16 @@
 use gpui_kit::{
-    App, AppContext, QuitMode, WindowBounds, WindowOptions, application, init, open_window, px,
-    size,
+    App, AppContext, QuitMode, Window, WindowBounds, WindowOptions, application, init, open_window,
+    px, size,
 };
 use std::sync::Arc;
 
+use loom_cache::CoverArtStore;
+use loom_os::{MediaSession, request_channel};
 use loom_ui::{
-    AppAssets, AppShell, ServerConnector, SettingsStore, Startup, bind_keys, register_fonts,
-    shell_window_options,
+    AppAssets, AppShell, ServerConnector, SettingsStore, Startup, SystemMedia, bind_keys,
+    register_fonts, shell_window_options,
 };
+use raw_window_handle::HasWindowHandle;
 
 use crate::storage::Storage;
 
@@ -43,6 +46,7 @@ fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
         database,
         saved_server,
         settings,
+        artwork,
     } = storage;
     let connector: Arc<dyn ServerConnector> = Arc::new(connector);
     let settings_store: Arc<dyn SettingsStore> = database;
@@ -60,9 +64,28 @@ fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
             ..shell_window_options(&startup.settings)
         },
         cx,
-        |window, cx| cx.new(|cx| AppShell::new(connector, settings_store, startup, window, cx)),
+        |window, cx| {
+            let media = system_media(window, artwork);
+            cx.new(|cx| AppShell::new(connector, settings_store, startup, media, window, cx))
+        },
     )?;
 
     tracing::info!("main window opened");
     Ok(())
+}
+
+fn system_media(window: &Window, artwork: Arc<CoverArtStore>) -> SystemMedia {
+    let (sender, requests) = request_channel();
+    let session = match HasWindowHandle::window_handle(window) {
+        Ok(handle) => MediaSession::new(handle.as_raw(), sender),
+        Err(error) => {
+            tracing::warn!(%error, "the window handle is unavailable for the system media controls");
+            MediaSession::disabled()
+        }
+    };
+    SystemMedia {
+        session: Box::new(session),
+        requests,
+        artwork,
+    }
 }

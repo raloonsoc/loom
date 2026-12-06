@@ -18,6 +18,7 @@ keyring = "4.2"
 loom-audio = { path = "crates/loom-audio" }
 loom-cache = { path = "crates/loom-cache" }
 loom-domain = { path = "crates/loom-domain" }
+loom-os = { path = "crates/loom-os" }
 loom-subsonic = { path = "crates/loom-subsonic" }
 loom-ui = { path = "crates/loom-ui" }
 md-5 = "0.11"

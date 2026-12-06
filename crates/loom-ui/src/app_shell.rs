@@ -4,6 +4,7 @@ mod connect_server;
 mod cover_cache;
 mod library;
 mod line_slider;
+mod media_bridge;
 mod player_bar;
 mod playing_mark;
 mod settings;
@@ -15,8 +16,8 @@ mod title_bar;
 use std::sync::Arc;
 
 use gpui_kit::{
-    AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render,
-    Styled, Subscription, Window, WindowAppearance, div,
+    AnyElement, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
+    ParentElement, Render, Styled, Subscription, Window, WindowAppearance, div,
 };
 use loom_domain::{Server, Settings, StartView};
 
@@ -24,9 +25,11 @@ use crate::UI_FONT_FAMILY;
 use crate::keymap::{APP_SHELL_CONTEXT, OpenSettings, ShowAlbums, ShowArtists};
 use crate::server_connector::{ServerConnector, Session};
 use crate::settings_store::SettingsStore;
+use crate::system_media::SystemMedia;
 use crate::theme::palette;
 use connect_server::ConnectForm;
 use library::LibraryContent;
+use media_bridge::MediaBridge;
 use settings::{SettingsControls, SettingsSection, apply_look};
 use sidebar::LibraryView;
 pub use title_bar::shell_window_options;
@@ -68,6 +71,7 @@ pub struct AppShell {
     system_appearance: WindowAppearance,
     controls: SettingsControls,
     screen: Screen,
+    media: Entity<MediaBridge>,
     focus_handle: FocusHandle,
     _appearance: Subscription,
 }
@@ -78,6 +82,7 @@ impl AppShell {
         connector: Arc<dyn ServerConnector>,
         settings_store: Arc<dyn SettingsStore>,
         startup: Startup,
+        media: SystemMedia,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -91,6 +96,7 @@ impl AppShell {
             shell.system_appearance = window.appearance();
             apply_look(shell.settings, shell.system_appearance, window, cx);
         });
+        let media = cx.new(|cx| MediaBridge::new(media, cx));
         let focus_handle = cx.focus_handle();
         let screen = match saved_server {
             Some(server) => {
@@ -112,6 +118,7 @@ impl AppShell {
             settings,
             system_appearance,
             screen,
+            media,
             focus_handle,
             _appearance: appearance,
         }
@@ -123,7 +130,15 @@ impl AppShell {
             library,
             playback,
         } = session;
-        let content = LibraryContent::ready(library, playback, self.settings, window, cx);
+        let content = LibraryContent::ready(
+            &server,
+            library,
+            playback,
+            self.settings,
+            &self.media.clone(),
+            window,
+            cx,
+        );
         self.screen = Screen::Library {
             server,
             page: self.settings.start_view.into(),
