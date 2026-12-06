@@ -1,4 +1,8 @@
+mod active;
 mod fonts;
-pub(crate) mod palette;
+mod palette;
 
+#[cfg(test)]
+pub(crate) use active::{Appearance, active_appearance};
+pub(crate) use active::{apply_theme, palette};
 pub use fonts::{UI_FONT_FAMILY, register_fonts};

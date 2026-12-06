@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
+    App, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
     ObjectFit, ParentElement, Pixels, Render, SharedString, StatefulInteractiveElement, Styled,
     StyledImage, Subscription, Task, TestSupportExt, UniformListScrollHandle, Window, div, img, px,
     rgba, svg, uniform_list,
@@ -266,7 +266,7 @@ impl AlbumGrid {
                     .relative()
                     .rounded(px(COVER_RADIUS))
                     .overflow_hidden()
-                    .bg(palette::icon_surface())
+                    .bg(palette(cx).icon_surface)
                     .child(match cover {
                         Some(image) => img(image)
                             .size_full()
@@ -276,7 +276,7 @@ impl AlbumGrid {
                         None => svg()
                             .path(IconName::Album.path())
                             .size(px(PLACEHOLDER_ICON_SIZE))
-                            .text_color(palette::muted_text())
+                            .text_color(palette(cx).muted_text)
                             .into_any_element(),
                     })
                     .when_some(playing, |cover, state| {
@@ -289,14 +289,14 @@ impl AlbumGrid {
                     .items_center()
                     .gap(px(PLAYING_MARK_GAP))
                     .when(playing.is_some(), |title| {
-                        title.child(render_playing_mark())
+                        title.child(render_playing_mark(cx))
                     })
                     .child(div().text_size(px(NAME_SIZE)).truncate().child(name)),
             )
             .child(
                 div()
                     .text_size(px(ARTIST_SIZE))
-                    .text_color(palette::muted_text())
+                    .text_color(palette(cx).muted_text)
                     .truncate()
                     .child(artist),
             )
@@ -338,11 +338,11 @@ impl AlbumGrid {
                 svg()
                     .path(icon.path())
                     .size(px(TOGGLE_ICON_SIZE))
-                    .text_color(palette::text()),
+                    .text_color(palette(cx).text),
             )
     }
 
-    fn render_header(&self) -> impl IntoElement {
+    fn render_header(&self, cx: &App) -> impl IntoElement {
         let subtitle = match self.load {
             AlbumLoad::Failed => SharedString::new_static(FAILED_LABEL),
             AlbumLoad::Loading if self.cards.is_empty() => SharedString::new_static(LOADING_LABEL),
@@ -363,13 +363,13 @@ impl AlbumGrid {
             .child(
                 div()
                     .text_size(px(SUBTITLE_SIZE))
-                    .text_color(palette::muted_text())
+                    .text_color(palette(cx).muted_text)
                     .child(subtitle),
             )
     }
 }
 
-fn render_playing_mark() -> impl IntoElement {
+fn render_playing_mark(cx: &App) -> impl IntoElement {
     div()
         .flex_none()
         .flex()
@@ -380,7 +380,7 @@ fn render_playing_mark() -> impl IntoElement {
                 .w(px(PLAYING_BAR_WIDTH))
                 .h(px(height))
                 .rounded_full()
-                .bg(palette::playing_accent())
+                .bg(palette(cx).playing_accent)
         }))
 }
 
@@ -396,8 +396,8 @@ impl Render for AlbumGrid {
             .flex_col()
             .p(px(PAGE_PADDING))
             .pb_0()
-            .bg(palette::surface())
-            .child(self.render_header())
+            .bg(palette(cx).surface)
+            .child(self.render_header(cx))
             .child(
                 uniform_list(
                     LIST_ID,

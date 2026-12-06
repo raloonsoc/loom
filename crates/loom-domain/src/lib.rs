@@ -7,6 +7,7 @@ mod playback;
 mod queue;
 mod server;
 mod server_url;
+mod settings;
 mod volume;
 
 pub use authenticated_url::AuthenticatedUrl;
@@ -21,4 +22,5 @@ pub use queue::{
 };
 pub use server::Server;
 pub use server_url::{ServerUrl, ServerUrlError};
+pub use settings::{ModeMemory, Settings, StartView, Theme, UnknownSetting};
 pub use volume::{Volume, VolumeError};

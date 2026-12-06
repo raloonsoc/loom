@@ -1,16 +1,15 @@
-use gpui_kit::base::slider::{Slider, SliderIndicator, SliderState, SliderTrack};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, BoxShadow, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ObjectFit,
+    App, BoxShadow, Context, FontWeight, Hsla, InteractiveElement, IntoElement, ObjectFit,
     ParentElement, Render, Rgba, SharedString, StatefulInteractiveElement, Styled, StyledImage,
-    TestSupportExt, Window, div, img, linear_color_stop, linear_gradient, point, px, relative,
-    rgba, svg,
+    TestSupportExt, Window, div, img, linear_color_stop, linear_gradient, point, px, svg,
 };
 use loom_audio::Command;
 use loom_domain::{PlaybackState, RepeatMode, ShuffleMode, Track};
 
 use super::{NEXT_ID, PREVIOUS_ID, PROGRESS_ID, PlayerBar, REPEAT_ID, SHUFFLE_ID, TOGGLE_ID};
 use crate::app_shell::album_detail::format_duration;
+use crate::app_shell::line_slider::render_line;
 use crate::assets::IconName;
 use crate::theme::palette;
 
@@ -18,15 +17,7 @@ pub(super) const BAR_ID: &str = "player-bar";
 const VOLUME_ID: &str = "player-volume";
 const UNKNOWN_TIME: &str = "–:––";
 
-const GLASS_TOP: u32 = 0xffff_ffeb;
-const GLASS_BOTTOM: u32 = 0xf4f4_f6de;
-const GLASS_EDGE: u32 = 0x0000_0012;
-const GLASS_HIGHLIGHT: u32 = 0xffff_fff2;
-const SHADOW: u32 = 0x0000_001c;
-const SHADOW_NEAR: u32 = 0x0000_000f;
 const GLASS_ANGLE: f32 = 180.0;
-const LINE_TRACK: u32 = 0x1818_1b1f;
-const MUTED_CONTROL: u32 = 0x7171_7aff;
 const HOVER_OPACITY: f32 = 0.6;
 
 const BAR_HEIGHT: f32 = 60.0;
@@ -53,8 +44,6 @@ const TOGGLE_ICON_SIZE: f32 = 13.0;
 const TIME_SIZE: f32 = 11.0;
 const TIME_WIDTH: f32 = 34.0;
 const PROGRESS_GAP: f32 = 8.0;
-const LINE_HIT_HEIGHT: f32 = 16.0;
-const LINE_HEIGHT: f32 = 3.0;
 const VOLUME_WIDTH: f32 = 64.0;
 const VOLUME_GAP: f32 = 8.0;
 
@@ -76,7 +65,7 @@ impl PlayerBar {
                     .flex_none()
                     .rounded(px(COVER_RADIUS))
                     .overflow_hidden()
-                    .bg(palette::icon_surface())
+                    .bg(palette(cx).icon_surface)
                     .when_some(cover, |frame, cover| {
                         frame.child(
                             img(cover)
@@ -102,7 +91,7 @@ impl PlayerBar {
                         info.child(
                             div()
                                 .text_size(px(ARTIST_SIZE))
-                                .text_color(palette::muted_text())
+                                .text_color(palette(cx).muted_text)
                                 .truncate()
                                 .child(artist),
                         )
@@ -124,13 +113,13 @@ impl PlayerBar {
                 Self::render_control(
                     SHUFFLE_ID,
                     IconName::Shuffle,
-                    mode_color(self.shuffle == ShuffleMode::On),
+                    mode_color(self.shuffle == ShuffleMode::On, cx),
                 )
                 .on_click(cx.listener(|bar, _, _, cx| bar.toggle_shuffle(cx)))
                 .test_support(),
             )
             .child(
-                Self::render_control(PREVIOUS_ID, IconName::Previous, palette::text())
+                Self::render_control(PREVIOUS_ID, IconName::Previous, palette(cx).text)
                     .on_click(cx.listener(|bar, _, _, _| bar.send(Command::Previous)))
                     .test_support(),
             )
@@ -145,17 +134,17 @@ impl PlayerBar {
                     .justify_center()
                     .rounded_full()
                     .cursor_pointer()
-                    .bg(palette::text())
+                    .bg(palette(cx).text)
                     .on_click(cx.listener(|bar, _, _, _| bar.toggle()))
                     .child(
                         svg()
                             .path(toggle_icon.path())
                             .size(px(TOGGLE_ICON_SIZE))
-                            .text_color(palette::surface()),
+                            .text_color(palette(cx).surface),
                     ),
             )
             .child(
-                Self::render_control(NEXT_ID, IconName::Next, palette::text())
+                Self::render_control(NEXT_ID, IconName::Next, palette(cx).text)
                     .on_click(cx.listener(|bar, _, _, _| bar.send(Command::Next)))
                     .test_support(),
             )
@@ -163,7 +152,7 @@ impl PlayerBar {
                 Self::render_control(
                     REPEAT_ID,
                     IconName::Repeat,
-                    mode_color(self.repeat != RepeatMode::Off),
+                    mode_color(self.repeat != RepeatMode::Off, cx),
                 )
                 .on_click(cx.listener(|bar, _, _, cx| bar.cycle_repeat(cx)))
                 .test_support(),
@@ -188,12 +177,12 @@ impl PlayerBar {
             )
     }
 
-    fn render_time(&self, label: SharedString) -> impl IntoElement {
+    fn render_time(&self, label: SharedString, cx: &App) -> impl IntoElement {
         div()
             .w(px(TIME_WIDTH))
             .flex_none()
             .text_size(px(TIME_SIZE))
-            .text_color(palette::muted_text())
+            .text_color(palette(cx).muted_text)
             .font_features(self.tabular.clone())
             .child(label)
     }
@@ -208,7 +197,7 @@ impl PlayerBar {
             .flex()
             .items_center()
             .gap(px(PROGRESS_GAP))
-            .child(self.render_time(format_duration(self.position).into()))
+            .child(self.render_time(format_duration(self.position).into(), cx))
             .child(
                 div()
                     .id(PROGRESS_ID)
@@ -216,7 +205,7 @@ impl PlayerBar {
                     .flex_1()
                     .child(render_line(&self.progress, self.duration().is_none(), cx)),
             )
-            .child(self.render_time(total.into()))
+            .child(self.render_time(total.into(), cx))
     }
 
     fn render_volume(&self, cx: &App) -> impl IntoElement {
@@ -229,7 +218,7 @@ impl PlayerBar {
                 svg()
                     .path(IconName::Volume.path())
                     .size(px(CONTROL_ICON_SIZE))
-                    .text_color(palette::text()),
+                    .text_color(palette(cx).text),
             )
             .child(div().id(VOLUME_ID).w(px(VOLUME_WIDTH)).child(render_line(
                 &self.volume,
@@ -253,29 +242,29 @@ impl Render for PlayerBar {
             .overflow_hidden()
             .rounded(px(BAR_RADIUS))
             .border_1()
-            .border_color(rgba(GLASS_EDGE))
+            .border_color(palette(cx).glass_edge)
             .bg(linear_gradient(
                 GLASS_ANGLE,
-                linear_color_stop(rgba(GLASS_TOP), 0.0),
-                linear_color_stop(rgba(GLASS_BOTTOM), 1.0),
+                linear_color_stop(palette(cx).glass_top, 0.0),
+                linear_color_stop(palette(cx).glass_bottom, 1.0),
             ))
             .shadow(vec![
                 BoxShadow {
-                    color: rgba(SHADOW).into(),
+                    color: palette(cx).shadow.into(),
                     offset: point(px(0.0), px(SHADOW_OFFSET_Y)),
                     blur_radius: px(SHADOW_BLUR),
                     spread_radius: px(0.0),
                     inset: false,
                 },
                 BoxShadow {
-                    color: rgba(SHADOW_NEAR).into(),
+                    color: palette(cx).shadow_near.into(),
                     offset: point(px(0.0), px(SHADOW_NEAR_OFFSET_Y)),
                     blur_radius: px(SHADOW_NEAR_BLUR),
                     spread_radius: px(0.0),
                     inset: false,
                 },
                 BoxShadow {
-                    color: rgba(GLASS_HIGHLIGHT).into(),
+                    color: palette(cx).glass_highlight.into(),
                     offset: point(px(0.0), px(HIGHLIGHT_OFFSET_Y)),
                     blur_radius: px(0.0),
                     spread_radius: px(HIGHLIGHT_SPREAD),
@@ -300,41 +289,10 @@ impl Render for PlayerBar {
     }
 }
 
-fn render_line(state: &Entity<SliderState>, disabled: bool, cx: &App) -> impl IntoElement {
-    let filled = state.read(cx).percentage().end;
-    Slider::new(state).disabled(disabled).w_full().child(
-        SliderTrack::new(state)
-            .disabled(disabled)
-            .w_full()
-            .h(px(LINE_HIT_HEIGHT))
-            .flex()
-            .items_center()
-            .cursor_pointer()
-            .child(
-                SliderIndicator::new(state)
-                    .relative()
-                    .w_full()
-                    .h(px(LINE_HEIGHT))
-                    .rounded_full()
-                    .bg(rgba(LINE_TRACK))
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .bottom_0()
-                            .left_0()
-                            .w(relative(filled))
-                            .rounded_full()
-                            .bg(palette::text()),
-                    ),
-            ),
-    )
-}
-
-fn mode_color(active: bool) -> Rgba {
+fn mode_color(active: bool, cx: &App) -> Rgba {
     if active {
-        palette::text()
+        palette(cx).text
     } else {
-        rgba(MUTED_CONTROL)
+        palette(cx).muted_control
     }
 }

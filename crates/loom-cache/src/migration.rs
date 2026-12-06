@@ -2,7 +2,10 @@ use rusqlite::Connection;
 
 use crate::error::CacheError;
 
-pub(crate) const MIGRATIONS: &[&str] = &[include_str!("migrations/0001_create_servers.sql")];
+pub(crate) const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001_create_servers.sql"),
+    include_str!("migrations/0002_create_settings.sql"),
+];
 
 const USER_VERSION_PRAGMA: &str = "user_version";
 

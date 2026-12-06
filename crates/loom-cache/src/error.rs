@@ -1,4 +1,4 @@
-use loom_domain::{IdError, ServerUrlError};
+use loom_domain::{IdError, ServerUrlError, UnknownSetting, VolumeError};
 use thiserror::Error;
 
 use crate::password_store::CredentialStoreError;
@@ -21,6 +21,10 @@ pub enum InvalidRow {
     Identifier(#[from] IdError),
     #[error("stored server URL is invalid")]
     ServerUrl(#[from] ServerUrlError),
+    #[error("stored setting is invalid")]
+    Setting(#[from] UnknownSetting),
+    #[error("stored volume is invalid")]
+    Volume(#[from] VolumeError),
 }
 
 #[cfg(test)]

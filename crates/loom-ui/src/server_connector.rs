@@ -3,6 +3,7 @@ mod track_source;
 
 use std::sync::Arc;
 
+use loom_cache::CacheError;
 use loom_domain::{Credentials, Server, ServerUrl};
 use loom_subsonic::{ErrorCode, RequestError, SubsonicError};
 use thiserror::Error;
@@ -30,6 +31,12 @@ pub trait ServerConnector: Send + Sync {
     /// Returns [`ConnectError`] when the saved password is missing or the
     /// server cannot be reached or rejects it.
     fn resume(&self, server: Server) -> Result<Session, ConnectError>;
+
+    /// # Errors
+    ///
+    /// Returns [`CacheError`] when the saved server or its password cannot be
+    /// removed.
+    fn forget(&self, server: &Server) -> Result<(), CacheError>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]

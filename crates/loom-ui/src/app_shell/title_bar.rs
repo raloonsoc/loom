@@ -2,14 +2,15 @@ mod window_frame;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    AnyElement, App, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton,
     ParentElement, SharedString, StatefulInteractiveElement, Styled, TestSupportExt,
     TitlebarOptions, Window, WindowOptions, div, point, px, svg,
 };
 
 use super::library::LibraryContent;
-use super::sidebar::{LibraryView, SIDEBAR_WIDTH};
-use super::{AppShell, Screen};
+use super::settings::SettingsSection;
+use super::sidebar::SIDEBAR_WIDTH;
+use super::{AppShell, Page, Screen};
 use crate::assets::LOGO_PATH;
 use crate::theme::palette;
 use window_frame::{LEADING_INSET, drag_region, window_controls};
@@ -18,7 +19,8 @@ const APP_NAME: &str = "Loom";
 const BREADCRUMB_SEPARATOR: &str = "/";
 const TITLE_BAR_ID: &str = "title-bar";
 pub(super) const BREADCRUMB_ROOT_ID: &str = "title-bar-root";
-pub(super) const BREADCRUMB_ALBUM_ID: &str = "title-bar-album";
+pub(super) const BREADCRUMB_LEAF_ID: &str = "title-bar-leaf";
+const SETTINGS_ROOT: &str = "Settings";
 
 const TITLE_BAR_HEIGHT: f32 = 52.0;
 const TRAFFIC_LIGHT_X: f32 = 16.0;
@@ -47,14 +49,23 @@ pub fn shell_window_options() -> WindowOptions {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Breadcrumb {
-    pub(super) root: LibraryView,
-    pub(super) album: Option<SharedString>,
+    pub(super) root: &'static str,
+    pub(super) leaf: Option<SharedString>,
 }
 
 impl AppShell {
     pub(super) fn breadcrumb(&self, cx: &Context<Self>) -> Option<Breadcrumb> {
-        let Screen::Library { view, content, .. } = &self.screen else {
+        let Screen::Library { page, content, .. } = &self.screen else {
             return None;
+        };
+        let view = match page {
+            Page::Library(view) => *view,
+            Page::Settings(section) => {
+                return Some(Breadcrumb {
+                    root: SETTINGS_ROOT,
+                    leaf: Some(section.label().into()),
+                });
+            }
         };
         let album = match content {
             LibraryContent::Ready(browser) => browser
@@ -63,7 +74,20 @@ impl AppShell {
                 .and_then(|(page, _)| page.read(cx).title()),
             LibraryContent::Connecting | LibraryContent::Failed(_) => None,
         };
-        Some(Breadcrumb { root: *view, album })
+        Some(Breadcrumb {
+            root: view.label(),
+            leaf: album,
+        })
+    }
+
+    fn leave_breadcrumb_leaf(&mut self, cx: &mut Context<Self>) {
+        match &self.screen {
+            Screen::Library {
+                page: Page::Settings(_),
+                ..
+            } => self.open_settings(SettingsSection::default(), cx),
+            Screen::Library { .. } | Screen::Connect(_) => self.close_album(cx),
+        }
     }
 
     pub(super) fn render_title_bar(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
@@ -77,13 +101,13 @@ impl AppShell {
             .items_center();
         match self.breadcrumb(cx) {
             Some(breadcrumb) => bar
-                .bg(palette::surface())
-                .child(Self::render_brand())
+                .bg(palette(cx).surface)
+                .child(Self::render_brand(cx))
                 .child(Self::render_breadcrumb(breadcrumb, cx))
                 .child(Self::render_drag_space())
                 .child(Self::render_window_controls(window)),
             None => bar
-                .bg(palette::page_background())
+                .bg(palette(cx).page_background)
                 .child(Self::render_drag_space())
                 .child(Self::render_window_controls(window)),
         }
@@ -103,15 +127,15 @@ impl AppShell {
         drag_region(div().flex_1().h_full())
     }
 
-    fn render_brand() -> impl IntoElement {
+    fn render_brand(cx: &App) -> impl IntoElement {
         div()
             .w(px(SIDEBAR_WIDTH))
             .h_full()
             .flex_none()
             .flex()
-            .bg(palette::sidebar_background())
+            .bg(palette(cx).sidebar_background)
             .border_r_1()
-            .border_color(palette::border())
+            .border_color(palette(cx).border)
             .child(
                 drag_region(div())
                     .flex_1()
@@ -124,7 +148,7 @@ impl AppShell {
                         svg()
                             .path(LOGO_PATH)
                             .size(px(LOGO_SIZE))
-                            .text_color(palette::text()),
+                            .text_color(palette(cx).text),
                     )
                     .child(
                         div()
@@ -136,7 +160,7 @@ impl AppShell {
     }
 
     fn render_breadcrumb(breadcrumb: Breadcrumb, cx: &Context<Self>) -> AnyElement {
-        let Breadcrumb { root, album } = breadcrumb;
+        let Breadcrumb { root, leaf } = breadcrumb;
         div()
             .h_full()
             .flex_none()
@@ -150,26 +174,26 @@ impl AppShell {
                     .id(BREADCRUMB_ROOT_ID)
                     .test_support()
                     .when_else(
-                        album.is_some(),
+                        leaf.is_some(),
                         |root| {
                             root.cursor_pointer()
-                                .text_color(palette::muted_text())
-                                .hover(|style| style.text_color(palette::text()))
+                                .text_color(palette(cx).muted_text)
+                                .hover(|style| style.text_color(palette(cx).text))
                         },
-                        |root| root.text_color(palette::text()),
+                        |root| root.text_color(palette(cx).text),
                     )
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                    .on_click(cx.listener(|shell, _, _, cx| shell.close_album(cx)))
-                    .child(root.label()),
+                    .on_click(cx.listener(|shell, _, _, cx| shell.leave_breadcrumb_leaf(cx)))
+                    .child(root),
             )
-            .when_some(album, |breadcrumb, album| {
+            .when_some(leaf, |breadcrumb, leaf| {
                 breadcrumb
                     .child(
                         div()
-                            .text_color(palette::muted_text())
+                            .text_color(palette(cx).muted_text)
                             .child(BREADCRUMB_SEPARATOR),
                     )
-                    .child(div().id(BREADCRUMB_ALBUM_ID).test_support().child(album))
+                    .child(div().id(BREADCRUMB_LEAF_ID).test_support().child(leaf))
             })
             .into_any_element()
     }
@@ -184,6 +208,7 @@ mod tests {
     use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext};
 
     use super::*;
+    use crate::app_shell::sidebar::LibraryView;
     use crate::app_shell::test_support::{FIRST_ALBUM_TITLE, click, open_first_album, open_shell};
 
     fn breadcrumb(shell: &Entity<AppShell>, cx: &mut TestAppContext) -> Option<Breadcrumb> {
@@ -234,22 +259,22 @@ mod tests {
         assert_eq!(
             breadcrumb(&opened.shell, cx),
             Some(Breadcrumb {
-                root: LibraryView::Albums,
-                album: Some(FIRST_ALBUM_TITLE.into()),
+                root: LibraryView::Albums.label(),
+                leaf: Some(FIRST_ALBUM_TITLE.into()),
             })
         );
-        assert!(finds(cx, opened.window, BREADCRUMB_ALBUM_ID));
+        assert!(finds(cx, opened.window, BREADCRUMB_LEAF_ID));
 
         assert!(click(cx, opened.window, BREADCRUMB_ROOT_ID).is_some());
 
         assert_eq!(
             breadcrumb(&opened.shell, cx),
             Some(Breadcrumb {
-                root: LibraryView::Albums,
-                album: None,
+                root: LibraryView::Albums.label(),
+                leaf: None,
             })
         );
-        assert!(!finds(cx, opened.window, BREADCRUMB_ALBUM_ID));
+        assert!(!finds(cx, opened.window, BREADCRUMB_LEAF_ID));
         assert!(opened.album_page(cx).is_none());
     }
 }

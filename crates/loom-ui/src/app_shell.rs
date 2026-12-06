@@ -3,7 +3,9 @@ mod album_grid;
 mod connect_server;
 mod cover_cache;
 mod library;
+mod line_slider;
 mod player_bar;
+mod settings;
 mod sidebar;
 #[cfg(test)]
 mod test_support;
@@ -13,42 +15,81 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render,
-    Styled, Window, div,
+    Styled, Subscription, Window, WindowAppearance, div,
 };
-use loom_domain::Server;
+use loom_domain::{Server, Settings, StartView};
 
 use crate::UI_FONT_FAMILY;
-use crate::keymap::{APP_SHELL_CONTEXT, ShowAlbums, ShowArtists};
+use crate::keymap::{APP_SHELL_CONTEXT, OpenSettings, ShowAlbums, ShowArtists};
 use crate::server_connector::{ServerConnector, Session};
-use crate::theme::palette;
+use crate::settings_store::SettingsStore;
+use crate::theme::{apply_theme, palette};
 use connect_server::ConnectForm;
 use library::LibraryContent;
+use settings::{SettingsControls, SettingsSection};
 use sidebar::LibraryView;
 pub use title_bar::shell_window_options;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Startup {
+    pub saved_server: Option<Server>,
+    pub settings: Settings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Library(LibraryView),
+    Settings(SettingsSection),
+}
+
+impl From<StartView> for Page {
+    fn from(view: StartView) -> Self {
+        Self::Library(match view {
+            StartView::Albums => LibraryView::Albums,
+            StartView::Artists => LibraryView::Artists,
+        })
+    }
+}
 
 enum Screen {
     Connect(ConnectForm),
     Library {
         server: Server,
-        view: LibraryView,
+        page: Page,
         content: LibraryContent,
     },
 }
 
 pub struct AppShell {
     connector: Arc<dyn ServerConnector>,
+    settings_store: Arc<dyn SettingsStore>,
+    settings: Settings,
+    system_appearance: WindowAppearance,
+    controls: SettingsControls,
     screen: Screen,
     focus_handle: FocusHandle,
+    _appearance: Subscription,
 }
 
 impl AppShell {
     #[must_use]
     pub fn new(
         connector: Arc<dyn ServerConnector>,
-        saved_server: Option<Server>,
+        settings_store: Arc<dyn SettingsStore>,
+        startup: Startup,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let Startup {
+            saved_server,
+            settings,
+        } = startup;
+        let system_appearance = window.appearance();
+        apply_theme(settings.theme, system_appearance, cx);
+        let appearance = cx.observe_window_appearance(window, |shell, window, cx| {
+            shell.system_appearance = window.appearance();
+            apply_theme(shell.settings.theme, shell.system_appearance, cx);
+        });
         let focus_handle = cx.focus_handle();
         let screen = match saved_server {
             Some(server) => {
@@ -56,7 +97,7 @@ impl AppShell {
                 Self::resume(Arc::clone(&connector), server.clone(), window, cx);
                 Screen::Library {
                     server,
-                    view: LibraryView::default(),
+                    page: settings.start_view.into(),
                     content: LibraryContent::Connecting,
                 }
             }
@@ -65,8 +106,13 @@ impl AppShell {
 
         Self {
             connector,
+            settings_store,
+            controls: SettingsControls::new(settings, cx),
+            settings,
+            system_appearance,
             screen,
             focus_handle,
+            _appearance: appearance,
         }
     }
 
@@ -76,10 +122,11 @@ impl AppShell {
             library,
             playback,
         } = session;
+        let content = LibraryContent::ready(library, playback, self.settings, window, cx);
         self.screen = Screen::Library {
             server,
-            view: LibraryView::default(),
-            content: LibraryContent::ready(library, playback, window, cx),
+            page: self.settings.start_view.into(),
+            content,
         };
         self.focus_handle.focus(window, cx);
         cx.notify();
@@ -92,9 +139,11 @@ impl Render for AppShell {
             Screen::Connect(form) => Self::render_connect(form, cx).into_any_element(),
             Screen::Library {
                 server,
-                view,
+                page,
                 content,
-            } => Self::render_library(server, *view, content, cx).into_any_element(),
+            } => self
+                .render_library(server, *page, content, cx)
+                .into_any_element(),
         };
 
         div()
@@ -106,10 +155,13 @@ impl Render for AppShell {
             .on_action(cx.listener(|shell, _: &ShowArtists, _, cx| {
                 shell.show_view(LibraryView::Artists, cx);
             }))
+            .on_action(cx.listener(|shell, _: &OpenSettings, _, cx| {
+                shell.open_settings(SettingsSection::default(), cx);
+            }))
             .font_family(UI_FONT_FAMILY)
             .size_full()
-            .bg(palette::page_background())
-            .text_color(palette::text())
+            .bg(palette(cx).page_background)
+            .text_color(palette(cx).text)
             .flex()
             .flex_col()
             .child(self.render_title_bar(window, cx))

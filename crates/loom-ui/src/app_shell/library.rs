@@ -2,17 +2,17 @@ use std::sync::Arc;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString,
-    Styled, Subscription, Window, div, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement,
+    SharedString, Styled, Subscription, Window, div, px,
 };
-use loom_domain::{AlbumId, Server};
+use loom_domain::{AlbumId, Server, Settings};
 
 use super::album_detail::AlbumPage;
 use super::album_grid::{AlbumGrid, OpenAlbum};
 use super::cover_cache::CoverCache;
-use super::player_bar::PlayerBar;
+use super::player_bar::{ModesChanged, PlayerBar, PlayerPreferences};
 use super::sidebar::LibraryView;
-use super::{AppShell, Screen};
+use super::{AppShell, Page, Screen};
 use crate::music_library::MusicLibrary;
 use crate::playback::Playback;
 use crate::server_connector::{ConnectError, ServerConnector, Session};
@@ -33,6 +33,7 @@ pub(super) struct Browser {
     pub(super) grid: Entity<AlbumGrid>,
     pub(super) album: Option<(Entity<AlbumPage>, Subscription)>,
     _album_opened: Subscription,
+    _modes_changed: Option<Subscription>,
 }
 
 pub(super) enum LibraryContent {
@@ -45,13 +46,20 @@ impl LibraryContent {
     pub(super) fn ready(
         library: Arc<dyn MusicLibrary>,
         playback: Option<Playback>,
+        settings: Settings,
         window: &mut Window,
         cx: &mut Context<AppShell>,
     ) -> Self {
         let covers = cx.new(|_| CoverCache::new(Arc::clone(&library)));
+        let preferences = PlayerPreferences::from(settings);
         let player_bar = playback.map(|playback| {
             let covers = covers.clone();
-            cx.new(|cx| PlayerBar::new(playback, covers, window, cx))
+            cx.new(|cx| PlayerBar::new(playback, covers, preferences, window, cx))
+        });
+        let modes_changed = player_bar.as_ref().map(|bar| {
+            cx.subscribe(bar, |shell, _, modes: &ModesChanged, cx| {
+                shell.remember_modes(*modes, cx);
+            })
         });
         let grid = cx
             .new(|cx| AlbumGrid::new(Arc::clone(&library), covers.clone(), player_bar.clone(), cx));
@@ -66,6 +74,7 @@ impl LibraryContent {
             grid,
             album: None,
             _album_opened: album_opened,
+            _modes_changed: modes_changed,
         })
     }
 }
@@ -138,7 +147,9 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let content = match result {
-            Ok(session) => LibraryContent::ready(session.library, session.playback, window, cx),
+            Ok(session) => {
+                LibraryContent::ready(session.library, session.playback, self.settings, window, cx)
+            }
             Err(error) => LibraryContent::Failed(error),
         };
         if let Screen::Library {
@@ -151,27 +162,15 @@ impl AppShell {
     }
 
     pub(super) fn render_library(
+        &self,
         server: &Server,
-        view: LibraryView,
+        page: Page,
         content: &LibraryContent,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        let main: AnyElement = match (view, content) {
-            (LibraryView::Albums, LibraryContent::Ready(browser)) => match &browser.album {
-                Some((page, _)) => page.clone().into_any_element(),
-                None => browser.grid.clone().into_any_element(),
-            },
-            (LibraryView::Albums, LibraryContent::Connecting) => Self::render_placeholder(
-                view,
-                format!("{CONNECTING_LABEL} {}…", server.url.as_str()).into(),
-                false,
-            ),
-            (LibraryView::Albums | LibraryView::Artists, LibraryContent::Failed(error)) => {
-                Self::render_placeholder(view, error.to_string().into(), true)
-            }
-            (LibraryView::Artists, LibraryContent::Connecting | LibraryContent::Ready(_)) => {
-                Self::render_placeholder(view, server.url.as_str().to_owned().into(), false)
-            }
+        let main = match page {
+            Page::Library(view) => Self::render_library_view(server, view, content, cx),
+            Page::Settings(section) => self.render_settings(section, server, content, cx),
         };
 
         let player_bar = match content {
@@ -182,14 +181,14 @@ impl AppShell {
         div()
             .size_full()
             .flex()
-            .child(Self::render_sidebar(view, cx))
+            .child(Self::render_sidebar(page, cx))
             .child(
                 div()
                     .relative()
                     .flex_1()
                     .h_full()
                     .border_t_1()
-                    .border_color(palette::border())
+                    .border_color(palette(cx).border)
                     .child(main)
                     .when_some(player_bar, |main, player_bar| {
                         main.child(
@@ -204,14 +203,45 @@ impl AppShell {
             )
     }
 
-    fn render_placeholder(view: LibraryView, message: SharedString, failed: bool) -> AnyElement {
+    fn render_library_view(
+        server: &Server,
+        view: LibraryView,
+        content: &LibraryContent,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        match (view, content) {
+            (LibraryView::Albums, LibraryContent::Ready(browser)) => match &browser.album {
+                Some((page, _)) => page.clone().into_any_element(),
+                None => browser.grid.clone().into_any_element(),
+            },
+            (LibraryView::Albums, LibraryContent::Connecting) => Self::render_placeholder(
+                view,
+                format!("{CONNECTING_LABEL} {}…", server.url.as_str()).into(),
+                false,
+                cx,
+            ),
+            (LibraryView::Albums | LibraryView::Artists, LibraryContent::Failed(error)) => {
+                Self::render_placeholder(view, error.to_string().into(), true, cx)
+            }
+            (LibraryView::Artists, LibraryContent::Connecting | LibraryContent::Ready(_)) => {
+                Self::render_placeholder(view, server.url.as_str().to_owned().into(), false, cx)
+            }
+        }
+    }
+
+    fn render_placeholder(
+        view: LibraryView,
+        message: SharedString,
+        failed: bool,
+        cx: &App,
+    ) -> AnyElement {
         div()
             .size_full()
             .p(px(PAGE_PADDING))
             .flex()
             .flex_col()
             .gap(px(SECTION_GAP))
-            .bg(palette::surface())
+            .bg(palette(cx).surface)
             .child(
                 div()
                     .text_size(px(TITLE_SIZE))
@@ -222,9 +252,9 @@ impl AppShell {
                 div()
                     .text_size(px(BODY_SIZE))
                     .text_color(if failed {
-                        palette::danger_text()
+                        palette(cx).danger_text
                     } else {
-                        palette::muted_text()
+                        palette(cx).muted_text
                     })
                     .child(message),
             )

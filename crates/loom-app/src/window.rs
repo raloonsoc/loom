@@ -5,7 +5,8 @@ use gpui_kit::{
 use std::sync::Arc;
 
 use loom_ui::{
-    AppAssets, AppShell, ServerConnector, bind_keys, register_fonts, shell_window_options,
+    AppAssets, AppShell, ServerConnector, SettingsStore, Startup, bind_keys, register_fonts,
+    shell_window_options,
 };
 
 use crate::storage::Storage;
@@ -39,9 +40,16 @@ pub(crate) fn run(storage: Storage) {
 fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
     let Storage {
         connector,
+        database,
         saved_server,
+        settings,
     } = storage;
     let connector: Arc<dyn ServerConnector> = Arc::new(connector);
+    let settings_store: Arc<dyn SettingsStore> = database;
+    let startup = Startup {
+        saved_server,
+        settings,
+    };
     let window_bounds =
         WindowBounds::centered(None, size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)), cx);
 
@@ -52,7 +60,7 @@ fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
             ..shell_window_options()
         },
         cx,
-        |window, cx| cx.new(|cx| AppShell::new(connector, saved_server, window, cx)),
+        |window, cx| cx.new(|cx| AppShell::new(connector, settings_store, startup, window, cx)),
     )?;
 
     tracing::info!("main window opened");

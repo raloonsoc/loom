@@ -1,0 +1,150 @@
+use std::fmt;
+use std::str::FromStr;
+
+use thiserror::Error;
+
+use crate::queue::{RepeatMode, ShuffleMode};
+use crate::volume::Volume;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Theme {
+    Light,
+    Dark,
+    #[default]
+    System,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum StartView {
+    #[default]
+    Albums,
+    Artists,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ModeMemory {
+    #[default]
+    Forget,
+    Remember,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Settings {
+    pub theme: Theme,
+    pub volume: Volume,
+    pub mode_memory: ModeMemory,
+    pub shuffle: ShuffleMode,
+    pub repeat: RepeatMode,
+    pub start_view: StartView,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("unknown setting value {0:?}")]
+pub struct UnknownSetting(String);
+
+trait StoredName: Sized + Copy + PartialEq + 'static {
+    const NAMES: &'static [(Self, &'static str)];
+
+    fn name(self) -> &'static str {
+        Self::NAMES
+            .iter()
+            .find(|(value, _)| *value == self)
+            .map_or("", |(_, name)| name)
+    }
+
+    fn parse(text: &str) -> Result<Self, UnknownSetting> {
+        Self::NAMES
+            .iter()
+            .find(|(_, name)| *name == text)
+            .map(|(value, _)| *value)
+            .ok_or_else(|| UnknownSetting(text.to_owned()))
+    }
+}
+
+impl StoredName for Theme {
+    const NAMES: &'static [(Self, &'static str)] = &[
+        (Self::Light, "light"),
+        (Self::Dark, "dark"),
+        (Self::System, "system"),
+    ];
+}
+
+impl StoredName for StartView {
+    const NAMES: &'static [(Self, &'static str)] =
+        &[(Self::Albums, "albums"), (Self::Artists, "artists")];
+}
+
+impl StoredName for ModeMemory {
+    const NAMES: &'static [(Self, &'static str)] =
+        &[(Self::Forget, "forget"), (Self::Remember, "remember")];
+}
+
+impl StoredName for ShuffleMode {
+    const NAMES: &'static [(Self, &'static str)] = &[(Self::Off, "off"), (Self::On, "on")];
+}
+
+impl StoredName for RepeatMode {
+    const NAMES: &'static [(Self, &'static str)] =
+        &[(Self::Off, "off"), (Self::All, "all"), (Self::One, "one")];
+}
+
+macro_rules! stored_name_conversions {
+    ($($kind:ty),+) => {$(
+        impl fmt::Display for $kind {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str(self.name())
+            }
+        }
+
+        impl FromStr for $kind {
+            type Err = UnknownSetting;
+
+            fn from_str(text: &str) -> Result<Self, Self::Err> {
+                Self::parse(text)
+            }
+        }
+    )+};
+}
+
+stored_name_conversions!(Theme, StartView, ModeMemory, ShuffleMode, RepeatMode);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn round_trips<T>(values: &[T])
+    where
+        T: StoredName + fmt::Display + FromStr<Err = UnknownSetting> + fmt::Debug,
+    {
+        for value in values {
+            assert_eq!(value.to_string().parse::<T>(), Ok(*value));
+        }
+    }
+
+    #[test]
+    fn every_setting_value_round_trips_through_its_stored_name() {
+        round_trips(&[Theme::Light, Theme::Dark, Theme::System]);
+        round_trips(&[StartView::Albums, StartView::Artists]);
+        round_trips(&[ModeMemory::Forget, ModeMemory::Remember]);
+        round_trips(&[ShuffleMode::Off, ShuffleMode::On]);
+        round_trips(&[RepeatMode::Off, RepeatMode::All, RepeatMode::One]);
+    }
+
+    #[test]
+    fn rejects_an_unknown_stored_name() {
+        assert_eq!(
+            "sepia".parse::<Theme>(),
+            Err(UnknownSetting("sepia".to_owned()))
+        );
+    }
+
+    #[test]
+    fn defaults_follow_the_system_theme_at_full_volume() {
+        let settings = Settings::default();
+
+        assert_eq!(settings.theme, Theme::System);
+        assert_eq!(settings.volume, Volume::FULL);
+        assert_eq!(settings.mode_memory, ModeMemory::Forget);
+        assert_eq!(settings.start_view, StartView::Albums);
+    }
+}
