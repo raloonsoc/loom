@@ -1,9 +1,10 @@
 use std::sync::Arc;
+use std::time::Duration;
 
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AppContext, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, TestSupportExt, div, point, px,
+    Animation, AnimationExt, AppContext, Context, Div, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Rgba, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
+    Task, TestSupportExt, div, ease_out_quint, point, px,
 };
 use loom_domain::{Lyrics, SyncedLyrics, Track, TrackId};
 
@@ -14,6 +15,7 @@ use crate::theme::palette;
 
 pub(in crate::app_shell) const LINES_ID: &str = "lyrics-lines";
 const LINE_ID_PREFIX: &str = "lyrics-line";
+const LINE_FADE_ID: &str = "lyrics-line-fade";
 pub(in crate::app_shell) const PLAIN_LYRICS_ID: &str = "lyrics-plain";
 pub(in crate::app_shell) const LYRICS_STATUS_ID: &str = "lyrics-status";
 const LOADING_LABEL: &str = "Loading lyrics…";
@@ -21,13 +23,23 @@ const MISSING_LABEL: &str = "No lyrics for this track";
 const INSTRUMENTAL_MARK: &str = "♪";
 
 const CONTENT_TOP: f32 = 24.0;
-const LINE_SIZE: f32 = 20.0;
+const LINE_SIZE: f32 = 26.0;
 const LINE_PADDING_X: f32 = 8.0;
-const LINE_PADDING_Y: f32 = 6.0;
-const LINE_RADIUS: f32 = 8.0;
+const LINE_PADDING_Y: f32 = 10.0;
+const LINE_RADIUS: f32 = 10.0;
 const PLAIN_SIZE: f32 = 16.0;
 const STATUS_SIZE: f32 = 13.0;
-const HALF: f32 = 2.0;
+
+const FOCUS_FRACTION: f32 = 1.0 / 3.0;
+const CURRENT_OPACITY: f32 = 1.0;
+const NEAR_OPACITY: f32 = 0.45;
+const FAR_OPACITY: f32 = 0.3;
+const DISTANT_OPACITY: f32 = 0.2;
+const LINE_FADE: Duration = Duration::from_millis(250);
+const SCROLL_FRAME: Duration = Duration::from_millis(16);
+const SCROLL_EASING: f32 = 0.2;
+const SCROLL_SNAP: f32 = 0.5;
+const SCROLL_MAX_FRAMES: usize = 120;
 
 pub(in crate::app_shell) fn lyrics_line(index: usize) -> (&'static str, usize) {
     (LINE_ID_PREFIX, index)
@@ -42,6 +54,30 @@ enum LyricsState {
     Loading,
     Found(Lyrics),
     Missing,
+}
+
+#[derive(Default)]
+pub(super) struct LyricsView {
+    pub(super) line: Option<usize>,
+    previous_line: Option<usize>,
+    generation: usize,
+    pub(super) scroll: ScrollHandle,
+    scroll_animation: Option<Task<()>>,
+}
+
+impl LyricsView {
+    fn reset(&mut self) {
+        self.line = None;
+        self.previous_line = None;
+        self.scroll_animation = None;
+        self.scroll.set_offset(point(px(0.0), px(0.0)));
+    }
+
+    fn move_to(&mut self, line: Option<usize>) {
+        self.previous_line = self.line;
+        self.line = line;
+        self.generation += 1;
+    }
 }
 
 impl PlayerBar {
@@ -63,7 +99,7 @@ impl PlayerBar {
             track: track.id.clone(),
             state: LyricsState::Loading,
         });
-        self.lyrics_line = None;
+        self.lyrics_view.reset();
         let library = Arc::clone(&self.library);
         self.lyrics_fetch = Some(cx.spawn(async move |bar, cx| {
             let id = track.id.clone();
@@ -82,22 +118,57 @@ impl PlayerBar {
             return;
         }
         self.lyrics = Some(TrackLyrics { track, state });
-        self.lyrics_line = None;
-        self.follow_lyrics();
+        self.lyrics_view.reset();
+        self.follow_lyrics(cx);
         cx.notify();
     }
 
-    pub(super) fn follow_lyrics(&mut self) {
+    pub(super) fn follow_lyrics(&mut self, cx: &mut Context<Self>) {
         let line = self
             .synced_lyrics()
             .and_then(|lyrics| lyrics.line_at(self.position));
-        if line == self.lyrics_line {
+        if line == self.lyrics_view.line {
             return;
         }
-        self.lyrics_line = line;
+        self.lyrics_view.move_to(line);
         if let Some(index) = line {
-            center_line(&self.lyrics_scroll, index);
+            self.scroll_to_line(index, cx);
         }
+    }
+
+    fn scroll_to_line(&mut self, index: usize, cx: &mut Context<Self>) {
+        let easing = if cx.reduce_motion() {
+            1.0
+        } else {
+            SCROLL_EASING
+        };
+        self.lyrics_view.scroll_animation = Some(cx.spawn(async move |bar, cx| {
+            for _ in 0..SCROLL_MAX_FRAMES {
+                cx.background_executor().timer(SCROLL_FRAME).await;
+                let arrived = bar.update(cx, |bar, cx| bar.step_scroll(index, easing, cx));
+                if !matches!(arrived, Ok(false)) {
+                    return;
+                }
+            }
+        }));
+    }
+
+    fn step_scroll(&self, index: usize, easing: f32, cx: &mut Context<Self>) -> bool {
+        let scroll = &self.lyrics_view.scroll;
+        let Some(target) = focus_offset(scroll, index) else {
+            return false;
+        };
+        let offset = scroll.offset();
+        let remaining = target - offset.y;
+        let arrived = f32::from(remaining).abs() <= SCROLL_SNAP;
+        let next = if arrived {
+            target
+        } else {
+            offset.y + remaining * easing
+        };
+        scroll.set_offset(point(offset.x, next));
+        cx.notify();
+        arrived
     }
 
     fn synced_lyrics(&self) -> Option<&SyncedLyrics> {
@@ -134,13 +205,31 @@ impl PlayerBar {
     }
 
     fn render_synced(&self, synced: &SyncedLyrics, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = &self.lyrics_view;
+        let animate = !cx.reduce_motion();
+        let text_color = palette(cx).text;
         let lines = synced.lines().iter().enumerate().map(|(index, line)| {
-            let current = self.lyrics_line == Some(index);
             let start = line.start;
+            let from = line_opacity(index, view.previous_line);
+            let to = line_opacity(index, view.line);
             let text = if line.text.is_empty() {
                 SharedString::from(INSTRUMENTAL_MARK)
             } else {
                 SharedString::from(line.text.clone())
+            };
+            let label = div().child(text);
+            let label = if animate && (from - to).abs() > f32::EPSILON {
+                label
+                    .with_animation(
+                        (LINE_FADE_ID, view.generation),
+                        Animation::new(LINE_FADE).with_easing(ease_out_quint()),
+                        move |label, progress| {
+                            label.text_color(faded(text_color, from + (to - from) * progress))
+                        },
+                    )
+                    .into_any_element()
+            } else {
+                label.text_color(faded(text_color, to)).into_any_element()
             };
             div()
                 .id(lyrics_line(index))
@@ -152,16 +241,10 @@ impl PlayerBar {
                 .text_size(px(LINE_SIZE))
                 .font_weight(FontWeight::BOLD)
                 .hover(|style| style.bg(palette(cx).hover_background))
-                .map(|row| {
-                    if current {
-                        row.text_color(palette(cx).text)
-                    } else {
-                        row.text_color(palette(cx).muted_text)
-                    }
-                })
                 .on_click(cx.listener(move |bar, _, window, cx| bar.seek_to(start, window, cx)))
-                .child(text)
+                .child(label)
         });
+        let tail = view.scroll.bounds().size.height * (1.0 - FOCUS_FRACTION);
         div()
             .id(LINES_ID)
             .test_support()
@@ -169,8 +252,9 @@ impl PlayerBar {
             .min_h_0()
             .mt(px(CONTENT_TOP))
             .overflow_y_scroll()
-            .track_scroll(&self.lyrics_scroll)
+            .track_scroll(&view.scroll)
             .children(lines)
+            .child(div().h(tail).flex_none())
     }
 
     fn render_plain(text: &str, cx: &Context<Self>) -> impl IntoElement {
@@ -214,17 +298,32 @@ fn fetch(library: &dyn MusicLibrary, track: &Track) -> LyricsState {
     }
 }
 
-fn center_line(scroll: &ScrollHandle, index: usize) {
-    let Some(line) = scroll.bounds_for_item(index) else {
-        scroll.scroll_to_item(index);
-        return;
+fn line_opacity(index: usize, current: Option<usize>) -> f32 {
+    let Some(current) = current else {
+        return NEAR_OPACITY;
     };
+    match index.abs_diff(current) {
+        0 => CURRENT_OPACITY,
+        1 => NEAR_OPACITY,
+        2 => FAR_OPACITY,
+        _ => DISTANT_OPACITY,
+    }
+}
+
+fn faded(color: Rgba, opacity: f32) -> Rgba {
+    Rgba {
+        a: color.a * opacity,
+        ..color
+    }
+}
+
+fn focus_offset(scroll: &ScrollHandle, index: usize) -> Option<Pixels> {
+    let line = scroll.bounds_for_item(index)?;
     let viewport = scroll.bounds();
-    let offset = scroll.offset();
-    let top_in_content = line.top() - viewport.top() - offset.y;
-    let centered = (viewport.size.height - line.size.height) / HALF - top_in_content;
+    let top_in_content = line.top() - viewport.top();
+    let focused = viewport.size.height * FOCUS_FRACTION - top_in_content;
     let lowest = -scroll.max_offset().y;
-    scroll.set_offset(point(offset.x, centered.clamp(lowest, px(0.0))));
+    Some(focused.clamp(lowest, px(0.0)))
 }
 
 #[cfg(test)]
@@ -248,6 +347,12 @@ mod tests {
     const SECOND_TRACK: &str = "album-0-track-1";
     const LINE_STARTS: [u64; 3] = [0, 12_500, 30_000];
     const PLAIN_TEXT: &str = "First verse\nSecond verse";
+    const LONG_LYRICS_LINES: u64 = 40;
+    const LONG_LINE_SPACING_MS: u64 = 4_000;
+    const MIDDLE_LINE: u64 = 10;
+    const LATE_LINE: u64 = 25;
+    const SETTLE_TIME: Duration = Duration::from_secs(2);
+    const FOCUS_TOLERANCE: f32 = 1.0;
 
     fn synced() -> Lyrics {
         let lines = LINE_STARTS
@@ -259,6 +364,45 @@ mod tests {
             })
             .collect();
         Lyrics::Synced(SyncedLyrics::new(lines, LyricsOffset::default()))
+    }
+
+    fn long_synced() -> Lyrics {
+        let lines = (0..LONG_LYRICS_LINES)
+            .map(|index| LyricLine {
+                start: Duration::from_millis(index * LONG_LINE_SPACING_MS),
+                text: format!("Line {index}"),
+            })
+            .collect();
+        Lyrics::Synced(SyncedLyrics::new(lines, LyricsOffset::default()))
+    }
+
+    fn settle(opened: &OpenedAlbum, cx: &mut TestAppContext) {
+        for _ in 0..2 {
+            let rendered = cx.update_window(opened.window, |_, window, cx| window.render_frame(cx));
+            assert!(rendered.is_ok(), "the window renders");
+            cx.executor().advance_clock(SETTLE_TIME);
+            cx.run_until_parked();
+        }
+    }
+
+    fn sing_line(opened: &OpenedAlbum, cx: &mut TestAppContext, line: u64) {
+        progress(opened, cx, line * LONG_LINE_SPACING_MS);
+        settle(opened, cx);
+    }
+
+    fn scroll_offset(bar: &Entity<PlayerBar>, cx: &TestAppContext) -> f32 {
+        cx.read(|cx| f32::from(bar.read(cx).lyrics_view.scroll.offset().y))
+    }
+
+    fn distance_from_focus(bar: &Entity<PlayerBar>, cx: &TestAppContext, line: u64) -> Option<f32> {
+        cx.read(|cx| {
+            let scroll = &bar.read(cx).lyrics_view.scroll;
+            let item = scroll.bounds_for_item(usize::try_from(line).ok()?)?;
+            let viewport = scroll.bounds();
+            let visible_top = item.top() + scroll.offset().y;
+            let focus = viewport.top() + viewport.size.height / 3.0;
+            Some(f32::from(visible_top - focus).abs())
+        })
     }
 
     fn lyrics_open(
@@ -296,7 +440,7 @@ mod tests {
     }
 
     fn highlighted(bar: &Entity<PlayerBar>, cx: &TestAppContext) -> Option<usize> {
-        cx.read(|cx| bar.read(cx).lyrics_line)
+        cx.read(|cx| bar.read(cx).lyrics_view.line)
     }
 
     fn requests(opened: &OpenedAlbum) -> Vec<TrackId> {
@@ -389,5 +533,38 @@ mod tests {
             .into_iter()
             .collect::<Result<Vec<_>, _>>();
         assert_eq!(requests(&opened), expected.unwrap_or_default());
+    }
+
+    #[gpui::test]
+    fn the_current_line_settles_a_third_of_the_way_down_after_scrolling(cx: &mut TestAppContext) {
+        let opened = lyrics_open(cx, FakeLibrary::with_lyrics(long_synced()));
+        assert!(opened.is_some(), "the lyrics tab opens");
+        let Some((opened, bar)) = opened else { return };
+        settle(&opened, cx);
+
+        sing_line(&opened, cx, MIDDLE_LINE);
+        sing_line(&opened, cx, LATE_LINE);
+
+        let distance = distance_from_focus(&bar, cx, LATE_LINE);
+        assert!(
+            distance.is_some_and(|distance| distance <= FOCUS_TOLERANCE),
+            "the line sits {distance:?} px away from the focus point"
+        );
+    }
+
+    #[gpui::test]
+    fn the_next_track_starts_its_lyrics_from_the_top(cx: &mut TestAppContext) {
+        let opened = lyrics_open(cx, FakeLibrary::with_lyrics(long_synced()));
+        assert!(opened.is_some(), "the lyrics tab opens");
+        let Some((opened, bar)) = opened else { return };
+        settle(&opened, cx);
+        sing_line(&opened, cx, LATE_LINE);
+        assert!(scroll_offset(&bar, cx) < 0.0, "the lyrics scrolled down");
+
+        let started = TrackId::try_from(SECOND_TRACK).map(PlaybackEvent::TrackStarted);
+        deliver(&opened, cx, started.into_iter().collect());
+        settle(&opened, cx);
+
+        assert!(scroll_offset(&bar, cx).abs() < f32::EPSILON);
     }
 }

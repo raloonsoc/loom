@@ -15,8 +15,7 @@ pub(super) use sheet::NOW_PLAYING_LABEL;
 
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::{
-    AppContext, Context, Entity, EventEmitter, FontFeatures, ScrollHandle, Subscription, Task,
-    Window,
+    AppContext, Context, Entity, EventEmitter, FontFeatures, Subscription, Task, Window,
 };
 use loom_audio::Command;
 use loom_domain::{
@@ -28,7 +27,7 @@ use super::cover_cache::CoverCache;
 use super::media_bridge::MediaUpdate;
 use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
-use lyrics::TrackLyrics;
+use lyrics::{LyricsView, TrackLyrics};
 use side_panel::PanelTab;
 
 pub(super) const PREVIOUS_ID: &str = "player-previous";
@@ -112,8 +111,7 @@ pub(super) struct PlayerBar {
     tabular: FontFeatures,
     panel: PanelTab,
     lyrics: Option<TrackLyrics>,
-    lyrics_line: Option<usize>,
-    lyrics_scroll: ScrollHandle,
+    lyrics_view: LyricsView,
     lyrics_fetch: Option<Task<()>>,
     _events: Task<()>,
     _subscriptions: [Subscription; 3],
@@ -185,8 +183,7 @@ impl PlayerBar {
             tabular: FontFeatures(Arc::new(vec![(TABULAR_FIGURES.into(), 1)])),
             panel: PanelTab::default(),
             lyrics: None,
-            lyrics_line: None,
-            lyrics_scroll: ScrollHandle::new(),
+            lyrics_view: LyricsView::default(),
             lyrics_fetch: None,
             _events: Self::listen(events, window, cx),
             _subscriptions: subscriptions,
@@ -316,7 +313,7 @@ impl PlayerBar {
 
     fn show_position(&mut self, position: Duration, window: &mut Window, cx: &mut Context<Self>) {
         self.position = position;
-        self.follow_lyrics();
+        self.follow_lyrics(cx);
         if self.seeking {
             return;
         }
