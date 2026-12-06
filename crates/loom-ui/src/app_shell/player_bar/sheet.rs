@@ -314,7 +314,10 @@ mod tests {
             .iter()
             .map(|&id| TrackId::try_from(id).ok())
             .collect::<Option<Vec<_>>>()?;
-        Some(PlaybackEvent::QueueChanged { upcoming })
+        Some(PlaybackEvent::QueueChanged {
+            played: Vec::new(),
+            upcoming,
+        })
     }
 
     fn jump_to(id: &str) -> Option<Command> {

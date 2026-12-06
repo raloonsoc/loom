@@ -29,6 +29,7 @@ mod sidebar;
 mod test_support;
 mod title_bar;
 mod track_table;
+mod window_close;
 
 use std::sync::Arc;
 
@@ -40,7 +41,8 @@ use loom_domain::{Server, Settings, StartView};
 
 use crate::UI_FONT_FAMILY;
 use crate::keymap::{
-    APP_SHELL_CONTEXT, FocusSearch, OpenSettings, RefreshLibrary, ShowAlbums, ShowArtists,
+    APP_SHELL_CONTEXT, CloseWindow, FocusSearch, OpenSettings, RefreshLibrary, ShowAlbums,
+    ShowArtists,
 };
 use crate::server_connector::{ServerConnector, Session};
 use crate::settings_store::SettingsStore;
@@ -52,6 +54,7 @@ use media_bridge::MediaBridge;
 use settings::{SettingsControls, SettingsSection, apply_look};
 use sidebar::LibraryView;
 pub use title_bar::shell_window_options;
+use window_close::Closing;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Startup {
@@ -92,6 +95,7 @@ pub struct AppShell {
     screen: Screen,
     media: Entity<MediaBridge>,
     focus_handle: FocusHandle,
+    closing: Closing,
     _appearance: Subscription,
 }
 
@@ -116,6 +120,7 @@ impl AppShell {
             apply_look(shell.settings, shell.system_appearance, window, cx);
         });
         let media = cx.new(|cx| MediaBridge::new(media, cx));
+        Self::guard_window_close(window, cx);
         let focus_handle = cx.focus_handle();
         let screen = match saved_server {
             Some(server) => {
@@ -139,6 +144,7 @@ impl AppShell {
             screen,
             media,
             focus_handle,
+            closing: Closing::default(),
             _appearance: appearance,
         }
     }
@@ -184,6 +190,11 @@ impl Render for AppShell {
             }))
             .on_action(cx.listener(|shell, _: &RefreshLibrary, _, cx| {
                 shell.refresh_library(cx);
+            }))
+            .on_action(cx.listener(|shell, _: &CloseWindow, window, cx| {
+                if shell.close_window(window, cx) {
+                    window.remove_window();
+                }
             }))
             .on_action(cx.listener(|shell, _: &OpenSettings, _, cx| {
                 shell.open_settings(SettingsSection::default(), cx);

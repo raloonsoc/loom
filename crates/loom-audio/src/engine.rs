@@ -30,6 +30,10 @@ const EVENT_CAPACITY: usize = 64;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Play(PlaybackQueue),
+    Cue {
+        queue: PlaybackQueue,
+        position: Duration,
+    },
     Pause,
     Resume,
     Seek(Duration),

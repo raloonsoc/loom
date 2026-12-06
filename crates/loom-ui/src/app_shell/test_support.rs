@@ -15,8 +15,8 @@ use loom_cache::{CacheError, CoverArtStore, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumSort, Artist, ArtistDetail, ArtistId, CoverArtId,
     Credentials, Favorite, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist,
-    PlaylistDetail, PlaylistId, PlaylistVisibility, SearchQuery, Server, ServerId, ServerUrl,
-    Settings, Submission, Track, TrackId,
+    PlaylistDetail, PlaylistId, PlaylistVisibility, SavedQueue, SearchQuery, Server, ServerId,
+    ServerUrl, Settings, Submission, Track, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -88,6 +88,8 @@ pub(super) struct FakeLibrary {
     playlists: Mutex<Vec<PlaylistDetail>>,
     scrobbles: Mutex<Vec<(TrackId, Submission)>>,
     offline: AtomicBool,
+    server_queue: Mutex<Option<SavedQueue>>,
+    queue_saves: Mutex<Vec<SavedQueue>>,
 }
 
 impl FakeLibrary {
@@ -105,6 +107,8 @@ impl FakeLibrary {
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
             scrobbles: Mutex::default(),
             offline: AtomicBool::new(false),
+            server_queue: Mutex::default(),
+            queue_saves: Mutex::default(),
         }
     }
 
@@ -331,6 +335,20 @@ impl FakeLibrary {
 
     pub(super) fn favorite_changes(&self) -> Vec<(StarTarget, Favorite)> {
         self.favorite_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn with_server_queue(queue: SavedQueue) -> Self {
+        Self {
+            server_queue: Mutex::new(Some(queue)),
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn queue_saves(&self) -> Vec<SavedQueue> {
+        self.queue_saves
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -619,6 +637,26 @@ impl MusicLibrary for FakeLibrary {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push((track.clone(), *submission));
+        Ok(())
+    }
+
+    fn play_queue(&self) -> Result<Option<SavedQueue>, SubsonicError> {
+        Ok(self
+            .server_queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone())
+    }
+
+    fn save_play_queue(&self, queue: &SavedQueue) -> Result<(), SubsonicError> {
+        self.queue_saves
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(queue.clone());
+        *self
+            .server_queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(queue.clone());
         Ok(())
     }
 }

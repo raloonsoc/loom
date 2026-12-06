@@ -10,6 +10,7 @@ actions!(
         OpenSettings,
         FocusSearch,
         RefreshLibrary,
+        CloseWindow,
         SelectNextResult,
         SelectPreviousResult,
         MenuUp,

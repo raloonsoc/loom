@@ -7,6 +7,7 @@ use std::time::Duration;
 mod lyrics;
 mod media_requests;
 mod queue_edits;
+mod queue_sync;
 mod scrobbling;
 mod sheet;
 mod side_panel;
@@ -31,6 +32,7 @@ use super::scrobble_sync::ScrobbleSync;
 use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
 use lyrics::{LyricsView, TrackLyrics};
+use queue_sync::QueueSync;
 use scrobbling::Listening;
 use side_panel::PanelTab;
 
@@ -110,6 +112,7 @@ pub(super) struct PlayerBar {
     pub(super) now: Option<TrackId>,
     pub(super) state: PlaybackState,
     pub(super) position: Duration,
+    played: Vec<TrackId>,
     upcoming: Vec<TrackId>,
     pub(super) sheet: Sheet,
     sheet_generation: usize,
@@ -125,7 +128,9 @@ pub(super) struct PlayerBar {
     lyrics_view: LyricsView,
     lyrics_fetch: Option<Task<()>>,
     listening: Option<Listening>,
+    queue_sync: QueueSync,
     _events: Task<()>,
+    _queue_tasks: [Task<()>; 2],
     _subscriptions: [Subscription; 3],
 }
 
@@ -188,6 +193,7 @@ impl PlayerBar {
             now: None,
             state: PlaybackState::Stopped,
             position: Duration::ZERO,
+            played: Vec::new(),
             upcoming: Vec::new(),
             sheet: Sheet::Closed,
             sheet_generation: 0,
@@ -203,7 +209,12 @@ impl PlayerBar {
             lyrics_view: LyricsView::default(),
             lyrics_fetch: None,
             listening: None,
+            queue_sync: QueueSync::default(),
             _events: Self::listen(events, window, cx),
+            _queue_tasks: [
+                Self::restore_queue(window, cx),
+                Self::save_queue_periodically(window, cx),
+            ],
             _subscriptions: subscriptions,
         };
         if initial_volume != Volume::default() {
@@ -299,6 +310,7 @@ impl PlayerBar {
                     if bar.media_key() != media_before {
                         bar.media_changed(cx);
                     }
+                    bar.sync_queue(cx);
                     cx.notify();
                 });
                 if updated.is_err() || !open {
@@ -318,6 +330,7 @@ impl PlayerBar {
             }
             PlaybackEvent::StateChanged(state) => {
                 self.state = state;
+                self.queue_changed();
                 self.announce(cx);
             }
             PlaybackEvent::Progress { position } => {
@@ -327,9 +340,14 @@ impl PlayerBar {
             PlaybackEvent::TrackFailed { track, reason } => {
                 tracing::warn!(%track, ?reason, "a track could not be played");
             }
-            PlaybackEvent::QueueChanged { upcoming } => self.upcoming = upcoming,
+            PlaybackEvent::QueueChanged { played, upcoming } => {
+                self.queue_changed();
+                self.played = played;
+                self.upcoming = upcoming;
+            }
             PlaybackEvent::QueueFinished => {
                 self.now = None;
+                self.played.clear();
                 self.upcoming.clear();
                 self.set_sheet(Sheet::Closed, cx);
             }
