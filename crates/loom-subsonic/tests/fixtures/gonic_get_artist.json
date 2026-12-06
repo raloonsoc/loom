@@ -1,0 +1,22 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.15.0",
+    "type": "gonic",
+    "serverVersion": "v0.16.4",
+    "artist": {
+      "id": "ar-4",
+      "name": "Boards of Canada",
+      "albumCount": 1,
+      "album": [
+        {
+          "id": "al-10",
+          "name": "Geogaddi",
+          "artist": "Boards of Canada",
+          "artistId": "ar-4",
+          "songCount": 2
+        }
+      ]
+    }
+  }
+}

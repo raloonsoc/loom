@@ -9,6 +9,11 @@ pub(crate) struct ArtistsPayload {
 }
 
 #[derive(Debug, Deserialize)]
+pub(crate) struct ArtistDetailPayload {
+    artist: ArtistPayload,
+}
+
+#[derive(Debug, Deserialize)]
 struct Artists {
     #[serde(default)]
     index: Vec<ArtistIndex>,
@@ -44,6 +49,12 @@ impl ArtistsPayload {
     }
 }
 
+impl ArtistDetailPayload {
+    pub(crate) fn into_artist(self) -> Result<Artist, SubsonicError> {
+        Artist::try_from(self.artist)
+    }
+}
+
 impl TryFrom<ArtistPayload> for Artist {
     type Error = SubsonicError;
 
@@ -61,11 +72,13 @@ impl TryFrom<ArtistPayload> for Artist {
 mod tests {
     use loom_domain::{Artist, ArtistId, CoverArtId};
 
-    use super::ArtistsPayload;
+    use super::{ArtistDetailPayload, ArtistsPayload};
     use crate::{SubsonicError, parse_response};
 
     const NAVIDROME: &str = include_str!("../../tests/fixtures/navidrome_get_artists.json");
     const GONIC: &str = include_str!("../../tests/fixtures/gonic_get_artists.json");
+    const NAVIDROME_ARTIST: &str = include_str!("../../tests/fixtures/navidrome_get_artist.json");
+    const GONIC_ARTIST: &str = include_str!("../../tests/fixtures/gonic_get_artist.json");
     const WITHOUT_ARTISTS: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#;
     const EMPTY_ARTIST_ID: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","artists":{"index":[{"artist":[{"id":"","name":"Nameless"}]}]}}}"#;
 
@@ -114,6 +127,35 @@ mod tests {
         );
         assert_eq!(artists[1].name, "Mogwai");
         assert_eq!(artists[1].cover_art, None);
+
+        Ok(())
+    }
+
+    fn parse_artist(fixture: &str) -> Result<Artist, SubsonicError> {
+        parse_response::<ArtistDetailPayload>(fixture)?.into_artist()
+    }
+
+    #[test]
+    fn parses_a_single_artist_with_its_cover_art() -> Result<(), SubsonicError> {
+        assert_eq!(
+            parse_artist(NAVIDROME_ARTIST)?,
+            Artist {
+                id: ArtistId::try_from("ar-joni-mitchell")?,
+                name: "Joni Mitchell".to_owned(),
+                album_count: Some(1),
+                cover_art: Some(CoverArtId::try_from("ar-joni-mitchell")?),
+            }
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_single_artist_without_cover_art_parses_with_none() -> Result<(), SubsonicError> {
+        let artist = parse_artist(GONIC_ARTIST)?;
+
+        assert_eq!(artist.name, "Boards of Canada");
+        assert_eq!(artist.cover_art, None);
 
         Ok(())
     }

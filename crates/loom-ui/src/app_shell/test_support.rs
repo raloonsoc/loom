@@ -11,8 +11,8 @@ use std::time::Duration;
 use loom_audio::{Command, EngineError};
 use loom_cache::CacheError;
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, CoverArtId, Credentials, Favorite, PlaybackEvent, Server,
-    ServerId, ServerUrl, Settings, Track, TrackId,
+    Album, AlbumDetail, AlbumId, Artist, ArtistId, CoverArtId, Credentials, Favorite,
+    PlaybackEvent, Server, ServerId, ServerUrl, Settings, Track, TrackId,
 };
 use loom_subsonic::{ErrorCode, Page, StarTarget, SubsonicError};
 
@@ -38,6 +38,11 @@ pub(super) const FIRST_ALBUM_TITLE: &str = "Album 00000";
 pub(super) const FEATURING_TRACK: usize = 1;
 pub(super) const FEATURED_ARTIST: &str = "Guest";
 pub(super) const STARRED_TRACK: usize = 3;
+pub(super) const ALBUM_WITH_ARTIST_ART: usize = 0;
+pub(super) const ALBUM_WITHOUT_ARTIST_ART: usize = 1;
+pub(super) const ALBUM_WITH_MISSING_ARTIST: usize = 2;
+const ARTIST_ID_PREFIX: &str = "artist-";
+const ARTIST_COVER_PREFIX: &str = "artist-cover-";
 const TRACK_SECONDS: u64 = 180;
 const ONE_PIXEL_PNG: &[u8] = &[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
@@ -127,7 +132,7 @@ impl FakeLibrary {
             id: AlbumId::try_from(format!("album-{index}"))?,
             name: format!("Album {index:05}"),
             artist: Some(format!("Artist {index}")),
-            artist_id: None,
+            artist_id: Some(ArtistId::try_from(format!("{ARTIST_ID_PREFIX}{index}"))?),
             year: None,
             genre: None,
             track_count: None,
@@ -166,6 +171,32 @@ impl MusicLibrary for FakeLibrary {
         Ok(AlbumDetail {
             album: Self::album(index)?,
             tracks: Self::tracks(id)?,
+        })
+    }
+
+    fn artist(&self, id: &ArtistId) -> Result<Artist, SubsonicError> {
+        let index = id
+            .as_ref()
+            .trim_start_matches(ARTIST_ID_PREFIX)
+            .parse::<usize>()
+            .unwrap_or(usize::MAX);
+        let cover_art = match index {
+            ALBUM_WITH_ARTIST_ART => Some(CoverArtId::try_from(format!(
+                "{ARTIST_COVER_PREFIX}{index}"
+            ))?),
+            ALBUM_WITHOUT_ARTIST_ART => None,
+            _ => {
+                return Err(SubsonicError::Server {
+                    code: ErrorCode::NotFound,
+                    message: None,
+                });
+            }
+        };
+        Ok(Artist {
+            id: id.clone(),
+            name: format!("Artist {index}"),
+            album_count: None,
+            cover_art,
         })
     }
 

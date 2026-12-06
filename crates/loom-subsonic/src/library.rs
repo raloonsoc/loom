@@ -4,7 +4,7 @@ mod artists;
 
 pub(crate) use album::AlbumDetailPayload;
 pub(crate) use album_list::{AlbumHeader, AlbumListPayload};
-pub(crate) use artists::ArtistsPayload;
+pub(crate) use artists::{ArtistDetailPayload, ArtistsPayload};
 
 use loom_domain::Favorite;
 use serde::de::IgnoredAny;

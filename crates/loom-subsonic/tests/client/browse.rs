@@ -1,4 +1,4 @@
-use loom_domain::AlbumId;
+use loom_domain::{AlbumId, ArtistId, CoverArtId};
 use loom_subsonic::{AlbumListType, Page, SubsonicClient};
 use mockito::Matcher;
 
@@ -11,6 +11,8 @@ const CLASSIC_PING_OK: &str = include_str!("../fixtures/subsonic_classic_ping_ok
 const NAVIDROME_ARTISTS: &str = include_str!("../fixtures/navidrome_get_artists.json");
 const NAVIDROME_ALBUM_LIST: &str = include_str!("../fixtures/navidrome_album_list2.json");
 const NAVIDROME_ALBUM: &str = include_str!("../fixtures/navidrome_get_album.json");
+const ARTIST_PATH: &str = "/rest/getArtist";
+const NAVIDROME_ARTIST: &str = include_str!("../fixtures/navidrome_get_artist.json");
 
 #[test]
 fn flattens_artists_across_index_entries() -> Result<(), Box<dyn std::error::Error>> {
@@ -104,6 +106,37 @@ fn album_sends_the_album_id() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(album.tracks.len(), 2);
     ping.assert();
     album_mock.assert();
+
+    Ok(())
+}
+
+#[test]
+fn artist_sends_the_artist_id() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", PING_PATH)
+        .match_query(common_query_matchers())
+        .with_body(CLASSIC_PING_OK)
+        .create();
+    let artist_mock = server
+        .mock("GET", ARTIST_PATH)
+        .match_query(Matcher::AllOf(vec![
+            common_query_matchers(),
+            Matcher::UrlEncoded("id".into(), "ar-joni-mitchell".into()),
+        ]))
+        .match_request(|request| token_is_valid(request.path_and_query()))
+        .with_body(NAVIDROME_ARTIST)
+        .expect(1)
+        .create();
+
+    let client = SubsonicClient::connect(server_url(&server)?, credentials())?;
+    let artist = client.artist(&ArtistId::try_from("ar-joni-mitchell")?)?;
+
+    assert_eq!(
+        artist.cover_art,
+        Some(CoverArtId::try_from("ar-joni-mitchell")?)
+    );
+    artist_mock.assert();
 
     Ok(())
 }
