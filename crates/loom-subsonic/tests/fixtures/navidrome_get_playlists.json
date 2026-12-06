@@ -1,0 +1,35 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.53.3 (13af8ed4)",
+    "openSubsonic": true,
+    "playlists": {
+      "playlist": [
+        {
+          "id": "pl-night-drive",
+          "name": "Night drive",
+          "comment": "Long roads",
+          "songCount": 42,
+          "duration": 9876,
+          "public": true,
+          "owner": "alice",
+          "created": "2024-05-01T20:00:00Z",
+          "changed": "2024-06-01T20:00:00Z",
+          "coverArt": "pl-night-drive_0"
+        },
+        {
+          "id": "pl-deep-focus",
+          "name": "Deep focus",
+          "songCount": 0,
+          "duration": 0,
+          "public": false,
+          "owner": "alice",
+          "created": "2024-05-02T20:00:00Z",
+          "changed": "2024-05-02T20:00:00Z"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.53.3 (13af8ed4)",
+    "openSubsonic": true,
+    "playlist": {
+      "id": "pl-night-drive",
+      "name": "Night drive",
+      "comment": "Long roads",
+      "songCount": 3,
+      "duration": 646,
+      "public": true,
+      "owner": "alice",
+      "created": "2024-05-01T20:00:00Z",
+      "changed": "2024-06-01T20:00:00Z",
+      "coverArt": "pl-night-drive_0",
+      "entry": [
+        {
+          "id": "tr-a-case-of-you",
+          "parent": "al-blue",
+          "isDir": false,
+          "title": "A Case of You",
+          "album": "Blue",
+          "artist": "Joni Mitchell",
+          "track": 8,
+          "coverArt": "al-blue",
+          "duration": 260,
+          "albumId": "al-blue",
+          "artistId": "ar-joni-mitchell",
+          "type": "music"
+        },
+        {
+          "id": "tr-all-i-want",
+          "parent": "al-blue",
+          "isDir": false,
+          "title": "All I Want",
+          "album": "Blue",
+          "artist": "Joni Mitchell",
+          "track": 1,
+          "coverArt": "al-blue",
+          "duration": 203,
+          "albumId": "al-blue",
+          "artistId": "ar-joni-mitchell",
+          "starred": "2024-02-03T09:30:00Z",
+          "type": "music"
+        },
+        {
+          "id": "tr-a-case-of-you",
+          "parent": "al-blue",
+          "isDir": false,
+          "title": "A Case of You",
+          "album": "Blue",
+          "artist": "Joni Mitchell",
+          "track": 8,
+          "coverArt": "al-blue",
+          "duration": 260,
+          "albumId": "al-blue",
+          "artistId": "ar-joni-mitchell",
+          "type": "music"
+        }
+      ]
+    }
+  }
+}
