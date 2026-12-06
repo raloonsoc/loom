@@ -79,6 +79,3 @@
 - name: help wanted
   color: "008672"
   description: "Maintainers welcome an outside contribution"
-- name: ci:full
-  color: "fbca04"
-  description: "CI: also run lint and tests on macOS and Windows"
