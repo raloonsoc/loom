@@ -20,6 +20,7 @@ pub(super) enum Intent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Input {
     Load,
+    Cue,
     Seek,
     Ready,
     Pause,
@@ -33,7 +34,7 @@ impl State {
             (_, Input::Load) | (Self::Playing, Input::Seek) | (Self::Loading(_), Input::Resume) => {
                 Self::Loading(Intent::Play)
             }
-            (Self::Paused, Input::Seek) | (Self::Loading(_), Input::Pause) => {
+            (_, Input::Cue) | (Self::Paused, Input::Seek) | (Self::Loading(_), Input::Pause) => {
                 Self::Loading(Intent::Hold)
             }
             (Self::Loading(Intent::Play), Input::Ready) | (Self::Paused, Input::Resume) => {
@@ -85,6 +86,13 @@ mod tests {
     fn loading_a_track_always_starts_loading_to_play() {
         for state in ALL_STATES {
             assert_eq!(state.on(Input::Load), LOADING_TO_PLAY, "from {state:?}");
+        }
+    }
+
+    #[test]
+    fn cueing_a_track_always_loads_it_to_hold() {
+        for state in ALL_STATES {
+            assert_eq!(state.on(Input::Cue), LOADING_TO_HOLD, "from {state:?}");
         }
     }
 

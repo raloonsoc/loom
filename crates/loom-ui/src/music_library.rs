@@ -2,8 +2,8 @@ use std::num::NonZeroU32;
 
 use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumSort, ArtistDetail, ArtistId, CoverArtId, Favorite,
-    LibraryItems, Lyrics, Playlist, PlaylistDetail, PlaylistId, SearchQuery, Submission, Track,
-    TrackId,
+    LibraryItems, Lyrics, Playlist, PlaylistDetail, PlaylistId, SavedQueue, SearchQuery,
+    Submission, Track, TrackId,
 };
 use loom_subsonic::{
     AlbumListType, Page, PlaylistChanges, SearchPages, StarTarget, SubsonicClient, SubsonicError,
@@ -100,6 +100,16 @@ pub trait MusicLibrary: Send + Sync {
     ///
     /// Returns [`SubsonicError`] when the server does not record the report.
     fn scrobble(&self, track: &TrackId, submission: &Submission) -> Result<(), SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the saved queue cannot be fetched.
+    fn play_queue(&self) -> Result<Option<SavedQueue>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not store the queue.
+    fn save_play_queue(&self, queue: &SavedQueue) -> Result<(), SubsonicError>;
 }
 
 impl MusicLibrary for SubsonicClient {
@@ -177,5 +187,13 @@ impl MusicLibrary for SubsonicClient {
 
     fn scrobble(&self, track: &TrackId, submission: &Submission) -> Result<(), SubsonicError> {
         SubsonicClient::scrobble(self, track, submission)
+    }
+
+    fn play_queue(&self) -> Result<Option<SavedQueue>, SubsonicError> {
+        SubsonicClient::play_queue(self)
+    }
+
+    fn save_play_queue(&self, queue: &SavedQueue) -> Result<(), SubsonicError> {
+        SubsonicClient::save_play_queue(self, queue)
     }
 }

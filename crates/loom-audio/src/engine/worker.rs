@@ -113,6 +113,12 @@ impl<O: AudioOutput> Worker<O> {
                 self.publish_queue();
                 self.open(Input::Load, Duration::ZERO);
             }
+            Command::Cue { queue, position } => {
+                self.queue = queue;
+                self.failures = 0;
+                self.publish_queue();
+                self.open(Input::Cue, position);
+            }
             Command::Pause => self.apply(Input::Pause),
             Command::Resume => self.apply(Input::Resume),
             Command::Seek(position) => {
@@ -160,13 +166,14 @@ impl<O: AudioOutput> Worker<O> {
     }
 
     fn publish_queue(&self) {
+        let played = self.queue.played().map(|track| track.id.clone()).collect();
         let upcoming = self
             .queue
             .upcoming()
             .map(|track| track.id.clone())
             .collect();
         self.events
-            .publish(PlaybackEvent::QueueChanged { upcoming });
+            .publish(PlaybackEvent::QueueChanged { played, upcoming });
     }
 
     fn set_volume(&mut self, volume: Volume) {

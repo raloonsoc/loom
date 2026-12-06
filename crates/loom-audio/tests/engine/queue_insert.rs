@@ -2,7 +2,9 @@ use loom_audio::Command;
 use loom_domain::{QueuePlacement, Track};
 
 use super::fakes::{Clip, FakeOutput, FakeSource, Offsets, Pace, track};
-use super::{LONG_CLIP, PLAYING, TestResult, lifecycle, queue, spawn, started, upcoming, wait_for};
+use super::{
+    LONG_CLIP, PLAYING, TestResult, lifecycle, queue, queue_changed, spawn, started, wait_for,
+};
 
 #[test]
 fn play_next_queues_a_track_after_the_current_one_without_restarting_it() -> TestResult {
@@ -23,7 +25,7 @@ fn play_next_queues_a_track_after_the_current_one_without_restarting_it() -> Tes
         placement: QueuePlacement::Next,
     })?;
 
-    let seen = wait_for(&events, &upcoming(&[three, two]))?;
+    let seen = wait_for(&events, &queue_changed(&[], &[three, two]))?;
     assert_eq!(
         lifecycle(&seen),
         Vec::new(),
@@ -53,6 +55,6 @@ fn add_to_queue_plays_the_track_after_everything_else() -> TestResult {
         placement: QueuePlacement::Last,
     })?;
 
-    wait_for(&events, &upcoming(&[two, three]))?;
+    wait_for(&events, &queue_changed(&[], &[two, three]))?;
     Ok(())
 }

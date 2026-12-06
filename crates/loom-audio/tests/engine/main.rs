@@ -17,7 +17,7 @@ use loom_audio::{
 };
 use loom_domain::{
     Advance, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, ShuffleSeed, Track,
-    TrackFailure, Volume,
+    TrackFailure, TrackId, Volume,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -124,9 +124,14 @@ fn failed(track: &Track, reason: TrackFailure) -> PlaybackEvent {
     }
 }
 
-fn upcoming(tracks: &[&Track]) -> PlaybackEvent {
+fn ids(tracks: &[&Track]) -> Vec<TrackId> {
+    tracks.iter().map(|track| track.id.clone()).collect()
+}
+
+fn queue_changed(played: &[&Track], upcoming: &[&Track]) -> PlaybackEvent {
     PlaybackEvent::QueueChanged {
-        upcoming: tracks.iter().map(|track| track.id.clone()).collect(),
+        played: ids(played),
+        upcoming: ids(upcoming),
     }
 }
 
@@ -192,6 +197,35 @@ fn seeking_while_paused_stays_paused() -> TestResult {
 }
 
 #[test]
+fn cueing_a_queue_loads_its_track_paused_at_the_position_until_resumed() -> TestResult {
+    let tracks = [track("one")?, track("two")?];
+    let (output, device) = FakeOutput::ramp(Pace::Realtime)?;
+    let clips: Vec<(&Track, Clip)> = tracks
+        .iter()
+        .map(|track| (track, Clip::Ramp(LONG_CLIP)))
+        .collect();
+    let (source, _) = FakeSource::new(&clips, Offsets::Ignored);
+    let (engine, events) = spawn(output, source)?;
+    let [one, two] = &tracks;
+
+    engine.send(Command::Cue {
+        queue: PlaybackQueue::new(vec![one.clone(), two.clone()], 1)?,
+        position: SEEK_TARGET,
+    })?;
+
+    let seen = wait_for(&events, &PAUSED)?;
+    assert_eq!(lifecycle(&seen), [LOADING, started(two), PAUSED]);
+    assert_near(
+        progress_after_loading(&seen).ok_or("no progress after cueing")?,
+        SEEK_TARGET,
+    );
+    assert_output_idle(&device);
+    engine.send(Command::Resume)?;
+    wait_for(&events, &PLAYING)?;
+    wait_until(|| device.consumed_samples() > 0)
+}
+
+#[test]
 fn pausing_stops_the_output_and_resuming_continues_playback() -> TestResult {
     let song = track("song")?;
     let (output, device) = FakeOutput::ramp(Pace::Realtime)?;
@@ -248,10 +282,10 @@ fn playing_and_skipping_publish_the_upcoming_tracks() -> TestResult {
     let [one, two, three] = &tracks;
 
     engine.send(Command::Play(queue(&[one, two, three])?))?;
-    wait_for(&events, &upcoming(&[two, three]))?;
+    wait_for(&events, &queue_changed(&[], &[two, three]))?;
     engine.send(Command::Next)?;
 
-    wait_for(&events, &upcoming(&[three]))?;
+    wait_for(&events, &queue_changed(&[one], &[three]))?;
     Ok(())
 }
 
@@ -272,7 +306,10 @@ fn jumping_to_a_track_starts_it_and_publishes_what_follows() -> TestResult {
     engine.send(Command::JumpTo(two.id.clone()))?;
 
     let seen = wait_for(&events, &started(two))?;
-    assert!(seen.contains(&upcoming(&[three])), "saw {seen:?}");
+    assert!(
+        seen.contains(&queue_changed(&[one], &[three])),
+        "saw {seen:?}"
+    );
     Ok(())
 }
 
@@ -503,7 +540,7 @@ fn enabling_shuffle_publishes_the_shuffled_upcoming_tracks() -> TestResult {
 
     engine.send(Command::EnableShuffle(SHUFFLE_SEED))?;
 
-    wait_for(&events, &upcoming(&shuffled))?;
+    wait_for(&events, &queue_changed(&[], &shuffled))?;
     Ok(())
 }
 

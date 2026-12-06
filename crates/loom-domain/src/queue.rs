@@ -92,6 +92,13 @@ impl PlaybackQueue {
             .filter_map(|&index| self.tracks.get(index))
     }
 
+    pub fn played(&self) -> impl Iterator<Item = &Track> {
+        self.order
+            .iter()
+            .take(self.cursor)
+            .filter_map(|&index| self.tracks.get(index))
+    }
+
     #[must_use]
     pub fn repeat_mode(&self) -> RepeatMode {
         self.repeat
@@ -295,6 +302,18 @@ pub(crate) mod tests {
 
         assert_eq!(upcoming_titles(&first), upcoming_titles(&second));
 
+        Ok(())
+    }
+
+    #[test]
+    fn played_lists_the_tracks_before_the_current_one_in_play_order()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = queue(4, 1)?;
+
+        queue.advance(Advance::Skip);
+
+        let played: Vec<&str> = queue.played().map(|track| track.title.as_str()).collect();
+        assert_eq!(played, vec!["track-0", "track-1"]);
         Ok(())
     }
 

@@ -3,6 +3,8 @@ use gpui_kit::{
     StatefulInteractiveElement, Window,
 };
 
+use crate::keymap::CloseWindow;
+
 use super::traffic_lights::{self, WindowButton};
 
 pub(in crate::app_shell::title_bar) const LEADING_INSET: f32 = 0.0;
@@ -13,7 +15,7 @@ pub(in crate::app_shell::title_bar) fn window_controls(window: &Window) -> AnyEl
         light.on_click(move |_, window, cx| {
             cx.stop_propagation();
             match button {
-                WindowButton::Close => window.remove_window(),
+                WindowButton::Close => window.dispatch_action(Box::new(CloseWindow), cx),
                 WindowButton::Minimize => window.minimize_window(),
                 WindowButton::Maximize => window.zoom_window(),
             }
