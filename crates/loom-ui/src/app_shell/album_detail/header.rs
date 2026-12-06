@@ -6,8 +6,6 @@ use gpui_kit::{
     StyledImage, TestSupportExt, div, img, px, svg,
 };
 
-use loom_domain::Favorite;
-
 use super::{AlbumPage, LoadedAlbum, SUMMARY_SEPARATOR, heart_icon};
 use crate::assets::IconName;
 use crate::theme::palette;
@@ -97,7 +95,7 @@ impl AlbumPage {
                             .child(album.title.clone()),
                     )
                     .child(self.render_info(album, cx))
-                    .child(Self::render_actions(album.favorite, cx)),
+                    .child(self.render_actions(album, cx)),
             )
     }
 
@@ -141,7 +139,8 @@ impl AlbumPage {
             .child(album.details.clone())
     }
 
-    fn render_actions(favorite: Favorite, cx: &Context<Self>) -> impl IntoElement {
+    fn render_actions(&self, album: &LoadedAlbum, cx: &Context<Self>) -> impl IntoElement {
+        let favorite = album.favorite;
         div()
             .pt(px(ACTIONS_TOP))
             .flex()
@@ -167,6 +166,7 @@ impl AlbumPage {
                     .icon(Icon::empty().path(heart_icon(favorite).path()))
                     .on_click(cx.listener(|page, _, _, cx| page.toggle_album_favorite(cx))),
             )
+            .children(self.render_add_to_playlist(&album.id))
     }
 }
 

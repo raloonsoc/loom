@@ -110,13 +110,17 @@ impl AppShell {
         else {
             return;
         };
-        let (library, covers, favorites, player) = (
+        let (library, covers, favorites, player, playlists) = (
             Arc::clone(&browser.library),
             browser.covers.clone(),
             browser.favorite_sync.clone(),
             browser.player_bar.clone(),
+            browser.playlists.clone(),
         );
-        let page = cx.new(|cx| AlbumPage::new(id, &library, covers, favorites, player, window, cx));
+        let page = cx.new(|cx| {
+            AlbumPage::new(id, &library, covers, favorites, player, window, cx)
+                .with_playlists(playlists)
+        });
         let observed = cx.observe(&page, |_, _, cx| cx.notify());
         let Screen::Library {
             content: LibraryContent::Ready(browser),

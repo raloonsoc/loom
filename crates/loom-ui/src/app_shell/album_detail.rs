@@ -11,12 +11,14 @@ use loom_domain::{AlbumDetail, AlbumId, CoverArtId, Favorite, Track};
 
 mod favorites;
 mod header;
+mod playlist_menu;
 mod title;
 mod tracks;
 
 use super::cover_cache::CoverCache;
 use super::favorite_sync::{FavoriteChanged, FavoriteSync};
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
+use super::playlists::Playlists;
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
 use favorites::heart_icon;
@@ -115,6 +117,7 @@ pub(super) struct AlbumPage {
     covers: Entity<CoverCache>,
     favorites: Entity<FavoriteSync>,
     player: Option<Entity<PlayerBar>>,
+    playlists: Option<Entity<Playlists>>,
     filter: Entity<InputState>,
     visible: Vec<usize>,
     now_playing: Option<NowPlaying>,
@@ -163,6 +166,7 @@ impl AlbumPage {
             covers,
             favorites,
             player,
+            playlists: None,
             filter,
             visible: Vec::new(),
             now_playing,
