@@ -6,7 +6,7 @@ use gpui_kit::{
     AnyElement, App, AppContext, Context, Div, Entity, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Subscription, Task, Window, div, px,
 };
-use loom_domain::{AlbumSort, MediaControlRequest, Server, Settings};
+use loom_domain::{MediaControlRequest, Server, Settings};
 
 use super::action_menu::{ActionMenu, MenuRequest, MenuServices};
 use super::album_detail::AlbumPage;
@@ -149,7 +149,7 @@ impl LibraryContent {
             &covers,
             player_bar.as_ref(),
             &action_menu,
-            settings.album_sort,
+            settings,
             window,
             cx,
         );
@@ -203,7 +203,7 @@ impl LibraryContent {
         covers: &Entity<CoverCache>,
         player_bar: Option<&Entity<PlayerBar>>,
         menu: &Entity<ActionMenu>,
-        sort: AlbumSort,
+        settings: Settings,
         window: &mut Window,
         cx: &mut Context<AppShell>,
     ) -> (Entity<AlbumGrid>, [Subscription; 2]) {
@@ -213,7 +213,7 @@ impl LibraryContent {
                 covers.clone(),
                 player_bar.cloned(),
                 menu.clone(),
-                sort,
+                settings,
                 cx,
             )
         });
