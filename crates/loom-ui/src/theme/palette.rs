@@ -51,3 +51,7 @@ pub(crate) fn selected_background() -> Rgba {
 pub(crate) fn hover_background() -> Rgba {
     rgb(0x00f1_f1f2)
 }
+
+pub(crate) fn playing_accent() -> Rgba {
+    rgb(0x005a_9e1a)
+}

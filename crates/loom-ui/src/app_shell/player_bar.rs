@@ -1,0 +1,504 @@
+use std::collections::HashMap;
+use std::hash::{BuildHasher, RandomState};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::time::Duration;
+
+mod view;
+
+use gpui_kit::component::slider::{SliderEvent, SliderState};
+use gpui_kit::{
+    AppContext, Context, Entity, EventEmitter, FontFeatures, Subscription, Task, Window,
+};
+use loom_audio::Command;
+use loom_domain::{
+    AlbumId, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, ShuffleMode, ShuffleSeed,
+    Track, TrackId, Volume,
+};
+
+use super::cover_cache::CoverCache;
+use crate::playback::{Playback, PlaybackControl};
+
+pub(super) const PREVIOUS_ID: &str = "player-previous";
+pub(super) const TOGGLE_ID: &str = "player-toggle";
+pub(super) const NEXT_ID: &str = "player-next";
+pub(super) const SHUFFLE_ID: &str = "player-shuffle";
+pub(super) const REPEAT_ID: &str = "player-repeat";
+pub(super) const PROGRESS_ID: &str = "player-progress";
+const TABULAR_FIGURES: &str = "tnum";
+
+pub(super) const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(16);
+const PROGRESS_RESOLUTION: f32 = 1_000.0;
+const MAX_VOLUME_PERCENT: u8 = 100;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct NowPlaying {
+    pub(super) album: AlbumId,
+    pub(super) state: PlaybackState,
+}
+
+pub(super) struct NowPlayingChanged(pub(super) Option<NowPlaying>);
+
+pub(super) struct PlayerBar {
+    control: Arc<dyn PlaybackControl>,
+    covers: Entity<CoverCache>,
+    tracks: HashMap<TrackId, Track>,
+    pub(super) now: Option<TrackId>,
+    pub(super) state: PlaybackState,
+    pub(super) position: Duration,
+    seeking: bool,
+    shuffle: ShuffleMode,
+    repeat: RepeatMode,
+    progress: Entity<SliderState>,
+    volume: Entity<SliderState>,
+    tabular: FontFeatures,
+    _events: Task<()>,
+    _subscriptions: [Subscription; 3],
+}
+
+impl EventEmitter<NowPlayingChanged> for PlayerBar {}
+
+impl PlayerBar {
+    pub(super) fn new(
+        playback: Playback,
+        covers: Entity<CoverCache>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let Playback { control, events } = playback;
+        let progress = cx.new(|_| {
+            SliderState::new()
+                .min(0.0)
+                .max(PROGRESS_RESOLUTION)
+                .step(1.0)
+        });
+        let volume = cx.new(|_| {
+            SliderState::new()
+                .min(0.0)
+                .max(f32::from(MAX_VOLUME_PERCENT))
+                .step(1.0)
+                .default_value(f32::from(Volume::default().percent()))
+        });
+        let subscriptions = [
+            cx.subscribe_in(&progress, window, |bar, _, event, _, cx| {
+                bar.on_progress_slider(event, cx);
+            }),
+            cx.subscribe(&volume, |bar, _, event: &SliderEvent, _| {
+                bar.on_volume_slider(event);
+            }),
+            cx.observe(&covers, |_, _, cx| cx.notify()),
+        ];
+
+        Self {
+            control,
+            covers,
+            tracks: HashMap::new(),
+            now: None,
+            state: PlaybackState::Stopped,
+            position: Duration::ZERO,
+            seeking: false,
+            shuffle: ShuffleMode::Off,
+            repeat: RepeatMode::Off,
+            progress,
+            volume,
+            tabular: FontFeatures(Arc::new(vec![(TABULAR_FIGURES.into(), 1)])),
+            _events: Self::listen(events, window, cx),
+            _subscriptions: subscriptions,
+        }
+    }
+
+    pub(super) fn play(&mut self, tracks: Vec<Track>, start: usize) {
+        let mut queue = match PlaybackQueue::new(tracks.clone(), start) {
+            Ok(queue) => queue,
+            Err(error) => {
+                tracing::warn!(%error, "could not build the playback queue");
+                return;
+            }
+        };
+        self.tracks = tracks
+            .into_iter()
+            .map(|track| (track.id.clone(), track))
+            .collect();
+        queue.set_repeat(self.repeat);
+        if self.shuffle == ShuffleMode::On {
+            queue.enable_shuffle(random_seed());
+        }
+        self.send(Command::Play(queue));
+    }
+
+    fn toggle_shuffle(&mut self, cx: &mut Context<Self>) {
+        let (shuffle, command) = match self.shuffle {
+            ShuffleMode::Off => (ShuffleMode::On, Command::EnableShuffle(random_seed())),
+            ShuffleMode::On => (ShuffleMode::Off, Command::DisableShuffle),
+        };
+        self.shuffle = shuffle;
+        self.send(command);
+        cx.notify();
+    }
+
+    fn cycle_repeat(&mut self, cx: &mut Context<Self>) {
+        self.repeat = match self.repeat {
+            RepeatMode::Off => RepeatMode::All,
+            RepeatMode::All => RepeatMode::One,
+            RepeatMode::One => RepeatMode::Off,
+        };
+        self.send(Command::SetRepeat(self.repeat));
+        cx.notify();
+    }
+
+    fn listen(events: Receiver<PlaybackEvent>, window: &Window, cx: &Context<Self>) -> Task<()> {
+        cx.spawn_in(window, async move |bar, cx| {
+            loop {
+                cx.background_executor().timer(EVENT_POLL_INTERVAL).await;
+                let (received, open) = drain(&events);
+                if received.is_empty() && open {
+                    continue;
+                }
+                let updated = bar.update_in(cx, |bar, window, cx| {
+                    let before = bar.now_playing();
+                    for event in received {
+                        bar.receive(event, window, cx);
+                    }
+                    let after = bar.now_playing();
+                    if after != before {
+                        cx.emit(NowPlayingChanged(after));
+                    }
+                    cx.notify();
+                });
+                if updated.is_err() || !open {
+                    return;
+                }
+            }
+        })
+    }
+
+    fn receive(&mut self, event: PlaybackEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            PlaybackEvent::TrackStarted(track) => {
+                self.now = Some(track);
+                self.show_position(Duration::ZERO, window, cx);
+            }
+            PlaybackEvent::StateChanged(state) => self.state = state,
+            PlaybackEvent::Progress { position } => self.show_position(position, window, cx),
+            PlaybackEvent::TrackFailed { track, reason } => {
+                tracing::warn!(%track, ?reason, "a track could not be played");
+            }
+            PlaybackEvent::QueueFinished => self.now = None,
+        }
+    }
+
+    fn show_position(&mut self, position: Duration, window: &mut Window, cx: &mut Context<Self>) {
+        self.position = position;
+        if self.seeking {
+            return;
+        }
+        let value = self.progress_value(position);
+        self.progress
+            .update(cx, |slider, cx| slider.set_value(value, window, cx));
+    }
+
+    fn on_progress_slider(&mut self, event: &SliderEvent, cx: &mut Context<Self>) {
+        match event {
+            SliderEvent::Change(_) => self.seeking = true,
+            SliderEvent::Release(value) => {
+                self.seeking = false;
+                let Some(target) = self.position_at(value.end()) else {
+                    return;
+                };
+                self.position = target;
+                self.send(Command::Seek(target));
+                cx.notify();
+            }
+        }
+    }
+
+    fn on_volume_slider(&self, event: &SliderEvent) {
+        let SliderEvent::Change(value) = event else {
+            return;
+        };
+        if let Some(volume) = volume_at(value.end()) {
+            self.send(Command::SetVolume(volume));
+        }
+    }
+
+    pub(super) fn now_playing(&self) -> Option<NowPlaying> {
+        let album = self.current()?.album_id.clone()?;
+        Some(NowPlaying {
+            album,
+            state: self.state,
+        })
+    }
+
+    pub(super) fn toggle(&self) {
+        self.send(match self.state {
+            PlaybackState::Playing | PlaybackState::Loading => Command::Pause,
+            PlaybackState::Paused | PlaybackState::Stopped => Command::Resume,
+        });
+    }
+
+    fn send(&self, command: Command) {
+        if let Err(error) = self.control.send(command) {
+            tracing::error!(%error, "the playback engine is not running");
+        }
+    }
+
+    fn current(&self) -> Option<&Track> {
+        self.now.as_ref().and_then(|id| self.tracks.get(id))
+    }
+
+    fn duration(&self) -> Option<Duration> {
+        self.current().and_then(|track| track.duration)
+    }
+
+    fn progress_value(&self, position: Duration) -> f32 {
+        self.duration()
+            .filter(|duration| !duration.is_zero())
+            .map_or(0.0, |duration| {
+                (position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0)
+                    * PROGRESS_RESOLUTION
+            })
+    }
+
+    fn position_at(&self, value: f32) -> Option<Duration> {
+        let duration = self.duration()?;
+        let fraction = (value / PROGRESS_RESOLUTION).clamp(0.0, 1.0);
+        Some(Duration::from_secs_f32(
+            (duration.as_secs_f32() * fraction).round(),
+        ))
+    }
+}
+
+fn drain(events: &Receiver<PlaybackEvent>) -> (Vec<PlaybackEvent>, bool) {
+    let mut received = Vec::new();
+    loop {
+        match events.try_recv() {
+            Ok(event) => received.push(event),
+            Err(TryRecvError::Empty) => return (received, true),
+            Err(TryRecvError::Disconnected) => return (received, false),
+        }
+    }
+}
+
+fn random_seed() -> ShuffleSeed {
+    ShuffleSeed(RandomState::new().hash_one(()))
+}
+
+fn volume_at(value: f32) -> Option<Volume> {
+    (0..=MAX_VOLUME_PERCENT)
+        .find(|percent| f32::from(*percent) >= value.round())
+        .and_then(|percent| Volume::try_from(percent).ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit as gpui;
+
+    use super::view::BAR_ID;
+    use gpui_kit::test::{TestEventExt, TestWindowExt};
+    use gpui_kit::{Entity, MouseButton, TestAppContext, point};
+
+    use super::*;
+    use crate::app_shell::Screen;
+    use crate::app_shell::album_detail::track_id;
+    use crate::app_shell::album_grid::NOW_PLAYING_TOGGLE_ID;
+    use crate::app_shell::library::LibraryContent;
+    use crate::app_shell::test_support::{OpenedAlbum, click, open_first_album};
+    use crate::app_shell::title_bar::BREADCRUMB_ROOT_ID;
+
+    const SLIDER_TRACK_ID: &str = "slider-bar-container";
+    const FIRST_TRACK: &str = "album-0-track-0";
+    const HALFWAY: f32 = 0.5;
+    const HALF_OF_THE_TRACK: Duration = Duration::from_secs(90);
+    const AFTER_THE_SEEK: Duration = Duration::from_secs(91);
+
+    fn player_bar(opened: &OpenedAlbum, cx: &TestAppContext) -> Option<Entity<PlayerBar>> {
+        cx.read(|cx| match &opened.shell.read(cx).screen {
+            Screen::Library {
+                content: LibraryContent::Ready(browser),
+                ..
+            } => browser.player_bar.clone(),
+            Screen::Library { .. } | Screen::Connect(_) => None,
+        })
+    }
+
+    fn deliver(opened: &OpenedAlbum, cx: &mut TestAppContext, events: Vec<PlaybackEvent>) {
+        for event in events {
+            opened.connector.emit(event);
+        }
+        cx.executor().advance_clock(EVENT_POLL_INTERVAL);
+        cx.run_until_parked();
+    }
+
+    fn start_first_track(cx: &mut TestAppContext) -> Option<(OpenedAlbum, Entity<PlayerBar>)> {
+        let opened = open_first_album(cx)?;
+        click(cx, opened.window, track_id(0))?;
+        deliver(
+            &opened,
+            cx,
+            vec![
+                PlaybackEvent::TrackStarted(TrackId::try_from(FIRST_TRACK).ok()?),
+                PlaybackEvent::StateChanged(PlaybackState::Playing),
+            ],
+        );
+        let bar = player_bar(&opened, cx)?;
+        Some((opened, bar))
+    }
+
+    fn position(bar: &Entity<PlayerBar>, cx: &TestAppContext) -> Duration {
+        cx.read(|cx| bar.read(cx).position)
+    }
+
+    fn last_command(opened: &OpenedAlbum) -> Option<Command> {
+        opened.connector.player.commands().pop()
+    }
+
+    #[gpui::test]
+    fn dragging_the_progress_bar_seeks_there_and_progress_continues_from_it(
+        cx: &mut TestAppContext,
+    ) {
+        let started = start_first_track(cx);
+        assert!(started.is_some(), "the first track starts");
+        let Some((opened, bar)) = started else { return };
+
+        let dragged = cx.update_window(opened.window, |_, window, cx| {
+            window.render_frame(cx);
+            let track = window.within(PROGRESS_ID).find(SLIDER_TRACK_ID).bounds();
+            let target = point(track.left() + track.size.width * HALFWAY, track.center().y);
+            window.pointer_down(target, MouseButton::Left, cx);
+            window.pointer_up(target, MouseButton::Left, cx);
+        });
+        assert!(dragged.is_ok(), "the progress bar can be dragged");
+        cx.run_until_parked();
+
+        assert_eq!(
+            last_command(&opened),
+            Some(Command::Seek(HALF_OF_THE_TRACK))
+        );
+        assert_eq!(position(&bar, cx), HALF_OF_THE_TRACK);
+
+        deliver(
+            &opened,
+            cx,
+            vec![PlaybackEvent::Progress {
+                position: AFTER_THE_SEEK,
+            }],
+        );
+
+        assert_eq!(position(&bar, cx), AFTER_THE_SEEK);
+    }
+
+    #[gpui::test]
+    fn the_play_button_pauses_and_resumes_with_the_engine_state(cx: &mut TestAppContext) {
+        let started = start_first_track(cx);
+        assert!(started.is_some(), "the first track starts");
+        let Some((opened, _bar)) = started else {
+            return;
+        };
+
+        assert!(click(cx, opened.window, TOGGLE_ID).is_some());
+        assert_eq!(last_command(&opened), Some(Command::Pause));
+
+        deliver(
+            &opened,
+            cx,
+            vec![PlaybackEvent::StateChanged(PlaybackState::Paused)],
+        );
+        assert!(click(cx, opened.window, TOGGLE_ID).is_some());
+
+        assert_eq!(last_command(&opened), Some(Command::Resume));
+    }
+
+    #[gpui::test]
+    fn previous_and_next_send_their_commands(cx: &mut TestAppContext) {
+        let started = start_first_track(cx);
+        assert!(started.is_some(), "the first track starts");
+        let Some((opened, _bar)) = started else {
+            return;
+        };
+
+        assert!(click(cx, opened.window, NEXT_ID).is_some());
+        assert_eq!(last_command(&opened), Some(Command::Next));
+        assert!(click(cx, opened.window, PREVIOUS_ID).is_some());
+
+        assert_eq!(last_command(&opened), Some(Command::Previous));
+    }
+
+    #[gpui::test]
+    fn shuffle_toggles_on_and_off(cx: &mut TestAppContext) {
+        let started = start_first_track(cx);
+        assert!(started.is_some(), "the first track starts");
+        let Some((opened, _bar)) = started else {
+            return;
+        };
+
+        assert!(click(cx, opened.window, SHUFFLE_ID).is_some());
+        assert!(matches!(
+            last_command(&opened),
+            Some(Command::EnableShuffle(_))
+        ));
+        assert!(click(cx, opened.window, SHUFFLE_ID).is_some());
+
+        assert_eq!(last_command(&opened), Some(Command::DisableShuffle));
+    }
+
+    #[gpui::test]
+    fn repeat_cycles_through_all_one_and_off(cx: &mut TestAppContext) {
+        let started = start_first_track(cx);
+        assert!(started.is_some(), "the first track starts");
+        let Some((opened, _bar)) = started else {
+            return;
+        };
+
+        let mut sent = Vec::new();
+        for _ in 0..3 {
+            assert!(click(cx, opened.window, REPEAT_ID).is_some());
+            sent.extend(last_command(&opened));
+        }
+
+        assert_eq!(
+            sent,
+            [RepeatMode::All, RepeatMode::One, RepeatMode::Off].map(Command::SetRepeat)
+        );
+    }
+
+    #[gpui::test]
+    fn the_playing_albums_card_toggles_playback(cx: &mut TestAppContext) {
+        let started = start_first_track(cx);
+        assert!(started.is_some(), "the first track starts");
+        let Some((opened, _bar)) = started else {
+            return;
+        };
+        assert!(click(cx, opened.window, BREADCRUMB_ROOT_ID).is_some());
+
+        assert!(click(cx, opened.window, NOW_PLAYING_TOGGLE_ID).is_some());
+
+        assert_eq!(last_command(&opened), Some(Command::Pause));
+        assert!(
+            opened.album_page(cx).is_none(),
+            "the toggle does not open the album"
+        );
+    }
+
+    #[gpui::test]
+    fn the_bar_is_hidden_until_a_track_starts(cx: &mut TestAppContext) {
+        let opened = open_first_album(cx);
+        assert!(opened.is_some(), "the album opens");
+        let Some(opened) = opened else { return };
+        let shown = |cx: &mut TestAppContext| {
+            cx.update_window(opened.window, |_, window, cx| {
+                window.render_frame(cx);
+                window.try_find(BAR_ID).is_some()
+            })
+            .unwrap_or(false)
+        };
+
+        assert!(!shown(cx));
+
+        let started = TrackId::try_from(FIRST_TRACK).map(PlaybackEvent::TrackStarted);
+        assert!(started.is_ok(), "the track id is valid");
+        click(cx, opened.window, track_id(0));
+        deliver(&opened, cx, started.into_iter().collect());
+
+        assert!(shown(cx));
+    }
+}

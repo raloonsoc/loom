@@ -6,7 +6,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use loom_domain::{Advance, PlaybackEvent, PlaybackQueue, PlaybackState, TrackFailure, TrackId};
+use loom_domain::{
+    Advance, PlaybackEvent, PlaybackQueue, PlaybackState, TrackFailure, TrackId, Volume,
+};
 
 use super::{
     Command, Generation, Message, Report, TrackSource,
@@ -56,6 +58,7 @@ pub(super) struct Worker<O> {
     current: Option<Current>,
     generation: Generation,
     failures: usize,
+    volume: Volume,
 }
 
 impl<O: AudioOutput> Worker<O> {
@@ -78,6 +81,7 @@ impl<O: AudioOutput> Worker<O> {
             state: State::default(),
             current: None,
             generation: Generation::default(),
+            volume: Volume::default(),
             failures: 0,
         }
     }
@@ -125,6 +129,14 @@ impl<O: AudioOutput> Worker<O> {
             Command::SetRepeat(repeat) => self.queue.set_repeat(repeat),
             Command::EnableShuffle(seed) => self.queue.enable_shuffle(seed),
             Command::DisableShuffle => self.queue.disable_shuffle(),
+            Command::SetVolume(volume) => self.set_volume(volume),
+        }
+    }
+
+    fn set_volume(&mut self, volume: Volume) {
+        self.volume = volume;
+        if let Some(current) = &self.current {
+            current.transport.set_volume(volume);
         }
     }
 
@@ -211,6 +223,7 @@ impl<O: AudioOutput> Worker<O> {
         let format = self.output.format();
         let (producer, consumer, transport) = sample_ring(format, RING_DURATION);
         transport.set_gate(self.state.gate());
+        transport.set_volume(self.volume);
         self.current = Some(Current {
             track: track.id.clone(),
             generation: self.generation,

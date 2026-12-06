@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::error::Error;
 use std::num::NonZeroU32;
+use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use gpui_kit::test::TestWindowExt;
@@ -9,8 +10,8 @@ use std::time::Duration;
 
 use loom_audio::{Command, EngineError};
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, CoverArtId, Credentials, Server, ServerId, ServerUrl, Track,
-    TrackId,
+    Album, AlbumDetail, AlbumId, CoverArtId, Credentials, PlaybackEvent, Server, ServerId,
+    ServerUrl, Track, TrackId,
 };
 use loom_subsonic::{Page, SubsonicError};
 
@@ -20,7 +21,7 @@ use super::library::LibraryContent;
 use super::{AppShell, Screen};
 use crate::keymap::bind_keys;
 use crate::music_library::MusicLibrary;
-use crate::playback::PlaybackControl;
+use crate::playback::{Playback, PlaybackControl};
 use crate::server_connector::{ConnectError, ServerConnector, Session};
 
 pub(super) const VALID_URL: &str = "https://music.example.com";
@@ -169,6 +170,7 @@ pub(super) struct FakeConnector {
     attempts: Mutex<Vec<ServerUrl>>,
     pub(super) library: Arc<FakeLibrary>,
     pub(super) player: Arc<FakePlayer>,
+    engine_events: Mutex<Option<Sender<PlaybackEvent>>>,
 }
 
 impl FakeConnector {
@@ -177,14 +179,33 @@ impl FakeConnector {
             attempts: Mutex::default(),
             library: Arc::new(library),
             player: Arc::default(),
+            engine_events: Mutex::default(),
         }
     }
 
+    pub(super) fn emit(&self, event: PlaybackEvent) {
+        let sent = self
+            .engine_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|events| events.send(event));
+        assert!(matches!(sent, Some(Ok(()))), "the player bar is listening");
+    }
+
     fn session(&self, server: Server) -> Session {
+        let (sender, events) = mpsc::channel();
+        *self
+            .engine_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(sender);
         Session {
             server,
             library: Arc::clone(&self.library) as Arc<dyn MusicLibrary>,
-            player: Some(Arc::clone(&self.player) as Arc<dyn PlaybackControl>),
+            playback: Some(Playback {
+                control: Arc::clone(&self.player) as Arc<dyn PlaybackControl>,
+                events,
+            }),
         }
     }
 

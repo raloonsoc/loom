@@ -91,8 +91,12 @@ impl SampleConsumer {
     fn pop_into<T: Sample + FromSample<f32>>(&mut self, output: &mut [T]) -> usize {
         let available = self.inner.occupied_len().min(output.len());
         let whole_samples = available - available % self.channels;
+        let gain = self.transport.gain();
         for slot in output.iter_mut().take(whole_samples) {
-            *slot = self.inner.try_pop().map_or(T::EQUILIBRIUM, T::from_sample);
+            *slot = self
+                .inner
+                .try_pop()
+                .map_or(T::EQUILIBRIUM, |sample| T::from_sample(sample * gain));
         }
         let frames = whole_samples / self.channels;
         self.transport
@@ -109,6 +113,8 @@ mod tests {
     };
 
     use std::sync::Arc;
+
+    use loom_domain::Volume;
 
     use super::{Delivery, SampleConsumer, SampleProducer, sample_ring};
     use crate::{
@@ -240,5 +246,30 @@ mod tests {
         drop(consumer);
 
         assert!(producer.is_abandoned());
+    }
+
+    #[test]
+    fn plays_samples_unchanged_at_full_volume() {
+        let (mut producer, mut consumer, _) = open_ring();
+        assert_eq!(producer.push_all(&[0.5, -0.5]), Delivery::Delivered);
+        let mut output = [0.0_f32; 2];
+
+        consumer.fill(&mut output);
+
+        assert_eq!(output, [0.5, -0.5]);
+    }
+
+    #[test]
+    fn scales_samples_by_the_volume() {
+        let (mut producer, mut consumer, transport) = open_ring();
+        let half = Volume::try_from(50);
+        assert!(half.is_ok(), "fifty percent is a valid volume");
+        transport.set_volume(half.unwrap_or_default());
+        assert_eq!(producer.push_all(&[0.5, -0.5]), Delivery::Delivered);
+        let mut output = [0.0_f32; 2];
+
+        consumer.fill(&mut output);
+
+        assert_eq!(output, [0.25, -0.25]);
     }
 }

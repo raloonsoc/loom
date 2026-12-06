@@ -1,4 +1,6 @@
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+
+use loom_domain::Volume;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Gate {
@@ -6,14 +8,34 @@ pub(crate) enum Gate {
     Closed,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Transport {
     open: AtomicBool,
     frames_played: AtomicU64,
     drained: AtomicBool,
+    gain: AtomicU32,
+}
+
+impl Default for Transport {
+    fn default() -> Self {
+        Self {
+            open: AtomicBool::default(),
+            frames_played: AtomicU64::default(),
+            drained: AtomicBool::default(),
+            gain: AtomicU32::new(Volume::FULL.gain().to_bits()),
+        }
+    }
 }
 
 impl Transport {
+    pub(crate) fn set_volume(&self, volume: Volume) {
+        self.gain.store(volume.gain().to_bits(), Ordering::Relaxed);
+    }
+
+    pub(super) fn gain(&self) -> f32 {
+        f32::from_bits(self.gain.load(Ordering::Relaxed))
+    }
+
     pub(crate) fn set_gate(&self, gate: Gate) {
         self.open.store(gate == Gate::Open, Ordering::Relaxed);
     }

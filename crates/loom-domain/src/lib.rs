@@ -7,6 +7,7 @@ mod playback;
 mod queue;
 mod server;
 mod server_url;
+mod volume;
 
 pub use authenticated_url::AuthenticatedUrl;
 pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtension};
@@ -20,3 +21,4 @@ pub use queue::{
 };
 pub use server::Server;
 pub use server_url::{ServerUrl, ServerUrlError};
+pub use volume::{Volume, VolumeError};
