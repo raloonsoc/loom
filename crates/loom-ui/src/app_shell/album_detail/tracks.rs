@@ -1,0 +1,170 @@
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, TestSupportExt, div, px, svg,
+};
+
+use super::{AlbumPage, LoadedAlbum, TrackRow};
+use crate::app_shell::playing_mark::render_playing_mark;
+use crate::assets::IconName;
+use crate::theme::palette;
+
+const TRACK_ID_PREFIX: &str = "album-track";
+const ROW_GROUP: &str = "album-track-row";
+const NUMBER_HEADER: &str = "#";
+const TITLE_HEADER: &str = "TITLE";
+
+const ROW_HEIGHT: f32 = 42.0;
+const ROW_PADDING_X: f32 = 16.0;
+const ROW_RADIUS: f32 = 8.0;
+const NUMBER_WIDTH: f32 = 32.0;
+const ROW_TEXT_SIZE: f32 = 14.0;
+const HEADER_TEXT_SIZE: f32 = 11.0;
+const CLOCK_SIZE: f32 = 13.0;
+const ROW_PLAY_ICON_SIZE: f32 = 11.0;
+const FEATURING_GAP: f32 = 6.0;
+const HIDDEN: f32 = 0.0;
+const SHOWN: f32 = 1.0;
+
+pub(in crate::app_shell) fn track_id(position: usize) -> (&'static str, usize) {
+    (TRACK_ID_PREFIX, position)
+}
+
+impl AlbumPage {
+    pub(super) fn render_tracks(
+        &self,
+        album: &LoadedAlbum,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .h(px(ROW_HEIGHT))
+                    .px(px(ROW_PADDING_X))
+                    .flex()
+                    .items_center()
+                    .border_b_1()
+                    .border_color(palette(cx).border)
+                    .text_size(px(HEADER_TEXT_SIZE))
+                    .text_color(palette(cx).muted_text)
+                    .child(div().w(px(NUMBER_WIDTH)).child(NUMBER_HEADER))
+                    .child(div().flex_1().child(TITLE_HEADER))
+                    .child(
+                        svg()
+                            .path(IconName::Clock.path())
+                            .size(px(CLOCK_SIZE))
+                            .text_color(palette(cx).muted_text),
+                    ),
+            )
+            .children(
+                self.visible
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(position, &index)| {
+                        let row = album.rows.get(index)?;
+                        Some(self.render_row(position, index, row, cx))
+                    }),
+            )
+    }
+
+    fn render_row(
+        &self,
+        position: usize,
+        index: usize,
+        row: &TrackRow,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let playing = self.is_playing(index);
+        div()
+            .id(track_id(position))
+            .test_support()
+            .group(ROW_GROUP)
+            .h(px(ROW_HEIGHT))
+            .px(px(ROW_PADDING_X))
+            .flex()
+            .items_center()
+            .rounded(px(ROW_RADIUS))
+            .text_size(px(ROW_TEXT_SIZE))
+            .cursor_pointer()
+            .map(|element| {
+                if playing {
+                    element.bg(palette(cx).positive_surface)
+                } else {
+                    element.hover(|style| style.bg(palette(cx).hover_background))
+                }
+            })
+            .on_click(cx.listener(move |page, _, _, cx| page.play_from(index, cx)))
+            .child(self.render_number(row, playing, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(FEATURING_GAP))
+                    .child(
+                        div()
+                            .flex_none()
+                            .max_w_full()
+                            .truncate()
+                            .when(playing, |title| {
+                                title.text_color(palette(cx).playing_accent)
+                            })
+                            .child(row.title.clone()),
+                    )
+                    .when_some(row.featuring.clone(), |line, featuring| {
+                        line.child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_color(palette(cx).muted_text)
+                                .child(featuring),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .text_color(palette(cx).muted_text)
+                    .font_features(self.tabular.clone())
+                    .child(row.duration.clone()),
+            )
+            .into_any_element()
+    }
+
+    fn render_number(&self, row: &TrackRow, playing: bool, cx: &Context<Self>) -> AnyElement {
+        let cell = div()
+            .relative()
+            .w(px(NUMBER_WIDTH))
+            .flex_none()
+            .flex()
+            .items_center();
+        if let Some(now) = self.now_playing.as_ref().filter(|_| playing) {
+            return cell
+                .child(render_playing_mark(now.state, cx))
+                .into_any_element();
+        }
+        cell.child(
+            div()
+                .text_color(palette(cx).muted_text)
+                .font_features(self.tabular.clone())
+                .group_hover(ROW_GROUP, |style| style.opacity(HIDDEN))
+                .child(row.number.clone()),
+        )
+        .child(
+            div()
+                .absolute()
+                .left_0()
+                .opacity(HIDDEN)
+                .group_hover(ROW_GROUP, |style| style.opacity(SHOWN))
+                .child(
+                    svg()
+                        .path(IconName::Play.path())
+                        .size(px(ROW_PLAY_ICON_SIZE))
+                        .text_color(palette(cx).text),
+                ),
+        )
+        .into_any_element()
+    }
+}

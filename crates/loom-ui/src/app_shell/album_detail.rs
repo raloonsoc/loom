@@ -1,28 +1,32 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    AnyElement, App, AppContext, Context, Entity, FontFeatures, FontWeight, InteractiveElement,
-    IntoElement, ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement,
-    Styled, StyledImage, Subscription, Task, TestSupportExt, Window, div, img, px, svg,
+    AnyElement, App, AppContext, Context, Entity, FontFeatures, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
+    Window, div, px,
 };
 use loom_domain::{AlbumDetail, AlbumId, CoverArtId, Track};
 
+mod header;
+mod title;
+mod tracks;
+
 use super::cover_cache::CoverCache;
-use super::player_bar::PlayerBar;
-use crate::assets::IconName;
+use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
+use title::split_featuring;
+#[cfg(test)]
+pub(super) use tracks::track_id;
 
-const PLAY_ID: &str = "album-play";
-const TRACK_ID_PREFIX: &str = "album-track";
-const EYEBROW: &str = "ALBUM";
-const PLAY_LABEL: &str = "Play";
+pub(super) const FILTER_ID: &str = "album-filter";
+const PAGE_ID: &str = "album-page";
+const FILTER_PLACEHOLDER: &str = "Filter songs";
+const FEATURING_PREFIX: &str = "feat.";
 const LOADING_LABEL: &str = "Loading album…";
 const FAILED_LABEL: &str = "Couldn't load this album from the server.";
-const NUMBER_HEADER: &str = "#";
-const TITLE_HEADER: &str = "TITLE";
 const SUMMARY_SEPARATOR: &str = " · ";
 const SONG_SINGULAR: &str = "song";
 const SONG_PLURAL: &str = "songs";
@@ -31,32 +35,21 @@ const TABULAR_FIGURES: &str = "tnum";
 const SECONDS_PER_MINUTE: u64 = 60;
 
 const PAGE_PADDING: f32 = 40.0;
-const HEADER_GAP: f32 = 28.0;
-const HEADER_BOTTOM: f32 = 32.0;
-const COVER_SIZE: f32 = 196.0;
-const COVER_RADIUS: f32 = 10.0;
-const PLACEHOLDER_ICON_SIZE: f32 = 40.0;
-const EYEBROW_SIZE: f32 = 11.0;
-const TITLE_SIZE: f32 = 40.0;
-const SUMMARY_SIZE: f32 = 15.0;
-const INFO_GAP: f32 = 8.0;
-const ACTIONS_TOP: f32 = 12.0;
-const ROW_HEIGHT: f32 = 42.0;
-const ROW_PADDING_X: f32 = 16.0;
-const ROW_RADIUS: f32 = 8.0;
-const NUMBER_WIDTH: f32 = 32.0;
-const ROW_TEXT_SIZE: f32 = 14.0;
-const HEADER_TEXT_SIZE: f32 = 11.0;
+const PAGE_BOTTOM_PADDING: f32 = 120.0;
+const STATUS_SIZE: f32 = 15.0;
 
 struct TrackRow {
     number: SharedString,
     title: SharedString,
+    featuring: Option<SharedString>,
     duration: SharedString,
+    search: String,
 }
 
 struct LoadedAlbum {
     title: SharedString,
-    summary: SharedString,
+    artist: Option<SharedString>,
+    details: SharedString,
     cover_art: Option<CoverArtId>,
     tracks: Vec<Track>,
     rows: Vec<TrackRow>,
@@ -68,22 +61,29 @@ impl From<AlbumDetail> for LoadedAlbum {
             .tracks
             .iter()
             .enumerate()
-            .map(|(index, track)| TrackRow {
-                number: track
-                    .track_number
-                    .map_or_else(|| (index + 1).to_string(), |number| number.to_string())
-                    .into(),
-                title: track.title.clone().into(),
-                duration: track
-                    .duration
-                    .map_or_else(String::new, format_duration)
-                    .into(),
+            .map(|(index, track)| {
+                let (title, featuring) = split_featuring(&track.title);
+                TrackRow {
+                    number: track
+                        .track_number
+                        .map_or_else(|| (index + 1).to_string(), |number| number.to_string())
+                        .into(),
+                    title: title.to_owned().into(),
+                    featuring: featuring
+                        .map(|artists| format!("{FEATURING_PREFIX} {artists}").into()),
+                    duration: track
+                        .duration
+                        .map_or_else(String::new, format_duration)
+                        .into(),
+                    search: track.title.to_lowercase(),
+                }
             })
             .collect();
 
         Self {
             title: detail.album.name.clone().into(),
-            summary: summary(&detail).into(),
+            artist: detail.album.artist.clone().map(SharedString::from),
+            details: details(&detail).into(),
             cover_art: detail.album.cover_art,
             tracks: detail.tracks,
             rows,
@@ -101,13 +101,12 @@ pub(super) struct AlbumPage {
     state: AlbumState,
     covers: Entity<CoverCache>,
     player: Option<Entity<PlayerBar>>,
+    filter: Entity<InputState>,
+    visible: Vec<usize>,
+    now_playing: Option<NowPlaying>,
     tabular: FontFeatures,
     _loading: Task<()>,
-    _covers_changed: Subscription,
-}
-
-pub(super) fn track_id(index: usize) -> (&'static str, usize) {
-    (TRACK_ID_PREFIX, index)
+    _subscriptions: Vec<Subscription>,
 }
 
 impl AlbumPage {
@@ -116,6 +115,7 @@ impl AlbumPage {
         library: Arc<dyn MusicLibrary>,
         covers: Entity<CoverCache>,
         player: Option<Entity<PlayerBar>>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let loading = cx.spawn(async move |page, cx| {
@@ -130,22 +130,42 @@ impl AlbumPage {
             if page
                 .update(cx, |page, cx| {
                     page.state = state;
-                    cx.notify();
+                    page.refresh_visible(cx);
                 })
                 .is_err()
             {
                 tracing::debug!("the album page closed before the album loaded");
             }
         });
-        let covers_changed = cx.observe(&covers, |_, _, cx| cx.notify());
+        let filter = cx.new(|cx| InputState::new(window, cx).placeholder(FILTER_PLACEHOLDER));
+        let mut subscriptions = vec![
+            cx.observe(&covers, |_, _, cx| cx.notify()),
+            cx.subscribe(&filter, |page, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    page.refresh_visible(cx);
+                }
+            }),
+        ];
+        subscriptions.extend(player.as_ref().map(|player| {
+            cx.subscribe(player, |page, _, NowPlayingChanged(now), cx| {
+                page.now_playing.clone_from(now);
+                cx.notify();
+            })
+        }));
+        let now_playing = player
+            .as_ref()
+            .and_then(|player| player.read(cx).now_playing());
 
         Self {
             state: AlbumState::Loading,
             covers,
             player,
+            filter,
+            visible: Vec::new(),
+            now_playing,
             tabular: FontFeatures(Arc::new(vec![(TABULAR_FIGURES.into(), 1)])),
             _loading: loading,
-            _covers_changed: covers_changed,
+            _subscriptions: subscriptions,
         }
     }
 
@@ -156,12 +176,43 @@ impl AlbumPage {
         }
     }
 
+    pub(super) fn filter(&self) -> Option<&Entity<InputState>> {
+        matches!(self.state, AlbumState::Ready(_)).then_some(&self.filter)
+    }
+
     #[cfg(test)]
     pub(super) fn track_count(&self) -> usize {
         match &self.state {
             AlbumState::Ready(album) => album.tracks.len(),
             AlbumState::Loading | AlbumState::Failed => 0,
         }
+    }
+
+    fn is_playing(&self, index: usize) -> bool {
+        let AlbumState::Ready(album) = &self.state else {
+            return false;
+        };
+        self.now_playing.as_ref().is_some_and(|now| {
+            album
+                .tracks
+                .get(index)
+                .is_some_and(|track| track.id == now.track)
+        })
+    }
+
+    fn refresh_visible(&mut self, cx: &mut Context<Self>) {
+        let AlbumState::Ready(album) = &self.state else {
+            return;
+        };
+        let query = self.filter.read(cx).value().trim().to_lowercase();
+        self.visible = album
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.search.contains(&query))
+            .map(|(index, _)| index)
+            .collect();
+        cx.notify();
     }
 
     fn play_from(&self, index: usize, cx: &mut Context<Self>) {
@@ -176,131 +227,21 @@ impl AlbumPage {
         player.update(cx, |player, _| player.play(tracks, index));
     }
 
-    fn render_header(&self, album: &LoadedAlbum, cx: &mut Context<Self>) -> impl IntoElement {
-        let cover = album
-            .cover_art
-            .as_ref()
-            .and_then(|id| self.covers.update(cx, |covers, cx| covers.cover(id, cx)));
-
-        div()
-            .flex()
-            .items_end()
-            .gap(px(HEADER_GAP))
-            .pb(px(HEADER_BOTTOM))
-            .child(
-                div()
-                    .size(px(COVER_SIZE))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(COVER_RADIUS))
-                    .overflow_hidden()
-                    .shadow_lg()
-                    .bg(palette(cx).icon_surface)
-                    .child(match cover {
-                        Some(image) => img(image)
-                            .size_full()
-                            .rounded(px(COVER_RADIUS))
-                            .object_fit(ObjectFit::Cover)
-                            .into_any_element(),
-                        None => svg()
-                            .path(IconName::Album.path())
-                            .size(px(PLACEHOLDER_ICON_SIZE))
-                            .text_color(palette(cx).muted_text)
-                            .into_any_element(),
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(INFO_GAP))
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_size(px(EYEBROW_SIZE))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(palette(cx).muted_text)
-                            .child(EYEBROW),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(TITLE_SIZE))
-                            .font_weight(FontWeight::BOLD)
-                            .truncate()
-                            .child(album.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(SUMMARY_SIZE))
-                            .text_color(palette(cx).muted_text)
-                            .child(album.summary.clone()),
-                    )
-                    .child(
-                        div().pt(px(ACTIONS_TOP)).child(
-                            Button::new(PLAY_ID)
-                                .primary()
-                                .icon(
-                                    gpui_kit::component::Icon::empty().path(IconName::Play.path()),
-                                )
-                                .label(PLAY_LABEL)
-                                .on_click(cx.listener(|page, _, _, cx| page.play_from(0, cx))),
-                        ),
-                    ),
-            )
-    }
-
-    fn render_tracks(&self, album: &LoadedAlbum, cx: &Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .h(px(ROW_HEIGHT))
-                    .px(px(ROW_PADDING_X))
-                    .flex()
-                    .items_center()
-                    .border_b_1()
-                    .border_color(palette(cx).border)
-                    .text_size(px(HEADER_TEXT_SIZE))
-                    .text_color(palette(cx).muted_text)
-                    .child(div().w(px(NUMBER_WIDTH)).child(NUMBER_HEADER))
-                    .child(div().flex_1().child(TITLE_HEADER)),
-            )
-            .children(album.rows.iter().enumerate().map(|(index, row)| {
-                div()
-                    .id(track_id(index))
-                    .test_support()
-                    .h(px(ROW_HEIGHT))
-                    .px(px(ROW_PADDING_X))
-                    .flex()
-                    .items_center()
-                    .rounded(px(ROW_RADIUS))
-                    .text_size(px(ROW_TEXT_SIZE))
-                    .cursor_pointer()
-                    .hover(|style| style.bg(palette(cx).hover_background))
-                    .on_click(cx.listener(move |page, _, _, cx| page.play_from(index, cx)))
-                    .child(
-                        div()
-                            .w(px(NUMBER_WIDTH))
-                            .text_color(palette(cx).muted_text)
-                            .font_features(self.tabular.clone())
-                            .child(row.number.clone()),
-                    )
-                    .child(div().flex_1().truncate().child(row.title.clone()))
-                    .child(
-                        div()
-                            .text_color(palette(cx).muted_text)
-                            .font_features(self.tabular.clone())
-                            .child(row.duration.clone()),
-                    )
-            }))
+    fn shuffle(&self, cx: &mut Context<Self>) {
+        let AlbumState::Ready(album) = &self.state else {
+            return;
+        };
+        let Some(player) = &self.player else {
+            tracing::warn!("playback is unavailable");
+            return;
+        };
+        let tracks = album.tracks.clone();
+        player.update(cx, |player, cx| player.play_shuffled(tracks, cx));
     }
 
     fn render_status(message: &'static str, cx: &App) -> AnyElement {
         div()
-            .text_size(px(SUMMARY_SIZE))
+            .text_size(px(STATUS_SIZE))
             .text_color(palette(cx).muted_text)
             .child(message)
             .into_any_element()
@@ -321,10 +262,11 @@ impl Render for AlbumPage {
         };
 
         div()
-            .id("album-page")
+            .id(PAGE_ID)
             .size_full()
             .overflow_y_scroll()
             .p(px(PAGE_PADDING))
+            .pb(px(PAGE_BOTTOM_PADDING))
             .bg(palette(cx).surface)
             .child(body)
     }
@@ -339,7 +281,7 @@ pub(super) fn format_duration(duration: Duration) -> String {
     )
 }
 
-fn summary(detail: &AlbumDetail) -> String {
+fn details(detail: &AlbumDetail) -> String {
     let songs = detail.tracks.len();
     let noun = if songs == 1 {
         SONG_SINGULAR
@@ -357,10 +299,9 @@ fn summary(detail: &AlbumDetail) -> String {
 
     detail
         .album
-        .artist
-        .iter()
-        .cloned()
-        .chain(detail.album.year.map(|year| year.to_string()))
+        .year
+        .map(|year| year.to_string())
+        .into_iter()
         .chain([counts])
         .collect::<Vec<_>>()
         .join(SUMMARY_SEPARATOR)
@@ -373,11 +314,136 @@ mod tests {
     use loom_audio::Command;
     use loom_domain::{AlbumId, PlaybackQueue};
 
+    use gpui_kit::test::TestWindowExt;
+    use loom_domain::{PlaybackEvent, PlaybackState, ShuffleMode, TrackId};
+
+    use super::header::{PLAY_ID, SHUFFLE_ID};
     use super::*;
-    use crate::app_shell::test_support::{FakeLibrary, TRACKS_PER_ALBUM, click, open_first_album};
+    use crate::app_shell::player_bar::EVENT_POLL_INTERVAL;
+    use crate::app_shell::test_support::{
+        FEATURED_ARTIST, FEATURING_TRACK, FakeLibrary, OpenedAlbum, TRACKS_PER_ALBUM, click,
+        open_first_album,
+    };
 
     const FIRST_ALBUM: &str = "album-0";
     const THIRD_TRACK: usize = 2;
+    const LAST_TRACK: usize = TRACKS_PER_ALBUM - 1;
+    const LAST_TRACK_QUERY: &str = "track 4";
+
+    fn page(opened: &OpenedAlbum, cx: &TestAppContext) -> Option<Entity<AlbumPage>> {
+        opened.album_page(cx)
+    }
+
+    fn type_filter(opened: &OpenedAlbum, cx: &mut TestAppContext, text: &str) -> bool {
+        let typed = cx.update_window(opened.window, |_, window, cx| {
+            window.render_frame(cx);
+            window.click(FILTER_ID, cx);
+            window.input(text, cx);
+        });
+        cx.run_until_parked();
+        typed.is_ok()
+    }
+
+    fn last_play(opened: &OpenedAlbum) -> Option<PlaybackQueue> {
+        opened
+            .connector
+            .player
+            .commands()
+            .into_iter()
+            .rev()
+            .find_map(|command| match command {
+                Command::Play(queue) => Some(queue),
+                _ => None,
+            })
+    }
+
+    #[gpui::test]
+    fn featuring_artists_show_apart_from_the_title(cx: &mut TestAppContext) {
+        let opened = open_first_album(cx);
+        assert!(opened.is_some(), "the album opens");
+        let Some(page) = opened.and_then(|opened| page(&opened, cx)) else {
+            return;
+        };
+
+        let row = cx.read(|cx| match &page.read(cx).state {
+            AlbumState::Ready(album) => album
+                .rows
+                .get(FEATURING_TRACK)
+                .map(|row| (row.title.clone(), row.featuring.clone())),
+            AlbumState::Loading | AlbumState::Failed => None,
+        });
+
+        assert_eq!(
+            row,
+            Some((
+                SharedString::from(format!("Track {FEATURING_TRACK}")),
+                Some(SharedString::from(format!("feat. {FEATURED_ARTIST}")))
+            ))
+        );
+    }
+
+    #[gpui::test]
+    fn only_the_playing_track_is_highlighted(cx: &mut TestAppContext) {
+        let opened = open_first_album(cx);
+        assert!(opened.is_some(), "the album opens");
+        let Some(opened) = opened else { return };
+        assert!(click(cx, opened.window, track_id(THIRD_TRACK)).is_some());
+        let started = TrackId::try_from(format!("{FIRST_ALBUM}-track-{THIRD_TRACK}"));
+        assert!(started.is_ok(), "the track id is valid");
+        for event in started
+            .into_iter()
+            .map(PlaybackEvent::TrackStarted)
+            .chain([PlaybackEvent::StateChanged(PlaybackState::Playing)])
+        {
+            opened.connector.emit(event);
+        }
+        cx.executor().advance_clock(EVENT_POLL_INTERVAL);
+        cx.run_until_parked();
+
+        let highlighted = page(&opened, cx).map(|page| {
+            cx.read(|cx| {
+                (0..TRACKS_PER_ALBUM)
+                    .filter(|&index| page.read(cx).is_playing(index))
+                    .collect::<Vec<_>>()
+            })
+        });
+
+        assert_eq!(highlighted, Some(vec![THIRD_TRACK]));
+    }
+
+    #[gpui::test]
+    fn filtering_keeps_matching_tracks_and_plays_the_clicked_one(cx: &mut TestAppContext) {
+        let opened = open_first_album(cx);
+        assert!(opened.is_some(), "the album opens");
+        let Some(opened) = opened else { return };
+
+        assert!(type_filter(&opened, cx, LAST_TRACK_QUERY));
+        let visible = page(&opened, cx).map(|page| cx.read(|cx| page.read(cx).visible.clone()));
+        assert_eq!(visible, Some(vec![LAST_TRACK]));
+
+        assert!(click(cx, opened.window, track_id(0)).is_some());
+
+        assert_eq!(last_play(&opened), expected_queue(LAST_TRACK));
+    }
+
+    #[gpui::test]
+    fn shuffle_plays_the_album_with_shuffle_on(cx: &mut TestAppContext) {
+        let opened = open_first_album(cx);
+        assert!(opened.is_some(), "the album opens");
+        let Some(opened) = opened else { return };
+
+        assert!(click(cx, opened.window, SHUFFLE_ID).is_some());
+
+        let queue = last_play(&opened);
+        assert_eq!(
+            queue.as_ref().map(PlaybackQueue::shuffle_mode),
+            Some(ShuffleMode::On)
+        );
+        assert_eq!(
+            queue.map(|queue| queue.upcoming().count() + 1),
+            Some(TRACKS_PER_ALBUM)
+        );
+    }
 
     fn expected_queue(start: usize) -> Option<PlaybackQueue> {
         let album = AlbumId::try_from(FIRST_ALBUM).ok()?;

@@ -35,6 +35,8 @@ const SERVER_ID: &str = "server-1";
 const DEFAULT_ALBUM_COUNT: usize = 3;
 pub(super) const TRACKS_PER_ALBUM: usize = 5;
 pub(super) const FIRST_ALBUM_TITLE: &str = "Album 00000";
+pub(super) const FEATURING_TRACK: usize = 1;
+pub(super) const FEATURED_ARTIST: &str = "Guest";
 const TRACK_SECONDS: u64 = 180;
 const ONE_PIXEL_PNG: &[u8] = &[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
@@ -69,7 +71,11 @@ impl FakeLibrary {
             .map(|number| {
                 Ok(Track {
                     id: TrackId::try_from(format!("{album}-track-{number}"))?,
-                    title: format!("Track {number}"),
+                    title: if number == FEATURING_TRACK {
+                        format!("Track {number} (Feat. {FEATURED_ARTIST})")
+                    } else {
+                        format!("Track {number}")
+                    },
                     album: None,
                     album_id: Some(album.clone()),
                     artist: None,
