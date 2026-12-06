@@ -2,16 +2,16 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext, ElementId, Entity, TestAppContext, WindowOptions};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use loom_audio::{Command, EngineError};
-use loom_cache::{CacheError, CoverArtStore};
+use loom_cache::{CacheError, CoverArtStore, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumSort, Artist, ArtistDetail, ArtistId, CoverArtId,
     Credentials, Favorite, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist,
@@ -19,7 +19,9 @@ use loom_domain::{
     Settings, Submission, Track, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
-use loom_subsonic::{ErrorCode, Page, PlaylistChanges, SearchPages, StarTarget, SubsonicError};
+use loom_subsonic::{
+    ErrorCode, Page, PlaylistChanges, RequestError, SearchPages, StarTarget, SubsonicError,
+};
 
 use super::album_detail::AlbumPage;
 use super::album_grid::card_id;
@@ -28,6 +30,7 @@ use super::{AppShell, Screen, Startup};
 use crate::keymap::bind_keys;
 use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
+use crate::scrobble_backlog::ScrobbleBacklog;
 use crate::server_connector::{ConnectError, ServerConnector, Session};
 use crate::settings_store::SettingsStore;
 use crate::system_media::{MediaSessionPort, SystemMedia};
@@ -84,6 +87,7 @@ pub(super) struct FakeLibrary {
     album_requests: Mutex<Vec<AlbumSort>>,
     playlists: Mutex<Vec<PlaylistDetail>>,
     scrobbles: Mutex<Vec<(TrackId, Submission)>>,
+    offline: AtomicBool,
 }
 
 impl FakeLibrary {
@@ -100,6 +104,7 @@ impl FakeLibrary {
             album_requests: Mutex::default(),
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
             scrobbles: Mutex::default(),
+            offline: AtomicBool::new(false),
         }
     }
 
@@ -329,6 +334,10 @@ impl FakeLibrary {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    pub(super) fn set_offline(&self, offline: bool) {
+        self.offline.store(offline, Ordering::SeqCst);
     }
 
     pub(super) fn scrobbles(&self) -> Vec<(TrackId, Submission)> {
@@ -603,10 +612,55 @@ impl MusicLibrary for FakeLibrary {
     }
 
     fn scrobble(&self, track: &TrackId, submission: &Submission) -> Result<(), SubsonicError> {
+        if self.offline.load(Ordering::SeqCst) {
+            return Err(SubsonicError::Request(RequestError::Connection));
+        }
         self.scrobbles
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push((track.clone(), *submission));
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub(super) struct MemoryBacklog {
+    next_id: AtomicI64,
+    plays: Mutex<Vec<PendingScrobble>>,
+}
+
+impl MemoryBacklog {
+    pub(super) fn plays(&self) -> Vec<PendingScrobble> {
+        self.plays
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl ScrobbleBacklog for MemoryBacklog {
+    fn keep(&self, track: &TrackId, started_at: SystemTime) -> Result<(), CacheError> {
+        let id = PendingScrobbleId::from(self.next_id.fetch_add(1, Ordering::SeqCst));
+        self.plays
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(PendingScrobble {
+                id,
+                track: track.clone(),
+                started_at,
+            });
+        Ok(())
+    }
+
+    fn pending(&self) -> Result<Vec<PendingScrobble>, CacheError> {
+        Ok(self.plays())
+    }
+
+    fn remove(&self, id: PendingScrobbleId) -> Result<(), CacheError> {
+        self.plays
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|play| play.id != id);
         Ok(())
     }
 }
@@ -640,6 +694,7 @@ pub(super) struct FakeConnector {
     attempts: Mutex<Vec<ServerUrl>>,
     pub(super) library: Arc<FakeLibrary>,
     pub(super) player: Arc<FakePlayer>,
+    pub(super) backlog: Arc<MemoryBacklog>,
     engine_events: Mutex<Option<Sender<PlaybackEvent>>>,
     forgotten: Mutex<Vec<Server>>,
 }
@@ -650,6 +705,7 @@ impl FakeConnector {
             attempts: Mutex::default(),
             library: Arc::new(library),
             player: Arc::default(),
+            backlog: Arc::default(),
             engine_events: Mutex::default(),
             forgotten: Mutex::default(),
         }
@@ -685,6 +741,7 @@ impl FakeConnector {
                 control: Arc::clone(&self.player) as Arc<dyn PlaybackControl>,
                 events,
             }),
+            backlog: Arc::clone(&self.backlog) as Arc<dyn ScrobbleBacklog>,
         }
     }
 

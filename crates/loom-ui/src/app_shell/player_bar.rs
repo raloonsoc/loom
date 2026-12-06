@@ -27,6 +27,7 @@ use loom_domain::{
 
 use super::cover_cache::CoverCache;
 use super::media_bridge::MediaUpdate;
+use super::scrobble_sync::ScrobbleSync;
 use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
 use lyrics::{LyricsView, TrackLyrics};
@@ -94,10 +95,17 @@ impl From<Settings> for PlayerPreferences {
     }
 }
 
+pub(super) struct PlayerServices {
+    pub(super) covers: Entity<CoverCache>,
+    pub(super) library: Arc<dyn MusicLibrary>,
+    pub(super) scrobbles: Entity<ScrobbleSync>,
+}
+
 pub(super) struct PlayerBar {
     control: Arc<dyn PlaybackControl>,
     covers: Entity<CoverCache>,
     library: Arc<dyn MusicLibrary>,
+    scrobbles: Entity<ScrobbleSync>,
     tracks: HashMap<TrackId, Track>,
     pub(super) now: Option<TrackId>,
     pub(super) state: PlaybackState,
@@ -132,13 +140,17 @@ impl EventEmitter<MediaChanged> for PlayerBar {}
 impl PlayerBar {
     pub(super) fn new(
         playback: Playback,
-        covers: Entity<CoverCache>,
-        library: Arc<dyn MusicLibrary>,
+        services: PlayerServices,
         preferences: PlayerPreferences,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let Playback { control, events } = playback;
+        let PlayerServices {
+            covers,
+            library,
+            scrobbles,
+        } = services;
         let PlayerPreferences {
             volume: initial_volume,
             shuffle,
@@ -171,6 +183,7 @@ impl PlayerBar {
             control,
             covers,
             library,
+            scrobbles,
             tracks: HashMap::new(),
             now: None,
             state: PlaybackState::Stopped,
@@ -480,7 +493,7 @@ pub(super) mod tests {
         })
     }
 
-    pub(super) fn deliver(
+    pub(in crate::app_shell) fn deliver(
         opened: &OpenedAlbum,
         cx: &mut TestAppContext,
         events: Vec<PlaybackEvent>,
@@ -498,7 +511,7 @@ pub(super) mod tests {
         start_first_track_from(cx, Arc::new(FakeConnector::default()))
     }
 
-    pub(super) fn start_first_track_from(
+    pub(in crate::app_shell) fn start_first_track_from(
         cx: &mut TestAppContext,
         connector: Arc<FakeConnector>,
     ) -> Option<(OpenedAlbum, Entity<PlayerBar>)> {

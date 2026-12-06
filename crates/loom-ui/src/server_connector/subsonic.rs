@@ -8,6 +8,7 @@ use loom_subsonic::SubsonicClient;
 use super::track_source::SubsonicTrackSource;
 use super::{ConnectError, ServerConnector, Session};
 use crate::playback::Playback;
+use crate::scrobble_backlog::ServerBacklog;
 
 pub struct SubsonicConnector {
     database: Arc<Mutex<Database>>,
@@ -34,6 +35,11 @@ impl SubsonicConnector {
 
         Ok(server)
     }
+
+    fn session(&self, server: Server, client: SubsonicClient) -> Session {
+        let backlog = ServerBacklog::new(Arc::clone(&self.database), server.id.clone());
+        session(server, client, backlog)
+    }
 }
 
 impl ServerConnector for SubsonicConnector {
@@ -47,7 +53,7 @@ impl ServerConnector for SubsonicConnector {
         })?;
 
         tracing::info!(server_id = %server.id, "server connected and saved");
-        Ok(session(server, client))
+        Ok(self.session(server, client))
     }
 
     #[tracing::instrument(skip_all, fields(server_id = %server.id))]
@@ -63,7 +69,7 @@ impl ServerConnector for SubsonicConnector {
         let client = open_client(server.url.clone(), credentials)?;
 
         tracing::info!("saved server connected");
-        Ok(session(server, client))
+        Ok(self.session(server, client))
     }
 
     #[tracing::instrument(skip_all, fields(server_id = %server.id))]
@@ -85,7 +91,7 @@ fn open_client(url: ServerUrl, credentials: Credentials) -> Result<SubsonicClien
     })
 }
 
-fn session(server: Server, client: SubsonicClient) -> Session {
+fn session(server: Server, client: SubsonicClient, backlog: ServerBacklog) -> Session {
     let client = Arc::new(client);
     let playback = Engine::spawn(
         DeviceOutput::open_default,
@@ -103,5 +109,6 @@ fn session(server: Server, client: SubsonicClient) -> Session {
         server,
         library: client,
         playback,
+        backlog: Arc::new(backlog),
     }
 }

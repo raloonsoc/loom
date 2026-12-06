@@ -21,6 +21,7 @@ mod playing_mark;
 mod playlist_page;
 mod playlist_shelf;
 mod playlists;
+mod scrobble_sync;
 mod search;
 mod settings;
 mod sidebar;
@@ -143,20 +144,9 @@ impl AppShell {
     }
 
     fn open_session(&mut self, session: Session, window: &mut Window, cx: &mut Context<Self>) {
-        let Session {
-            server,
-            library,
-            playback,
-        } = session;
-        let content = LibraryContent::ready(
-            &server,
-            library,
-            playback,
-            self.settings,
-            &self.media.clone(),
-            window,
-            cx,
-        );
+        let server = session.server.clone();
+        let content =
+            LibraryContent::ready(session, self.settings, &self.media.clone(), window, cx);
         self.screen = Screen::Library {
             server,
             page: self.settings.start_view.into(),

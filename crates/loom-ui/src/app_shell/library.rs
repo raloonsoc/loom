@@ -18,16 +18,18 @@ use super::favorite_sync::FavoriteSync;
 use super::favorites::FavoritesView;
 use super::media_bridge::MediaBridge;
 use super::player_bar::{
-    MediaChanged, ModesChanged, PlayerBar, PlayerPreferences, Sheet, SheetChanged,
+    MediaChanged, ModesChanged, PlayerBar, PlayerPreferences, PlayerServices, Sheet, SheetChanged,
 };
 use super::playlist_page::PlaylistPage;
 use super::playlist_shelf::{OpenPlaylist, PlaylistShelf};
 use super::playlists::{PlaylistEvent, Playlists};
+use super::scrobble_sync::ScrobbleSync;
 use super::search::SearchView;
 use super::sidebar::LibraryView;
 use super::{AppShell, Page, Screen};
 use crate::music_library::MusicLibrary;
 use crate::playback::Playback;
+use crate::scrobble_backlog::ScrobbleBacklog;
 use crate::server_connector::{ConnectError, ServerConnector, Session};
 use crate::theme::palette;
 
@@ -89,25 +91,44 @@ pub(super) enum LibraryContent {
 }
 
 impl LibraryContent {
-    pub(super) fn ready(
-        server: &Server,
-        library: Arc<dyn MusicLibrary>,
+    fn player(
+        library: &Arc<dyn MusicLibrary>,
         playback: Option<Playback>,
+        backlog: Arc<dyn ScrobbleBacklog>,
+        settings: Settings,
+        window: &mut Window,
+        cx: &mut Context<AppShell>,
+    ) -> (Entity<CoverCache>, Option<Entity<PlayerBar>>) {
+        let covers = cx.new(|_| CoverCache::new(Arc::clone(library)));
+        let services = PlayerServices {
+            covers: covers.clone(),
+            library: Arc::clone(library),
+            scrobbles: cx.new(|cx| ScrobbleSync::new(Arc::clone(library), backlog, cx)),
+        };
+        let preferences = PlayerPreferences::from(settings);
+        let player_bar = playback.map(|playback| {
+            cx.new(|cx| PlayerBar::new(playback, services, preferences, window, cx))
+        });
+        (covers, player_bar)
+    }
+
+    pub(super) fn ready(
+        session: Session,
         settings: Settings,
         media: &Entity<MediaBridge>,
         window: &mut Window,
         cx: &mut Context<AppShell>,
     ) -> Self {
+        let Session {
+            server,
+            library,
+            playback,
+            backlog,
+        } = session;
         media.update(cx, |bridge, _| {
             bridge.connect(server.id.clone(), Arc::clone(&library));
         });
-        let covers = cx.new(|_| CoverCache::new(Arc::clone(&library)));
-        let preferences = PlayerPreferences::from(settings);
-        let player_bar = playback.map(|playback| {
-            let covers = covers.clone();
-            let library = Arc::clone(&library);
-            cx.new(|cx| PlayerBar::new(playback, covers, library, preferences, window, cx))
-        });
+        let (covers, player_bar) = Self::player(&library, playback, backlog, settings, window, cx);
         let modes_changed = player_bar.as_ref().map(|bar| {
             cx.subscribe(bar, |shell, _, modes: &ModesChanged, cx| {
                 shell.remember_modes(*modes, cx);
@@ -364,15 +385,9 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let content = match result {
-            Ok(session) => LibraryContent::ready(
-                &session.server,
-                session.library,
-                session.playback,
-                self.settings,
-                &self.media.clone(),
-                window,
-                cx,
-            ),
+            Ok(session) => {
+                LibraryContent::ready(session, self.settings, &self.media.clone(), window, cx)
+            }
             Err(error) => LibraryContent::Failed(error),
         };
         if let Screen::Library {
