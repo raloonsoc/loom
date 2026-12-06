@@ -46,6 +46,19 @@ struct PlaylistHeader {
     public: bool,
 }
 
+#[derive(Debug, Deserialize)]
+pub(crate) struct CreatedPlaylistPayload {
+    playlist: Option<PlaylistWithEntries>,
+}
+
+impl CreatedPlaylistPayload {
+    pub(crate) fn into_detail(self) -> Result<Option<PlaylistDetail>, SubsonicError> {
+        self.playlist
+            .map(|playlist| PlaylistDetailPayload { playlist }.into_detail())
+            .transpose()
+    }
+}
+
 impl PlaylistsPayload {
     pub(crate) fn into_playlists(self) -> Result<Vec<Playlist>, SubsonicError> {
         let Some(playlists) = self.playlists else {

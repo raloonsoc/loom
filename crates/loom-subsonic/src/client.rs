@@ -7,6 +7,7 @@ mod search;
 mod starred;
 
 pub use annotation::StarTarget;
+pub use playlists::PlaylistChanges;
 
 use loom_domain::{AuthenticatedUrl, Credentials, ServerCapabilities, ServerUrl};
 use serde::Deserialize;

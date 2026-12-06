@@ -10,7 +10,7 @@ pub(crate) use album::{AlbumDetailPayload, SongPayload};
 pub(crate) use album_list::{AlbumHeader, AlbumListPayload};
 pub(crate) use artists::{ArtistDetailPayload, ArtistPayload, ArtistsPayload};
 pub(crate) use lyrics::{ClassicLyricsPayload, LyricsListPayload};
-pub(crate) use playlists::{PlaylistDetailPayload, PlaylistsPayload};
+pub(crate) use playlists::{CreatedPlaylistPayload, PlaylistDetailPayload, PlaylistsPayload};
 pub(crate) use search::SearchPayload;
 pub(crate) use starred::StarredPayload;
 
