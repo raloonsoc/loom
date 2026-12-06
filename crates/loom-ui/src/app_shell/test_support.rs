@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -72,7 +72,7 @@ pub(super) enum FavoriteReplies {
 }
 
 pub(super) struct FakeLibrary {
-    album_count: usize,
+    album_count: AtomicUsize,
     cover_fetches: Mutex<HashMap<CoverArtId, usize>>,
     favorite_replies: FavoriteReplies,
     favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
@@ -86,7 +86,7 @@ pub(super) struct FakeLibrary {
 impl FakeLibrary {
     pub(super) fn with_albums(album_count: usize) -> Self {
         Self {
-            album_count,
+            album_count: AtomicUsize::new(album_count),
             cover_fetches: Mutex::new(HashMap::new()),
             favorite_replies: FavoriteReplies::Accept,
             favorite_changes: Mutex::default(),
@@ -196,6 +196,14 @@ impl FakeLibrary {
         Ok(())
     }
 
+    fn album_count(&self) -> usize {
+        self.album_count.load(Ordering::SeqCst)
+    }
+
+    pub(super) fn add_album(&self) {
+        self.album_count.fetch_add(1, Ordering::SeqCst);
+    }
+
     pub(super) fn stored_playlists(&self) -> Vec<PlaylistDetail> {
         self.playlists
             .lock()
@@ -239,7 +247,7 @@ impl FakeLibrary {
     }
 
     fn starred_items(&self) -> Result<LibraryItems, SubsonicError> {
-        let albums = (0..self.album_count)
+        let albums = (0..self.album_count())
             .map(Self::album)
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
@@ -378,10 +386,10 @@ impl MusicLibrary for FakeLibrary {
     fn albums(&self, page: Page) -> Result<Vec<Album>, SubsonicError> {
         let start = usize::try_from(page.offset())
             .unwrap_or(usize::MAX)
-            .min(self.album_count);
+            .min(self.album_count());
         let end = start
             .saturating_add(usize::from(page.size()))
-            .min(self.album_count);
+            .min(self.album_count());
 
         (start..end).map(Self::album).collect()
     }

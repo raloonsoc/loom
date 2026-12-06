@@ -115,7 +115,9 @@ impl FavoritesView {
             Ok(items) => items,
             Err(error) => {
                 tracing::warn!(%error, "could not load the favorites");
-                self.state = FavoritesState::Failed;
+                if !matches!(self.state, FavoritesState::Ready { .. }) {
+                    self.state = FavoritesState::Failed;
+                }
                 cx.notify();
                 return;
             }

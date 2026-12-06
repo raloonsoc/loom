@@ -98,11 +98,11 @@ impl AppShell {
         if !unchanged || view != LibraryView::Search {
             self.close_details(cx);
         }
-        if view == LibraryView::Favorites {
-            self.reload_favorites(cx);
-        }
         if view != LibraryView::Playlists {
             self.close_playlist(cx);
+        }
+        if view != LibraryView::Search && (!unchanged || view == LibraryView::Favorites) {
+            self.refresh_library(cx);
         }
         cx.notify();
     }

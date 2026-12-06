@@ -6,7 +6,6 @@ use loom_domain::{AlbumId, ArtistId, PlaylistId};
 use super::album_detail::AlbumPage;
 use super::album_grid::OpenAlbum;
 use super::artist_page::ArtistPage;
-use super::favorites::FavoritesView;
 use super::library::LibraryContent;
 use super::player_bar::PlayerBar;
 use super::playlist_page::PlaylistPage;
@@ -182,17 +181,6 @@ impl AppShell {
         let input = browser.search.read(cx).input.clone();
         self.show_view(LibraryView::Search, cx);
         input.update(cx, |input, cx| input.focus(window, cx));
-    }
-
-    pub(super) fn reload_favorites(&self, cx: &mut Context<Self>) {
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &self.screen
-        else {
-            return;
-        };
-        browser.favorites.update(cx, FavoritesView::reload);
     }
 
     pub(super) fn move_search_highlight(&self, step: isize, cx: &mut Context<Self>) {

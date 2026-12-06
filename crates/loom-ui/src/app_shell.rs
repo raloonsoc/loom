@@ -7,6 +7,7 @@ mod cover_cache;
 mod favorite_sync;
 mod favorites;
 mod library;
+mod library_refresh;
 mod line_slider;
 mod media_bridge;
 mod navigation;
@@ -33,7 +34,9 @@ use gpui_kit::{
 use loom_domain::{Server, Settings, StartView};
 
 use crate::UI_FONT_FAMILY;
-use crate::keymap::{APP_SHELL_CONTEXT, FocusSearch, OpenSettings, ShowAlbums, ShowArtists};
+use crate::keymap::{
+    APP_SHELL_CONTEXT, FocusSearch, OpenSettings, RefreshLibrary, ShowAlbums, ShowArtists,
+};
 use crate::server_connector::{ServerConnector, Session};
 use crate::settings_store::SettingsStore;
 use crate::system_media::SystemMedia;
@@ -184,6 +187,9 @@ impl Render for AppShell {
             }))
             .on_action(cx.listener(|shell, _: &FocusSearch, window, cx| {
                 shell.focus_search(window, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &RefreshLibrary, _, cx| {
+                shell.refresh_library(cx);
             }))
             .on_action(cx.listener(|shell, _: &OpenSettings, _, cx| {
                 shell.open_settings(SettingsSection::default(), cx);

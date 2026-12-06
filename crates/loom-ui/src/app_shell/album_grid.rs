@@ -10,7 +10,7 @@ use gpui_kit::{
     svg, uniform_list,
 };
 use loom_domain::{Album, AlbumId, CoverArtId, PlaybackState};
-use loom_subsonic::{MAX_PAGE_SIZE, Page};
+use loom_subsonic::{MAX_PAGE_SIZE, Page, SubsonicError};
 
 use super::cover_cache::CoverCache;
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
@@ -80,12 +80,13 @@ pub(super) struct AlbumGrid {
     cards: Vec<AlbumCard>,
     count_label: SharedString,
     pub(super) load: AlbumLoad,
+    library: Arc<dyn MusicLibrary>,
     covers: Entity<CoverCache>,
     pub(super) scroll: UniformListScrollHandle,
     player: Option<Entity<PlayerBar>>,
     playlists: Entity<Playlists>,
     now_playing: Option<NowPlaying>,
-    _loading: Task<()>,
+    loading: Task<()>,
     _covers_changed: Subscription,
     _now_playing_changed: Option<Subscription>,
 }
@@ -104,7 +105,7 @@ impl AlbumGrid {
         playlists: Entity<Playlists>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let loading = Self::load_albums(library, cx);
+        let loading = Self::load_albums(Arc::clone(&library), cx);
         let covers_changed = cx.observe(&covers, |_, _, cx| cx.notify());
         let now_playing_changed = player.as_ref().map(|player| {
             cx.subscribe(player, |grid, _, NowPlayingChanged(now), cx| {
@@ -117,12 +118,13 @@ impl AlbumGrid {
             cards: Vec::new(),
             count_label: SharedString::default(),
             load: AlbumLoad::Loading,
+            library,
             covers,
             scroll: UniformListScrollHandle::new(),
             player,
             playlists,
             now_playing: None,
-            _loading: loading,
+            loading,
             _covers_changed: covers_changed,
             _now_playing_changed: now_playing_changed,
         }
@@ -175,6 +177,35 @@ impl AlbumGrid {
                 offset = offset.saturating_add(u32::try_from(received).unwrap_or(u32::MAX));
             }
         })
+    }
+
+    pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
+        if self.load == AlbumLoad::Loading {
+            return;
+        }
+        let library = Arc::clone(&self.library);
+        self.loading = cx.spawn(async move |grid, cx| {
+            let result = cx
+                .background_spawn(async move { all_albums(library.as_ref()) })
+                .await;
+            let cards = match result {
+                Ok(cards) => cards,
+                Err(error) => {
+                    tracing::warn!(%error, "could not refresh the albums");
+                    return;
+                }
+            };
+            if grid.update(cx, |grid, cx| grid.replace(cards, cx)).is_err() {
+                tracing::debug!("the album grid closed before the refresh finished");
+            }
+        });
+    }
+
+    fn replace(&mut self, cards: Vec<AlbumCard>, cx: &mut Context<Self>) {
+        self.cards = cards;
+        self.count_label = format!("{} {ALBUM_COUNT_SUFFIX}", self.cards.len()).into();
+        self.load = AlbumLoad::Complete;
+        cx.notify();
     }
 
     fn append(&mut self, cards: Vec<AlbumCard>, cx: &mut Context<Self>) {
@@ -371,6 +402,22 @@ impl AlbumGrid {
                     .text_color(palette(cx).muted_text)
                     .child(subtitle),
             )
+    }
+}
+
+fn all_albums(library: &dyn MusicLibrary) -> Result<Vec<AlbumCard>, SubsonicError> {
+    let mut cards = Vec::new();
+    loop {
+        let offset = u32::try_from(cards.len()).unwrap_or(u32::MAX);
+        let Ok(page) = Page::new(MAX_PAGE_SIZE, offset) else {
+            return Ok(cards);
+        };
+        let albums = library.albums(page)?;
+        let complete = albums.len() < usize::from(MAX_PAGE_SIZE);
+        cards.extend(albums.into_iter().map(AlbumCard::from));
+        if complete {
+            return Ok(cards);
+        }
     }
 }
 

@@ -147,6 +147,12 @@ impl SearchView {
         }));
     }
 
+    pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
+        if self.current_query(cx).is_some() {
+            self.schedule_search(cx);
+        }
+    }
+
     fn show_searching(&mut self, cx: &mut Context<Self>) {
         if matches!(self.state, SearchState::Idle | SearchState::Failed) {
             self.state = SearchState::Searching;
@@ -168,7 +174,9 @@ impl SearchView {
             Ok(items) => items,
             Err(error) => {
                 tracing::warn!(%error, "the search failed");
-                self.state = SearchState::Failed;
+                if !matches!(self.state, SearchState::Ready { .. }) {
+                    self.state = SearchState::Failed;
+                }
                 cx.notify();
                 return;
             }

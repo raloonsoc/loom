@@ -109,6 +109,8 @@ enum AlbumState {
 }
 
 pub(super) struct AlbumPage {
+    id: AlbumId,
+    library: Arc<dyn MusicLibrary>,
     state: AlbumState,
     covers: Entity<CoverCache>,
     favorites: Entity<FavoriteSync>,
@@ -117,7 +119,7 @@ pub(super) struct AlbumPage {
     visible: Vec<usize>,
     now_playing: Option<NowPlaying>,
     tabular: FontFeatures,
-    _loading: Task<()>,
+    loading: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -131,11 +133,50 @@ impl AlbumPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let loader = Arc::clone(library);
-        let loading = cx.spawn(async move |page, cx| {
+        let loading = Self::load(id.clone(), Arc::clone(library), cx);
+        let filter = cx.new(|cx| InputState::new(window, cx).placeholder(FILTER_PLACEHOLDER));
+        let mut subscriptions = vec![
+            cx.observe(&covers, |_, _, cx| cx.notify()),
+            cx.subscribe(&favorites, |page, _, change: &FavoriteChanged, cx| {
+                page.apply_favorite(change, cx);
+            }),
+            cx.subscribe(&filter, |page, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    page.refresh_visible(cx);
+                }
+            }),
+        ];
+        subscriptions.extend(player.as_ref().map(|player| {
+            cx.subscribe(player, |page, _, NowPlayingChanged(now), cx| {
+                page.now_playing.clone_from(now);
+                cx.notify();
+            })
+        }));
+        let now_playing = player
+            .as_ref()
+            .and_then(|player| player.read(cx).now_playing());
+
+        Self {
+            id,
+            library: Arc::clone(library),
+            state: AlbumState::Loading,
+            covers,
+            favorites,
+            player,
+            filter,
+            visible: Vec::new(),
+            now_playing,
+            tabular: FontFeatures(Arc::new(vec![(TABULAR_FIGURES.into(), 1)])),
+            loading,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    fn load(album: AlbumId, loader: Arc<dyn MusicLibrary>, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |page, cx| {
             let album_loader = Arc::clone(&loader);
             let result = cx
-                .background_spawn(async move { album_loader.album(&id) })
+                .background_spawn(async move { album_loader.album(&album) })
                 .await;
             let (state, artist) = match result {
                 Ok(detail) => {
@@ -149,8 +190,7 @@ impl AlbumPage {
             };
             if page
                 .update(cx, |page, cx| {
-                    page.state = state;
-                    page.refresh_visible(cx);
+                    page.show_album(state, cx);
                 })
                 .is_err()
             {
@@ -176,41 +216,23 @@ impl AlbumPage {
             {
                 tracing::debug!("the album page closed before the artist loaded");
             }
-        });
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder(FILTER_PLACEHOLDER));
-        let mut subscriptions = vec![
-            cx.observe(&covers, |_, _, cx| cx.notify()),
-            cx.subscribe(&favorites, |page, _, change: &FavoriteChanged, cx| {
-                page.apply_favorite(change, cx);
-            }),
-            cx.subscribe(&filter, |page, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    page.refresh_visible(cx);
-                }
-            }),
-        ];
-        subscriptions.extend(player.as_ref().map(|player| {
-            cx.subscribe(player, |page, _, NowPlayingChanged(now), cx| {
-                page.now_playing.clone_from(now);
-                cx.notify();
-            })
-        }));
-        let now_playing = player
-            .as_ref()
-            .and_then(|player| player.read(cx).now_playing());
+        })
+    }
 
-        Self {
-            state: AlbumState::Loading,
-            covers,
-            favorites,
-            player,
-            filter,
-            visible: Vec::new(),
-            now_playing,
-            tabular: FontFeatures(Arc::new(vec![(TABULAR_FIGURES.into(), 1)])),
-            _loading: loading,
-            _subscriptions: subscriptions,
+    pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
+        self.loading = Self::load(self.id.clone(), Arc::clone(&self.library), cx);
+    }
+
+    fn show_album(&mut self, state: AlbumState, cx: &mut Context<Self>) {
+        let previous = std::mem::replace(&mut self.state, state);
+        match (&mut self.state, previous) {
+            (AlbumState::Failed, AlbumState::Ready(shown)) => self.state = AlbumState::Ready(shown),
+            (AlbumState::Ready(loaded), AlbumState::Ready(shown)) => {
+                loaded.artist_cover = shown.artist_cover;
+            }
+            _ => {}
         }
+        self.refresh_visible(cx);
     }
 
     pub(super) fn title(&self) -> Option<SharedString> {

@@ -57,6 +57,7 @@ icons! {
     HeartFilled => "favourite-filled.svg",
     Add => "add-01.svg",
     Delete => "delete-02.svg",
+    Refresh => "refresh.svg",
 }
 
 pub(crate) const LOGO_PATH: &str = "loom-brand/loom-logo.svg";

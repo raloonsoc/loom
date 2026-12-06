@@ -183,7 +183,9 @@ impl PlaylistPage {
             Ok(detail) => detail,
             Err(error) => {
                 tracing::warn!(%error, "could not load the playlist");
-                self.state = PlaylistState::Failed;
+                if !matches!(self.state, PlaylistState::Ready(_)) {
+                    self.state = PlaylistState::Failed;
+                }
                 cx.notify();
                 return;
             }

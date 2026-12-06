@@ -1,5 +1,7 @@
 mod window_frame;
 
+use gpui_kit::component::Icon;
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
@@ -25,6 +27,7 @@ const BREADCRUMB_SEPARATOR: &str = "/";
 const TITLE_BAR_ID: &str = "title-bar";
 pub(super) const BREADCRUMB_ROOT_ID: &str = "title-bar-root";
 pub(super) const BREADCRUMB_LEAF_ID: &str = "title-bar-leaf";
+pub(super) const REFRESH_ID: &str = "title-bar-refresh";
 const SETTINGS_ROOT: &str = "Settings";
 
 const TITLE_BAR_HEIGHT: f32 = 52.0;
@@ -42,6 +45,7 @@ const FILTER_LABEL: &str = "Filter songs";
 const FILTER_WIDTH: f32 = 220.0;
 const FILTER_MARGIN_RIGHT: f32 = 16.0;
 const FILTER_ICON_SIZE: f32 = 14.0;
+const REFRESH_MARGIN_RIGHT: f32 = 8.0;
 
 #[must_use]
 pub fn shell_window_options(settings: &Settings) -> WindowOptions {
@@ -137,12 +141,35 @@ impl AppShell {
                 .when_some(self.album_filter(cx), |bar, filter| {
                     bar.child(Self::render_album_filter(&filter, cx))
                 })
+                .when(self.library_ready(), |bar| {
+                    bar.child(Self::render_refresh_button(cx))
+                })
                 .child(Self::render_window_controls(window)),
             None => bar
                 .bg(palette(cx).page_background)
                 .child(Self::render_drag_space())
                 .child(Self::render_window_controls(window)),
         }
+    }
+
+    fn library_ready(&self) -> bool {
+        matches!(
+            self.screen,
+            Screen::Library {
+                page: Page::Library(_),
+                content: LibraryContent::Ready(_),
+                ..
+            }
+        )
+    }
+
+    fn render_refresh_button(cx: &Context<Self>) -> impl IntoElement {
+        div().mr(px(REFRESH_MARGIN_RIGHT)).flex_none().child(
+            Button::new(REFRESH_ID)
+                .ghost()
+                .icon(Icon::empty().path(IconName::Refresh.path()))
+                .on_click(cx.listener(|shell, _, _, cx| shell.refresh_library(cx))),
+        )
     }
 
     fn album_filter(&self, cx: &Context<Self>) -> Option<Entity<InputState>> {
