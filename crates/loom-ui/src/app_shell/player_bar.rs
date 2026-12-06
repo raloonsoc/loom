@@ -39,6 +39,7 @@ const MAX_VOLUME_PERCENT: u8 = 100;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct NowPlaying {
     pub(super) album: AlbumId,
+    pub(super) track: TrackId,
     pub(super) state: PlaybackState,
 }
 
@@ -190,6 +191,18 @@ impl PlayerBar {
         self.send(Command::Play(queue));
     }
 
+    pub(super) fn play_shuffled(&mut self, tracks: Vec<Track>, cx: &mut Context<Self>) {
+        let Some(count) = u64::try_from(tracks.len()).ok().filter(|&count| count > 0) else {
+            return;
+        };
+        let start = usize::try_from(random_seed().0 % count).unwrap_or_default();
+        if self.shuffle == ShuffleMode::Off {
+            self.shuffle = ShuffleMode::On;
+            self.modes_changed(cx);
+        }
+        self.play(tracks, start);
+    }
+
     fn toggle_shuffle(&mut self, cx: &mut Context<Self>) {
         let (shuffle, command) = match self.shuffle {
             ShuffleMode::Off => (ShuffleMode::On, Command::EnableShuffle(random_seed())),
@@ -306,9 +319,10 @@ impl PlayerBar {
     }
 
     pub(super) fn now_playing(&self) -> Option<NowPlaying> {
-        let album = self.current()?.album_id.clone()?;
+        let track = self.current()?;
         Some(NowPlaying {
-            album,
+            album: track.album_id.clone()?,
+            track: track.id.clone(),
             state: self.state,
         })
     }

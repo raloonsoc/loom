@@ -1,18 +1,20 @@
 mod window_frame;
 
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, TestSupportExt,
+    AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, SharedString, StatefulInteractiveElement, Styled, TestSupportExt,
     TitlebarOptions, Window, WindowOptions, div, point, px, svg,
 };
 
+use super::album_detail::FILTER_ID;
 use super::library::LibraryContent;
 use super::player_bar::{NOW_PLAYING_LABEL, Sheet};
 use super::settings::SettingsSection;
 use super::sidebar::SIDEBAR_WIDTH;
 use super::{AppShell, Page, Screen};
-use crate::assets::LOGO_PATH;
+use crate::assets::{IconName, LOGO_PATH};
 use crate::theme::palette;
 use crate::window_material::window_background;
 use loom_domain::{Settings, Theme};
@@ -36,6 +38,10 @@ const BRAND_TEXT_SIZE: f32 = 15.0;
 const BREADCRUMB_PADDING_X: f32 = 24.0;
 const BREADCRUMB_GAP: f32 = 8.0;
 const BREADCRUMB_SIZE: f32 = 14.0;
+const FILTER_LABEL: &str = "Filter songs";
+const FILTER_WIDTH: f32 = 220.0;
+const FILTER_MARGIN_RIGHT: f32 = 16.0;
+const FILTER_ICON_SIZE: f32 = 14.0;
 
 #[must_use]
 pub fn shell_window_options(settings: &Settings) -> WindowOptions {
@@ -124,12 +130,50 @@ impl AppShell {
                 .child(Self::render_brand(cx))
                 .child(Self::render_breadcrumb(breadcrumb, cx))
                 .child(Self::render_drag_space())
+                .when_some(self.album_filter(cx), |bar, filter| {
+                    bar.child(Self::render_album_filter(&filter, cx))
+                })
                 .child(Self::render_window_controls(window)),
             None => bar
                 .bg(palette(cx).page_background)
                 .child(Self::render_drag_space())
                 .child(Self::render_window_controls(window)),
         }
+    }
+
+    fn album_filter(&self, cx: &Context<Self>) -> Option<Entity<InputState>> {
+        let Screen::Library {
+            page: Page::Library(_),
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &self.screen
+        else {
+            return None;
+        };
+        if browser.sheet(cx) != Sheet::Closed {
+            return None;
+        }
+        let (page, _) = browser.album.as_ref()?;
+        page.read(cx).filter().cloned()
+    }
+
+    fn render_album_filter(filter: &Entity<InputState>, cx: &App) -> impl IntoElement {
+        div()
+            .w(px(FILTER_WIDTH))
+            .mr(px(FILTER_MARGIN_RIGHT))
+            .flex_none()
+            .child(
+                Input::new(filter)
+                    .id(FILTER_ID)
+                    .aria_label(FILTER_LABEL)
+                    .cleanable(true)
+                    .prefix(
+                        svg()
+                            .path(IconName::Search.path())
+                            .size(px(FILTER_ICON_SIZE))
+                            .text_color(palette(cx).muted_text),
+                    ),
+            )
     }
 
     fn render_window_controls(window: &Window) -> impl IntoElement {

@@ -52,6 +52,7 @@ icons! {
     PaintBoard => "paint-board.svg",
     Expand => "arrow-up-01.svg",
     Collapse => "arrow-down-01.svg",
+    Clock => "clock-01.svg",
 }
 
 pub(crate) const LOGO_PATH: &str = "loom-brand/loom-logo.svg";

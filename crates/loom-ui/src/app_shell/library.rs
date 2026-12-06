@@ -75,8 +75,8 @@ impl LibraryContent {
             .map(|bar| cx.subscribe(bar, |_, _, _: &SheetChanged, cx| cx.notify()));
         let grid = cx
             .new(|cx| AlbumGrid::new(Arc::clone(&library), covers.clone(), player_bar.clone(), cx));
-        let album_opened = cx.subscribe(&grid, |shell, _, OpenAlbum(id), cx| {
-            shell.open_album(id.clone(), cx);
+        let album_opened = cx.subscribe_in(&grid, window, |shell, _, OpenAlbum(id), window, cx| {
+            shell.open_album(id.clone(), window, cx);
         });
 
         Self::Ready(Box::new(Browser {
@@ -115,7 +115,7 @@ impl AppShell {
         .detach();
     }
 
-    fn open_album(&mut self, id: AlbumId, cx: &mut Context<Self>) {
+    fn open_album(&mut self, id: AlbumId, window: &mut Window, cx: &mut Context<Self>) {
         let Screen::Library {
             content: LibraryContent::Ready(browser),
             ..
@@ -128,7 +128,7 @@ impl AppShell {
             browser.covers.clone(),
             browser.player_bar.clone(),
         );
-        let page = cx.new(|cx| AlbumPage::new(id, library, covers, player, cx));
+        let page = cx.new(|cx| AlbumPage::new(id, library, covers, player, window, cx));
         let observed = cx.observe(&page, |_, _, cx| cx.notify());
         let Screen::Library {
             content: LibraryContent::Ready(browser),
