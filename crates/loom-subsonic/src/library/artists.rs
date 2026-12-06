@@ -1,6 +1,7 @@
-use loom_domain::{Artist, ArtistId, CoverArtId};
+use loom_domain::{Album, Artist, ArtistDetail, ArtistId, CoverArtId};
 use serde::Deserialize;
 
+use super::AlbumHeader;
 use crate::SubsonicError;
 
 #[derive(Debug, Deserialize)]
@@ -10,7 +11,15 @@ pub(crate) struct ArtistsPayload {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct ArtistDetailPayload {
+    artist: ArtistWithAlbums,
+}
+
+#[derive(Debug, Deserialize)]
+struct ArtistWithAlbums {
+    #[serde(flatten)]
     artist: ArtistPayload,
+    #[serde(default)]
+    album: Vec<AlbumHeader>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -50,8 +59,16 @@ impl ArtistsPayload {
 }
 
 impl ArtistDetailPayload {
-    pub(crate) fn into_artist(self) -> Result<Artist, SubsonicError> {
-        Artist::try_from(self.artist)
+    pub(crate) fn into_detail(self) -> Result<ArtistDetail, SubsonicError> {
+        let ArtistWithAlbums { artist, album } = self.artist;
+
+        Ok(ArtistDetail {
+            artist: Artist::try_from(artist)?,
+            albums: album
+                .into_iter()
+                .map(Album::try_from)
+                .collect::<Result<_, _>>()?,
+        })
     }
 }
 
@@ -70,7 +87,7 @@ impl TryFrom<ArtistPayload> for Artist {
 
 #[cfg(test)]
 mod tests {
-    use loom_domain::{Artist, ArtistId, CoverArtId};
+    use loom_domain::{AlbumId, Artist, ArtistDetail, ArtistId, CoverArtId};
 
     use super::{ArtistDetailPayload, ArtistsPayload};
     use crate::{SubsonicError, parse_response};
@@ -131,14 +148,14 @@ mod tests {
         Ok(())
     }
 
-    fn parse_artist(fixture: &str) -> Result<Artist, SubsonicError> {
-        parse_response::<ArtistDetailPayload>(fixture)?.into_artist()
+    fn parse_artist(fixture: &str) -> Result<ArtistDetail, SubsonicError> {
+        parse_response::<ArtistDetailPayload>(fixture)?.into_detail()
     }
 
     #[test]
     fn parses_a_single_artist_with_its_cover_art() -> Result<(), SubsonicError> {
         assert_eq!(
-            parse_artist(NAVIDROME_ARTIST)?,
+            parse_artist(NAVIDROME_ARTIST)?.artist,
             Artist {
                 id: ArtistId::try_from("ar-joni-mitchell")?,
                 name: "Joni Mitchell".to_owned(),
@@ -152,10 +169,22 @@ mod tests {
 
     #[test]
     fn a_single_artist_without_cover_art_parses_with_none() -> Result<(), SubsonicError> {
-        let artist = parse_artist(GONIC_ARTIST)?;
+        let artist = parse_artist(GONIC_ARTIST)?.artist;
 
         assert_eq!(artist.name, "Boards of Canada");
         assert_eq!(artist.cover_art, None);
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_single_artist_lists_its_albums() -> Result<(), SubsonicError> {
+        let albums = parse_artist(NAVIDROME_ARTIST)?.albums;
+
+        assert_eq!(
+            albums.into_iter().map(|album| album.id).collect::<Vec<_>>(),
+            vec![AlbumId::try_from("al-blue")?]
+        );
 
         Ok(())
     }

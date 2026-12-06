@@ -130,7 +130,9 @@ fn artist_sends_the_artist_id() -> Result<(), Box<dyn std::error::Error>> {
         .create();
 
     let client = SubsonicClient::connect(server_url(&server)?, credentials())?;
-    let artist = client.artist(&ArtistId::try_from("ar-joni-mitchell")?)?;
+    let artist = client
+        .artist(&ArtistId::try_from("ar-joni-mitchell")?)?
+        .artist;
 
     assert_eq!(
         artist.cover_art,

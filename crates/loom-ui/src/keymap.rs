@@ -2,12 +2,27 @@ use std::rc::Rc;
 
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, actions};
 
-actions!(loom, [ShowAlbums, ShowArtists, OpenSettings]);
+actions!(
+    loom,
+    [
+        ShowAlbums,
+        ShowArtists,
+        OpenSettings,
+        FocusSearch,
+        SelectNextResult,
+        SelectPreviousResult
+    ]
+);
 
 pub(crate) const APP_SHELL_CONTEXT: &str = "AppShell";
 pub(crate) const SHOW_ALBUMS_KEYS: &str = "secondary-1";
 pub(crate) const SHOW_ARTISTS_KEYS: &str = "secondary-2";
 pub(crate) const OPEN_SETTINGS_KEYS: &str = "secondary-,";
+pub(crate) const FOCUS_SEARCH_KEYS: &str = "secondary-k";
+pub(crate) const SEARCH_FIELD_CONTEXT: &str = "SearchField";
+const SEARCH_INPUT_CONTEXT: &str = "SearchField > Input";
+const NEXT_RESULT_KEYS: &str = "down";
+const PREVIOUS_RESULT_KEYS: &str = "up";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Shortcut {
@@ -15,7 +30,11 @@ pub(crate) struct Shortcut {
     pub(crate) keys: &'static str,
 }
 
-pub(crate) const SHORTCUTS: [Shortcut; 3] = [
+pub(crate) const SHORTCUTS: [Shortcut; 4] = [
+    Shortcut {
+        label: "Search music",
+        keys: FOCUS_SEARCH_KEYS,
+    },
     Shortcut {
         label: "Show albums",
         keys: SHOW_ALBUMS_KEYS,
@@ -35,15 +54,27 @@ pub(crate) const SHORTCUTS: [Shortcut; 3] = [
 /// Returns an error if a keystroke or the key context cannot be parsed.
 pub fn bind_keys(cx: &mut App) -> gpui_kit::Result<()> {
     let context = Rc::new(KeyBindingContextPredicate::parse(APP_SHELL_CONTEXT)?);
-    let actions: [(&str, Box<dyn Action>); 3] = [
-        (SHOW_ALBUMS_KEYS, Box::new(ShowAlbums)),
-        (SHOW_ARTISTS_KEYS, Box::new(ShowArtists)),
-        (OPEN_SETTINGS_KEYS, Box::new(OpenSettings)),
+    let search_context = Rc::new(KeyBindingContextPredicate::parse(SEARCH_INPUT_CONTEXT)?);
+    let actions: [(&str, Box<dyn Action>, &Rc<KeyBindingContextPredicate>); 6] = [
+        (SHOW_ALBUMS_KEYS, Box::new(ShowAlbums), &context),
+        (SHOW_ARTISTS_KEYS, Box::new(ShowArtists), &context),
+        (OPEN_SETTINGS_KEYS, Box::new(OpenSettings), &context),
+        (FOCUS_SEARCH_KEYS, Box::new(FocusSearch), &context),
+        (
+            NEXT_RESULT_KEYS,
+            Box::new(SelectNextResult),
+            &search_context,
+        ),
+        (
+            PREVIOUS_RESULT_KEYS,
+            Box::new(SelectPreviousResult),
+            &search_context,
+        ),
     ];
     let bindings = actions
         .into_iter()
-        .map(|(keys, action)| {
-            KeyBinding::load(keys, action, Some(Rc::clone(&context)), false, None, cx)
+        .map(|(keys, action, context)| {
+            KeyBinding::load(keys, action, Some(Rc::clone(context)), false, None, cx)
         })
         .collect::<Result<Vec<_>, _>>()?;
 

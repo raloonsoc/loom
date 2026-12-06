@@ -160,7 +160,7 @@ impl AlbumPage {
                 .background_spawn(async move { loader.artist(&artist) })
                 .await;
             let cover = match result {
-                Ok(artist) => artist.cover_art,
+                Ok(detail) => detail.artist.cover_art,
                 Err(error) => {
                     tracing::warn!(%error, "could not load the album's artist");
                     return;

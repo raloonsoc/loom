@@ -1,19 +1,22 @@
 use std::sync::Arc;
 
+use gpui_kit::component::input::InputEvent;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Div, Entity, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Subscription, Window, div, px,
 };
-use loom_domain::{AlbumId, MediaControlRequest, Server, Settings};
+use loom_domain::{AlbumId, ArtistId, MediaControlRequest, Server, Settings};
 
 use super::album_detail::AlbumPage;
 use super::album_grid::{AlbumGrid, OpenAlbum};
+use super::artist_page::ArtistPage;
 use super::cover_cache::CoverCache;
 use super::media_bridge::MediaBridge;
 use super::player_bar::{
     MediaChanged, ModesChanged, PlayerBar, PlayerPreferences, Sheet, SheetChanged,
 };
+use super::search::{OpenArtist, SearchView};
 use super::sidebar::LibraryView;
 use super::{AppShell, Page, Screen};
 use crate::music_library::MusicLibrary;
@@ -35,7 +38,10 @@ pub(super) struct Browser {
     pub(super) player_bar: Option<Entity<PlayerBar>>,
     pub(super) grid: Entity<AlbumGrid>,
     pub(super) album: Option<(Entity<AlbumPage>, Subscription)>,
+    pub(super) artist: Option<(Entity<ArtistPage>, [Subscription; 2])>,
+    pub(super) search: Entity<SearchView>,
     _album_opened: Subscription,
+    _search_events: [Subscription; 3],
     _modes_changed: Option<Subscription>,
     _sheet_changed: Option<Subscription>,
     _media_requests: Option<Subscription>,
@@ -43,6 +49,15 @@ pub(super) struct Browser {
 }
 
 impl Browser {
+    fn detail(&self) -> Option<AnyElement> {
+        if let Some((page, _)) = &self.album {
+            return Some(page.clone().into_any_element());
+        }
+        self.artist
+            .as_ref()
+            .map(|(page, _)| page.clone().into_any_element())
+    }
+
     pub(super) fn sheet(&self, cx: &App) -> Sheet {
         self.player_bar
             .as_ref()
@@ -104,6 +119,29 @@ impl LibraryContent {
         let album_opened = cx.subscribe_in(&grid, window, |shell, _, OpenAlbum(id), window, cx| {
             shell.open_album(id.clone(), window, cx);
         });
+        let search = cx.new(|cx| {
+            SearchView::new(
+                Arc::clone(&library),
+                covers.clone(),
+                player_bar.clone(),
+                window,
+                cx,
+            )
+        });
+        let search_input = search.read(cx).input.clone();
+        let search_events = [
+            cx.subscribe_in(&search, window, |shell, _, OpenAlbum(id), window, cx| {
+                shell.open_album(id.clone(), window, cx);
+            }),
+            cx.subscribe_in(&search, window, |shell, _, OpenArtist(id), window, cx| {
+                shell.open_artist(id.clone(), window, cx);
+            }),
+            cx.subscribe(&search_input, |shell, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change | InputEvent::Focus) {
+                    shell.show_view(LibraryView::Search, cx);
+                }
+            }),
+        ];
 
         Self::Ready(Box::new(Browser {
             library,
@@ -111,7 +149,10 @@ impl LibraryContent {
             player_bar,
             grid,
             album: None,
+            artist: None,
+            search,
             _album_opened: album_opened,
+            _search_events: search_events,
             _modes_changed: modes_changed,
             _sheet_changed: sheet_changed,
             _media_requests: media_requests,
@@ -169,6 +210,34 @@ impl AppShell {
         cx.notify();
     }
 
+    fn open_artist(&mut self, id: ArtistId, window: &Window, cx: &mut Context<Self>) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        let (library, covers) = (Arc::clone(&browser.library), browser.covers.clone());
+        let page = cx.new(|cx| ArtistPage::new(id, library, covers, cx));
+        let subscriptions = [
+            cx.observe(&page, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&page, window, |shell, _, OpenAlbum(id), window, cx| {
+                shell.open_album(id.clone(), window, cx);
+            }),
+        ];
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        browser.album = None;
+        browser.artist = Some((page, subscriptions));
+        cx.notify();
+    }
+
     pub(super) fn collapse_now_playing(&self, cx: &mut Context<Self>) {
         let Screen::Library {
             content: LibraryContent::Ready(browser),
@@ -182,7 +251,47 @@ impl AppShell {
         }
     }
 
-    pub(super) fn close_album(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &self.screen
+        else {
+            return;
+        };
+        let input = browser.search.read(cx).input.clone();
+        self.show_view(LibraryView::Search, cx);
+        input.update(cx, |input, cx| input.focus(window, cx));
+    }
+
+    pub(super) fn move_search_highlight(&self, step: isize, cx: &mut Context<Self>) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &self.screen
+        else {
+            return;
+        };
+        browser
+            .search
+            .update(cx, |search, cx| search.move_highlight(step, cx));
+    }
+
+    pub(super) fn close_detail(&mut self, cx: &mut Context<Self>) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        if browser.album.take().is_none() {
+            browser.artist = None;
+        }
+        cx.notify();
+    }
+
+    pub(super) fn close_details(&mut self, cx: &mut Context<Self>) {
         let Screen::Library {
             content: LibraryContent::Ready(browser),
             ..
@@ -191,6 +300,7 @@ impl AppShell {
             return;
         };
         browser.album = None;
+        browser.artist = None;
         cx.notify();
     }
 
@@ -241,7 +351,7 @@ impl AppShell {
         div()
             .size_full()
             .flex()
-            .child(Self::render_sidebar(page, cx))
+            .child(Self::render_sidebar(page, content, cx))
             .child(
                 div()
                     .relative()
@@ -275,18 +385,27 @@ impl AppShell {
         content: &LibraryContent,
         cx: &Context<Self>,
     ) -> AnyElement {
+        if let LibraryContent::Ready(browser) = content
+            && let Some(detail) = browser.detail()
+        {
+            return detail;
+        }
         match (view, content) {
-            (LibraryView::Albums, LibraryContent::Ready(browser)) => match &browser.album {
-                Some((page, _)) => page.clone().into_any_element(),
-                None => browser.grid.clone().into_any_element(),
-            },
-            (LibraryView::Albums, LibraryContent::Connecting) => Self::render_placeholder(
-                view,
-                format!("{CONNECTING_LABEL} {}…", server.url.as_str()).into(),
-                false,
-                cx,
-            ),
-            (LibraryView::Albums | LibraryView::Artists, LibraryContent::Failed(error)) => {
+            (LibraryView::Albums, LibraryContent::Ready(browser)) => {
+                browser.grid.clone().into_any_element()
+            }
+            (LibraryView::Search, LibraryContent::Ready(browser)) => {
+                browser.search.clone().into_any_element()
+            }
+            (LibraryView::Albums | LibraryView::Search, LibraryContent::Connecting) => {
+                Self::render_placeholder(
+                    view,
+                    format!("{CONNECTING_LABEL} {}…", server.url.as_str()).into(),
+                    false,
+                    cx,
+                )
+            }
+            (_, LibraryContent::Failed(error)) => {
                 Self::render_placeholder(view, error.to_string().into(), true, cx)
             }
             (LibraryView::Artists, LibraryContent::Connecting | LibraryContent::Ready(_)) => {

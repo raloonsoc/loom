@@ -13,11 +13,12 @@ use std::time::Duration;
 use loom_audio::{Command, EngineError};
 use loom_cache::{CacheError, CoverArtStore};
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, Artist, ArtistId, CoverArtId, Credentials, Favorite, Lyrics,
-    NowPlaying, PlaybackEvent, Server, ServerId, ServerUrl, Settings, Track, TrackId,
+    Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, CoverArtId, Credentials, Favorite,
+    LibraryItems, Lyrics, NowPlaying, PlaybackEvent, SearchQuery, Server, ServerId, ServerUrl,
+    Settings, Track, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
-use loom_subsonic::{ErrorCode, Page, StarTarget, SubsonicError};
+use loom_subsonic::{ErrorCode, Page, SearchPages, StarTarget, SubsonicError};
 
 use super::album_detail::AlbumPage;
 use super::album_grid::card_id;
@@ -73,6 +74,7 @@ pub(super) struct FakeLibrary {
     track_covers: bool,
     lyrics: Option<Lyrics>,
     lyrics_requests: Mutex<Vec<TrackId>>,
+    search_requests: Mutex<Vec<SearchQuery>>,
 }
 
 impl FakeLibrary {
@@ -85,7 +87,33 @@ impl FakeLibrary {
             track_covers: false,
             lyrics: None,
             lyrics_requests: Mutex::default(),
+            search_requests: Mutex::default(),
         }
+    }
+
+    pub(super) fn search_requests(&self) -> Vec<SearchQuery> {
+        self.search_requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn search_results() -> Result<LibraryItems, SubsonicError> {
+        let album = Self::album(0)?;
+        Ok(LibraryItems {
+            artists: vec![Self::artist_named(0)?],
+            tracks: Self::tracks(&album.id)?,
+            albums: vec![album],
+        })
+    }
+
+    fn artist_named(index: usize) -> Result<Artist, SubsonicError> {
+        Ok(Artist {
+            id: ArtistId::try_from(format!("{ARTIST_ID_PREFIX}{index}"))?,
+            name: format!("Artist {index}"),
+            album_count: Some(1),
+            cover_art: None,
+        })
     }
 
     pub(super) fn with_lyrics(lyrics: Lyrics) -> Self {
@@ -219,7 +247,19 @@ impl MusicLibrary for FakeLibrary {
         })
     }
 
-    fn artist(&self, id: &ArtistId) -> Result<Artist, SubsonicError> {
+    fn search(
+        &self,
+        query: &SearchQuery,
+        _pages: SearchPages,
+    ) -> Result<LibraryItems, SubsonicError> {
+        self.search_requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(query.clone());
+        Self::search_results()
+    }
+
+    fn artist(&self, id: &ArtistId) -> Result<ArtistDetail, SubsonicError> {
         let index = id
             .as_ref()
             .trim_start_matches(ARTIST_ID_PREFIX)
@@ -237,11 +277,14 @@ impl MusicLibrary for FakeLibrary {
                 });
             }
         };
-        Ok(Artist {
-            id: id.clone(),
-            name: format!("Artist {index}"),
-            album_count: None,
-            cover_art,
+        Ok(ArtistDetail {
+            artist: Artist {
+                id: id.clone(),
+                name: format!("Artist {index}"),
+                album_count: None,
+                cover_art,
+            },
+            albums: vec![Self::album(index)?],
         })
     }
 

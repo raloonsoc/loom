@@ -44,6 +44,12 @@ pub struct Album {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtistDetail {
+    pub artist: Artist,
+    pub albums: Vec<Album>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AlbumDetail {
     pub album: Album,
     pub tracks: Vec<Track>,

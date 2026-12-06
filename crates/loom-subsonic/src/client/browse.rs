@@ -1,4 +1,4 @@
-use loom_domain::{Album, AlbumDetail, AlbumId, Artist, ArtistId};
+use loom_domain::{Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId};
 
 use super::SubsonicClient;
 use crate::SubsonicError;
@@ -28,11 +28,11 @@ impl SubsonicClient {
     ///
     /// Returns [`SubsonicError`] when the request fails, the artist is missing,
     /// or the server sends an invalid identifier.
-    pub fn artist(&self, id: &ArtistId) -> Result<Artist, SubsonicError> {
+    pub fn artist(&self, id: &ArtistId) -> Result<ArtistDetail, SubsonicError> {
         let parameters = [(ID_PARAM, id.as_ref())];
 
         self.get::<ArtistDetailPayload>(ARTIST_ENDPOINT, &parameters)?
-            .into_artist()
+            .into_detail()
     }
 
     /// # Errors

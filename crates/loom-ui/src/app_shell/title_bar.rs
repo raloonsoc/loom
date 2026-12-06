@@ -84,10 +84,11 @@ impl AppShell {
             LibraryContent::Ready(browser) if browser.sheet(cx) != Sheet::Closed => {
                 Some(NOW_PLAYING_LABEL.into())
             }
-            LibraryContent::Ready(browser) => browser
-                .album
-                .as_ref()
-                .and_then(|(page, _)| page.read(cx).title()),
+            LibraryContent::Ready(browser) => match (&browser.album, &browser.artist) {
+                (Some((page, _)), _) => page.read(cx).title(),
+                (None, Some((page, _))) => page.read(cx).title(),
+                (None, None) => None,
+            },
             LibraryContent::Connecting | LibraryContent::Failed(_) => None,
         };
         Some(Breadcrumb {
@@ -111,7 +112,7 @@ impl AppShell {
                 page: Page::Settings(_),
                 ..
             } => self.open_settings(SettingsSection::default(), cx),
-            Screen::Library { .. } | Screen::Connect(_) => self.close_album(cx),
+            Screen::Library { .. } | Screen::Connect(_) => self.close_detail(cx),
         }
     }
 
