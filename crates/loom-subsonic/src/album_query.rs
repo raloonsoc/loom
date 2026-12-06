@@ -1,3 +1,4 @@
+use loom_domain::AlbumSort;
 use thiserror::Error;
 
 pub const MAX_PAGE_SIZE: u16 = 500;
@@ -25,6 +26,18 @@ impl AlbumListType {
             Self::AlphabeticalByName => "alphabeticalByName",
             Self::AlphabeticalByArtist => "alphabeticalByArtist",
             Self::Starred => "starred",
+        }
+    }
+}
+
+impl From<AlbumSort> for AlbumListType {
+    fn from(sort: AlbumSort) -> Self {
+        match sort {
+            AlbumSort::Title => Self::AlphabeticalByName,
+            AlbumSort::Artist => Self::AlphabeticalByArtist,
+            AlbumSort::RecentlyAdded => Self::Newest,
+            AlbumSort::MostPlayed => Self::Frequent,
+            AlbumSort::RecentlyPlayed => Self::Recent,
         }
     }
 }
@@ -79,6 +92,8 @@ pub struct SearchPages {
 
 #[cfg(test)]
 mod tests {
+    use loom_domain::AlbumSort;
+
     use super::{AlbumListType, MAX_PAGE_SIZE, Page, PageError};
 
     const NAMED_TYPES: [(AlbumListType, &str); 8] = [
@@ -97,6 +112,22 @@ mod tests {
         for (list_type, wire_name) in NAMED_TYPES {
             assert_eq!(list_type.wire_name(), wire_name);
         }
+    }
+
+    #[test]
+    fn asks_the_server_for_each_album_sort() {
+        let requested = AlbumSort::ALL.map(AlbumListType::from);
+
+        assert_eq!(
+            requested,
+            [
+                AlbumListType::AlphabeticalByName,
+                AlbumListType::AlphabeticalByArtist,
+                AlbumListType::Newest,
+                AlbumListType::Frequent,
+                AlbumListType::Recent,
+            ]
+        );
     }
 
     #[test]

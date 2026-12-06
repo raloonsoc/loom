@@ -23,6 +23,33 @@ pub enum StartView {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum AlbumSort {
+    #[default]
+    Title,
+    Artist,
+    RecentlyAdded,
+    MostPlayed,
+    RecentlyPlayed,
+}
+
+impl AlbumSort {
+    pub const ALL: [Self; 5] = [
+        Self::Title,
+        Self::Artist,
+        Self::RecentlyAdded,
+        Self::MostPlayed,
+        Self::RecentlyPlayed,
+    ];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum AlbumLayout {
+    #[default]
+    Grid,
+    List,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ModeMemory {
     #[default]
     Forget,
@@ -64,6 +91,8 @@ pub struct Settings {
     pub window_material: WindowMaterial,
     pub accent: AccentColor,
     pub motion: MotionPreference,
+    pub album_sort: AlbumSort,
+    pub album_layout: AlbumLayout,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -125,6 +154,20 @@ impl StoredName for StartView {
         &[(Self::Albums, "albums"), (Self::Artists, "artists")];
 }
 
+impl StoredName for AlbumSort {
+    const NAMES: &'static [(Self, &'static str)] = &[
+        (Self::Title, "title"),
+        (Self::Artist, "artist"),
+        (Self::RecentlyAdded, "recently-added"),
+        (Self::MostPlayed, "most-played"),
+        (Self::RecentlyPlayed, "recently-played"),
+    ];
+}
+
+impl StoredName for AlbumLayout {
+    const NAMES: &'static [(Self, &'static str)] = &[(Self::Grid, "grid"), (Self::List, "list")];
+}
+
 impl StoredName for ModeMemory {
     const NAMES: &'static [(Self, &'static str)] =
         &[(Self::Forget, "forget"), (Self::Remember, "remember")];
@@ -164,7 +207,9 @@ stored_name_conversions!(
     ShuffleMode,
     RepeatMode,
     WindowMaterial,
-    MotionPreference
+    MotionPreference,
+    AlbumSort,
+    AlbumLayout
 );
 
 #[cfg(test)]
@@ -185,6 +230,8 @@ mod tests {
         round_trips(&[Theme::Light, Theme::Dark, Theme::System]);
         round_trips(&[StartView::Albums, StartView::Artists]);
         round_trips(&[ModeMemory::Forget, ModeMemory::Remember]);
+        round_trips(&AlbumSort::ALL);
+        round_trips(&[AlbumLayout::Grid, AlbumLayout::List]);
         round_trips(&[ShuffleMode::Off, ShuffleMode::On]);
         round_trips(&[RepeatMode::Off, RepeatMode::All, RepeatMode::One]);
         round_trips(&[
@@ -220,5 +267,7 @@ mod tests {
         assert!(!settings.window_material.is_translucent());
         assert_eq!(settings.accent, AccentColor::Theme);
         assert_eq!(settings.motion, MotionPreference::System);
+        assert_eq!(settings.album_sort, AlbumSort::Title);
+        assert_eq!(settings.album_layout, AlbumLayout::Grid);
     }
 }

@@ -13,9 +13,10 @@ use std::time::Duration;
 use loom_audio::{Command, EngineError};
 use loom_cache::{CacheError, CoverArtStore};
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, CoverArtId, Credentials, Favorite,
-    LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId,
-    PlaylistVisibility, SearchQuery, Server, ServerId, ServerUrl, Settings, Track, TrackId,
+    Album, AlbumDetail, AlbumId, AlbumSort, Artist, ArtistDetail, ArtistId, CoverArtId,
+    Credentials, Favorite, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist,
+    PlaylistDetail, PlaylistId, PlaylistVisibility, SearchQuery, Server, ServerId, ServerUrl,
+    Settings, Track, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{ErrorCode, Page, PlaylistChanges, SearchPages, StarTarget, SubsonicError};
@@ -80,6 +81,7 @@ pub(super) struct FakeLibrary {
     lyrics: Option<Lyrics>,
     lyrics_requests: Mutex<Vec<TrackId>>,
     search_requests: Mutex<Vec<SearchQuery>>,
+    album_requests: Mutex<Vec<AlbumSort>>,
     playlists: Mutex<Vec<PlaylistDetail>>,
 }
 
@@ -94,6 +96,7 @@ impl FakeLibrary {
             lyrics: None,
             lyrics_requests: Mutex::default(),
             search_requests: Mutex::default(),
+            album_requests: Mutex::default(),
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
         }
     }
@@ -206,6 +209,13 @@ impl FakeLibrary {
 
     pub(super) fn stored_playlists(&self) -> Vec<PlaylistDetail> {
         self.playlists
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn album_requests(&self) -> Vec<AlbumSort> {
+        self.album_requests
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -383,7 +393,11 @@ impl Default for FakeLibrary {
 }
 
 impl MusicLibrary for FakeLibrary {
-    fn albums(&self, page: Page) -> Result<Vec<Album>, SubsonicError> {
+    fn albums(&self, sort: AlbumSort, page: Page) -> Result<Vec<Album>, SubsonicError> {
+        self.album_requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(sort);
         let start = usize::try_from(page.offset())
             .unwrap_or(usize::MAX)
             .min(self.album_count());

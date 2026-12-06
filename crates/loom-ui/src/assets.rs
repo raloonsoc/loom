@@ -62,6 +62,8 @@ icons! {
     AddToQueue => "play-list-add.svg",
     ChevronRight => "arrow-right-01.svg",
     ChevronLeft => "arrow-left-01.svg",
+    Sort => "arrow-up-down.svg",
+    Check => "tick-02.svg",
 }
 
 pub(crate) const LOGO_PATH: &str = "loom-brand/loom-logo.svg";

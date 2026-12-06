@@ -5,16 +5,17 @@ use crate::database::Database;
 use crate::error::{CacheError, InvalidRow};
 
 const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view, \
-     window_material, accent, motion FROM settings WHERE id = 1";
+     window_material, accent, motion, album_sort, album_layout FROM settings WHERE id = 1";
 const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material, accent, \
-     motion) \
-     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
+     motion, album_sort, album_layout) \
+     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
      ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume, \
      mode_memory = excluded.mode_memory, shuffle = excluded.shuffle, \
      repeat = excluded.repeat, start_view = excluded.start_view, \
      window_material = excluded.window_material, accent = excluded.accent, \
-     motion = excluded.motion";
+     motion = excluded.motion, album_sort = excluded.album_sort, \
+     album_layout = excluded.album_layout";
 
 struct SettingsRow {
     theme: String,
@@ -26,6 +27,8 @@ struct SettingsRow {
     window_material: String,
     accent: String,
     motion: String,
+    album_sort: String,
+    album_layout: String,
 }
 
 impl TryFrom<SettingsRow> for Settings {
@@ -42,6 +45,8 @@ impl TryFrom<SettingsRow> for Settings {
             window_material: row.window_material.parse()?,
             accent: row.accent.parse()?,
             motion: row.motion.parse()?,
+            album_sort: row.album_sort.parse()?,
+            album_layout: row.album_layout.parse()?,
         })
     }
 }
@@ -66,6 +71,8 @@ impl Database {
                     window_material: row.get(6)?,
                     accent: row.get(7)?,
                     motion: row.get(8)?,
+                    album_sort: row.get(9)?,
+                    album_layout: row.get(10)?,
                 })
             })
             .optional()?;
@@ -93,6 +100,8 @@ impl Database {
                 settings.window_material.to_string(),
                 settings.accent.to_string(),
                 settings.motion.to_string(),
+                settings.album_sort.to_string(),
+                settings.album_layout.to_string(),
             ],
         )?;
 
@@ -105,8 +114,8 @@ mod tests {
     use std::error::Error;
 
     use loom_domain::{
-        AccentColor, HexColor, ModeMemory, MotionPreference, RepeatMode, Settings, ShuffleMode,
-        StartView, Theme, Volume, WindowMaterial,
+        AccentColor, AlbumLayout, AlbumSort, HexColor, ModeMemory, MotionPreference, RepeatMode,
+        Settings, ShuffleMode, StartView, Theme, Volume, WindowMaterial,
     };
     use rusqlite::Connection;
 
@@ -123,6 +132,8 @@ mod tests {
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'dark', 100, 'forget', 'off', 'off', 'albums')";
     const CREATE_VERSION_THREE: &str = include_str!("migrations/0003_add_window_material.sql");
+    const CREATE_VERSION_FOUR: &str = include_str!("migrations/0004_add_accent.sql");
+    const CREATE_VERSION_FIVE: &str = include_str!("migrations/0005_add_motion.sql");
     const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
@@ -138,6 +149,8 @@ mod tests {
             window_material: WindowMaterial::Mica,
             accent: AccentColor::Custom("#ff00aa".parse::<HexColor>()?),
             motion: MotionPreference::Always,
+            album_sort: AlbumSort::RecentlyAdded,
+            album_layout: AlbumLayout::List,
         })
     }
 
@@ -226,6 +239,34 @@ mod tests {
         assert_eq!(settings.theme, Theme::Dark);
         assert_eq!(settings.accent, AccentColor::Theme);
         assert_eq!(settings.motion, MotionPreference::System);
+
+        Ok(())
+    }
+
+    #[test]
+    fn upgrading_from_the_motion_schema_keeps_it_and_shows_albums_by_title_in_a_grid()
+    -> Result<(), Box<dyn Error>> {
+        let temporary = TemporaryDatabase::new();
+        {
+            let connection = Connection::open(&temporary.path)?;
+            for migration in [
+                CREATE_VERSION_ONE,
+                CREATE_VERSION_TWO,
+                CREATE_VERSION_THREE,
+                CREATE_VERSION_FOUR,
+                CREATE_VERSION_FIVE,
+            ] {
+                connection.execute_batch(migration)?;
+            }
+            connection.execute(INSERT_DARK_VERSION_TWO, [])?;
+            connection.pragma_update(None, "user_version", 5)?;
+        }
+
+        let settings = Database::open(&temporary.path)?.settings()?;
+
+        assert_eq!(settings.theme, Theme::Dark);
+        assert_eq!(settings.album_sort, AlbumSort::Title);
+        assert_eq!(settings.album_layout, AlbumLayout::Grid);
 
         Ok(())
     }

@@ -8,6 +8,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0003_add_window_material.sql"),
     include_str!("migrations/0004_add_accent.sql"),
     include_str!("migrations/0005_add_motion.sql"),
+    include_str!("migrations/0006_add_album_view.sql"),
 ];
 
 const USER_VERSION_PRAGMA: &str = "user_version";
