@@ -1,3 +1,4 @@
+mod list;
 mod sort;
 
 use std::ops::Range;
@@ -10,9 +11,12 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription, Task,
     TestSupportExt, UniformListScrollHandle, Window, div, img, px, svg, uniform_list,
 };
-use loom_domain::{Album, AlbumId, AlbumSort, CoverArtId, PlaybackState};
+use loom_domain::{Album, AlbumId, AlbumLayout, AlbumSort, CoverArtId, PlaybackState, Settings};
 use loom_subsonic::{MAX_PAGE_SIZE, Page, SubsonicError};
 
+use list::LIST_ROWS_ID;
+#[cfg(test)]
+pub(super) use list::album_row_id;
 pub(super) use sort::AlbumSortChanged;
 use sort::SortMenu;
 
@@ -93,6 +97,7 @@ pub(super) struct AlbumGrid {
     menu: Entity<ActionMenu>,
     now_playing: Option<NowPlaying>,
     sort: AlbumSort,
+    pub(super) layout: AlbumLayout,
     sort_menu: Option<SortMenu>,
     sort_focus: FocusHandle,
     loading: Task<()>,
@@ -113,9 +118,10 @@ impl AlbumGrid {
         covers: Entity<CoverCache>,
         player: Option<Entity<PlayerBar>>,
         menu: Entity<ActionMenu>,
-        sort: AlbumSort,
+        settings: Settings,
         cx: &mut Context<Self>,
     ) -> Self {
+        let sort = settings.album_sort;
         let loading = Self::load_albums(Arc::clone(&library), sort, cx);
         let covers_changed = cx.observe(&covers, |_, _, cx| cx.notify());
         let now_playing_changed = player.as_ref().map(|player| {
@@ -136,6 +142,7 @@ impl AlbumGrid {
             menu,
             now_playing: None,
             sort,
+            layout: settings.album_layout,
             sort_menu: None,
             sort_focus: cx.focus_handle(),
             loading,
@@ -459,6 +466,20 @@ impl Render for AlbumGrid {
         let (columns, card_width) = Self::layout(window);
         let columns = usize::from(columns);
         let rows = self.cards.len().div_ceil(columns);
+        let body = match self.layout {
+            AlbumLayout::Grid => uniform_list(
+                LIST_ID,
+                rows,
+                cx.processor(move |grid, range, _window, cx| {
+                    grid.render_rows(range, columns, card_width, cx)
+                }),
+            ),
+            AlbumLayout::List => uniform_list(
+                LIST_ROWS_ID,
+                self.cards.len(),
+                cx.processor(|grid, range, _window, cx| grid.render_list_rows(range, cx)),
+            ),
+        };
 
         div()
             .size_full()
@@ -469,17 +490,7 @@ impl Render for AlbumGrid {
             .bg(palette(cx).surface)
             .child(self.render_header(cx))
             .children(self.render_sort_menu(cx))
-            .child(
-                uniform_list(
-                    LIST_ID,
-                    rows,
-                    cx.processor(move |grid, range, _window, cx| {
-                        grid.render_rows(range, columns, card_width, cx)
-                    }),
-                )
-                .track_scroll(&self.scroll)
-                .flex_1(),
-            )
+            .child(body.track_scroll(&self.scroll).flex_1())
     }
 }
 

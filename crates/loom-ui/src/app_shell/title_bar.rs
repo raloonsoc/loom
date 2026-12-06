@@ -141,6 +141,7 @@ impl AppShell {
                 .when_some(self.album_filter(cx), |bar, filter| {
                     bar.child(Self::render_album_filter(&filter, cx))
                 })
+                .children(self.render_layout_toggle(cx))
                 .when(self.library_ready(), |bar| {
                     bar.child(Self::render_refresh_button(cx))
                 })

@@ -1,6 +1,7 @@
 mod action_menu;
 mod album_detail;
 mod album_grid;
+mod album_layout;
 mod album_tile;
 mod artist_page;
 mod connect_server;

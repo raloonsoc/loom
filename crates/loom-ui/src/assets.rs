@@ -64,6 +64,8 @@ icons! {
     ChevronLeft => "arrow-left-01.svg",
     Sort => "arrow-up-down.svg",
     Check => "tick-02.svg",
+    GridView => "grid-view.svg",
+    ListView => "list-view.svg",
 }
 
 pub(crate) const LOGO_PATH: &str = "loom-brand/loom-logo.svg";
