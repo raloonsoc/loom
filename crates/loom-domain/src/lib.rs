@@ -30,7 +30,7 @@ pub use queue::{
     Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, QueuePlacement,
     RepeatMode, ShuffleMode, ShuffleSeed,
 };
-pub use scrobble::Submission;
+pub use scrobble::{Scrobble, ScrobbleTracker, Submission};
 pub use search::{EmptySearchQuery, SearchQuery};
 pub use server::Server;
 pub use server_url::{ServerUrl, ServerUrlError};
