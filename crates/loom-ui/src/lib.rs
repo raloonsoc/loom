@@ -5,6 +5,7 @@ mod music_library;
 mod playback;
 mod server_connector;
 mod settings_store;
+mod system_media;
 mod theme;
 mod window_material;
 
@@ -15,4 +16,5 @@ pub use music_library::MusicLibrary;
 pub use playback::{Playback, PlaybackControl};
 pub use server_connector::{ConnectError, ServerConnector, Session, SubsonicConnector};
 pub use settings_store::SettingsStore;
+pub use system_media::{MediaSessionPort, SystemMedia};
 pub use theme::{UI_FONT_FAMILY, register_fonts};

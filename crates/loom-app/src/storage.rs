@@ -2,7 +2,7 @@ use std::fs;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
-use loom_cache::{Database, PasswordStore};
+use loom_cache::{CoverArtStore, Database, PasswordStore};
 use loom_domain::{Server, Settings};
 use loom_ui::SubsonicConnector;
 
@@ -10,12 +10,14 @@ use crate::logging::APP_DIRECTORY;
 
 const DATABASE_FILE: &str = "loom.sqlite3";
 const CREDENTIALS_DIRECTORY: &str = "credentials";
+const COVERS_DIRECTORY: &str = "covers";
 
 pub(crate) struct Storage {
     pub(crate) connector: SubsonicConnector,
     pub(crate) database: Arc<Mutex<Database>>,
     pub(crate) saved_server: Option<Server>,
     pub(crate) settings: Settings,
+    pub(crate) artwork: Arc<CoverArtStore>,
 }
 
 pub(crate) fn open() -> Result<Storage> {
@@ -36,11 +38,15 @@ pub(crate) fn open() -> Result<Storage> {
         .context("failed to read the saved settings")?;
     let database = Arc::new(Mutex::new(database));
     let passwords = PasswordStore::new(app_directory.join(CREDENTIALS_DIRECTORY));
+    let covers_directory = dirs::cache_dir()
+        .map_or_else(|| app_directory.clone(), |cache| cache.join(APP_DIRECTORY))
+        .join(COVERS_DIRECTORY);
 
     Ok(Storage {
         connector: SubsonicConnector::new(Arc::clone(&database), passwords),
         database,
         saved_server,
         settings,
+        artwork: Arc::new(CoverArtStore::new(covers_directory)),
     })
 }

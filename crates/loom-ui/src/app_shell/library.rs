@@ -5,12 +5,15 @@ use gpui_kit::{
     AnyElement, App, AppContext, Context, Div, Entity, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Subscription, Window, div, px,
 };
-use loom_domain::{AlbumId, Server, Settings};
+use loom_domain::{AlbumId, MediaControlRequest, Server, Settings};
 
 use super::album_detail::AlbumPage;
 use super::album_grid::{AlbumGrid, OpenAlbum};
 use super::cover_cache::CoverCache;
-use super::player_bar::{ModesChanged, PlayerBar, PlayerPreferences, Sheet, SheetChanged};
+use super::media_bridge::MediaBridge;
+use super::player_bar::{
+    MediaChanged, ModesChanged, PlayerBar, PlayerPreferences, Sheet, SheetChanged,
+};
 use super::sidebar::LibraryView;
 use super::{AppShell, Page, Screen};
 use crate::music_library::MusicLibrary;
@@ -35,6 +38,8 @@ pub(super) struct Browser {
     _album_opened: Subscription,
     _modes_changed: Option<Subscription>,
     _sheet_changed: Option<Subscription>,
+    _media_requests: Option<Subscription>,
+    _media_changed: Option<Subscription>,
 }
 
 impl Browser {
@@ -53,12 +58,17 @@ pub(super) enum LibraryContent {
 
 impl LibraryContent {
     pub(super) fn ready(
+        server: &Server,
         library: Arc<dyn MusicLibrary>,
         playback: Option<Playback>,
         settings: Settings,
+        media: &Entity<MediaBridge>,
         window: &mut Window,
         cx: &mut Context<AppShell>,
     ) -> Self {
+        media.update(cx, |bridge, _| {
+            bridge.connect(server.id.clone(), Arc::clone(&library));
+        });
         let covers = cx.new(|_| CoverCache::new(Arc::clone(&library)));
         let preferences = PlayerPreferences::from(settings);
         let player_bar = playback.map(|playback| {
@@ -73,6 +83,21 @@ impl LibraryContent {
         let sheet_changed = player_bar
             .as_ref()
             .map(|bar| cx.subscribe(bar, |_, _, _: &SheetChanged, cx| cx.notify()));
+        let media_requests = player_bar.clone().map(|bar| {
+            cx.subscribe_in(
+                media,
+                window,
+                move |_, _, request: &MediaControlRequest, window, cx| {
+                    bar.update(cx, |bar, cx| bar.handle_media_request(*request, window, cx));
+                },
+            )
+        });
+        let media_changed = player_bar.as_ref().map(|bar| {
+            let media = media.clone();
+            cx.subscribe(bar, move |_, _, MediaChanged(update): &MediaChanged, cx| {
+                media.update(cx, |bridge, cx| bridge.show(update.clone(), cx));
+            })
+        });
         let grid = cx
             .new(|cx| AlbumGrid::new(Arc::clone(&library), covers.clone(), player_bar.clone(), cx));
         let album_opened = cx.subscribe_in(&grid, window, |shell, _, OpenAlbum(id), window, cx| {
@@ -88,6 +113,8 @@ impl LibraryContent {
             _album_opened: album_opened,
             _modes_changed: modes_changed,
             _sheet_changed: sheet_changed,
+            _media_requests: media_requests,
+            _media_changed: media_changed,
         }))
     }
 }
@@ -173,9 +200,15 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let content = match result {
-            Ok(session) => {
-                LibraryContent::ready(session.library, session.playback, self.settings, window, cx)
-            }
+            Ok(session) => LibraryContent::ready(
+                &session.server,
+                session.library,
+                session.playback,
+                self.settings,
+                &self.media.clone(),
+                window,
+                cx,
+            ),
             Err(error) => LibraryContent::Failed(error),
         };
         if let Screen::Library {
