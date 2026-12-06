@@ -6,6 +6,7 @@ mod library;
 mod sidebar;
 #[cfg(test)]
 mod test_support;
+mod title_bar;
 
 use std::sync::Arc;
 
@@ -22,6 +23,7 @@ use crate::theme::palette;
 use connect_server::ConnectForm;
 use library::LibraryContent;
 use sidebar::LibraryView;
+pub use title_bar::shell_window_options;
 
 enum Screen {
     Connect(ConnectForm),
@@ -84,7 +86,7 @@ impl AppShell {
 }
 
 impl Render for AppShell {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content: AnyElement = match &self.screen {
             Screen::Connect(form) => Self::render_connect(form, cx).into_any_element(),
             Screen::Library {
@@ -107,7 +109,10 @@ impl Render for AppShell {
             .size_full()
             .bg(palette::page_background())
             .text_color(palette::text())
-            .child(content)
+            .flex()
+            .flex_col()
+            .child(self.render_title_bar(window, cx))
+            .child(div().flex_1().min_h_0().child(content))
     }
 }
 

@@ -1,14 +1,15 @@
 use gpui_kit::{
-    App, AppContext, QuitMode, TitlebarOptions, WindowBounds, WindowOptions, application, init,
-    open_window, px, size,
+    App, AppContext, QuitMode, WindowBounds, WindowOptions, application, init, open_window, px,
+    size,
 };
 use std::sync::Arc;
 
-use loom_ui::{AppAssets, AppShell, ServerConnector, bind_keys, register_fonts};
+use loom_ui::{
+    AppAssets, AppShell, ServerConnector, bind_keys, register_fonts, shell_window_options,
+};
 
 use crate::storage::Storage;
 
-const WINDOW_TITLE: &str = "Loom";
 const INITIAL_WIDTH: f32 = 1280.0;
 const INITIAL_HEIGHT: f32 = 800.0;
 
@@ -46,13 +47,9 @@ fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
 
     open_window(
         WindowOptions {
-            titlebar: Some(TitlebarOptions {
-                title: Some(WINDOW_TITLE.into()),
-                ..Default::default()
-            }),
             window_bounds: Some(window_bounds),
             is_resizable: true,
-            ..Default::default()
+            ..shell_window_options()
         },
         cx,
         |window, cx| cx.new(|cx| AppShell::new(connector, saved_server, window, cx)),

@@ -1,16 +1,15 @@
 use gpui_kit::{
-    Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px, svg,
+    Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
+    div, px, svg,
 };
 
 use gpui_kit::TestSupportExt;
 use gpui_kit::prelude::FluentBuilder;
 
 use super::{AppShell, Screen};
-use crate::assets::{IconName, LOGO_PATH};
+use crate::assets::IconName;
 use crate::theme::palette;
 
-const APP_NAME: &str = "Loom";
 const LIBRARY_SECTION: &str = "Library";
 
 pub(super) const SIDEBAR_WIDTH: f32 = 232.0;
@@ -25,8 +24,6 @@ const ENTRY_ICON_SIZE: f32 = 16.0;
 const ENTRY_TEXT_SIZE: f32 = 14.0;
 const SECTION_LABEL_SIZE: f32 = 12.0;
 const SECTION_LABEL_GAP: f32 = 6.0;
-const LOGO_SIZE: f32 = 24.0;
-const BRAND_TEXT_SIZE: f32 = 15.0;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum LibraryView {
@@ -84,7 +81,6 @@ impl AppShell {
             .bg(palette::sidebar_background())
             .border_r_1()
             .border_color(palette::border())
-            .child(Self::render_brand())
             .child(
                 div()
                     .flex()
@@ -103,27 +99,6 @@ impl AppShell {
                             .into_iter()
                             .map(|view| Self::render_sidebar_entry(view, view == active, cx)),
                     ),
-            )
-    }
-
-    fn render_brand() -> impl IntoElement {
-        div()
-            .h(px(ENTRY_HEIGHT))
-            .px(px(ENTRY_PADDING_X))
-            .flex()
-            .items_center()
-            .gap(px(ENTRY_ICON_GAP))
-            .child(
-                svg()
-                    .path(LOGO_PATH)
-                    .size(px(LOGO_SIZE))
-                    .text_color(palette::text()),
-            )
-            .child(
-                div()
-                    .text_size(px(BRAND_TEXT_SIZE))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(APP_NAME),
             )
     }
 

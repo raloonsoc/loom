@@ -3,7 +3,8 @@ use std::error::Error;
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext, WindowOptions};
+use gpui_kit::test::TestWindowExt;
+use gpui_kit::{AnyWindowHandle, AppContext, ElementId, Entity, TestAppContext, WindowOptions};
 use std::time::Duration;
 
 use loom_audio::{Command, EngineError};
@@ -13,7 +14,10 @@ use loom_domain::{
 };
 use loom_subsonic::{Page, SubsonicError};
 
-use super::AppShell;
+use super::album_detail::AlbumPage;
+use super::album_grid::card_id;
+use super::library::LibraryContent;
+use super::{AppShell, Screen};
 use crate::keymap::bind_keys;
 use crate::music_library::MusicLibrary;
 use crate::playback::PlaybackControl;
@@ -27,6 +31,7 @@ pub(super) const WRONG_PASSWORD: &str = "wrong horse";
 const SERVER_ID: &str = "server-1";
 const DEFAULT_ALBUM_COUNT: usize = 3;
 pub(super) const TRACKS_PER_ALBUM: usize = 5;
+pub(super) const FIRST_ALBUM_TITLE: &str = "Album 00000";
 const TRACK_SECONDS: u64 = 180;
 const ONE_PIXEL_PNG: &[u8] = &[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
@@ -243,4 +248,51 @@ pub(super) fn open_shell(
             cx.new(|cx| AppShell::new(connector, saved_server, window, cx))
         })
     })
+}
+
+pub(super) struct OpenedAlbum {
+    pub(super) window: AnyWindowHandle,
+    pub(super) shell: Entity<AppShell>,
+    pub(super) connector: Arc<FakeConnector>,
+}
+
+impl OpenedAlbum {
+    pub(super) fn album_page(&self, cx: &TestAppContext) -> Option<Entity<AlbumPage>> {
+        cx.read(|cx| match &self.shell.read(cx).screen {
+            Screen::Library {
+                content: LibraryContent::Ready(browser),
+                ..
+            } => browser.album.as_ref().map(|(page, _)| page.clone()),
+            Screen::Library { .. } | Screen::Connect(_) => None,
+        })
+    }
+}
+
+pub(super) fn open_first_album(cx: &mut TestAppContext) -> Option<OpenedAlbum> {
+    let connector = Arc::new(FakeConnector::default());
+    let server = saved_server().ok()?;
+    let (window, shell) = open_shell(cx, Arc::clone(&connector), Some(server)).ok()?;
+    cx.run_until_parked();
+    click(cx, window, card_id(0))?;
+
+    Some(OpenedAlbum {
+        window,
+        shell,
+        connector,
+    })
+}
+
+pub(super) fn click(
+    cx: &mut TestAppContext,
+    window: AnyWindowHandle,
+    id: impl Into<ElementId>,
+) -> Option<()> {
+    let id = id.into();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(id, cx);
+    })
+    .ok()?;
+    cx.run_until_parked();
+    Some(())
 }
