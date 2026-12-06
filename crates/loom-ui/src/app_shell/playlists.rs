@@ -7,7 +7,7 @@ use loom_subsonic::{PlaylistChanges, SubsonicError};
 
 use crate::music_library::MusicLibrary;
 
-const ADD_TO_PLAYLIST_LABEL: &str = "Add to playlist";
+pub(super) const ADD_TO_PLAYLIST_LABEL: &str = "Add to playlist";
 const NO_PLAYLISTS_LABEL: &str = "No playlists yet";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,23 +203,32 @@ pub(super) fn add_to_playlist_menu(
 ) -> PopupMenu {
     let (playlists, source) = (playlists.clone(), source.clone());
     menu.submenu(ADD_TO_PLAYLIST_LABEL, window, cx, move |menu, _, cx| {
-        let entries = playlists
-            .read(cx)
-            .entries
-            .iter()
-            .map(|playlist| (playlist.id.clone(), playlist.name.clone()))
-            .collect::<Vec<_>>();
-        if entries.is_empty() {
-            return menu.item(PopupMenuItem::new(NO_PLAYLISTS_LABEL).disabled(true));
-        }
-        entries.into_iter().fold(menu, |menu, (id, name)| {
-            let (playlists, source) = (playlists.clone(), source.clone());
-            menu.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
-                playlists.update(cx, |playlists, cx| {
-                    playlists.add(id.clone(), source.clone(), cx);
-                });
-            }))
-        })
+        playlist_items(menu, &playlists, &source, cx)
+    })
+}
+
+pub(super) fn playlist_items(
+    menu: PopupMenu,
+    playlists: &Entity<Playlists>,
+    source: &TrackSource,
+    cx: &Context<PopupMenu>,
+) -> PopupMenu {
+    let entries = playlists
+        .read(cx)
+        .entries
+        .iter()
+        .map(|playlist| (playlist.id.clone(), playlist.name.clone()))
+        .collect::<Vec<_>>();
+    if entries.is_empty() {
+        return menu.item(PopupMenuItem::new(NO_PLAYLISTS_LABEL).disabled(true));
+    }
+    entries.into_iter().fold(menu, |menu, (id, name)| {
+        let (playlists, source) = (playlists.clone(), source.clone());
+        menu.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
+            playlists.update(cx, |playlists, cx| {
+                playlists.add(id.clone(), source.clone(), cx);
+            });
+        }))
     })
 }
 
