@@ -7,6 +7,7 @@ mod library;
 mod lyrics;
 mod media_session;
 mod playback;
+mod playlist;
 mod queue;
 mod search;
 mod server;
@@ -23,6 +24,7 @@ pub use library::{Album, AlbumDetail, Artist, Favorite, LibraryItems, Track};
 pub use lyrics::{EmptyLyrics, LyricLine, Lyrics, LyricsOffset, SyncedLyrics};
 pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffset};
 pub use playback::{PlaybackEvent, PlaybackState, TrackFailure};
+pub use playlist::{Playlist, PlaylistDetail, PlaylistVisibility};
 pub use queue::{
     Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, RepeatMode,
     ShuffleMode, ShuffleSeed,

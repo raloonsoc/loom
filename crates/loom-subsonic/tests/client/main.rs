@@ -4,5 +4,6 @@ mod browse;
 mod capabilities;
 mod lyrics;
 mod media;
+mod playlists;
 mod search;
 mod support;
