@@ -2,8 +2,8 @@ use std::ops::Range;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, Context, ElementId, FontWeight, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, StyledImage,
+    AnyElement, App, Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement,
+    ObjectFit, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, StyledImage,
     TestSupportExt, div, img, px, uniform_list,
 };
 use loom_domain::{Track, TrackId};
@@ -15,19 +15,11 @@ use crate::theme::palette;
 
 const ROW_ID_PREFIX: &str = "up-next-row";
 const LIST_ID: &str = "up-next-list";
-const TAB_LABEL: &str = "Up next";
 const NOW_PLAYING_HEADING: &str = "NOW PLAYING";
 const NEXT_FROM_HEADING: &str = "NEXT FROM";
 const NEXT_UP_HEADING: &str = "NEXT UP";
 const EMPTY_LABEL: &str = "Nothing else is queued";
 
-const PANEL_WIDTH: f32 = 460.0;
-const PANEL_PADDING: f32 = 20.0;
-const TAB_PADDING_X: f32 = 12.0;
-const TAB_PADDING_Y: f32 = 6.0;
-const TAB_STRIP_PADDING: f32 = 3.0;
-const TAB_RADIUS: f32 = 8.0;
-const TAB_TEXT_SIZE: f32 = 14.0;
 const HEADING_TOP: f32 = 24.0;
 const HEADING_BOTTOM: f32 = 8.0;
 const HEADING_SIZE: f32 = 10.0;
@@ -48,19 +40,9 @@ pub(super) fn up_next_row(index: usize) -> (&'static str, usize) {
 }
 
 impl PlayerBar {
-    pub(super) fn render_up_next(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_up_next(&self, panel: Div, cx: &mut Context<Self>) -> Div {
         let count = self.upcoming.len();
-        div()
-            .w(px(PANEL_WIDTH))
-            .flex_none()
-            .h_full()
-            .p(px(PANEL_PADDING))
-            .flex()
-            .flex_col()
-            .border_l_1()
-            .border_color(palette(cx).border)
-            .bg(palette(cx).sheet_panel)
-            .child(Self::render_tabs(cx))
+        panel
             .child(Self::render_heading(NOW_PLAYING_HEADING.into(), cx))
             .when_some(self.current().cloned(), |panel, track| {
                 panel.child(self.render_playing_card(&track, cx))
@@ -102,25 +84,6 @@ impl PlayerBar {
             }
             Some(_) | None => NEXT_UP_HEADING.into(),
         }
-    }
-
-    fn render_tabs(cx: &App) -> impl IntoElement {
-        div().flex().child(
-            div()
-                .p(px(TAB_STRIP_PADDING))
-                .rounded(px(TAB_RADIUS))
-                .bg(palette(cx).selected_background)
-                .child(
-                    div()
-                        .px(px(TAB_PADDING_X))
-                        .py(px(TAB_PADDING_Y))
-                        .rounded(px(TAB_RADIUS))
-                        .bg(palette(cx).raised_surface)
-                        .text_size(px(TAB_TEXT_SIZE))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(TAB_LABEL),
-                ),
-        )
     }
 
     fn render_heading(label: SharedString, cx: &App) -> impl IntoElement {
