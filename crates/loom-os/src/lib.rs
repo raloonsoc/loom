@@ -1,5 +1,8 @@
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 mod control_event;
 mod request;
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+mod souvlaki_controls;
 #[cfg(test)]
 mod test_support;
 
@@ -41,15 +44,16 @@ use unsupported as platform;
 #[cfg(target_os = "windows")]
 use windows as platform;
 
+use std::path::PathBuf;
 use std::time::Duration;
 
-use loom_domain::{NowPlaying, PlaybackState};
+use loom_domain::NowPlaying;
 use raw_window_handle::RawWindowHandle;
-use souvlaki::{MediaControls, MediaMetadata, MediaPlayback, MediaPosition};
 use thiserror::Error;
 
-pub use control_event::SEEK_STEP;
 pub use request::{REQUEST_CAPACITY, RequestSender, request_channel};
+
+pub const SEEK_STEP: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Error)]
 pub enum MediaSessionError {
@@ -59,41 +63,48 @@ pub enum MediaSessionError {
     NoSessionBus,
     #[error("system media controls are not supported on this platform")]
     Unsupported,
+    #[error("could not start the media session thread")]
+    Thread(#[source] std::io::Error),
+    #[error("the media session update queue is full")]
+    QueueFull,
+    #[error("the media session service has stopped")]
+    ServiceStopped,
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     #[error("the system media controls failed")]
     Platform(#[from] souvlaki::Error),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct PublishedMetadata {
-    title: String,
-    artist: Option<String>,
-    album: Option<String>,
-    duration: Option<Duration>,
-    artwork: Option<String>,
+pub(crate) struct Track {
+    pub(crate) title: String,
+    pub(crate) artist: Option<String>,
+    pub(crate) album: Option<String>,
+    pub(crate) duration: Option<Duration>,
+    pub(crate) artwork: Option<PathBuf>,
 }
 
-impl From<&NowPlaying> for PublishedMetadata {
+impl From<&NowPlaying> for Track {
     fn from(now: &NowPlaying) -> Self {
         Self {
             title: now.title.clone(),
             artist: now.artist.clone(),
             album: now.album.clone(),
             duration: now.duration,
-            artwork: now.artwork.as_deref().and_then(platform::artwork_url),
+            artwork: now.artwork.clone(),
         }
     }
 }
 
 #[derive(Debug, Default)]
 pub struct MediaSession {
-    controls: Option<MediaControls>,
-    published: Option<PublishedMetadata>,
+    controls: Option<platform::Controls>,
+    published: Option<Track>,
 }
 
 impl MediaSession {
     #[must_use]
     pub fn new(window: RawWindowHandle, requests: RequestSender) -> Self {
-        match open(window, requests) {
+        match platform::Controls::open(window, requests) {
             Ok(controls) => {
                 tracing::info!("system media controls are ready");
                 Self {
@@ -117,20 +128,14 @@ impl MediaSession {
         let Some(controls) = self.controls.as_mut() else {
             return;
         };
-        let metadata = PublishedMetadata::from(now);
-        if self.published.as_ref() != Some(&metadata) {
-            if let Err(error) = controls.set_metadata(MediaMetadata {
-                title: Some(&metadata.title),
-                album: metadata.album.as_deref(),
-                artist: metadata.artist.as_deref(),
-                cover_url: metadata.artwork.as_deref(),
-                duration: metadata.duration,
-            }) {
+        let track = Track::from(now);
+        if self.published.as_ref() != Some(&track) {
+            if let Err(error) = controls.set_track(&track) {
                 tracing::warn!(%error, "could not publish the track to the system media controls");
             }
-            self.published = Some(metadata);
+            self.published = Some(track);
         }
-        if let Err(error) = controls.set_playback(playback(now.state, now.position)) {
+        if let Err(error) = controls.set_playback(now.state, now.position) {
             tracing::warn!(%error, "could not publish the playback state to the system media controls");
         }
     }
@@ -140,41 +145,15 @@ impl MediaSession {
             return;
         };
         self.published = None;
-        if let Err(error) = controls.set_playback(MediaPlayback::Stopped) {
+        if let Err(error) = controls.clear() {
             tracing::warn!(%error, "could not clear the system media controls");
         }
-        if let Err(error) = controls.set_metadata(MediaMetadata::default()) {
-            tracing::warn!(%error, "could not clear the system media controls");
-        }
-    }
-}
-
-fn open(
-    window: RawWindowHandle,
-    requests: RequestSender,
-) -> Result<MediaControls, MediaSessionError> {
-    let config = platform::platform_config(window)?;
-    let mut controls = MediaControls::new(config)?;
-    controls.attach(move |event| {
-        if let Some(request) = control_event::request_for(event) {
-            requests.deliver(request);
-        }
-    })?;
-    Ok(controls)
-}
-
-fn playback(state: PlaybackState, position: Duration) -> MediaPlayback {
-    let progress = Some(MediaPosition(position));
-    match state {
-        PlaybackState::Playing | PlaybackState::Loading => MediaPlayback::Playing { progress },
-        PlaybackState::Paused => MediaPlayback::Paused { progress },
-        PlaybackState::Stopped => MediaPlayback::Stopped,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use loom_domain::PlaybackState;
 
     use super::*;
 
@@ -200,19 +179,5 @@ mod tests {
         session.publish(&now_playing());
         session.clear();
         drop(session);
-    }
-
-    #[test]
-    fn loading_is_reported_as_playing_so_media_keys_keep_working() {
-        assert_eq!(
-            playback(PlaybackState::Loading, POSITION),
-            MediaPlayback::Playing {
-                progress: Some(MediaPosition(POSITION))
-            }
-        );
-        assert_eq!(
-            playback(PlaybackState::Stopped, POSITION),
-            MediaPlayback::Stopped
-        );
     }
 }

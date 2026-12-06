@@ -26,7 +26,8 @@ Each crate adds a library from this catalog to `[workspace.dependencies]` and to
 | `rusqlite` | `0.43`, feature `bundled` | `loom-cache` | Metadata, queue, and history persistence |
 | `blake3` | `1.8` | `loom-cache` | Cover art cache keys |
 | `keyring` | `4.2` | `loom-cache` | Credential storage |
-| `souvlaki` | `0.9`, feature `use_zbus`, no defaults | `loom-os` | MPRIS, SMTC, and NowPlaying without linking `libdbus` |
+| `souvlaki` | `0.9`, feature `use_zbus`, no defaults | `loom-os` (Windows, macOS) | SMTC and NowPlaying |
+| `zbus` | `5.19` | `loom-os` (Linux) | MPRIS on the D-Bus session bus without linking `libdbus` |
 | `serde`, `serde_json` | `1` | domain and adapters | Serialization at the boundaries |
 | `thiserror` | `2` | library crates | Error enums |
 | `anyhow` | `1` | `loom-app` | Top-level error handling |

@@ -1,31 +1,74 @@
+mod mpris;
+mod mpris_state;
+
 use std::env;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, SyncSender, TrySendError};
+use std::thread;
+use std::time::Duration;
 
+use loom_domain::PlaybackState;
 use raw_window_handle::RawWindowHandle;
-use souvlaki::PlatformConfig;
 
-use crate::MediaSessionError;
+use crate::{MediaSessionError, RequestSender, Track};
+use mpris::Update;
 
-const DISPLAY_NAME: &str = "Loom";
-const DBUS_NAME: &str = "loom";
 const FILE_URL_PREFIX: &str = "file://";
 const UNRESERVED_PATH_BYTES: &[u8] = b"/-_.~";
 const SESSION_BUS_ADDRESS: &str = "DBUS_SESSION_BUS_ADDRESS";
 const RUNTIME_DIRECTORY: &str = "XDG_RUNTIME_DIR";
 const SESSION_BUS_SOCKET: &str = "bus";
+const UPDATE_CAPACITY: usize = 32;
+const SERVICE_THREAD_NAME: &str = "loom-mpris";
 
-pub(crate) fn platform_config(
-    _window: RawWindowHandle,
-) -> Result<PlatformConfig<'static>, MediaSessionError> {
-    if !session_bus_available() {
-        return Err(MediaSessionError::NoSessionBus);
+#[derive(Debug)]
+pub(crate) struct Controls {
+    updates: SyncSender<Update>,
+}
+
+impl Controls {
+    pub(crate) fn open(
+        _window: RawWindowHandle,
+        requests: RequestSender,
+    ) -> Result<Self, MediaSessionError> {
+        if !session_bus_available() {
+            return Err(MediaSessionError::NoSessionBus);
+        }
+        let (updates, received) = mpsc::sync_channel(UPDATE_CAPACITY);
+        thread::Builder::new()
+            .name(SERVICE_THREAD_NAME.to_owned())
+            .spawn(move || {
+                if let Err(error) = mpris::serve(requests, &received) {
+                    tracing::warn!(%error, "the MPRIS service stopped");
+                }
+            })
+            .map_err(MediaSessionError::Thread)?;
+        Ok(Self { updates })
     }
-    Ok(PlatformConfig {
-        display_name: DISPLAY_NAME,
-        dbus_name: DBUS_NAME,
-        hwnd: None,
-    })
+
+    pub(crate) fn set_track(&mut self, track: &Track) -> Result<(), MediaSessionError> {
+        self.send(Update::Track(track.clone()))
+    }
+
+    pub(crate) fn set_playback(
+        &mut self,
+        state: PlaybackState,
+        position: Duration,
+    ) -> Result<(), MediaSessionError> {
+        self.send(Update::Playback { state, position })
+    }
+
+    pub(crate) fn clear(&mut self) -> Result<(), MediaSessionError> {
+        self.send(Update::Clear)
+    }
+
+    fn send(&self, update: Update) -> Result<(), MediaSessionError> {
+        self.updates.try_send(update).map_err(|error| match error {
+            TrySendError::Full(_) => MediaSessionError::QueueFull,
+            TrySendError::Disconnected(_) => MediaSessionError::ServiceStopped,
+        })
+    }
 }
 
 fn session_bus_available() -> bool {
@@ -35,7 +78,7 @@ fn session_bus_available() -> bool {
             .is_some_and(|socket| socket.exists())
 }
 
-pub(crate) fn artwork_url(path: &Path) -> Option<String> {
+fn artwork_url(path: &Path) -> Option<String> {
     let path = path.to_str()?;
     let mut url = String::from(FILE_URL_PREFIX);
     for byte in path.bytes() {

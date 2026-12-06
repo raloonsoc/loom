@@ -4,6 +4,7 @@ use raw_window_handle::RawWindowHandle;
 use souvlaki::PlatformConfig;
 
 use crate::MediaSessionError;
+pub(crate) use crate::souvlaki_controls::Controls;
 
 const DISPLAY_NAME: &str = "Loom";
 const UNUSED_DBUS_NAME: &str = "";
