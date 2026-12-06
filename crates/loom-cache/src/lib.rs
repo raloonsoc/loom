@@ -3,6 +3,7 @@ mod error;
 mod migration;
 mod password_store;
 mod servers;
+mod settings;
 
 #[cfg(test)]
 mod test_support;

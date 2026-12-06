@@ -1,0 +1,451 @@
+mod appearance;
+mod controls;
+mod general;
+mod page;
+mod playback;
+mod servers;
+mod shortcuts;
+
+use std::sync::Arc;
+
+use gpui_kit::component::slider::{SliderEvent, SliderState};
+use gpui_kit::{AppContext, Context, Entity, Subscription, Task, Window};
+use loom_domain::{ModeMemory, Settings};
+
+use super::connect_server::ConnectForm;
+use super::library::LibraryContent;
+use super::player_bar::{ModesChanged, PlayerBar, volume_at};
+use super::{AppShell, Page, Screen};
+use crate::assets::IconName;
+use crate::theme::apply_theme;
+
+const MAX_VOLUME_PERCENT: f32 = 100.0;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum SettingsSection {
+    #[default]
+    General,
+    Servers,
+    Playback,
+    Shortcuts,
+    Appearance,
+}
+
+impl SettingsSection {
+    pub(super) const ALL: [Self; 5] = [
+        Self::General,
+        Self::Servers,
+        Self::Playback,
+        Self::Shortcuts,
+        Self::Appearance,
+    ];
+
+    pub(super) const fn label(self) -> &'static str {
+        match self {
+            Self::General => "General",
+            Self::Servers => "Servers",
+            Self::Playback => "Playback",
+            Self::Shortcuts => "Shortcuts",
+            Self::Appearance => "Appearance",
+        }
+    }
+
+    pub(super) const fn subtitle(self) -> &'static str {
+        match self {
+            Self::General => "How Loom starts.",
+            Self::Servers => "Subsonic and OpenSubsonic servers Loom streams from.",
+            Self::Playback => "How Loom plays your music.",
+            Self::Shortcuts => "Keyboard shortcuts available anywhere in Loom.",
+            Self::Appearance => "Choose how Loom looks.",
+        }
+    }
+
+    pub(super) const fn icon(self) -> IconName {
+        match self {
+            Self::General => IconName::Settings,
+            Self::Servers => IconName::Server,
+            Self::Playback => IconName::MusicNote,
+            Self::Shortcuts => IconName::Keyboard,
+            Self::Appearance => IconName::PaintBoard,
+        }
+    }
+
+    pub(super) const fn entry_id(self) -> &'static str {
+        match self {
+            Self::General => "settings-general",
+            Self::Servers => "settings-servers",
+            Self::Playback => "settings-playback",
+            Self::Shortcuts => "settings-shortcuts",
+            Self::Appearance => "settings-appearance",
+        }
+    }
+}
+
+pub(super) struct SettingsControls {
+    startup_volume: Entity<SliderState>,
+    saving: Option<Task<()>>,
+    _startup_volume_changed: Subscription,
+}
+
+impl SettingsControls {
+    pub(super) fn new(settings: Settings, cx: &mut Context<AppShell>) -> Self {
+        let startup_volume = cx.new(|_| {
+            SliderState::new()
+                .min(0.0)
+                .max(MAX_VOLUME_PERCENT)
+                .step(1.0)
+                .default_value(f32::from(settings.volume.percent()))
+        });
+        let startup_volume_changed =
+            cx.subscribe(&startup_volume, |shell, _, event: &SliderEvent, cx| {
+                let SliderEvent::Release(value) = event else {
+                    return;
+                };
+                if let Some(volume) = volume_at(value.end()) {
+                    shell.change_settings(|settings| settings.volume = volume, cx);
+                }
+            });
+        Self {
+            startup_volume,
+            saving: None,
+            _startup_volume_changed: startup_volume_changed,
+        }
+    }
+}
+
+impl AppShell {
+    pub(super) fn open_settings(&mut self, section: SettingsSection, cx: &mut Context<Self>) {
+        let Screen::Library { page, .. } = &mut self.screen else {
+            return;
+        };
+        *page = Page::Settings(section);
+        cx.notify();
+    }
+
+    pub(super) fn change_settings(
+        &mut self,
+        change: impl FnOnce(&mut Settings),
+        cx: &mut Context<Self>,
+    ) {
+        let mut changed = self.settings;
+        change(&mut changed);
+        if changed == self.settings {
+            return;
+        }
+        self.settings = changed;
+        apply_theme(changed.theme, self.system_appearance, cx);
+        self.save_settings(cx);
+        cx.notify();
+    }
+
+    fn save_settings(&mut self, cx: &Context<Self>) {
+        let store = Arc::clone(&self.settings_store);
+        let settings = self.settings;
+        let previous = self.controls.saving.take();
+        self.controls.saving = Some(cx.background_spawn(async move {
+            if let Some(previous) = previous {
+                previous.await;
+            }
+            if let Err(error) = store.save(&settings) {
+                tracing::warn!(%error, "could not save the settings");
+            }
+        }));
+    }
+
+    pub(super) fn remember_modes(&mut self, modes: ModesChanged, cx: &mut Context<Self>) {
+        if self.settings.mode_memory != ModeMemory::Remember {
+            return;
+        }
+        self.change_settings(
+            |settings| {
+                settings.shuffle = modes.shuffle;
+                settings.repeat = modes.repeat;
+            },
+            cx,
+        );
+    }
+
+    fn set_mode_memory(&mut self, memory: ModeMemory, cx: &mut Context<Self>) {
+        let modes = self.player_bar().map(|bar| bar.read(cx).modes());
+        self.change_settings(
+            |settings| {
+                settings.mode_memory = memory;
+                if let Some(modes) = modes {
+                    settings.shuffle = modes.shuffle;
+                    settings.repeat = modes.repeat;
+                }
+            },
+            cx,
+        );
+    }
+
+    fn player_bar(&self) -> Option<&Entity<PlayerBar>> {
+        match &self.screen {
+            Screen::Library {
+                content: LibraryContent::Ready(browser),
+                ..
+            } => browser.player_bar.as_ref(),
+            Screen::Library { .. } | Screen::Connect(_) => None,
+        }
+    }
+
+    fn sign_out(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Screen::Library { server, .. } = &self.screen else {
+            return;
+        };
+        let server = server.clone();
+        let connector = Arc::clone(&self.connector);
+        cx.spawn_in(window, async move |shell, cx| {
+            let forgotten = cx
+                .background_spawn(async move { connector.forget(&server) })
+                .await;
+            if let Err(error) = forgotten {
+                tracing::warn!(%error, "could not forget the server");
+                return;
+            }
+            if shell
+                .update_in(cx, |shell, window, cx| {
+                    shell.screen = Screen::Connect(ConnectForm::new(window, cx));
+                    cx.notify();
+                })
+                .is_err()
+            {
+                tracing::debug!("the app shell closed before signing out finished");
+            }
+        })
+        .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use gpui_kit as gpui;
+    use gpui_kit::test::{TestEventExt, TestWindowExt};
+    use gpui_kit::{AnyWindowHandle, MouseButton, TestAppContext, WindowAppearance, point};
+    use loom_audio::Command;
+    use loom_domain::{PlaybackEvent, RepeatMode, ShuffleMode, StartView, Theme, TrackId, Volume};
+
+    use super::appearance::DARK_THEME_ID;
+    use super::general::START_ON_ARTISTS_ID;
+    use super::playback::{REMEMBER_MODES_ID, STARTUP_VOLUME_ID};
+    use super::servers::SIGN_OUT_ID;
+    use super::*;
+    use crate::app_shell::album_detail::track_id;
+    use crate::app_shell::album_grid::card_id;
+    use crate::app_shell::player_bar::{EVENT_POLL_INTERVAL, REPEAT_ID, SHUFFLE_ID};
+    use crate::app_shell::sidebar::{LibraryView, SETTINGS_ENTRY_ID};
+    use crate::app_shell::test_support::{
+        FakeConnector, MemorySettings, click, open_shell_with, saved_server,
+    };
+    use crate::app_shell::title_bar::Breadcrumb;
+    use crate::keymap::OPEN_SETTINGS_KEYS;
+    use crate::theme::{Appearance, active_appearance};
+
+    const SLIDER_TRACK_ID: &str = "slider-bar-container";
+    const FIRST_TRACK: &str = "album-0-track-0";
+    const HALFWAY: f32 = 0.5;
+    const HALF_VOLUME: u8 = 50;
+
+    struct Opened {
+        window: AnyWindowHandle,
+        shell: Entity<AppShell>,
+        connector: Arc<FakeConnector>,
+    }
+
+    fn open(cx: &mut TestAppContext, settings: &Arc<MemorySettings>) -> Option<Opened> {
+        let connector = Arc::new(FakeConnector::default());
+        let server = saved_server().ok()?;
+        let (window, shell) =
+            open_shell_with(cx, Arc::clone(&connector), settings, Some(server)).ok()?;
+        cx.run_until_parked();
+        Some(Opened {
+            window,
+            shell,
+            connector,
+        })
+    }
+
+    fn page(opened: &Opened, cx: &TestAppContext) -> Option<Page> {
+        cx.read(|cx| match &opened.shell.read(cx).screen {
+            Screen::Library { page, .. } => Some(*page),
+            Screen::Connect(_) => None,
+        })
+    }
+
+    fn open_section(cx: &mut TestAppContext, opened: &Opened, section: SettingsSection) {
+        let pressed = cx.update_window(opened.window, |_, window, cx| {
+            window.press(OPEN_SETTINGS_KEYS, cx);
+        });
+        assert!(pressed.is_ok(), "the settings shortcut is pressed");
+        assert!(click(cx, opened.window, section.entry_id()).is_some());
+    }
+
+    fn saved(settings: &MemorySettings) -> Settings {
+        settings.saved().unwrap_or_default()
+    }
+
+    #[gpui::test]
+    fn choosing_dark_repaints_the_shell_and_survives_a_restart(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = open(cx, &settings);
+        assert!(opened.is_some(), "the library opens");
+        let Some(opened) = opened else { return };
+        cx.update(|cx| apply_theme(Theme::Light, WindowAppearance::Light, cx));
+
+        open_section(cx, &opened, SettingsSection::Appearance);
+        assert!(click(cx, opened.window, DARK_THEME_ID).is_some());
+
+        assert_eq!(cx.read(active_appearance), Appearance::Dark);
+        assert_eq!(saved(&settings).theme, Theme::Dark);
+
+        cx.update(|cx| apply_theme(Theme::Light, WindowAppearance::Light, cx));
+        let restarted = open(cx, &settings);
+        assert!(restarted.is_some(), "the library opens again");
+        assert_eq!(cx.read(active_appearance), Appearance::Dark);
+    }
+
+    #[gpui::test]
+    fn the_shortcut_and_the_sidebar_open_settings_and_the_breadcrumb_names_the_section(
+        cx: &mut TestAppContext,
+    ) {
+        let opened = open(cx, &Arc::default());
+        assert!(opened.is_some(), "the library opens");
+        let Some(opened) = opened else { return };
+
+        open_section(cx, &opened, SettingsSection::Playback);
+        assert_eq!(
+            page(&opened, cx),
+            Some(Page::Settings(SettingsSection::Playback))
+        );
+        assert_eq!(
+            cx.update(|cx| opened.shell.update(cx, |shell, cx| shell.breadcrumb(cx))),
+            Some(Breadcrumb {
+                root: "Settings",
+                leaf: Some(SettingsSection::Playback.label().into()),
+            })
+        );
+
+        assert!(click(cx, opened.window, LibraryView::Albums.entry_id()).is_some());
+        assert_eq!(page(&opened, cx), Some(Page::Library(LibraryView::Albums)));
+
+        assert!(click(cx, opened.window, SETTINGS_ENTRY_ID).is_some());
+        assert_eq!(
+            page(&opened, cx),
+            Some(Page::Settings(SettingsSection::General))
+        );
+    }
+
+    #[gpui::test]
+    fn the_startup_volume_is_saved_and_applied_to_the_next_session(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = open(cx, &settings);
+        assert!(opened.is_some(), "the library opens");
+        let Some(opened) = opened else { return };
+        open_section(cx, &opened, SettingsSection::Playback);
+
+        let dragged = cx.update_window(opened.window, |_, window, cx| {
+            window.render_frame(cx);
+            let track = window
+                .within(STARTUP_VOLUME_ID)
+                .find(SLIDER_TRACK_ID)
+                .bounds();
+            let target = point(track.left() + track.size.width * HALFWAY, track.center().y);
+            window.pointer_down(target, MouseButton::Left, cx);
+            window.pointer_up(target, MouseButton::Left, cx);
+        });
+        assert!(dragged.is_ok(), "the volume slider can be dragged");
+        cx.run_until_parked();
+
+        let half = Volume::try_from(HALF_VOLUME).ok();
+        assert_eq!(Some(saved(&settings).volume), half);
+
+        let restarted = open(cx, &settings);
+        assert!(restarted.is_some(), "the library opens again");
+        let Some(restarted) = restarted else { return };
+        assert_eq!(
+            restarted.connector.player.commands().first(),
+            half.map(Command::SetVolume).as_ref()
+        );
+    }
+
+    #[gpui::test]
+    fn remembered_shuffle_and_repeat_are_restored_on_the_next_session(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = open(cx, &settings);
+        assert!(opened.is_some(), "the library opens");
+        let Some(opened) = opened else { return };
+        assert!(click(cx, opened.window, card_id(0)).is_some());
+        assert!(click(cx, opened.window, track_id(0)).is_some());
+        let first = TrackId::try_from(FIRST_TRACK);
+        assert!(first.is_ok(), "the first track id is valid");
+        let Ok(first) = first else { return };
+        opened.connector.emit(PlaybackEvent::TrackStarted(first));
+        cx.executor().advance_clock(EVENT_POLL_INTERVAL);
+        cx.run_until_parked();
+
+        open_section(cx, &opened, SettingsSection::Playback);
+        assert!(click(cx, opened.window, REMEMBER_MODES_ID).is_some());
+        assert!(click(cx, opened.window, SHUFFLE_ID).is_some());
+        assert!(click(cx, opened.window, REPEAT_ID).is_some());
+
+        assert_eq!(saved(&settings).mode_memory, ModeMemory::Remember);
+        assert_eq!(saved(&settings).shuffle, ShuffleMode::On);
+        assert_eq!(saved(&settings).repeat, RepeatMode::All);
+
+        let restarted = open(cx, &settings);
+        assert!(restarted.is_some(), "the library opens again");
+        let Some(restarted) = restarted else { return };
+        let modes = cx.read(|cx| {
+            restarted
+                .shell
+                .read(cx)
+                .player_bar()
+                .map(|bar| bar.read(cx).modes())
+        });
+        assert_eq!(
+            modes,
+            Some(ModesChanged {
+                shuffle: ShuffleMode::On,
+                repeat: RepeatMode::All,
+            })
+        );
+    }
+
+    #[gpui::test]
+    fn the_library_opens_on_the_chosen_start_view(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = open(cx, &settings);
+        assert!(opened.is_some(), "the library opens");
+        let Some(opened) = opened else { return };
+
+        open_section(cx, &opened, SettingsSection::General);
+        assert!(click(cx, opened.window, START_ON_ARTISTS_ID).is_some());
+        assert_eq!(saved(&settings).start_view, StartView::Artists);
+
+        let restarted = open(cx, &settings);
+        assert!(restarted.is_some(), "the library opens again");
+        let Some(restarted) = restarted else { return };
+        assert_eq!(
+            page(&restarted, cx),
+            Some(Page::Library(LibraryView::Artists))
+        );
+    }
+
+    #[gpui::test]
+    fn signing_out_forgets_the_server_and_returns_to_connect(cx: &mut TestAppContext) {
+        let opened = open(cx, &Arc::default());
+        assert!(opened.is_some(), "the library opens");
+        let Some(opened) = opened else { return };
+
+        open_section(cx, &opened, SettingsSection::Servers);
+        assert!(click(cx, opened.window, SIGN_OUT_ID).is_some());
+
+        assert_eq!(
+            opened.connector.forgotten(),
+            saved_server().into_iter().collect::<Vec<_>>()
+        );
+        assert!(cx.read(|cx| matches!(opened.shell.read(cx).screen, Screen::Connect(_))));
+    }
+}

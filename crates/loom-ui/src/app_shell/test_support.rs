@@ -9,20 +9,22 @@ use gpui_kit::{AnyWindowHandle, AppContext, ElementId, Entity, TestAppContext, W
 use std::time::Duration;
 
 use loom_audio::{Command, EngineError};
+use loom_cache::CacheError;
 use loom_domain::{
     Album, AlbumDetail, AlbumId, CoverArtId, Credentials, PlaybackEvent, Server, ServerId,
-    ServerUrl, Track, TrackId,
+    ServerUrl, Settings, Track, TrackId,
 };
 use loom_subsonic::{Page, SubsonicError};
 
 use super::album_detail::AlbumPage;
 use super::album_grid::card_id;
 use super::library::LibraryContent;
-use super::{AppShell, Screen};
+use super::{AppShell, Screen, Startup};
 use crate::keymap::bind_keys;
 use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
 use crate::server_connector::{ConnectError, ServerConnector, Session};
+use crate::settings_store::SettingsStore;
 
 pub(super) const VALID_URL: &str = "https://music.example.com";
 pub(super) const UNREACHABLE_URL: &str = "https://offline.example.com";
@@ -171,6 +173,7 @@ pub(super) struct FakeConnector {
     pub(super) library: Arc<FakeLibrary>,
     pub(super) player: Arc<FakePlayer>,
     engine_events: Mutex<Option<Sender<PlaybackEvent>>>,
+    forgotten: Mutex<Vec<Server>>,
 }
 
 impl FakeConnector {
@@ -180,7 +183,15 @@ impl FakeConnector {
             library: Arc::new(library),
             player: Arc::default(),
             engine_events: Mutex::default(),
+            forgotten: Mutex::default(),
         }
+    }
+
+    pub(super) fn forgotten(&self) -> Vec<Server> {
+        self.forgotten
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub(super) fn emit(&self, event: PlaybackEvent) {
@@ -245,6 +256,39 @@ impl ServerConnector for FakeConnector {
 
         Ok(self.session(server))
     }
+
+    fn forget(&self, server: &Server) -> Result<(), CacheError> {
+        self.forgotten
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(server.clone());
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub(super) struct MemorySettings {
+    saved: Mutex<Option<Settings>>,
+}
+
+impl MemorySettings {
+    pub(super) fn saved(&self) -> Option<Settings> {
+        *self.saved.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn startup(&self, saved_server: Option<Server>) -> Startup {
+        Startup {
+            saved_server,
+            settings: self.saved().unwrap_or_default(),
+        }
+    }
+}
+
+impl SettingsStore for MemorySettings {
+    fn save(&self, settings: &Settings) -> Result<(), CacheError> {
+        *self.saved.lock().unwrap_or_else(PoisonError::into_inner) = Some(*settings);
+        Ok(())
+    }
 }
 
 pub(super) fn saved_server() -> Result<Server, Box<dyn Error>> {
@@ -260,13 +304,24 @@ pub(super) fn open_shell(
     connector: Arc<FakeConnector>,
     saved_server: Option<Server>,
 ) -> gpui_kit::Result<(AnyWindowHandle, Entity<AppShell>)> {
+    open_shell_with(cx, connector, &Arc::default(), saved_server)
+}
+
+pub(super) fn open_shell_with(
+    cx: &mut TestAppContext,
+    connector: Arc<FakeConnector>,
+    settings: &Arc<MemorySettings>,
+    saved_server: Option<Server>,
+) -> gpui_kit::Result<(AnyWindowHandle, Entity<AppShell>)> {
     cx.update(|cx| {
         gpui_kit::init(cx);
         bind_keys(cx)
     })?;
+    let startup = settings.startup(saved_server);
+    let store = Arc::clone(settings) as Arc<dyn SettingsStore>;
     cx.update(|cx| {
         gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| AppShell::new(connector, saved_server, window, cx))
+            cx.new(|cx| AppShell::new(connector, store, startup, window, cx))
         })
     })
 }

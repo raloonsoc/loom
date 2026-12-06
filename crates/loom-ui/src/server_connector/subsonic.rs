@@ -10,15 +10,15 @@ use super::{ConnectError, ServerConnector, Session};
 use crate::playback::Playback;
 
 pub struct SubsonicConnector {
-    database: Mutex<Database>,
+    database: Arc<Mutex<Database>>,
     passwords: PasswordStore,
 }
 
 impl SubsonicConnector {
     #[must_use]
-    pub fn new(database: Database, passwords: PasswordStore) -> Self {
+    pub fn new(database: Arc<Mutex<Database>>, passwords: PasswordStore) -> Self {
         Self {
-            database: Mutex::new(database),
+            database,
             passwords,
         }
     }
@@ -64,6 +64,17 @@ impl ServerConnector for SubsonicConnector {
 
         tracing::info!("saved server connected");
         Ok(session(server, client))
+    }
+
+    #[tracing::instrument(skip_all, fields(server_id = %server.id))]
+    fn forget(&self, server: &Server) -> Result<(), CacheError> {
+        self.passwords.delete(&server.id)?;
+        self.database
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove_server(&server.id)?;
+        tracing::info!("server forgotten");
+        Ok(())
     }
 }
 

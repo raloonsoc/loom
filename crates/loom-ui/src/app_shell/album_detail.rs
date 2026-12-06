@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::{
-    AnyElement, AppContext, Context, Entity, FontFeatures, FontWeight, InteractiveElement,
+    AnyElement, App, AppContext, Context, Entity, FontFeatures, FontWeight, InteractiveElement,
     IntoElement, ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement,
     Styled, StyledImage, Subscription, Task, TestSupportExt, Window, div, img, px, svg,
 };
@@ -197,7 +197,7 @@ impl AlbumPage {
                     .rounded(px(COVER_RADIUS))
                     .overflow_hidden()
                     .shadow_lg()
-                    .bg(palette::icon_surface())
+                    .bg(palette(cx).icon_surface)
                     .child(match cover {
                         Some(image) => img(image)
                             .size_full()
@@ -207,7 +207,7 @@ impl AlbumPage {
                         None => svg()
                             .path(IconName::Album.path())
                             .size(px(PLACEHOLDER_ICON_SIZE))
-                            .text_color(palette::muted_text())
+                            .text_color(palette(cx).muted_text)
                             .into_any_element(),
                     }),
             )
@@ -221,7 +221,7 @@ impl AlbumPage {
                         div()
                             .text_size(px(EYEBROW_SIZE))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(palette::muted_text())
+                            .text_color(palette(cx).muted_text)
                             .child(EYEBROW),
                     )
                     .child(
@@ -234,7 +234,7 @@ impl AlbumPage {
                     .child(
                         div()
                             .text_size(px(SUMMARY_SIZE))
-                            .text_color(palette::muted_text())
+                            .text_color(palette(cx).muted_text)
                             .child(album.summary.clone()),
                     )
                     .child(
@@ -262,9 +262,9 @@ impl AlbumPage {
                     .flex()
                     .items_center()
                     .border_b_1()
-                    .border_color(palette::border())
+                    .border_color(palette(cx).border)
                     .text_size(px(HEADER_TEXT_SIZE))
-                    .text_color(palette::muted_text())
+                    .text_color(palette(cx).muted_text)
                     .child(div().w(px(NUMBER_WIDTH)).child(NUMBER_HEADER))
                     .child(div().flex_1().child(TITLE_HEADER)),
             )
@@ -279,29 +279,29 @@ impl AlbumPage {
                     .rounded(px(ROW_RADIUS))
                     .text_size(px(ROW_TEXT_SIZE))
                     .cursor_pointer()
-                    .hover(|style| style.bg(palette::hover_background()))
+                    .hover(|style| style.bg(palette(cx).hover_background))
                     .on_click(cx.listener(move |page, _, _, cx| page.play_from(index, cx)))
                     .child(
                         div()
                             .w(px(NUMBER_WIDTH))
-                            .text_color(palette::muted_text())
+                            .text_color(palette(cx).muted_text)
                             .font_features(self.tabular.clone())
                             .child(row.number.clone()),
                     )
                     .child(div().flex_1().truncate().child(row.title.clone()))
                     .child(
                         div()
-                            .text_color(palette::muted_text())
+                            .text_color(palette(cx).muted_text)
                             .font_features(self.tabular.clone())
                             .child(row.duration.clone()),
                     )
             }))
     }
 
-    fn render_status(message: &'static str) -> AnyElement {
+    fn render_status(message: &'static str, cx: &App) -> AnyElement {
         div()
             .text_size(px(SUMMARY_SIZE))
-            .text_color(palette::muted_text())
+            .text_color(palette(cx).muted_text)
             .child(message)
             .into_any_element()
     }
@@ -310,8 +310,8 @@ impl AlbumPage {
 impl Render for AlbumPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match &self.state {
-            AlbumState::Loading => Self::render_status(LOADING_LABEL),
-            AlbumState::Failed => Self::render_status(FAILED_LABEL),
+            AlbumState::Loading => Self::render_status(LOADING_LABEL, cx),
+            AlbumState::Failed => Self::render_status(FAILED_LABEL, cx),
             AlbumState::Ready(album) => div()
                 .flex()
                 .flex_col()
@@ -325,7 +325,7 @@ impl Render for AlbumPage {
             .size_full()
             .overflow_y_scroll()
             .p(px(PAGE_PADDING))
-            .bg(palette::surface())
+            .bg(palette(cx).surface)
             .child(body)
     }
 }

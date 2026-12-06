@@ -6,11 +6,14 @@ use gpui_kit::{
 use gpui_kit::TestSupportExt;
 use gpui_kit::prelude::FluentBuilder;
 
-use super::{AppShell, Screen};
+use super::settings::SettingsSection;
+use super::{AppShell, Page, Screen};
 use crate::assets::IconName;
 use crate::theme::palette;
 
 const LIBRARY_SECTION: &str = "Library";
+const SETTINGS_LABEL: &str = "Settings";
+pub(super) const SETTINGS_ENTRY_ID: &str = "sidebar-settings";
 
 pub(super) const SIDEBAR_WIDTH: f32 = 232.0;
 const SIDEBAR_PADDING: f32 = 12.0;
@@ -57,19 +60,27 @@ impl LibraryView {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct SidebarEntry {
+    pub(super) id: &'static str,
+    pub(super) icon: IconName,
+    pub(super) label: &'static str,
+    pub(super) selected: bool,
+}
+
 impl AppShell {
     pub(super) fn show_view(&mut self, view: LibraryView, cx: &mut Context<Self>) {
-        let Screen::Library { view: active, .. } = &mut self.screen else {
+        let Screen::Library { page, .. } = &mut self.screen else {
             return;
         };
-        *active = view;
+        *page = Page::Library(view);
         if view == LibraryView::Albums {
             self.close_album(cx);
         }
         cx.notify();
     }
 
-    pub(super) fn render_sidebar(active: LibraryView, cx: &Context<Self>) -> impl IntoElement {
+    pub(super) fn render_sidebar(page: Page, cx: &Context<Self>) -> impl IntoElement {
         div()
             .w(px(SIDEBAR_WIDTH))
             .h_full()
@@ -78,9 +89,9 @@ impl AppShell {
             .flex()
             .flex_col()
             .gap(px(SECTION_GAP))
-            .bg(palette::sidebar_background())
+            .bg(palette(cx).sidebar_background)
             .border_r_1()
-            .border_color(palette::border())
+            .border_color(palette(cx).border)
             .child(
                 div()
                     .flex()
@@ -91,24 +102,48 @@ impl AppShell {
                             .px(px(ENTRY_PADDING_X))
                             .pb(px(SECTION_LABEL_GAP))
                             .text_size(px(SECTION_LABEL_SIZE))
-                            .text_color(palette::muted_text())
+                            .text_color(palette(cx).muted_text)
                             .child(LIBRARY_SECTION),
                     )
-                    .children(
-                        LibraryView::ALL
-                            .into_iter()
-                            .map(|view| Self::render_sidebar_entry(view, view == active, cx)),
-                    ),
+                    .children(LibraryView::ALL.into_iter().map(|view| {
+                        Self::render_sidebar_entry(
+                            SidebarEntry {
+                                id: view.entry_id(),
+                                icon: view.icon(),
+                                label: view.label(),
+                                selected: page == Page::Library(view),
+                            },
+                            move |shell, cx| shell.show_view(view, cx),
+                            cx,
+                        )
+                    })),
             )
+            .child(div().flex_1())
+            .child(Self::render_sidebar_entry(
+                SidebarEntry {
+                    id: SETTINGS_ENTRY_ID,
+                    icon: IconName::Settings,
+                    label: SETTINGS_LABEL,
+                    selected: matches!(page, Page::Settings(_)),
+                },
+                |shell, cx| shell.open_settings(SettingsSection::default(), cx),
+                cx,
+            ))
     }
 
-    fn render_sidebar_entry(
-        view: LibraryView,
-        selected: bool,
+    pub(super) fn render_sidebar_entry(
+        entry: SidebarEntry,
+        on_click: impl Fn(&mut Self, &mut Context<Self>) + 'static,
         cx: &Context<Self>,
     ) -> impl IntoElement {
+        let SidebarEntry {
+            id,
+            icon,
+            label,
+            selected,
+        } = entry;
         div()
-            .id(view.entry_id())
+            .id(id)
             .test_support()
             .h(px(ENTRY_HEIGHT))
             .px(px(ENTRY_PADDING_X))
@@ -120,17 +155,17 @@ impl AppShell {
             .cursor_pointer()
             .when_else(
                 selected,
-                |entry| entry.bg(palette::selected_background()),
-                |entry| entry.hover(|entry| entry.bg(palette::hover_background())),
+                |entry| entry.bg(palette(cx).selected_background),
+                |entry| entry.hover(|entry| entry.bg(palette(cx).hover_background)),
             )
-            .on_click(cx.listener(move |shell, _, _, cx| shell.show_view(view, cx)))
+            .on_click(cx.listener(move |shell, _, _, cx| on_click(shell, cx)))
             .child(
                 svg()
-                    .path(view.icon().path())
+                    .path(icon.path())
                     .size(px(ENTRY_ICON_SIZE))
-                    .text_color(palette::text()),
+                    .text_color(palette(cx).text),
             )
-            .child(view.label())
+            .child(label)
     }
 }
 
@@ -168,8 +203,11 @@ mod tests {
         })
         .ok()?;
         cx.read(|cx| match shell.read(cx).screen {
-            Screen::Library { view, .. } => Some(view),
-            Screen::Connect(_) => None,
+            Screen::Library {
+                page: Page::Library(view),
+                ..
+            } => Some(view),
+            Screen::Library { .. } | Screen::Connect(_) => None,
         })
     }
 
@@ -182,8 +220,11 @@ mod tests {
         };
 
         let view = cx.read(|cx| match shell.read(cx).screen {
-            Screen::Library { view, .. } => Some(view),
-            Screen::Connect(_) => None,
+            Screen::Library {
+                page: Page::Library(view),
+                ..
+            } => Some(view),
+            Screen::Library { .. } | Screen::Connect(_) => None,
         });
 
         assert_eq!(view, Some(LibraryView::Albums));

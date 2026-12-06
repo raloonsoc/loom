@@ -11,7 +11,7 @@ const GLYPH_SIZE: f32 = 10.0;
 const CLOSE_COLOR: u32 = 0x00ff_5f57;
 const MINIMIZE_COLOR: u32 = 0x00fe_bc2e;
 const MAXIMIZE_COLOR: u32 = 0x0028_c840;
-const INACTIVE_COLOR: u32 = 0x00dd_dddd;
+const INACTIVE_COLOR: u32 = 0x9999_9966;
 const BORDER_COLOR: u32 = 0x0000_001f;
 const GLYPH_COLOR: u32 = 0x0000_0099;
 
@@ -74,7 +74,7 @@ pub(super) fn render(
                 .when_else(
                     active,
                     |light| light.bg(button.color()),
-                    |light| light.bg(rgb(INACTIVE_COLOR)),
+                    |light| light.bg(rgba(INACTIVE_COLOR)),
                 )
                 .child(
                     div()

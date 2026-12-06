@@ -3,7 +3,7 @@ use std::sync::Arc;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     SharedString, Styled, Subscription, Window, div, px, svg,
 };
 use loom_domain::{Credentials, ServerUrl};
@@ -196,12 +196,12 @@ impl AppShell {
                     .flex()
                     .flex_col()
                     .gap(px(SECTION_GAP))
-                    .bg(palette::surface())
+                    .bg(palette(cx).surface)
                     .border_1()
-                    .border_color(palette::border())
+                    .border_color(palette(cx).border)
                     .rounded(px(CARD_RADIUS))
                     .shadow_sm()
-                    .child(Self::render_connect_header())
+                    .child(Self::render_connect_header(cx))
                     .child(
                         div()
                             .flex()
@@ -227,7 +227,7 @@ impl AppShell {
                             )),
                     )
                     .children(match form.status {
-                        ConnectStatus::Failed(failure) => Some(Self::render_failure(failure)),
+                        ConnectStatus::Failed(failure) => Some(Self::render_failure(failure, cx)),
                         ConnectStatus::Idle | ConnectStatus::Connecting => None,
                     })
                     .child(
@@ -247,7 +247,7 @@ impl AppShell {
             )
     }
 
-    fn render_connect_header() -> impl IntoElement {
+    fn render_connect_header(cx: &App) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
@@ -260,12 +260,12 @@ impl AppShell {
                     .items_center()
                     .justify_center()
                     .rounded(px(ICON_BOX_RADIUS))
-                    .bg(palette::icon_surface())
+                    .bg(palette(cx).icon_surface)
                     .child(
                         svg()
                             .path(IconName::Server.path())
                             .size(px(ICON_SIZE))
-                            .text_color(palette::text()),
+                            .text_color(palette(cx).text),
                     ),
             )
             .child(
@@ -277,7 +277,7 @@ impl AppShell {
             .child(
                 div()
                     .text_size(px(BODY_SIZE))
-                    .text_color(palette::muted_text())
+                    .text_color(palette(cx).muted_text)
                     .child(SUBTITLE),
             )
     }
@@ -306,7 +306,7 @@ impl AppShell {
             )
     }
 
-    fn render_failure(failure: ConnectFailure) -> impl IntoElement {
+    fn render_failure(failure: ConnectFailure, cx: &App) -> impl IntoElement {
         div()
             .id(ERROR_ID)
             .p(px(ERROR_PADDING))
@@ -315,8 +315,8 @@ impl AppShell {
             .gap(px(LABEL_GAP))
             .rounded(px(ERROR_RADIUS))
             .border_1()
-            .border_color(palette::danger_border())
-            .bg(palette::danger_surface())
+            .border_color(palette(cx).danger_border)
+            .bg(palette(cx).danger_surface)
             .child(
                 div()
                     .flex()
@@ -324,19 +324,19 @@ impl AppShell {
                     .gap(px(LABEL_GAP))
                     .text_size(px(BODY_SIZE))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(palette::danger_text())
+                    .text_color(palette(cx).danger_text)
                     .child(
                         div()
                             .size(px(ERROR_DOT_SIZE))
                             .rounded_full()
-                            .bg(palette::danger()),
+                            .bg(palette(cx).danger),
                     )
                     .child(failure.title()),
             )
             .child(
                 div()
                     .text_size(px(LABEL_SIZE))
-                    .text_color(palette::danger_text())
+                    .text_color(palette(cx).danger_text)
                     .child(SharedString::from(failure.to_string())),
             )
     }

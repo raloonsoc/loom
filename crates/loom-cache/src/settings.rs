@@ -1,0 +1,176 @@
+use loom_domain::{Settings, Volume};
+use rusqlite::OptionalExtension;
+
+use crate::database::Database;
+use crate::error::{CacheError, InvalidRow};
+
+const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view      FROM settings WHERE id = 1";
+const UPSERT_SETTINGS: &str = "INSERT INTO settings      (id, theme, volume, mode_memory, shuffle, repeat, start_view)      VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)      ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume,      mode_memory = excluded.mode_memory, shuffle = excluded.shuffle,      repeat = excluded.repeat, start_view = excluded.start_view";
+
+struct SettingsRow {
+    theme: String,
+    volume: u8,
+    mode_memory: String,
+    shuffle: String,
+    repeat: String,
+    start_view: String,
+}
+
+impl TryFrom<SettingsRow> for Settings {
+    type Error = InvalidRow;
+
+    fn try_from(row: SettingsRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            theme: row.theme.parse()?,
+            volume: Volume::try_from(row.volume)?,
+            mode_memory: row.mode_memory.parse()?,
+            shuffle: row.shuffle.parse()?,
+            repeat: row.repeat.parse()?,
+            start_view: row.start_view.parse()?,
+        })
+    }
+}
+
+impl Database {
+    /// # Errors
+    ///
+    /// Returns [`CacheError`] when the query fails or the stored row holds a
+    /// value the domain does not accept.
+    #[tracing::instrument(skip_all)]
+    pub fn settings(&self) -> Result<Settings, CacheError> {
+        let row = self
+            .connection
+            .query_row(SELECT_SETTINGS, [], |row| {
+                Ok(SettingsRow {
+                    theme: row.get(0)?,
+                    volume: row.get(1)?,
+                    mode_memory: row.get(2)?,
+                    shuffle: row.get(3)?,
+                    repeat: row.get(4)?,
+                    start_view: row.get(5)?,
+                })
+            })
+            .optional()?;
+
+        row.map_or_else(
+            || Ok(Settings::default()),
+            |row| Settings::try_from(row).map_err(CacheError::from),
+        )
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`CacheError`] when the write fails.
+    #[tracing::instrument(skip_all)]
+    pub fn save_settings(&self, settings: &Settings) -> Result<(), CacheError> {
+        self.connection.execute(
+            UPSERT_SETTINGS,
+            rusqlite::params![
+                settings.theme.to_string(),
+                settings.volume.percent(),
+                settings.mode_memory.to_string(),
+                settings.shuffle.to_string(),
+                settings.repeat.to_string(),
+                settings.start_view.to_string(),
+            ],
+        )?;
+
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+
+    use loom_domain::{ModeMemory, RepeatMode, Settings, ShuffleMode, StartView, Theme, Volume};
+    use rusqlite::Connection;
+
+    use super::Database;
+    use crate::error::CacheError;
+    use crate::test_support::TemporaryDatabase;
+
+    const HALF_VOLUME: u8 = 50;
+    const CREATE_VERSION_ONE: &str = include_str!("migrations/0001_create_servers.sql");
+    const INSERT_SERVER: &str = "INSERT INTO servers (id, url, username) \
+         VALUES ('server-1', 'https://music.example.com', 'alice')";
+    const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
+         (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
+         VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
+
+    fn customised() -> Result<Settings, Box<dyn Error>> {
+        Ok(Settings {
+            theme: Theme::Dark,
+            volume: Volume::try_from(HALF_VOLUME)?,
+            mode_memory: ModeMemory::Remember,
+            shuffle: ShuffleMode::On,
+            repeat: RepeatMode::One,
+            start_view: StartView::Artists,
+        })
+    }
+
+    #[test]
+    fn a_fresh_database_holds_the_default_settings() -> Result<(), Box<dyn Error>> {
+        let database = Database::open_in_memory()?;
+
+        assert_eq!(database.settings()?, Settings::default());
+
+        Ok(())
+    }
+
+    #[test]
+    fn saved_settings_survive_reopening_the_database() -> Result<(), Box<dyn Error>> {
+        let temporary = TemporaryDatabase::new();
+        let saved = customised()?;
+        Database::open(&temporary.path)?.save_settings(&saved)?;
+
+        let reopened = Database::open(&temporary.path)?;
+
+        assert_eq!(reopened.settings()?, saved);
+
+        Ok(())
+    }
+
+    #[test]
+    fn saving_again_replaces_the_previous_settings() -> Result<(), Box<dyn Error>> {
+        let database = Database::open_in_memory()?;
+        database.save_settings(&customised()?)?;
+
+        database.save_settings(&Settings::default())?;
+
+        assert_eq!(database.settings()?, Settings::default());
+
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_a_stored_theme_it_does_not_know() -> Result<(), Box<dyn Error>> {
+        let database = Database::open_in_memory()?;
+        database.connection.execute(INSERT_UNKNOWN_THEME, [])?;
+
+        assert!(matches!(
+            database.settings(),
+            Err(CacheError::InvalidRow(_))
+        ));
+
+        Ok(())
+    }
+
+    #[test]
+    fn upgrading_from_the_first_schema_keeps_the_saved_servers() -> Result<(), Box<dyn Error>> {
+        let temporary = TemporaryDatabase::new();
+        {
+            let connection = Connection::open(&temporary.path)?;
+            connection.execute_batch(CREATE_VERSION_ONE)?;
+            connection.execute(INSERT_SERVER, [])?;
+            connection.pragma_update(None, "user_version", 1)?;
+        }
+
+        let database = Database::open(&temporary.path)?;
+
+        assert_eq!(database.servers()?.len(), 1);
+        assert_eq!(database.settings()?, Settings::default());
+
+        Ok(())
+    }
+}

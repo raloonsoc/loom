@@ -12,8 +12,8 @@ use gpui_kit::{
 };
 use loom_audio::Command;
 use loom_domain::{
-    AlbumId, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, ShuffleMode, ShuffleSeed,
-    Track, TrackId, Volume,
+    AlbumId, ModeMemory, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, Settings,
+    ShuffleMode, ShuffleSeed, Track, TrackId, Volume,
 };
 
 use super::cover_cache::CoverCache;
@@ -39,6 +39,33 @@ pub(super) struct NowPlaying {
 
 pub(super) struct NowPlayingChanged(pub(super) Option<NowPlaying>);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct ModesChanged {
+    pub(super) shuffle: ShuffleMode,
+    pub(super) repeat: RepeatMode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct PlayerPreferences {
+    pub(super) volume: Volume,
+    pub(super) shuffle: ShuffleMode,
+    pub(super) repeat: RepeatMode,
+}
+
+impl From<Settings> for PlayerPreferences {
+    fn from(settings: Settings) -> Self {
+        let (shuffle, repeat) = match settings.mode_memory {
+            ModeMemory::Remember => (settings.shuffle, settings.repeat),
+            ModeMemory::Forget => (ShuffleMode::default(), RepeatMode::default()),
+        };
+        Self {
+            volume: settings.volume,
+            shuffle,
+            repeat,
+        }
+    }
+}
+
 pub(super) struct PlayerBar {
     control: Arc<dyn PlaybackControl>,
     covers: Entity<CoverCache>,
@@ -58,14 +85,22 @@ pub(super) struct PlayerBar {
 
 impl EventEmitter<NowPlayingChanged> for PlayerBar {}
 
+impl EventEmitter<ModesChanged> for PlayerBar {}
+
 impl PlayerBar {
     pub(super) fn new(
         playback: Playback,
         covers: Entity<CoverCache>,
+        preferences: PlayerPreferences,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let Playback { control, events } = playback;
+        let PlayerPreferences {
+            volume: initial_volume,
+            shuffle,
+            repeat,
+        } = preferences;
         let progress = cx.new(|_| {
             SliderState::new()
                 .min(0.0)
@@ -77,7 +112,7 @@ impl PlayerBar {
                 .min(0.0)
                 .max(f32::from(MAX_VOLUME_PERCENT))
                 .step(1.0)
-                .default_value(f32::from(Volume::default().percent()))
+                .default_value(f32::from(initial_volume.percent()))
         });
         let subscriptions = [
             cx.subscribe_in(&progress, window, |bar, _, event, _, cx| {
@@ -89,7 +124,7 @@ impl PlayerBar {
             cx.observe(&covers, |_, _, cx| cx.notify()),
         ];
 
-        Self {
+        let bar = Self {
             control,
             covers,
             tracks: HashMap::new(),
@@ -97,14 +132,18 @@ impl PlayerBar {
             state: PlaybackState::Stopped,
             position: Duration::ZERO,
             seeking: false,
-            shuffle: ShuffleMode::Off,
-            repeat: RepeatMode::Off,
+            shuffle,
+            repeat,
             progress,
             volume,
             tabular: FontFeatures(Arc::new(vec![(TABULAR_FIGURES.into(), 1)])),
             _events: Self::listen(events, window, cx),
             _subscriptions: subscriptions,
+        };
+        if initial_volume != Volume::default() {
+            bar.send(Command::SetVolume(initial_volume));
         }
+        bar
     }
 
     pub(super) fn play(&mut self, tracks: Vec<Track>, start: usize) {
@@ -133,7 +172,7 @@ impl PlayerBar {
         };
         self.shuffle = shuffle;
         self.send(command);
-        cx.notify();
+        self.modes_changed(cx);
     }
 
     fn cycle_repeat(&mut self, cx: &mut Context<Self>) {
@@ -143,7 +182,22 @@ impl PlayerBar {
             RepeatMode::One => RepeatMode::Off,
         };
         self.send(Command::SetRepeat(self.repeat));
+        self.modes_changed(cx);
+    }
+
+    fn modes_changed(&self, cx: &mut Context<Self>) {
+        cx.emit(ModesChanged {
+            shuffle: self.shuffle,
+            repeat: self.repeat,
+        });
         cx.notify();
+    }
+
+    pub(super) const fn modes(&self) -> ModesChanged {
+        ModesChanged {
+            shuffle: self.shuffle,
+            repeat: self.repeat,
+        }
     }
 
     fn listen(events: Receiver<PlaybackEvent>, window: &Window, cx: &Context<Self>) -> Task<()> {
@@ -283,7 +337,7 @@ fn random_seed() -> ShuffleSeed {
     ShuffleSeed(RandomState::new().hash_one(()))
 }
 
-fn volume_at(value: f32) -> Option<Volume> {
+pub(super) fn volume_at(value: f32) -> Option<Volume> {
     (0..=MAX_VOLUME_PERCENT)
         .find(|percent| f32::from(*percent) >= value.round())
         .and_then(|percent| Volume::try_from(percent).ok())

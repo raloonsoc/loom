@@ -1,8 +1,9 @@
 use std::fs;
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
 use loom_cache::{Database, PasswordStore};
-use loom_domain::Server;
+use loom_domain::{Server, Settings};
 use loom_ui::SubsonicConnector;
 
 use crate::logging::APP_DIRECTORY;
@@ -12,7 +13,9 @@ const CREDENTIALS_DIRECTORY: &str = "credentials";
 
 pub(crate) struct Storage {
     pub(crate) connector: SubsonicConnector,
+    pub(crate) database: Arc<Mutex<Database>>,
     pub(crate) saved_server: Option<Server>,
+    pub(crate) settings: Settings,
 }
 
 pub(crate) fn open() -> Result<Storage> {
@@ -28,10 +31,16 @@ pub(crate) fn open() -> Result<Storage> {
         .context("failed to read the saved servers")?
         .into_iter()
         .next();
+    let settings = database
+        .settings()
+        .context("failed to read the saved settings")?;
+    let database = Arc::new(Mutex::new(database));
     let passwords = PasswordStore::new(app_directory.join(CREDENTIALS_DIRECTORY));
 
     Ok(Storage {
-        connector: SubsonicConnector::new(database, passwords),
+        connector: SubsonicConnector::new(Arc::clone(&database), passwords),
+        database,
         saved_server,
+        settings,
     })
 }

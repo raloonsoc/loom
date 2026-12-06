@@ -48,6 +48,8 @@ icons! {
     Settings => "settings-02.svg",
     Server => "server.svg",
     MusicNote => "music-note-01.svg",
+    Keyboard => "keyboard.svg",
+    PaintBoard => "paint-board.svg",
 }
 
 pub(crate) const LOGO_PATH: &str = "loom-brand/loom-logo.svg";
