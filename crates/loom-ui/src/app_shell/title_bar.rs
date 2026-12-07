@@ -14,7 +14,7 @@ use super::album_detail::FILTER_ID;
 use super::library::LibraryContent;
 use super::player_bar::{NOW_PLAYING_LABEL, Sheet};
 use super::settings::SettingsSection;
-use super::sidebar::SIDEBAR_WIDTH;
+use super::sidebar::{LibraryView, SIDEBAR_WIDTH};
 use super::{AppShell, Page, Screen};
 use crate::assets::{IconName, LOGO_PATH};
 use crate::theme::palette;
@@ -29,6 +29,9 @@ pub(super) const BREADCRUMB_ROOT_ID: &str = "title-bar-root";
 pub(super) const BREADCRUMB_LEAF_ID: &str = "title-bar-leaf";
 pub(super) const REFRESH_ID: &str = "title-bar-refresh";
 const SETTINGS_ROOT: &str = "Settings";
+const HOME_ROOT: &str = "Home";
+pub(super) const BREADCRUMB_CAPTION_ID: &str = "title-bar-caption";
+const CAPTION_SIZE: f32 = 11.0;
 
 const TITLE_BAR_HEIGHT: f32 = 52.0;
 const TRAFFIC_LIGHT_X: f32 = 16.0;
@@ -68,6 +71,7 @@ pub fn shell_window_options(settings: &Settings) -> WindowOptions {
 pub(super) struct Breadcrumb {
     pub(super) root: &'static str,
     pub(super) leaf: Option<SharedString>,
+    pub(super) caption: Option<SharedString>,
 }
 
 impl AppShell {
@@ -81,6 +85,7 @@ impl AppShell {
                 return Some(Breadcrumb {
                     root: SETTINGS_ROOT,
                     leaf: Some(section.label().into()),
+                    caption: None,
                 });
             }
         };
@@ -103,9 +108,19 @@ impl AppShell {
             },
             LibraryContent::Connecting | LibraryContent::Failed(_) => None,
         };
+        let caption = match (view, content, &album) {
+            (LibraryView::Home, LibraryContent::Ready(browser), None) => {
+                Some(browser.home.read(cx).date_caption())
+            }
+            _ => None,
+        };
         Some(Breadcrumb {
-            root: view.label(),
+            root: match view {
+                LibraryView::Home => HOME_ROOT,
+                _ => view.label(),
+            },
             leaf: album,
+            caption,
         })
     }
 
@@ -260,7 +275,11 @@ impl AppShell {
     }
 
     fn render_breadcrumb(breadcrumb: Breadcrumb, cx: &Context<Self>) -> AnyElement {
-        let Breadcrumb { root, leaf } = breadcrumb;
+        let Breadcrumb {
+            root,
+            leaf,
+            caption,
+        } = breadcrumb;
         div()
             .h_full()
             .flex_none()
@@ -295,6 +314,16 @@ impl AppShell {
                     )
                     .child(div().id(BREADCRUMB_LEAF_ID).test_support().child(leaf))
             })
+            .when_some(caption, |breadcrumb, caption| {
+                breadcrumb.child(
+                    div()
+                        .id(BREADCRUMB_CAPTION_ID)
+                        .test_support()
+                        .text_size(px(CAPTION_SIZE))
+                        .text_color(palette(cx).muted_text)
+                        .child(caption),
+                )
+            })
             .into_any_element()
     }
 }
@@ -308,7 +337,6 @@ mod tests {
     use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext};
 
     use super::*;
-    use crate::app_shell::sidebar::LibraryView;
     use crate::app_shell::test_support::{FIRST_ALBUM_TITLE, click, open_first_album, open_shell};
 
     fn breadcrumb(shell: &Entity<AppShell>, cx: &mut TestAppContext) -> Option<Breadcrumb> {
@@ -361,6 +389,7 @@ mod tests {
             Some(Breadcrumb {
                 root: LibraryView::Albums.label(),
                 leaf: Some(FIRST_ALBUM_TITLE.into()),
+                caption: None,
             })
         );
         assert!(finds(cx, opened.window, BREADCRUMB_LEAF_ID));
@@ -372,6 +401,7 @@ mod tests {
             Some(Breadcrumb {
                 root: LibraryView::Albums.label(),
                 leaf: None,
+                caption: None,
             })
         );
         assert!(!finds(cx, opened.window, BREADCRUMB_LEAF_ID));

@@ -1,24 +1,30 @@
+mod greeting;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui_kit::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Subscription,
-    Task, Window, div, px,
+    IntoElement, ParentElement, Pixels, Render, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Task, Window, div, px,
 };
+use jiff::ZonedDateTime;
 use loom_domain::{Album, HomeShelf};
-use loom_subsonic::{Page, SubsonicError};
+use loom_subsonic::{Page as ListPage, SubsonicError};
 
 use super::action_menu::ActionMenu;
 use super::album_grid::OpenAlbum;
 use super::album_tile::{AlbumSubtitle, OpenArtist, render_album_tiles, tile_width};
 use super::cover_cache::CoverCache;
+use super::library::LibraryContent;
 use super::page_section::render_section;
+use super::sidebar::LibraryView;
+use super::{AppShell, Page, Screen};
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
+use greeting::{DayPart, date_caption};
 
 const PAGE_ID: &str = "home-page";
-const TITLE: &str = "Listen now";
 const SHELF_SIZE: u16 = 12;
 
 const PAGE_PADDING: f32 = 40.0;
@@ -48,11 +54,27 @@ const fn tile_prefix(shelf: HomeShelf) -> &'static str {
     }
 }
 
+struct Today {
+    part: DayPart,
+    caption: SharedString,
+}
+
+impl Today {
+    fn now() -> Self {
+        let now = ZonedDateTime::now();
+        Self {
+            part: DayPart::from(now.time()),
+            caption: date_caption(now.date()).into(),
+        }
+    }
+}
+
 pub(super) struct HomePage {
     library: Arc<dyn MusicLibrary>,
     covers: Entity<CoverCache>,
     menu: Entity<ActionMenu>,
     shelves: HashMap<HomeShelf, Vec<Album>>,
+    today: Today,
     loading: Vec<Task<()>>,
     _covers_changed: Subscription,
 }
@@ -74,22 +96,28 @@ impl HomePage {
             covers,
             menu,
             shelves: HashMap::new(),
+            today: Today::now(),
             loading: Vec::new(),
             _covers_changed: covers_changed,
         }
     }
 
     pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
-        let Ok(page) = Page::new(SHELF_SIZE, 0) else {
+        let Ok(page) = ListPage::new(SHELF_SIZE, 0) else {
             return;
         };
+        self.today = Today::now();
         self.loading = HomeShelf::ALL
             .into_iter()
             .map(|kind| self.load_shelf(kind, page, cx))
             .collect();
     }
 
-    fn load_shelf(&self, kind: HomeShelf, page: Page, cx: &mut Context<Self>) -> Task<()> {
+    pub(super) fn date_caption(&self) -> SharedString {
+        self.today.caption.clone()
+    }
+
+    fn load_shelf(&self, kind: HomeShelf, page: ListPage, cx: &mut Context<Self>) -> Task<()> {
         let library = Arc::clone(&self.library);
         cx.spawn(async move |home, cx| {
             let result = cx
@@ -166,9 +194,22 @@ impl Render for HomePage {
                 div()
                     .text_size(px(TITLE_SIZE))
                     .font_weight(FontWeight::BOLD)
-                    .child(TITLE),
+                    .child(self.today.part.greeting()),
             )
             .children(self.render_shelves(width, cx))
+    }
+}
+
+impl AppShell {
+    pub(super) fn load_home_if_shown(&self, cx: &mut Context<Self>) {
+        if let Screen::Library {
+            page: Page::Library(LibraryView::Home),
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &self.screen
+        {
+            browser.home.update(cx, HomePage::reload);
+        }
     }
 }
 
@@ -185,9 +226,12 @@ mod tests {
     use crate::app_shell::library::LibraryContent;
     use crate::app_shell::sidebar::LibraryView;
     use crate::app_shell::test_support::{
-        FakeConnector, FakeLibrary, click, open_shell, saved_server,
+        FakeConnector, FakeLibrary, MemorySettings, click, open_shell, open_shell_with,
+        saved_server,
     };
     use crate::app_shell::{AppShell, Screen};
+    use crate::settings_store::SettingsStore;
+    use loom_domain::Settings;
 
     fn home_page(cx: &TestAppContext, shell: &Entity<AppShell>) -> Option<Entity<HomePage>> {
         cx.read(|cx| match &shell.read(cx).screen {
@@ -224,6 +268,36 @@ mod tests {
             loaded,
             Some([Some(3), Some(3), None, Some(3), Some(3), Some(3)]),
             "every shelf but the failing most played one is delivered"
+        );
+    }
+
+    #[gpui::test]
+    fn starts_on_listen_now_with_its_shelves_and_the_date(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = saved_server().ok().and_then(|server| {
+            settings.save(&Settings::default()).ok()?;
+            open_shell_with(cx, Arc::default(), &settings, Some(server)).ok()
+        });
+        assert!(opened.is_some(), "the library opens");
+        let Some((_window, shell)) = opened else {
+            return;
+        };
+        cx.run_until_parked();
+
+        let recently_added = home_page(cx, &shell).and_then(|home| {
+            cx.read(|cx| {
+                home.read(cx)
+                    .shelf(HomeShelf::RecentlyAdded)
+                    .map(<[_]>::len)
+            })
+        });
+        let breadcrumb = cx.update(|cx| shell.update(cx, |shell, cx| shell.breadcrumb(cx)));
+
+        assert_eq!(recently_added, Some(3), "the start page loads its shelves");
+        assert_eq!(breadcrumb.as_ref().map(|crumb| crumb.root), Some("Home"));
+        assert!(
+            breadcrumb.and_then(|crumb| crumb.caption).is_some(),
+            "the header shows today's date"
         );
     }
 }

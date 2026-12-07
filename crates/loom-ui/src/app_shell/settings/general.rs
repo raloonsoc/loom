@@ -10,7 +10,12 @@ const START_VIEW_LABEL: &str = "Start on";
 const START_VIEW_DESCRIPTION: &str = "The view shown when Loom connects";
 pub(super) const START_ON_ARTISTS_ID: &str = "start-on-artists";
 
-const START_VIEWS: [Choice<StartView>; 2] = [
+const START_VIEWS: [Choice<StartView>; 3] = [
+    Choice {
+        value: StartView::Home,
+        id: "start-on-home",
+        label: "Listen now",
+    },
     Choice {
         value: StartView::Albums,
         id: "start-on-albums",

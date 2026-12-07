@@ -20,6 +20,7 @@ pub enum Theme {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum StartView {
     #[default]
+    Home,
     Albums,
     Artists,
 }
@@ -154,8 +155,11 @@ impl StoredName for MotionPreference {
 }
 
 impl StoredName for StartView {
-    const NAMES: &'static [(Self, &'static str)] =
-        &[(Self::Albums, "albums"), (Self::Artists, "artists")];
+    const NAMES: &'static [(Self, &'static str)] = &[
+        (Self::Home, "home"),
+        (Self::Albums, "albums"),
+        (Self::Artists, "artists"),
+    ];
 }
 
 impl StoredName for AlbumSort {
@@ -242,7 +246,7 @@ mod tests {
     #[test]
     fn every_setting_value_round_trips_through_its_stored_name() {
         round_trips(&[Theme::Light, Theme::Dark, Theme::System]);
-        round_trips(&[StartView::Albums, StartView::Artists]);
+        round_trips(&[StartView::Home, StartView::Albums, StartView::Artists]);
         round_trips(&[ModeMemory::Forget, ModeMemory::Remember]);
         round_trips(&AlbumSort::ALL);
         round_trips(&[AlbumLayout::Grid, AlbumLayout::List]);
@@ -282,7 +286,7 @@ mod tests {
         assert_eq!(settings.theme, Theme::System);
         assert_eq!(settings.volume, Volume::FULL);
         assert_eq!(settings.mode_memory, ModeMemory::Forget);
-        assert_eq!(settings.start_view, StartView::Albums);
+        assert_eq!(settings.start_view, StartView::Home);
         assert_eq!(settings.window_material, WindowMaterial::Opaque);
         assert!(!settings.window_material.is_translucent());
         assert_eq!(settings.accent, AccentColor::Theme);

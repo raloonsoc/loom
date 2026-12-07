@@ -17,7 +17,8 @@ use loom_domain::{
     ArtistInfo, CoverArtId, CredentialKind, Credentials, CreditedArtist, DiscTitle, ExplicitStatus,
     Favorite, Genre, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist, PlaylistDetail,
     PlaylistId, PlaylistVisibility, Rating, ReleaseDate, ReleaseType, ReplayGain, SavedQueue,
-    SearchQuery, Server, ServerId, ServerUrl, Settings, Submission, Track, TrackFormat, TrackId,
+    SearchQuery, Server, ServerId, ServerUrl, Settings, StartView, Submission, Track, TrackFormat,
+    TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -1174,7 +1175,10 @@ impl MemorySettings {
     pub(super) fn startup(&self, saved_server: Option<Server>) -> Startup {
         Startup {
             saved_server,
-            settings: self.saved().unwrap_or_default(),
+            settings: self.saved().unwrap_or(Settings {
+                start_view: StartView::Albums,
+                ..Settings::default()
+            }),
         }
     }
 }

@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 gpui-kit.workspace = true
+jiff.workspace = true
 loom-audio.workspace = true
 loom-cache.workspace = true
 loom-domain.workspace = true

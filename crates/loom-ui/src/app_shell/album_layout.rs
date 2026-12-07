@@ -100,7 +100,7 @@ mod tests {
     use gpui_kit as gpui;
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AnyWindowHandle, AppContext, ElementId, Entity, TestAppContext};
-    use loom_domain::{AlbumLayout, Settings};
+    use loom_domain::{AlbumLayout, Settings, StartView};
 
     use super::{GRID_LAYOUT_ID, LIST_LAYOUT_ID};
     use crate::app_shell::action_menu::MenuTarget;
@@ -166,6 +166,7 @@ mod tests {
     fn list_settings() -> Settings {
         Settings {
             album_layout: AlbumLayout::List,
+            start_view: StartView::Albums,
             ..Settings::default()
         }
     }
