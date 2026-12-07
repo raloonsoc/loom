@@ -10,7 +10,7 @@ use serde::de::IgnoredAny;
 use super::credits::{
     ClassicArtist, ContributorPayload, CreditedArtistPayload, artist_credits, contributors,
 };
-use super::{AlbumHeader, ReplayGainPayload, favorite, rating};
+use super::{AlbumHeader, ReplayGainPayload, favorite, last_played, rating};
 use crate::SubsonicError;
 
 #[derive(Debug, Deserialize)]
@@ -59,6 +59,7 @@ pub(crate) struct SongPayload {
     bit_depth: Option<u32>,
     sampling_rate: Option<u32>,
     channel_count: Option<u32>,
+    played: Option<String>,
 }
 
 impl SongPayload {
@@ -131,6 +132,7 @@ impl TryFrom<SongPayload> for Track {
             favorite: favorite(payload.starred.as_ref()),
             replay_gain: payload.replay_gain.unwrap_or_default().into(),
             format,
+            last_played: last_played(payload.played.as_deref()),
         })
     }
 }
@@ -155,6 +157,8 @@ mod tests {
     const OUT_OF_RANGE_RATING: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"One","song":[{"id":"tr-1","title":"Loud","userRating":9}]}}}"#;
 
     const INVALID_PEAK: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"One","song":[{"id":"tr-1","title":"Loud","replayGain":{"albumGain":-3.5,"trackPeak":-1}}]}}}"#;
+
+    const INVALID_PLAYED: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"One","played":"last tuesday","song":[{"id":"tr-1","title":"Loud","played":""}]}}}"#;
 
     const ZERO_FORMAT: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"One","song":[{"id":"tr-1","title":"Loud","suffix":"mp3","bitRate":0,"bitDepth":0,"samplingRate":0,"channelCount":0}]}}}"#;
 
@@ -183,6 +187,7 @@ mod tests {
                 rating: Rating::Unrated,
                 favorite: Favorite::Starred,
                 metadata: AlbumMetadata::default(),
+                last_played: Some("2026-12-04T21:14:03Z".parse()?),
             }
         );
         assert_eq!(
@@ -220,6 +225,7 @@ mod tests {
                         sample_rate: Some(Hertz::try_from(96_000)?),
                         channels: Some(ChannelCount::try_from(2)?),
                     },
+                    last_played: Some("2026-12-04T20:10:41Z".parse()?),
                 },
                 Track {
                     id: TrackId::try_from("tr-a-case-of-you")?,
@@ -246,6 +252,7 @@ mod tests {
                         bit_rate: Some(Bitrate::try_from(915)?),
                         ..TrackFormat::default()
                     },
+                    last_played: None,
                 },
             ]
         );
@@ -262,6 +269,8 @@ mod tests {
         assert_eq!(detail.album.genres, Vec::<String>::new());
         assert_eq!(detail.album.cover_art, None);
         assert_eq!(detail.album.favorite, Favorite::Unstarred);
+        assert_eq!(detail.album.last_played, None);
+        assert_eq!(detail.tracks[0].last_played, None);
         assert_eq!(detail.tracks[0].favorite, Favorite::Unstarred);
         assert_eq!(detail.tracks.len(), 2);
         assert_eq!(detail.tracks[0].track_number, None);
@@ -305,6 +314,16 @@ mod tests {
         assert_eq!(format.bit_depth, None);
         assert_eq!(format.bit_rate, None);
         assert_eq!(format.suffix.as_deref(), Some("mp3"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn reads_an_unparsable_played_date_as_never_played() -> Result<(), SubsonicError> {
+        let detail = parse(INVALID_PLAYED)?;
+
+        assert_eq!(detail.album.last_played, None);
+        assert_eq!(detail.tracks[0].last_played, None);
 
         Ok(())
     }

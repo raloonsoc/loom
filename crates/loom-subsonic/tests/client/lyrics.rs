@@ -44,6 +44,7 @@ fn track() -> Result<Track, loom_domain::IdError> {
         favorite: Favorite::Unstarred,
         replay_gain: ReplayGain::default(),
         format: TrackFormat::default(),
+        last_played: None,
     })
 }
 

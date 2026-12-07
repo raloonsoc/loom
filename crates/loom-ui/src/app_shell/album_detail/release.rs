@@ -86,6 +86,7 @@ mod tests {
             rating: Rating::Unrated,
             favorite: Favorite::Unstarred,
             metadata,
+            last_played: None,
         })
     }
 

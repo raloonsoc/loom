@@ -189,6 +189,7 @@ impl FakeLibrary {
             favorite: Favorite::Unstarred,
             replay_gain: ReplayGain::default(),
             format: TrackFormat::default(),
+            last_played: None,
         })
     }
 
@@ -559,6 +560,7 @@ impl FakeLibrary {
                     },
                     replay_gain: ReplayGain::default(),
                     format: TrackFormat::default(),
+                    last_played: None,
                 })
             })
             .collect()
@@ -584,6 +586,7 @@ impl FakeLibrary {
                 Favorite::Unstarred
             },
             metadata: AlbumMetadata::default(),
+            last_played: None,
         })
     }
 }

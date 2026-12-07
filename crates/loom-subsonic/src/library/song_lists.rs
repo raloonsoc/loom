@@ -127,6 +127,7 @@ mod tests {
                     bit_rate: Bitrate::try_from(900).ok(),
                     ..TrackFormat::default()
                 },
+                last_played: None,
             }
         );
 
