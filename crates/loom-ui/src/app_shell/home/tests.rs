@@ -170,6 +170,17 @@ fn shows(cx: &mut TestAppContext, window: AnyWindowHandle, id: impl Into<Element
     .unwrap_or(false)
 }
 
+fn scroll_into_view(cx: &mut TestAppContext, window: AnyWindowHandle, id: impl Into<ElementId>) {
+    let id = id.into();
+    let scrolled = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let top = window.find(id).bounds().top();
+        let delta = point(px(0.0), px(VISIBLE_TOP) - top);
+        window.scroll(super::PAGE_ID, ScrollDelta::Pixels(delta), cx);
+    });
+    assert!(scrolled.is_ok(), "the window is open");
+}
+
 #[gpui::test]
 fn hides_rediscover_when_the_server_has_no_starred_or_rated_albums(cx: &mut TestAppContext) {
     let opened = open_home(cx, FakeLibrary::failing_lists(vec![AlbumListType::Starred]));
@@ -198,13 +209,7 @@ fn clicking_a_tile_on_any_shelf_opens_its_album(cx: &mut TestAppContext) {
         };
 
         let tile = (shelf.tile_prefix(), 0_usize);
-        let scrolled = cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            let top = window.find(tile).bounds().top();
-            let delta = point(px(0.0), px(VISIBLE_TOP) - top);
-            window.scroll(super::PAGE_ID, ScrollDelta::Pixels(delta), cx);
-        });
-        assert!(scrolled.is_ok(), "the window is open");
+        scroll_into_view(cx, window, tile);
         assert!(click(cx, window, tile).is_some(), "{shelf:?} shows a tile");
 
         let opened_album = cx.read(|cx| match &shell.read(cx).screen {
@@ -226,6 +231,7 @@ fn see_all_opens_the_album_grid_in_the_shelf_order(cx: &mut TestAppContext) {
         return;
     };
 
+    scroll_into_view(cx, window, DiscoveryShelf::MostPlayed.see_all_id());
     assert!(click(cx, window, DiscoveryShelf::MostPlayed.see_all_id()).is_some());
 
     let shown = cx.read(|cx| match &shell.read(cx).screen {
@@ -276,5 +282,62 @@ fn shows_albums_released_on_this_day_in_an_earlier_year(cx: &mut TestAppContext)
         cx,
         window,
         (super::on_this_day::TILE_PREFIX, 0_usize)
+    ));
+}
+
+#[gpui::test]
+fn a_mix_card_plays_songs_from_more_than_one_artist(cx: &mut TestAppContext) {
+    let connector = Arc::new(FakeConnector::default());
+    let opened = saved_server()
+        .ok()
+        .and_then(|server| open_shell(cx, Arc::clone(&connector), Some(server)).ok());
+    assert!(opened.is_some(), "the library opens");
+    let Some((window, _shell)) = opened else {
+        return;
+    };
+    cx.run_until_parked();
+    assert!(click(cx, window, LibraryView::Home.entry_id()).is_some());
+
+    assert!(click(cx, window, (super::made_for_you::CARD_PREFIX, 0_usize)).is_some());
+
+    let artists = connector
+        .player
+        .commands()
+        .into_iter()
+        .rev()
+        .find_map(|command| match command {
+            Command::Play(queue) => Some(
+                queue
+                    .current()
+                    .into_iter()
+                    .chain(queue.upcoming())
+                    .filter_map(|track| track.artists.display.clone())
+                    .collect::<std::collections::HashSet<_>>(),
+            ),
+            _ => None,
+        });
+    assert!(
+        artists.is_some_and(|artists| artists.len() > 1),
+        "the mix plays songs by several artists"
+    );
+}
+
+#[gpui::test]
+fn hides_mix_cards_when_the_server_finds_no_similar_songs(cx: &mut TestAppContext) {
+    let opened = open_home(cx, FakeLibrary::without_last_fm());
+    assert!(opened.is_some(), "the home page opens");
+    let Some((window, _shell)) = opened else {
+        return;
+    };
+
+    assert!(!shows(
+        cx,
+        window,
+        (super::made_for_you::CARD_PREFIX, 0_usize)
+    ));
+    assert!(shows(
+        cx,
+        window,
+        (DiscoveryShelf::RecentlyAdded.tile_prefix(), 0_usize)
     ));
 }

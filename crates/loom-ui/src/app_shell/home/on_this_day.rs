@@ -1,4 +1,6 @@
-use gpui_kit::{AnyElement, Context, Entity, SharedString, px};
+use std::sync::Arc;
+
+use gpui_kit::{AnyElement, AppContext, Context, Entity, SharedString, px};
 use jiff::civil::Date;
 use loom_domain::Album;
 use loom_subsonic::{AlbumListType, MAX_PAGE_SIZE, Page, SubsonicError};
@@ -107,6 +109,53 @@ pub(super) fn render_on_this_day(
         })
         .collect();
     render_row(HEADING, None, ROW_ID, tiles, cx)
+}
+
+impl HomePage {
+    pub(super) fn load_on_this_day(&mut self, cx: &mut Context<Self>) {
+        if let Some(catalog) = &self.catalog {
+            self.on_this_day = anniversaries(catalog, self.today.now.date());
+            return;
+        }
+        if self.catalog_loading.is_some() {
+            return;
+        }
+        let library = Arc::clone(&self.services.library);
+        self.catalog_loading = Some(cx.spawn(async move |home, cx| {
+            let result = cx
+                .background_spawn(async move { fetch_catalog(library.as_ref()) })
+                .await;
+            if home
+                .update(cx, |home, cx| home.finish_catalog(result, cx))
+                .is_err()
+            {
+                tracing::debug!("the home page closed before the album catalog loaded");
+            }
+        }));
+    }
+
+    fn finish_catalog(
+        &mut self,
+        result: Result<Vec<Album>, SubsonicError>,
+        cx: &mut Context<Self>,
+    ) {
+        self.catalog_loading = None;
+        match result {
+            Ok(catalog) => {
+                self.on_this_day = anniversaries(&catalog, self.today.now.date());
+                self.catalog = Some(catalog);
+                cx.notify();
+            }
+            Err(error) => tracing::warn!(%error, "could not load the album catalog"),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn on_this_day(&self) -> impl Iterator<Item = &Album> {
+        self.on_this_day
+            .iter()
+            .map(|anniversary| &anniversary.album)
+    }
 }
 
 #[cfg(test)]

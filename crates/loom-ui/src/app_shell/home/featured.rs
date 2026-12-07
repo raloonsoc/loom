@@ -1,8 +1,10 @@
+use std::sync::Arc;
+
 use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::{
-    AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, TestSupportExt, div, px,
+    AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, StatefulInteractiveElement, Styled, TestSupportExt, div, px,
 };
 use jiff::civil::{Date, date};
 use jiff::{SignedDuration, Timestamp};
@@ -182,6 +184,35 @@ pub(super) fn render_featured(
                 ),
         )
         .into_any_element()
+}
+
+impl HomePage {
+    fn play_featured(&mut self, shuffled: bool, cx: &mut Context<Self>) {
+        let (Some(album), Some(player)) = (&self.featured, &self.services.player) else {
+            return;
+        };
+        let (library, id) = (Arc::clone(&self.services.library), album.id.clone());
+        let player = player.downgrade();
+        self.playing = Some(cx.spawn(async move |_, cx| {
+            let tracks = match cx.background_spawn(async move { library.album(&id) }).await {
+                Ok(detail) => detail.tracks,
+                Err(error) => {
+                    tracing::warn!(%error, "could not load the featured album's tracks");
+                    return;
+                }
+            };
+            let outcome = player.update(cx, |player, cx| {
+                if shuffled {
+                    player.play_shuffled(tracks, cx);
+                } else {
+                    player.play(tracks, 0);
+                }
+            });
+            if outcome.is_err() {
+                tracing::debug!("the player closed before the featured album loaded");
+            }
+        }));
+    }
 }
 
 #[cfg(test)]

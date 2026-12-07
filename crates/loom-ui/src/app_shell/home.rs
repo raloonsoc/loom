@@ -1,5 +1,6 @@
 mod featured;
 mod greeting;
+mod made_for_you;
 mod on_this_day;
 mod recent;
 mod shelves;
@@ -29,7 +30,8 @@ use crate::music_library::MusicLibrary;
 use crate::theme::palette;
 use featured::{FeaturedDay, featured_album, forgotten_favorites, render_featured};
 use greeting::{DayPart, date_caption};
-use on_this_day::{Anniversary, anniversaries, fetch_catalog, render_on_this_day};
+use made_for_you::{Mix, MixSource, mix_sources, render_made_for_you};
+use on_this_day::{Anniversary, render_on_this_day};
 pub(super) use shelves::SeeAll;
 use shelves::{DiscoveryShelf, render_shelf};
 
@@ -79,11 +81,14 @@ pub(super) struct HomePage {
     rediscover: Vec<Album>,
     catalog: Option<Vec<Album>>,
     on_this_day: Vec<Anniversary>,
+    mix_sources: Vec<MixSource>,
+    mixes: Vec<Mix>,
     today: Today,
     played_labels: Vec<Option<SharedString>>,
     loading: Vec<Task<()>>,
     playing: Option<Task<()>>,
     catalog_loading: Option<Task<()>>,
+    mix_loading: Vec<Task<()>>,
     _covers_changed: Subscription,
 }
 
@@ -104,11 +109,14 @@ impl HomePage {
             rediscover: Vec::new(),
             catalog: None,
             on_this_day: Vec::new(),
+            mix_sources: Vec::new(),
+            mixes: Vec::new(),
             today: Today::now(),
             played_labels: Vec::new(),
             loading: Vec::new(),
             playing: None,
             catalog_loading: None,
+            mix_loading: Vec::new(),
             _covers_changed: covers_changed,
         }
     }
@@ -124,51 +132,6 @@ impl HomePage {
             .into_iter()
             .map(|kind| self.load_shelf(kind, page, cx))
             .collect();
-    }
-
-    fn load_on_this_day(&mut self, cx: &mut Context<Self>) {
-        if let Some(catalog) = &self.catalog {
-            self.on_this_day = anniversaries(catalog, self.today.now.date());
-            return;
-        }
-        if self.catalog_loading.is_some() {
-            return;
-        }
-        let library = Arc::clone(&self.services.library);
-        self.catalog_loading = Some(cx.spawn(async move |home, cx| {
-            let result = cx
-                .background_spawn(async move { fetch_catalog(library.as_ref()) })
-                .await;
-            if home
-                .update(cx, |home, cx| home.finish_catalog(result, cx))
-                .is_err()
-            {
-                tracing::debug!("the home page closed before the album catalog loaded");
-            }
-        }));
-    }
-
-    fn finish_catalog(
-        &mut self,
-        result: Result<Vec<Album>, SubsonicError>,
-        cx: &mut Context<Self>,
-    ) {
-        self.catalog_loading = None;
-        match result {
-            Ok(catalog) => {
-                self.on_this_day = anniversaries(&catalog, self.today.now.date());
-                self.catalog = Some(catalog);
-                cx.notify();
-            }
-            Err(error) => tracing::warn!(%error, "could not load the album catalog"),
-        }
-    }
-
-    #[cfg(test)]
-    pub(super) fn on_this_day(&self) -> impl Iterator<Item = &Album> {
-        self.on_this_day
-            .iter()
-            .map(|anniversary| &anniversary.album)
     }
 
     pub(super) fn date_caption(&self) -> SharedString {
@@ -207,6 +170,9 @@ impl HomePage {
                 self.shelves.remove(&kind);
             }
             Ok(mut albums) => {
+                if kind == HomeShelf::MostPlayed {
+                    self.load_mixes(mix_sources(&albums), cx);
+                }
                 if kind == HomeShelf::RecentlyPlayed {
                     recent::most_recent_first(&mut albums);
                     self.played_labels = recent::played_labels(&self.today.now, &albums);
@@ -249,33 +215,6 @@ impl HomePage {
             .cloned()
             .collect();
         self.featured = featured;
-    }
-
-    fn play_featured(&mut self, shuffled: bool, cx: &mut Context<Self>) {
-        let (Some(album), Some(player)) = (&self.featured, &self.services.player) else {
-            return;
-        };
-        let (library, id) = (Arc::clone(&self.services.library), album.id.clone());
-        let player = player.downgrade();
-        self.playing = Some(cx.spawn(async move |_, cx| {
-            let tracks = match cx.background_spawn(async move { library.album(&id) }).await {
-                Ok(detail) => detail.tracks,
-                Err(error) => {
-                    tracing::warn!(%error, "could not load the featured album's tracks");
-                    return;
-                }
-            };
-            let outcome = player.update(cx, |player, cx| {
-                if shuffled {
-                    player.play_shuffled(tracks, cx);
-                } else {
-                    player.play(tracks, 0);
-                }
-            });
-            if outcome.is_err() {
-                tracing::debug!("the player closed before the featured album loaded");
-            }
-        }));
     }
 
     #[cfg(test)]
@@ -329,9 +268,12 @@ impl HomePage {
                 cx,
             )
         });
+        let made_for_you = (!self.mixes.is_empty())
+            .then(|| render_made_for_you(&self.mixes, &self.services.covers, cx));
         featured
             .into_iter()
             .chain(recently_played)
+            .chain(made_for_you)
             .chain(on_this_day)
             .chain(shelves)
             .collect()
