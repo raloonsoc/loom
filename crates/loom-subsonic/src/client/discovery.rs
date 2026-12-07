@@ -26,7 +26,7 @@ impl SubsonicClient {
         let parameters = [(ID_PARAM, artist.as_ref())];
 
         Ok(self
-            .get::<ArtistInfoPayload>(ARTIST_INFO_ENDPOINT, &parameters)?
+            .call::<ArtistInfoPayload>(ARTIST_INFO_ENDPOINT, &parameters)?
             .into_info())
     }
 
@@ -46,7 +46,7 @@ impl SubsonicClient {
             .chain(filters.iter().map(|(name, value)| (*name, value.as_ref())))
             .collect::<Vec<_>>();
 
-        self.get::<RandomSongsPayload>(RANDOM_SONGS_ENDPOINT, &parameters)?
+        self.call::<RandomSongsPayload>(RANDOM_SONGS_ENDPOINT, &parameters)?
             .into_tracks()
     }
 
@@ -62,7 +62,7 @@ impl SubsonicClient {
         let count = count.get().to_string();
         let parameters = [(ID_PARAM, track.as_ref()), (COUNT_PARAM, count.as_str())];
 
-        self.get::<SimilarSongsPayload>(SIMILAR_SONGS_ENDPOINT, &parameters)?
+        self.call::<SimilarSongsPayload>(SIMILAR_SONGS_ENDPOINT, &parameters)?
             .into_tracks()
     }
 
@@ -78,7 +78,7 @@ impl SubsonicClient {
         let count = count.get().to_string();
         let parameters = [(ID_PARAM, artist.as_ref()), (COUNT_PARAM, count.as_str())];
 
-        self.get::<ArtistSimilarSongsPayload>(ARTIST_SIMILAR_SONGS_ENDPOINT, &parameters)?
+        self.call::<ArtistSimilarSongsPayload>(ARTIST_SIMILAR_SONGS_ENDPOINT, &parameters)?
             .into_tracks()
     }
 
@@ -94,7 +94,7 @@ impl SubsonicClient {
         let count = count.get().to_string();
         let parameters = [(ARTIST_PARAM, artist_name), (COUNT_PARAM, count.as_str())];
 
-        self.get::<TopSongsPayload>(TOP_SONGS_ENDPOINT, &parameters)?
+        self.call::<TopSongsPayload>(TOP_SONGS_ENDPOINT, &parameters)?
             .into_tracks()
     }
 }

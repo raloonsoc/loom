@@ -40,7 +40,7 @@ impl SubsonicClient {
             .map(|track| (ID_PARAM, track.id.as_ref()))
             .chain([current, (POSITION_PARAM, &position)])
             .collect();
-        self.get::<IgnoredAny>(endpoint, &parameters).map(|_| ())
+        self.call::<IgnoredAny>(endpoint, &parameters).map(|_| ())
     }
 
     /// # Errors
@@ -49,10 +49,10 @@ impl SubsonicClient {
     /// invalid queue.
     pub fn play_queue(&self) -> Result<Option<SavedQueue>, SubsonicError> {
         let loaded = if self.indexes_queues() {
-            self.get::<PlayQueueByIndexPayload>(LOAD_BY_INDEX_ENDPOINT, &[])
+            self.call::<PlayQueueByIndexPayload>(LOAD_BY_INDEX_ENDPOINT, &[])
                 .and_then(PlayQueueByIndexPayload::into_saved)
         } else {
-            self.get::<PlayQueuePayload>(LOAD_ENDPOINT, &[])
+            self.call::<PlayQueuePayload>(LOAD_ENDPOINT, &[])
                 .and_then(PlayQueuePayload::into_saved)
         };
         match loaded {

@@ -3,6 +3,7 @@ mod auth;
 mod browse;
 mod capabilities;
 mod discovery;
+mod form_post;
 mod lyrics;
 mod media;
 mod play_queue;

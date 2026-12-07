@@ -73,7 +73,7 @@ impl SubsonicClient {
         size: Option<NonZeroU32>,
     ) -> Result<Vec<u8>, SubsonicError> {
         with_cover_art_parameters(id, size, |parameters| {
-            self.get_bytes(COVER_ART_ENDPOINT, parameters)
+            self.call_bytes(COVER_ART_ENDPOINT, parameters)
         })
     }
 

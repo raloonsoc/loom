@@ -23,7 +23,7 @@ impl SubsonicClient {
         {
             let parameters = [(ID_PARAM, track.id.as_ref())];
             return Ok(self
-                .get::<LyricsListPayload>(LYRICS_BY_SONG_ID_ENDPOINT, &parameters)?
+                .call::<LyricsListPayload>(LYRICS_BY_SONG_ID_ENDPOINT, &parameters)?
                 .into_lyrics());
         }
 
@@ -32,7 +32,7 @@ impl SubsonicClient {
             parameters.push((ARTIST_PARAM, artist));
         }
         Ok(self
-            .get::<ClassicLyricsPayload>(LYRICS_ENDPOINT, &parameters)?
+            .call::<ClassicLyricsPayload>(LYRICS_ENDPOINT, &parameters)?
             .into_lyrics())
     }
 }

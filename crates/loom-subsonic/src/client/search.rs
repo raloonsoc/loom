@@ -45,7 +45,7 @@ impl SubsonicClient {
             .chain(names.into_iter().zip(numbers.iter().map(String::as_str)))
             .collect::<Vec<_>>();
 
-        self.get::<SearchPayload>(SEARCH_ENDPOINT, &parameters)?
+        self.call::<SearchPayload>(SEARCH_ENDPOINT, &parameters)?
             .into_items()
     }
 }

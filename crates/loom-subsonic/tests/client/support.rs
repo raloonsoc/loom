@@ -26,24 +26,47 @@ pub(crate) fn expected_token(salt: &str) -> String {
     md5_hex(format!("{PASSWORD}{salt}").as_bytes())
 }
 
+const CREDENTIAL_PARAMS: [&str; 5] = ["u", "t", "s", "p", "apiKey"];
+
 pub(crate) fn query_param<'a>(path_and_query: &'a str, key: &str) -> Option<&'a str> {
     let (_, query) = path_and_query.split_once('?')?;
 
-    query
-        .split('&')
+    form_param(query, key)
+}
+
+pub(crate) fn form_param<'a>(form: &'a str, key: &str) -> Option<&'a str> {
+    form.split('&')
         .filter_map(|pair| pair.split_once('='))
         .find_map(|(name, value)| (name == key).then_some(value))
 }
 
 pub(crate) fn token_is_valid(path_and_query: &str) -> bool {
-    let Some(salt) = query_param(path_and_query, "s") else {
+    path_and_query
+        .split_once('?')
+        .is_some_and(|(_, query)| form_token_is_valid(query))
+}
+
+pub(crate) fn form_token_is_valid(form: &str) -> bool {
+    let Some(salt) = form_param(form, "s") else {
         return false;
     };
-    let Some(token) = query_param(path_and_query, "t") else {
+    let Some(token) = form_param(form, "t") else {
         return false;
     };
 
     !salt.is_empty() && token == expected_token(salt)
+}
+
+pub(crate) fn url_has_no_credentials(path_and_query: &str) -> bool {
+    CREDENTIAL_PARAMS
+        .iter()
+        .all(|name| query_param(path_and_query, name).is_none())
+}
+
+pub(crate) fn body_token_is_valid(request: &mockito::Request) -> bool {
+    request
+        .utf8_lossy_body()
+        .is_ok_and(|body| form_token_is_valid(&body))
 }
 
 pub(crate) fn common_query_matchers() -> Matcher {

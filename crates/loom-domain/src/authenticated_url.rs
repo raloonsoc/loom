@@ -65,6 +65,17 @@ impl AuthenticatedUrl {
     }
 
     #[must_use]
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
+    pub fn expose_parameters(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.parameters
+            .iter()
+            .map(|parameter| (parameter.name.as_str(), parameter.value.as_str()))
+    }
+
+    #[must_use]
     pub fn expose(&self) -> String {
         self.render(SecretDisplay::Revealed)
     }
@@ -186,6 +197,28 @@ mod tests {
         let expected = format!("{BASE}?id=track-42&v=1.16.1&u=alice&s={SALT}&t={TOKEN}");
 
         assert_eq!(exposed, expected);
+    }
+
+    #[test]
+    fn exposes_the_base_without_any_parameter() {
+        assert_eq!(authenticated_url().base(), BASE);
+    }
+
+    #[test]
+    fn exposes_every_parameter_in_order_with_its_secret_value() {
+        let url = authenticated_url();
+        let parameters: Vec<_> = url.expose_parameters().collect();
+
+        assert_eq!(
+            parameters,
+            [
+                ("id", TRACK),
+                ("v", "1.16.1"),
+                ("u", USERNAME),
+                ("s", SALT),
+                ("t", TOKEN),
+            ]
+        );
     }
 
     #[test]

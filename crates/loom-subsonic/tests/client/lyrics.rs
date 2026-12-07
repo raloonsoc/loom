@@ -2,7 +2,9 @@ use loom_domain::{Favorite, Lyrics, Rating, ReplayGain, Track, TrackFormat, Trac
 use loom_subsonic::SubsonicClient;
 use mockito::Matcher;
 
-use crate::support::{PING_PATH, common_query_matchers, credentials, server_url, token_is_valid};
+use crate::support::{
+    PING_PATH, body_token_is_valid, common_query_matchers, credentials, server_url, token_is_valid,
+};
 
 const EXTENSIONS_PATH: &str = "/rest/getOpenSubsonicExtensions";
 const LYRICS_BY_SONG_ID_PATH: &str = "/rest/getLyricsBySongId";
@@ -91,18 +93,14 @@ fn a_server_with_song_lyrics_is_asked_by_song_id() -> Result<(), Box<dyn std::er
         .with_body(NAVIDROME_EXTENSIONS)
         .expect(1)
         .create();
-    let classic = server
-        .mock("GET", LYRICS_PATH)
-        .match_query(Matcher::Any)
-        .expect(0)
-        .create();
+    let classic = server.mock("POST", LYRICS_PATH).expect(0).create();
     let by_song_id = server
-        .mock("GET", LYRICS_BY_SONG_ID_PATH)
-        .match_query(Matcher::AllOf(vec![
+        .mock("POST", LYRICS_BY_SONG_ID_PATH)
+        .match_body(Matcher::AllOf(vec![
             common_query_matchers(),
             Matcher::UrlEncoded("id".into(), TRACK_ID.into()),
         ]))
-        .match_request(|request| token_is_valid(request.path_and_query()))
+        .match_request(body_token_is_valid)
         .with_body(NAVIDROME_LYRICS)
         .expect(1)
         .create();

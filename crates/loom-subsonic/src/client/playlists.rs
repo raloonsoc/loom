@@ -53,7 +53,7 @@ impl SubsonicClient {
     /// Returns [`SubsonicError`] when the request fails or the server sends an
     /// invalid identifier.
     pub fn playlists(&self) -> Result<Vec<Playlist>, SubsonicError> {
-        self.get::<PlaylistsPayload>(PLAYLISTS_ENDPOINT, &[])?
+        self.call::<PlaylistsPayload>(PLAYLISTS_ENDPOINT, &[])?
             .into_playlists()
     }
 
@@ -62,7 +62,7 @@ impl SubsonicClient {
     /// Returns [`SubsonicError`] when the request fails, the playlist is
     /// missing, or the server sends an invalid identifier.
     pub fn playlist(&self, id: &PlaylistId) -> Result<PlaylistDetail, SubsonicError> {
-        self.get::<PlaylistDetailPayload>(PLAYLIST_ENDPOINT, &[(ID_PARAM, id.as_ref())])?
+        self.call::<PlaylistDetailPayload>(PLAYLIST_ENDPOINT, &[(ID_PARAM, id.as_ref())])?
             .into_detail()
     }
 
@@ -80,7 +80,7 @@ impl SubsonicClient {
             .chain(tracks.iter().map(|track| (SONG_ID_PARAM, track.as_ref())))
             .collect::<Vec<_>>();
 
-        self.get::<CreatedPlaylistPayload>(CREATE_ENDPOINT, &parameters)?
+        self.call::<CreatedPlaylistPayload>(CREATE_ENDPOINT, &parameters)?
             .into_detail()
     }
 
@@ -98,7 +98,7 @@ impl SubsonicClient {
             .chain(tracks.iter().map(|track| (SONG_ID_PARAM, track.as_ref())))
             .collect::<Vec<_>>();
 
-        self.get::<IgnoredAny>(CREATE_ENDPOINT, &parameters)
+        self.call::<IgnoredAny>(CREATE_ENDPOINT, &parameters)
             .map(|_| ())
     }
 
@@ -143,7 +143,7 @@ impl SubsonicClient {
             )
             .collect::<Vec<_>>();
 
-        self.get::<IgnoredAny>(UPDATE_ENDPOINT, &parameters)
+        self.call::<IgnoredAny>(UPDATE_ENDPOINT, &parameters)
             .map(|_| ())
     }
 
@@ -152,7 +152,7 @@ impl SubsonicClient {
     /// Returns [`SubsonicError`] when the request fails or the server refuses
     /// to delete the playlist.
     pub fn delete_playlist(&self, id: &PlaylistId) -> Result<(), SubsonicError> {
-        self.get::<IgnoredAny>(DELETE_ENDPOINT, &[(ID_PARAM, id.as_ref())])
+        self.call::<IgnoredAny>(DELETE_ENDPOINT, &[(ID_PARAM, id.as_ref())])
             .map(|_| ())
     }
 }
