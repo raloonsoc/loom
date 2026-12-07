@@ -20,8 +20,8 @@ use loom_domain::{
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
-    AlbumListType, ErrorCode, Page, PlaylistChanges, RequestError, SearchPages, StarTarget,
-    SubsonicError,
+    AlbumListType, ErrorCode, Page, PlaylistChanges, RandomSongFilter, RequestError, SearchPages,
+    SongCount, StarTarget, SubsonicError,
 };
 
 use super::album_detail::AlbumPage;
@@ -46,6 +46,9 @@ const DEFAULT_ALBUM_COUNT: usize = 3;
 pub(super) const ALBUM_GENRES: [&str; 3] = ["Folk", "Jazz", "Rock"];
 const FIRST_ALBUM_YEAR: u16 = 1960;
 const ALBUM_YEAR_SPAN: usize = 50;
+pub(super) const MIX_SONGS: usize = 4;
+pub(super) const MIX_ARTIST_PREFIX: &str = "Mix Artist ";
+const MIX_TRACK_PREFIX: &str = "mix-track-";
 pub(super) const TRACKS_PER_ALBUM: usize = 5;
 pub(super) const FIRST_ALBUM_TITLE: &str = "Album 00000";
 pub(super) const FEATURING_TRACK: usize = 1;
@@ -90,6 +93,7 @@ pub(super) struct FakeLibrary {
     search_requests: Mutex<Vec<SearchQuery>>,
     album_requests: Mutex<Vec<AlbumListType>>,
     genres_available: bool,
+    mixes_available: bool,
     playlists: Mutex<Vec<PlaylistDetail>>,
     scrobbles: Mutex<Vec<(TrackId, Submission)>>,
     offline: AtomicBool,
@@ -110,6 +114,7 @@ impl FakeLibrary {
             search_requests: Mutex::default(),
             album_requests: Mutex::default(),
             genres_available: true,
+            mixes_available: true,
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
             scrobbles: Mutex::default(),
             offline: AtomicBool::new(false),
@@ -236,6 +241,28 @@ impl FakeLibrary {
             genres_available: false,
             ..Self::default()
         }
+    }
+
+    pub(super) fn without_mixes() -> Self {
+        Self {
+            mixes_available: false,
+            ..Self::default()
+        }
+    }
+
+    fn mix(&self) -> Result<Vec<Track>, SubsonicError> {
+        if !self.mixes_available {
+            return Ok(Vec::new());
+        }
+        (0..MIX_SONGS)
+            .map(|number| {
+                Ok(Track {
+                    id: TrackId::try_from(format!("{MIX_TRACK_PREFIX}{number}"))?,
+                    artist: Some(format!("{MIX_ARTIST_PREFIX}{number}")),
+                    ..Self::playlist_track(0, number)?
+                })
+            })
+            .collect()
     }
 
     pub(super) fn album_genre(index: usize) -> &'static str {
@@ -472,6 +499,30 @@ impl MusicLibrary for FakeLibrary {
             .take(usize::from(page.size()))
             .map(Self::album)
             .collect()
+    }
+
+    fn similar_songs(
+        &self,
+        _track: &TrackId,
+        _count: SongCount,
+    ) -> Result<Vec<Track>, SubsonicError> {
+        self.mix()
+    }
+
+    fn artist_similar_songs(
+        &self,
+        _artist: &ArtistId,
+        _count: SongCount,
+    ) -> Result<Vec<Track>, SubsonicError> {
+        self.mix()
+    }
+
+    fn random_songs(
+        &self,
+        _filter: &RandomSongFilter,
+        _count: SongCount,
+    ) -> Result<Vec<Track>, SubsonicError> {
+        self.mix()
     }
 
     fn genres(&self) -> Result<Vec<Genre>, SubsonicError> {

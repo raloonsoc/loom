@@ -4,7 +4,8 @@ use super::MenuTarget;
 use crate::assets::IconName;
 use crate::keymap::{
     MENU_ADD_TO_PLAYLIST_KEY, MENU_ADD_TO_QUEUE_KEY, MENU_FAVORITE_KEY, MENU_GO_TO_ALBUM_KEY,
-    MENU_GO_TO_ARTIST_KEY, MENU_PLAY_KEY, MENU_PLAY_NEXT_KEY, MENU_REMOVE_KEY, MenuKey,
+    MENU_GO_TO_ARTIST_KEY, MENU_PLAY_KEY, MENU_PLAY_NEXT_KEY, MENU_REMOVE_KEY, MENU_START_MIX_KEY,
+    MenuKey,
 };
 
 const PLAY_LABEL: &str = "Play";
@@ -15,6 +16,7 @@ const FAVORITE_LABEL: &str = "Add to favorites";
 const UNFAVORITE_LABEL: &str = "Remove from favorites";
 const GO_TO_ALBUM_LABEL: &str = "Go to album";
 const GO_TO_ARTIST_LABEL: &str = "Go to artist";
+const START_MIX_LABEL: &str = "Start mix";
 const REMOVE_LABEL: &str = "Remove from playlist";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +28,7 @@ pub(in crate::app_shell) enum MenuCommand {
     Favorite,
     GoToAlbum,
     GoToArtist,
+    StartMix,
     RemoveFromPlaylist,
 }
 
@@ -41,6 +44,7 @@ impl MenuCommand {
         let optional = [
             (Self::GoToAlbum, target.album().is_some()),
             (Self::GoToArtist, target.artist().is_some()),
+            (Self::StartMix, matches!(target, MenuTarget::Track { .. })),
             (Self::RemoveFromPlaylist, target.entry().is_some()),
         ];
         always
@@ -63,6 +67,7 @@ impl MenuCommand {
             (Self::Favorite, Favorite::Starred) => UNFAVORITE_LABEL,
             (Self::GoToAlbum, _) => GO_TO_ALBUM_LABEL,
             (Self::GoToArtist, _) => GO_TO_ARTIST_LABEL,
+            (Self::StartMix, _) => START_MIX_LABEL,
             (Self::RemoveFromPlaylist, _) => REMOVE_LABEL,
         }
     }
@@ -77,6 +82,7 @@ impl MenuCommand {
             (Self::Favorite, Favorite::Starred) => IconName::HeartFilled,
             (Self::GoToAlbum, _) => IconName::Album,
             (Self::GoToArtist, _) => IconName::Artist,
+            (Self::StartMix, _) => IconName::Shuffle,
             (Self::RemoveFromPlaylist, _) => IconName::Delete,
         }
     }
@@ -90,6 +96,7 @@ impl MenuCommand {
             Self::Favorite => MENU_FAVORITE_KEY,
             Self::GoToAlbum => MENU_GO_TO_ALBUM_KEY,
             Self::GoToArtist => MENU_GO_TO_ARTIST_KEY,
+            Self::StartMix => MENU_START_MIX_KEY,
             Self::RemoveFromPlaylist => MENU_REMOVE_KEY,
         }
     }

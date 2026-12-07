@@ -11,12 +11,15 @@ mod cover_cache;
 mod favorite_sync;
 mod favorites;
 mod glass;
+mod header_button;
+mod instant_mix;
 mod library;
 mod library_refresh;
 mod line_slider;
 mod media_bridge;
 mod menu_requests;
 mod navigation;
+mod notice;
 mod page_section;
 mod player_bar;
 mod playing_mark;
@@ -53,6 +56,7 @@ use crate::theme::palette;
 use connect_server::ConnectForm;
 use library::LibraryContent;
 use media_bridge::MediaBridge;
+use notice::Notice;
 use settings::{SettingsControls, SettingsSection, apply_look};
 use sidebar::LibraryView;
 pub use title_bar::shell_window_options;
@@ -98,6 +102,7 @@ pub struct AppShell {
     media: Entity<MediaBridge>,
     focus_handle: FocusHandle,
     closing: Closing,
+    notice: Option<Notice>,
     _appearance: Subscription,
 }
 
@@ -147,6 +152,7 @@ impl AppShell {
             media,
             focus_handle,
             closing: Closing::default(),
+            notice: None,
             _appearance: appearance,
         }
     }
@@ -210,6 +216,7 @@ impl Render for AppShell {
             .child(self.render_title_bar(window, cx))
             .child(div().flex_1().min_h_0().child(content))
             .children(self.action_menu())
+            .children(self.render_notice(cx))
     }
 }
 
