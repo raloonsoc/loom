@@ -1,5 +1,6 @@
 use std::error::Error;
 use std::num::NonZeroU32;
+use std::time::Duration;
 
 use loom_domain::{Bitrate, CoverArtId, StreamFormat, StreamQuality, TrackId};
 use loom_subsonic::SubsonicClient;
@@ -113,6 +114,29 @@ fn a_capped_stream_url_asks_the_server_to_transcode() -> Result<(), Box<dyn Erro
 
     assert_eq!(query_param(&exposed, "maxBitRate"), Some("128"));
     assert_eq!(query_param(&exposed, "format"), Some("mp3"));
+
+    Ok(())
+}
+
+#[test]
+fn a_stream_url_from_an_offset_starts_at_that_many_whole_seconds() -> Result<(), Box<dyn Error>> {
+    let mut server = mockito::Server::new();
+    let client = connected_client(&mut server)?;
+    let capped = StreamQuality::Capped {
+        bitrate: Bitrate::KBPS_128,
+        format: StreamFormat::Mp3,
+    };
+
+    let exposed = client
+        .stream_url_from(
+            &TrackId::try_from(TRACK_ID)?,
+            capped,
+            Duration::from_millis(120_700),
+        )?
+        .expose();
+
+    assert_eq!(query_param(&exposed, "timeOffset"), Some("120"));
+    assert_eq!(query_param(&exposed, "maxBitRate"), Some("128"));
 
     Ok(())
 }
