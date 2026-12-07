@@ -2,6 +2,7 @@ mod capacity;
 mod error;
 mod pump;
 mod range;
+mod station;
 
 use std::{
     io::{self, Read},
@@ -16,7 +17,7 @@ use std::{
 
 pub use capacity::BufferCapacity;
 pub use error::StreamError;
-use loom_domain::AuthenticatedUrl;
+use loom_domain::{AuthenticatedUrl, StationUrl};
 use pump::{Message, Pump};
 pub use range::{ByteOffset, Seekability};
 use ureq::{
@@ -57,7 +58,34 @@ impl HttpStream {
         offset: ByteOffset,
         capacity: BufferCapacity,
     ) -> Result<Self, StreamError> {
-        let response = request(url, offset)?;
+        Self::from_response(request(url, offset)?, offset, capacity)
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`StreamError`] when the station or the stream its playlist
+    /// points to cannot be reached, when the playlist names no playable
+    /// stream, or when the reader thread cannot be started.
+    #[tracing::instrument(skip_all)]
+    pub fn open_station(url: &StationUrl, capacity: BufferCapacity) -> Result<Self, StreamError> {
+        let response = request(&AuthenticatedUrl::new(url.as_str()), ByteOffset::START)?;
+        let Some(playlist) = station::playlist_kind(url, response.headers()) else {
+            return Self::from_response(response, ByteOffset::START, capacity);
+        };
+        let stream = station::first_stream(response, playlist)?;
+        tracing::debug!("station playlist resolved");
+        Self::open(
+            &AuthenticatedUrl::new(stream.as_str()),
+            ByteOffset::START,
+            capacity,
+        )
+    }
+
+    fn from_response(
+        response: Response<ureq::Body>,
+        offset: ByteOffset,
+        capacity: BufferCapacity,
+    ) -> Result<Self, StreamError> {
         let seekability = range::negotiate(response.status(), response.headers(), offset)?;
         let buffered = Arc::new(AtomicUsize::new(0));
         let (sender, receiver) = mpsc::sync_channel(capacity.chunk_count.get());

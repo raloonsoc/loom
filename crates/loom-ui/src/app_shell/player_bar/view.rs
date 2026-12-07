@@ -23,6 +23,7 @@ use crate::theme::palette;
 pub(super) const BAR_ID: &str = "player-bar";
 pub(super) const VOLUME_ID: &str = "player-volume";
 pub(super) const UNKNOWN_TIME: &str = "–:––";
+const LIVE_LABEL: &str = "LIVE";
 
 const HOVER_OPACITY: f32 = 0.6;
 
@@ -231,9 +232,7 @@ impl PlayerBar {
     }
 
     fn render_progress(&self, cx: &App) -> impl IntoElement {
-        let total = self
-            .duration()
-            .map_or_else(|| UNKNOWN_TIME.to_owned(), format_duration);
+        let total = self.total_label();
         div()
             .flex_1()
             .min_w_0()
@@ -248,7 +247,17 @@ impl PlayerBar {
                     .flex_1()
                     .child(render_line(&self.progress, self.duration().is_none(), cx)),
             )
-            .child(self.render_time(total.into(), cx))
+            .child(self.render_time(total, cx))
+    }
+
+    pub(in crate::app_shell) fn total_label(&self) -> SharedString {
+        if self.current().is_some_and(Track::is_live) {
+            return SharedString::new_static(LIVE_LABEL);
+        }
+        self.duration().map_or_else(
+            || SharedString::new_static(UNKNOWN_TIME),
+            |duration| format_duration(duration).into(),
+        )
     }
 
     fn render_volume(&self, cx: &Context<Self>) -> impl IntoElement {

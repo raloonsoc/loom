@@ -200,7 +200,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::credits::ArtistCredits;
     use crate::id::IdError;
-    use crate::library::Favorite;
+    use crate::library::{Favorite, TrackOrigin};
     use crate::rating::Rating;
     use crate::replay_gain::ReplayGain;
     use crate::track_format::TrackFormat;
@@ -228,6 +228,7 @@ pub(crate) mod tests {
             replay_gain: ReplayGain::default(),
             format: TrackFormat::default(),
             last_played: None,
+            origin: TrackOrigin::Library,
         })
     }
 

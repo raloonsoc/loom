@@ -235,7 +235,7 @@ impl PlayerBar {
 
     fn render_sheet_progress(&self, cx: &Context<Self>) -> impl IntoElement {
         let remaining = self.duration().map_or_else(
-            || super::view::UNKNOWN_TIME.to_owned(),
+            || self.total_label().to_string(),
             |duration| {
                 format!(
                     "{REMAINING_PREFIX}{}",

@@ -5,7 +5,8 @@ use loom_audio::{
     BufferCapacity, ByteOffset, HttpStream, OpenedTrack, Seekability, StreamError, TrackSource,
 };
 use loom_domain::{
-    AudioCodec, AuthenticatedUrl, OpenSubsonicExtension, ServerCapabilities, StreamQuality, Track,
+    AudioCodec, AuthenticatedUrl, OpenSubsonicExtension, ServerCapabilities, StationUrl,
+    StreamQuality, Track, TrackOrigin,
 };
 use loom_subsonic::{SubsonicClient, TranscodePlan, TranscodeRequest};
 
@@ -53,6 +54,9 @@ impl TrackSource for SubsonicTrackSource {
         position: Duration,
         quality: StreamQuality,
     ) -> Result<OpenedTrack, StreamError> {
+        if let TrackOrigin::Radio(station) = &track.origin {
+            return open_station(station);
+        }
         if let Some(opened) = self.planned(track, position, quality) {
             return opened;
         }
@@ -67,6 +71,16 @@ impl TrackSource for SubsonicTrackSource {
         })?;
         open_stream(&url, offset)
     }
+}
+
+fn open_station(station: &StationUrl) -> Result<OpenedTrack, StreamError> {
+    let stream = HttpStream::open_station(station, BufferCapacity::default())?;
+    tracing::debug!("station stream opened");
+
+    Ok(OpenedTrack {
+        reader: Box::new(stream),
+        starts_at: Duration::ZERO,
+    })
 }
 
 fn open_stream(

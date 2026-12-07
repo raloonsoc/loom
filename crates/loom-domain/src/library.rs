@@ -7,6 +7,7 @@ use jiff::Timestamp;
 use crate::album_metadata::AlbumMetadata;
 use crate::credits::{ArtistCredits, Contributor};
 use crate::id::{AlbumId, ArtistId, CoverArtId, DirectoryId, MusicFolderId, TrackId};
+use crate::radio::StationUrl;
 use crate::rating::Rating;
 use crate::replay_gain::ReplayGain;
 use crate::track_format::TrackFormat;
@@ -129,6 +130,21 @@ pub struct Track {
     pub replay_gain: ReplayGain,
     pub format: TrackFormat,
     pub last_played: Option<Timestamp>,
+    pub origin: TrackOrigin,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum TrackOrigin {
+    #[default]
+    Library,
+    Radio(StationUrl),
+}
+
+impl Track {
+    #[must_use]
+    pub const fn is_live(&self) -> bool {
+        matches!(self.origin, TrackOrigin::Radio(_))
+    }
 }
 
 #[cfg(test)]

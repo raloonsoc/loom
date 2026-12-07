@@ -3,8 +3,8 @@ use std::num::NonZeroU32;
 use loom_domain::{
     Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, CoverArtId,
     DirectoryId, Favorite, FolderContents, Genre, LibraryItems, Lyrics, MusicFolder, MusicFolderId,
-    Playlist, PlaylistDetail, PlaylistId, Rating, SavedQueue, SearchQuery, Submission, Track,
-    TrackCount, TrackId,
+    Playlist, PlaylistDetail, PlaylistId, RadioStation, Rating, SavedQueue, SearchQuery,
+    Submission, Track, TrackCount, TrackId,
 };
 use loom_subsonic::{
     AlbumListType, Page, PlaylistChanges, RandomSongFilter, SearchPages, SongCount, StarTarget,
@@ -38,6 +38,11 @@ pub trait MusicLibrary: Send + Sync {
     ///
     /// Returns [`SubsonicError`] when the directory cannot be fetched.
     fn music_directory(&self, id: &DirectoryId) -> Result<FolderContents, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not serve internet radio.
+    fn radio_stations(&self) -> Result<Vec<RadioStation>, SubsonicError>;
 
     /// # Errors
     ///
@@ -208,6 +213,10 @@ impl MusicLibrary for SubsonicClient {
 
     fn music_directory(&self, id: &DirectoryId) -> Result<FolderContents, SubsonicError> {
         SubsonicClient::music_directory(self, id)
+    }
+
+    fn radio_stations(&self) -> Result<Vec<RadioStation>, SubsonicError> {
+        SubsonicClient::radio_stations(self)
     }
 
     fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {

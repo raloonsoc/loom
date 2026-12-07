@@ -126,7 +126,12 @@ impl PlayerBar {
             .iter()
             .chain(std::iter::once(now))
             .chain(&self.upcoming)
-            .map(|id| self.tracks.get(id).cloned())
+            .map(|id| {
+                self.tracks
+                    .get(id)
+                    .filter(|track| !track.is_live())
+                    .cloned()
+            })
             .collect::<Option<Vec<_>>>()?;
         SavedQueue::new(tracks, self.played.len(), self.position).ok()
     }

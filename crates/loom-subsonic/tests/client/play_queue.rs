@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use loom_domain::{
     ArtistCredits, Favorite, Rating, ReplayGain, SavedQueue, Track, TrackFormat, TrackId,
+    TrackOrigin,
 };
 use loom_subsonic::SubsonicClient;
 use mockito::{Matcher, Mock, ServerGuard};
@@ -70,6 +71,7 @@ fn track(id: &str) -> Result<Track, Box<dyn std::error::Error>> {
         replay_gain: ReplayGain::default(),
         format: TrackFormat::default(),
         last_played: None,
+        origin: TrackOrigin::Library,
     })
 }
 

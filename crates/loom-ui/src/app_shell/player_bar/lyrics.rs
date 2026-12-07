@@ -82,7 +82,7 @@ impl LyricsView {
 
 impl PlayerBar {
     pub(super) fn load_lyrics(&mut self, cx: &mut Context<Self>) {
-        let Some(track) = self.current().cloned() else {
+        let Some(track) = self.current().filter(|track| !track.is_live()).cloned() else {
             return;
         };
         if self
