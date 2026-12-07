@@ -1,4 +1,5 @@
 mod greeting;
+mod recent;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -55,6 +56,7 @@ const fn tile_prefix(shelf: HomeShelf) -> &'static str {
 }
 
 struct Today {
+    now: ZonedDateTime,
     part: DayPart,
     caption: SharedString,
 }
@@ -65,6 +67,7 @@ impl Today {
         Self {
             part: DayPart::from(now.time()),
             caption: date_caption(now.date()).into(),
+            now,
         }
     }
 }
@@ -75,6 +78,7 @@ pub(super) struct HomePage {
     menu: Entity<ActionMenu>,
     shelves: HashMap<HomeShelf, Vec<Album>>,
     today: Today,
+    played_labels: Vec<Option<SharedString>>,
     loading: Vec<Task<()>>,
     _covers_changed: Subscription,
 }
@@ -97,6 +101,7 @@ impl HomePage {
             menu,
             shelves: HashMap::new(),
             today: Today::now(),
+            played_labels: Vec::new(),
             loading: Vec::new(),
             _covers_changed: covers_changed,
         }
@@ -142,7 +147,11 @@ impl HomePage {
             Ok(albums) if albums.is_empty() => {
                 self.shelves.remove(&kind);
             }
-            Ok(albums) => {
+            Ok(mut albums) => {
+                if kind == HomeShelf::RecentlyPlayed {
+                    recent::most_recent_first(&mut albums);
+                    self.played_labels = recent::played_labels(&self.today.now, &albums);
+                }
                 self.shelves.insert(kind, albums);
             }
             Err(error) => {
@@ -158,8 +167,15 @@ impl HomePage {
     }
 
     fn render_shelves(&self, width: Pixels, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        HomeShelf::ALL
+        let recently_played = self.shelves.get(&HomeShelf::RecentlyPlayed).map(|albums| {
+            render_section(
+                recent::HEADING,
+                recent::render_recently_played(albums, &self.played_labels, &self.covers, cx),
+            )
+        });
+        let shelves = HomeShelf::ALL
             .into_iter()
+            .filter(|kind| *kind != HomeShelf::RecentlyPlayed)
             .filter_map(|kind| {
                 let albums = self.shelves.get(&kind)?;
                 let tiles = render_album_tiles(
@@ -173,7 +189,8 @@ impl HomePage {
                 );
                 Some(render_section(heading(kind), tiles))
             })
-            .collect()
+            .collect::<Vec<_>>();
+        recently_played.into_iter().chain(shelves).collect()
     }
 }
 
@@ -226,8 +243,8 @@ mod tests {
     use crate::app_shell::library::LibraryContent;
     use crate::app_shell::sidebar::LibraryView;
     use crate::app_shell::test_support::{
-        FakeConnector, FakeLibrary, MemorySettings, click, open_shell, open_shell_with,
-        saved_server,
+        FIRST_ALBUM_TITLE, FakeConnector, FakeLibrary, MemorySettings, click, open_shell,
+        open_shell_with, saved_server,
     };
     use crate::app_shell::{AppShell, Screen};
     use crate::settings_store::SettingsStore;
@@ -299,5 +316,32 @@ mod tests {
             breadcrumb.and_then(|crumb| crumb.caption).is_some(),
             "the header shows today's date"
         );
+    }
+
+    #[gpui::test]
+    fn clicking_a_recently_played_album_opens_it(cx: &mut TestAppContext) {
+        let opened = saved_server()
+            .ok()
+            .and_then(|server| open_shell(cx, Arc::default(), Some(server)).ok());
+        assert!(opened.is_some(), "the library opens");
+        let Some((window, shell)) = opened else {
+            return;
+        };
+        cx.run_until_parked();
+        assert!(click(cx, window, LibraryView::Home.entry_id()).is_some());
+
+        assert!(click(cx, window, (super::recent::ROW_PREFIX, 0_usize)).is_some());
+
+        let album = cx.read(|cx| match &shell.read(cx).screen {
+            Screen::Library {
+                content: LibraryContent::Ready(browser),
+                ..
+            } => browser
+                .album
+                .as_ref()
+                .and_then(|(page, _)| page.read(cx).title()),
+            Screen::Library { .. } | Screen::Connect(_) => None,
+        });
+        assert_eq!(album, Some(FIRST_ALBUM_TITLE.into()));
     }
 }
