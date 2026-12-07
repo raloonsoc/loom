@@ -1011,14 +1011,17 @@ impl ServerConnector for FakeConnector {
         if url.as_str() != VALID_URL {
             return Err(ConnectError::Unreachable);
         }
-        if credentials.expose_password() != PASSWORD {
+        let Credentials::Password { username, password } = credentials else {
+            return Err(ConnectError::WrongCredentials);
+        };
+        if password.expose() != PASSWORD {
             return Err(ConnectError::WrongCredentials);
         }
 
         Ok(self.session(Server {
             id: ServerId::try_from(SERVER_ID).map_err(|_| ConnectError::NotSaved)?,
             url,
-            username: credentials.username,
+            username,
         }))
     }
 

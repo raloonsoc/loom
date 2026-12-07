@@ -1,4 +1,5 @@
 mod annotation;
+mod api_key;
 mod auth;
 mod browse;
 mod capabilities;

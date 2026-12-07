@@ -1,0 +1,10 @@
+{
+  "subsonic-response": {
+    "status": "failed",
+    "version": "1.15.0",
+    "error": {
+      "code": 42,
+      "message": "Provided authentication mechanism not supported"
+    }
+  }
+}
