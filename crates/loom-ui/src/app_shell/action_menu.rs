@@ -11,8 +11,8 @@ use gpui_kit::{
 use loom_domain::{Album, AlbumId, ArtistId, CoverArtId, Favorite, PlaylistId, Track};
 use loom_subsonic::StarTarget;
 
+use super::annotation_sync::{AnnotationSync, FavoriteChanged};
 use super::cover_cache::CoverCache;
-use super::favorite_sync::{FavoriteChanged, FavoriteSync};
 use super::instant_mix::{InstantMix, MixSeed};
 use super::player_bar::PlayerBar;
 use super::playlists::{Playlists, TrackSource};
@@ -110,7 +110,7 @@ struct OpenMenu {
 pub(super) struct ActionMenu {
     library: Arc<dyn MusicLibrary>,
     playlists: Entity<Playlists>,
-    favorites: Entity<FavoriteSync>,
+    favorites: Entity<AnnotationSync>,
     player: Option<Entity<PlayerBar>>,
     covers: Entity<CoverCache>,
     mix: Entity<InstantMix>,
@@ -126,7 +126,7 @@ impl EventEmitter<MenuRequest> for ActionMenu {}
 pub(super) struct MenuServices {
     pub(super) library: Arc<dyn MusicLibrary>,
     pub(super) playlists: Entity<Playlists>,
-    pub(super) favorites: Entity<FavoriteSync>,
+    pub(super) favorites: Entity<AnnotationSync>,
     pub(super) player: Option<Entity<PlayerBar>>,
     pub(super) covers: Entity<CoverCache>,
     pub(super) mix: Entity<InstantMix>,

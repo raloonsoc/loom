@@ -57,6 +57,7 @@ pub struct Album {
     pub track_count: Option<u32>,
     pub duration: Option<Duration>,
     pub cover_art: Option<CoverArtId>,
+    pub rating: Rating,
     pub favorite: Favorite,
 }
 

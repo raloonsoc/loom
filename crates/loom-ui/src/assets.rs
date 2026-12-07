@@ -55,6 +55,8 @@ icons! {
     Clock => "clock-01.svg",
     Heart => "favourite.svg",
     HeartFilled => "favourite-filled.svg",
+    Star => "star.svg",
+    StarFilled => "star-filled.svg",
     Add => "add-01.svg",
     Delete => "delete-02.svg",
     Refresh => "refresh.svg",

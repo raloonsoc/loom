@@ -4,7 +4,7 @@ use loom_domain::{Album, AlbumId, ArtistId, CoverArtId};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
-use super::favorite;
+use super::{favorite, rating};
 use crate::SubsonicError;
 
 #[derive(Debug, Deserialize)]
@@ -32,6 +32,7 @@ pub(crate) struct AlbumHeader {
     duration: Option<u64>,
     cover_art: Option<String>,
     starred: Option<IgnoredAny>,
+    user_rating: Option<u8>,
 }
 
 impl AlbumListPayload {
@@ -58,6 +59,7 @@ impl TryFrom<AlbumHeader> for Album {
             track_count: header.song_count,
             duration: header.duration.map(Duration::from_secs),
             cover_art: header.cover_art.map(CoverArtId::try_from).transpose()?,
+            rating: rating(header.user_rating),
             favorite: favorite(header.starred.as_ref()),
         })
     }
@@ -67,7 +69,7 @@ impl TryFrom<AlbumHeader> for Album {
 mod tests {
     use std::time::Duration;
 
-    use loom_domain::{Album, AlbumId, ArtistId, CoverArtId, Favorite};
+    use loom_domain::{Album, AlbumId, ArtistId, CoverArtId, Favorite, Rating};
 
     use super::AlbumListPayload;
     use crate::{SubsonicError, parse_response};
@@ -97,6 +99,7 @@ mod tests {
                     track_count: Some(10),
                     duration: Some(Duration::from_secs(2565)),
                     cover_art: Some(CoverArtId::try_from("al-blue")?),
+                    rating: Rating::Unrated,
                     favorite: Favorite::Unstarred,
                 },
                 Album {
@@ -109,6 +112,7 @@ mod tests {
                     track_count: Some(13),
                     duration: Some(Duration::from_secs(2948)),
                     cover_art: Some(CoverArtId::try_from("al-funeral")?),
+                    rating: Rating::Unrated,
                     favorite: Favorite::Unstarred,
                 },
             ]
@@ -130,6 +134,19 @@ mod tests {
         assert_eq!(albums[1].track_count, Some(2));
         assert_eq!(albums[1].duration, Some(Duration::from_secs(420)));
 
+        Ok(())
+    }
+
+    #[test]
+    fn reads_the_user_rating_of_an_album() -> Result<(), SubsonicError> {
+        let rated = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[{"id":"al-blue","name":"Blue","userRating":4},{"id":"al-funeral","name":"Funeral"}]}}}"#;
+
+        let ratings = parse(rated)?
+            .into_iter()
+            .map(|album| album.rating)
+            .collect::<Vec<_>>();
+
+        assert_eq!(ratings, [Rating::Four, Rating::Unrated]);
         Ok(())
     }
 

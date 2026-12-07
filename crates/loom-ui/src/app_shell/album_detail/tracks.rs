@@ -4,15 +4,17 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, TestSupportExt, div, px, svg,
 };
 
-use loom_domain::Favorite;
+use loom_domain::{Favorite, Rating, Track};
 
 use super::{AlbumPage, LoadedAlbum, TrackRow, heart_icon};
 use crate::app_shell::playing_mark::render_playing_mark;
+use crate::app_shell::rating_stars::render_rating_stars;
 use crate::assets::IconName;
 use crate::theme::palette;
 
 const TRACK_ID_PREFIX: &str = "album-track";
 const HEART_ID_PREFIX: &str = "album-track-heart";
+const RATING_ID_PREFIX: &str = "album-track-rating";
 const ROW_GROUP: &str = "album-track-row";
 const NUMBER_HEADER: &str = "#";
 const TITLE_HEADER: &str = "TITLE";
@@ -28,6 +30,7 @@ const ROW_PLAY_ICON_SIZE: f32 = 11.0;
 const FEATURING_GAP: f32 = 6.0;
 const HEART_SIZE: f32 = 14.0;
 const HEART_GAP: f32 = 20.0;
+const RATING_STAR_SIZE: f32 = 12.0;
 const HIDDEN: f32 = 0.0;
 const SHOWN: f32 = 1.0;
 
@@ -37,6 +40,15 @@ pub(in crate::app_shell) fn track_id(position: usize) -> (&'static str, usize) {
 
 pub(super) fn heart_id(position: usize) -> (&'static str, usize) {
     (HEART_ID_PREFIX, position)
+}
+
+fn rating_group(position: usize) -> String {
+    format!("{RATING_ID_PREFIX}-{position}")
+}
+
+#[cfg(test)]
+pub(super) fn track_star_id(position: usize, star: Rating) -> gpui_kit::ElementId {
+    crate::app_shell::rating_stars::star_id(rating_group(position), star)
 }
 
 impl AlbumPage {
@@ -73,8 +85,8 @@ impl AlbumPage {
                     .enumerate()
                     .filter_map(|(position, &index)| {
                         let row = album.rows.get(index)?;
-                        let favorite = album.tracks.get(index)?.favorite;
-                        Some(self.render_row(position, index, row, favorite, cx))
+                        let track = album.tracks.get(index)?;
+                        Some(self.render_row(position, index, row, track, cx))
                     }),
             )
     }
@@ -84,7 +96,7 @@ impl AlbumPage {
         position: usize,
         index: usize,
         row: &TrackRow,
-        favorite: Favorite,
+        track: &Track,
         cx: &Context<Self>,
     ) -> AnyElement {
         let playing = self.is_playing(index);
@@ -135,7 +147,8 @@ impl AlbumPage {
                         )
                     }),
             )
-            .child(Self::render_heart(position, index, favorite, cx))
+            .child(Self::render_rating(position, index, track.rating, cx))
+            .child(Self::render_heart(position, index, track.favorite, cx))
             .child(
                 div()
                     .text_color(palette(cx).muted_text)
@@ -144,6 +157,30 @@ impl AlbumPage {
             )
             .map(|element| self.with_track_menu(element, index, ROW_GROUP, cx))
             .into_any_element()
+    }
+
+    fn render_rating(
+        position: usize,
+        index: usize,
+        rating: Rating,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let page = cx.entity();
+        div()
+            .flex_none()
+            .mr(px(HEART_GAP))
+            .when(rating == Rating::Unrated, |stars| {
+                stars
+                    .opacity(HIDDEN)
+                    .group_hover(ROW_GROUP, |style| style.opacity(SHOWN))
+            })
+            .child(render_rating_stars(
+                &rating_group(position).into(),
+                rating,
+                RATING_STAR_SIZE,
+                move |rating, _, cx| page.update(cx, |page, cx| page.rate_track(index, rating, cx)),
+                cx,
+            ))
     }
 
     fn render_heart(

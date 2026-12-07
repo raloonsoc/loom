@@ -2,7 +2,7 @@ use std::num::NonZeroU32;
 
 use loom_domain::{
     Album, AlbumDetail, AlbumId, ArtistDetail, ArtistId, ArtistInfo, CoverArtId, Favorite, Genre,
-    LibraryItems, Lyrics, Playlist, PlaylistDetail, PlaylistId, SavedQueue, SearchQuery,
+    LibraryItems, Lyrics, Playlist, PlaylistDetail, PlaylistId, Rating, SavedQueue, SearchQuery,
     Submission, Track, TrackId,
 };
 use loom_subsonic::{
@@ -133,6 +133,11 @@ pub trait MusicLibrary: Send + Sync {
 
     /// # Errors
     ///
+    /// Returns [`SubsonicError`] when the server does not record the rating.
+    fn set_rating(&self, target: &StarTarget, rating: Rating) -> Result<(), SubsonicError>;
+
+    /// # Errors
+    ///
     /// Returns [`SubsonicError`] when the lyrics cannot be fetched.
     fn lyrics(&self, track: &Track) -> Result<Option<Lyrics>, SubsonicError>;
 
@@ -255,6 +260,10 @@ impl MusicLibrary for SubsonicClient {
 
     fn set_favorite(&self, target: &StarTarget, favorite: Favorite) -> Result<(), SubsonicError> {
         SubsonicClient::set_favorite(self, target, favorite)
+    }
+
+    fn set_rating(&self, target: &StarTarget, rating: Rating) -> Result<(), SubsonicError> {
+        SubsonicClient::set_rating(self, target, rating)
     }
 
     fn lyrics(&self, track: &Track) -> Result<Option<Lyrics>, SubsonicError> {

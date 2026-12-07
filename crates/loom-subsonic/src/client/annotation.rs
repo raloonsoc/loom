@@ -45,9 +45,14 @@ impl SubsonicClient {
     ///
     /// Returns [`SubsonicError`] when the request fails or the server rejects
     /// the rating.
-    pub fn set_rating(&self, track: &TrackId, rating: Rating) -> Result<(), SubsonicError> {
+    pub fn set_rating(&self, target: &StarTarget, rating: Rating) -> Result<(), SubsonicError> {
         let stars = u8::from(rating).to_string();
-        let parameters = [(ID_PARAM, track.as_ref()), (RATING_PARAM, stars.as_str())];
+        let id = match target {
+            StarTarget::Track(id) => id.as_ref(),
+            StarTarget::Album(id) => id.as_ref(),
+            StarTarget::Artist(id) => id.as_ref(),
+        };
+        let parameters = [(ID_PARAM, id), (RATING_PARAM, stars.as_str())];
 
         self.get::<IgnoredAny>(SET_RATING_ENDPOINT, &parameters)
             .map(|_| ())
