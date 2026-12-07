@@ -26,6 +26,7 @@ mod menu_requests;
 mod navigation;
 mod notice;
 mod page_section;
+mod playback_keys;
 mod player_bar;
 mod playing_mark;
 mod playlist_page;
@@ -191,40 +192,43 @@ impl Render for AppShell {
                 .into_any_element(),
         };
 
-        div()
-            .key_context(APP_SHELL_CONTEXT)
-            .track_focus(&self.focus_handle)
-            .on_action(cx.listener(|shell, _: &ShowAlbums, _, cx| {
-                shell.show_view(LibraryView::Albums, cx);
-            }))
-            .on_action(cx.listener(|shell, _: &ShowArtists, _, cx| {
-                shell.show_view(LibraryView::Artists, cx);
-            }))
-            .on_action(cx.listener(|shell, _: &OpenCommandPalette, window, cx| {
-                shell.open_command_palette(window, cx);
-            }))
-            .on_action(cx.listener(|shell, _: &RefreshLibrary, _, cx| {
-                shell.refresh_library(cx);
-            }))
-            .on_action(cx.listener(|shell, _: &CloseWindow, window, cx| {
-                if shell.close_window(window, cx) {
-                    window.remove_window();
-                }
-            }))
-            .on_action(cx.listener(|shell, _: &OpenSettings, _, cx| {
-                shell.open_settings(SettingsSection::default(), cx);
-            }))
-            .font_family(UI_FONT_FAMILY)
-            .size_full()
-            .bg(palette(cx).page_background)
-            .text_color(palette(cx).text)
-            .flex()
-            .flex_col()
-            .child(self.render_title_bar(window, cx))
-            .child(div().flex_1().min_h_0().child(content))
-            .children(self.action_menu())
-            .children(self.command_palette())
-            .children(self.render_notice(cx))
+        playback_keys::on_playback_keys(
+            div()
+                .key_context(APP_SHELL_CONTEXT)
+                .track_focus(&self.focus_handle),
+            cx,
+        )
+        .on_action(cx.listener(|shell, _: &ShowAlbums, _, cx| {
+            shell.show_view(LibraryView::Albums, cx);
+        }))
+        .on_action(cx.listener(|shell, _: &ShowArtists, _, cx| {
+            shell.show_view(LibraryView::Artists, cx);
+        }))
+        .on_action(cx.listener(|shell, _: &OpenCommandPalette, window, cx| {
+            shell.open_command_palette(window, cx);
+        }))
+        .on_action(cx.listener(|shell, _: &RefreshLibrary, _, cx| {
+            shell.refresh_library(cx);
+        }))
+        .on_action(cx.listener(|shell, _: &CloseWindow, window, cx| {
+            if shell.close_window(window, cx) {
+                window.remove_window();
+            }
+        }))
+        .on_action(cx.listener(|shell, _: &OpenSettings, _, cx| {
+            shell.open_settings(SettingsSection::default(), cx);
+        }))
+        .font_family(UI_FONT_FAMILY)
+        .size_full()
+        .bg(palette(cx).page_background)
+        .text_color(palette(cx).text)
+        .flex()
+        .flex_col()
+        .child(self.render_title_bar(window, cx))
+        .child(div().flex_1().min_h_0().child(content))
+        .children(self.action_menu())
+        .children(self.command_palette())
+        .children(self.render_notice(cx))
     }
 }
 
