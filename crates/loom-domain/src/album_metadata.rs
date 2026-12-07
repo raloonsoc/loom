@@ -1,3 +1,4 @@
+use jiff::civil::Date;
 use thiserror::Error;
 
 const LAST_MONTH: u8 = 12;
@@ -132,6 +133,17 @@ impl ReleaseDate {
             Self::Day { day, .. } => Some(day),
         }
     }
+
+    #[must_use]
+    pub fn years_ago_today(self, today: Date) -> Option<u16> {
+        let Self::Day { year, month, day } = self else {
+            return None;
+        };
+        let this_year = u16::try_from(today.year()).ok()?;
+        let same_day =
+            u8::try_from(today.month()) == Ok(month) && u8::try_from(today.day()) == Ok(day);
+        (same_day && year < this_year).then(|| this_year - year)
+    }
 }
 
 #[cfg(test)]
@@ -167,6 +179,44 @@ mod tests {
         assert_eq!(
             ReleaseDate::new(1971, None, Some(22))?,
             ReleaseDate::Year(1971)
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn counts_the_years_since_a_release_on_todays_month_and_day() -> Result<(), InvalidReleaseDate>
+    {
+        let released = ReleaseDate::new(2021, Some(12), Some(4))?;
+
+        assert_eq!(
+            released.years_ago_today(jiff::civil::date(2026, 12, 4)),
+            Some(5)
+        );
+        assert_eq!(
+            released.years_ago_today(jiff::civil::date(2026, 12, 5)),
+            None
+        );
+        assert_eq!(
+            released.years_ago_today(jiff::civil::date(2021, 12, 4)),
+            None
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn never_treats_a_year_or_month_only_release_as_an_anniversary()
+    -> Result<(), InvalidReleaseDate> {
+        let new_year = jiff::civil::date(2026, 1, 1);
+
+        assert_eq!(
+            ReleaseDate::new(1971, None, None)?.years_ago_today(new_year),
+            None
+        );
+        assert_eq!(
+            ReleaseDate::new(1971, Some(1), None)?.years_ago_today(new_year),
+            None
         );
 
         Ok(())

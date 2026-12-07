@@ -117,6 +117,7 @@ pub(super) struct FakeLibrary {
     search_requests: Mutex<Vec<SearchQuery>>,
     album_requests: Mutex<Vec<AlbumListType>>,
     failing_lists: Vec<AlbumListType>,
+    first_album_release: Option<ReleaseDate>,
     genres_available: bool,
     last_fm: bool,
     playlists: Mutex<Vec<PlaylistDetail>>,
@@ -141,6 +142,7 @@ impl FakeLibrary {
             search_requests: Mutex::default(),
             album_requests: Mutex::default(),
             failing_lists: Vec::new(),
+            first_album_release: None,
             genres_available: true,
             last_fm: true,
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
@@ -282,6 +284,13 @@ impl FakeLibrary {
     pub(super) fn failing_lists(lists: Vec<AlbumListType>) -> Self {
         Self {
             failing_lists: lists,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn first_album_released(release: ReleaseDate) -> Self {
+        Self {
+            first_album_release: Some(release),
             ..Self::default()
         }
     }
@@ -624,7 +633,19 @@ impl MusicLibrary for FakeLibrary {
             .filter(|index| Self::lists(*index, list))
             .skip(usize::try_from(page.offset()).unwrap_or(usize::MAX))
             .take(usize::from(page.size()))
-            .map(Self::album)
+            .map(|index| {
+                let album = Self::album(index)?;
+                Ok(match (index, self.first_album_release) {
+                    (0, Some(release)) => Album {
+                        metadata: AlbumMetadata {
+                            original_release_date: Some(release),
+                            ..album.metadata
+                        },
+                        ..album
+                    },
+                    _ => album,
+                })
+            })
             .collect()
     }
 

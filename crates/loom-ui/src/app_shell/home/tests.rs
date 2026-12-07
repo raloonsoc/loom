@@ -7,8 +7,9 @@ use gpui_kit::{
 };
 
 const VISIBLE_TOP: f32 = 200.0;
+const YEARS_AGO: i16 = 5;
 use loom_audio::Command;
-use loom_domain::{AlbumSort, HomeShelf};
+use loom_domain::{AlbumSort, HomeShelf, ReleaseDate};
 use loom_subsonic::AlbumListType;
 
 use super::HomePage;
@@ -239,4 +240,41 @@ fn see_all_opens_the_album_grid_in_the_shelf_order(cx: &mut TestAppContext) {
         shown,
         Some((Page::Library(LibraryView::Albums), AlbumSort::MostPlayed))
     );
+}
+
+#[gpui::test]
+fn shows_albums_released_on_this_day_in_an_earlier_year(cx: &mut TestAppContext) {
+    let today = jiff::ZonedDateTime::now().date();
+    let release = u16::try_from(today.year() - YEARS_AGO)
+        .ok()
+        .and_then(|year| {
+            let month = u8::try_from(today.month()).ok()?;
+            let day = u8::try_from(today.day()).ok()?;
+            ReleaseDate::new(year, Some(month), Some(day)).ok()
+        });
+    assert!(release.is_some(), "today has a valid release date");
+    let Some(release) = release else {
+        return;
+    };
+    let opened = open_home(cx, FakeLibrary::first_album_released(release));
+    assert!(opened.is_some(), "the home page opens");
+    let Some((window, shell)) = opened else {
+        return;
+    };
+
+    let anniversaries = home_page(cx, &shell).map(|home| {
+        cx.read(|cx| {
+            home.read(cx)
+                .on_this_day()
+                .map(|album| album.name.clone())
+                .collect::<Vec<_>>()
+        })
+    });
+
+    assert_eq!(anniversaries, Some(vec![FIRST_ALBUM_TITLE.to_owned()]));
+    assert!(shows(
+        cx,
+        window,
+        (super::on_this_day::TILE_PREFIX, 0_usize)
+    ));
 }
