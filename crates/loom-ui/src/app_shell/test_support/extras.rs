@@ -6,7 +6,8 @@ use jiff::Timestamp;
 use loom_domain::{
     AlbumId, Bookmark, DirectoryId, Folder, FolderContents, IdError, MusicFolder, MusicFolderId,
     PodcastChannel, PodcastChannelId, PodcastEpisode, PodcastEpisodeId, RadioStation,
-    RadioStationId, Share, ShareId, ShareTarget, StationUrl, TrackId,
+    RadioStationId, ScanPermission, ScanStatus, Share, ShareId, ShareTarget, StationUrl,
+    TrackCount, TrackId,
 };
 use loom_subsonic::{ErrorCode, SubsonicError};
 
@@ -30,6 +31,8 @@ const PLS_STATION_ID: &str = "st-jazz";
 const DIRECT_STATION: &str = "News Radio";
 const DIRECT_STATION_ID: &str = "st-news";
 const DIRECT_STATION_URL: &str = "http://news.example.com:8000/live.mp3";
+pub(in crate::app_shell) const SCAN_POLLS: u64 = 2;
+pub(in crate::app_shell) const SCANNED_PER_POLL: u64 = 500;
 const SHARE_URL_PREFIX: &str = "https://music.example.com/share/sh-";
 const SHARE_ID_PREFIX: &str = "sh-";
 pub(in crate::app_shell) const PODCAST_CHANNEL: &str = "Tech Weekly";
@@ -61,13 +64,28 @@ pub(in crate::app_shell) enum Refused {
     Sharing,
 }
 
-#[derive(Default)]
 pub(in crate::app_shell) struct FakeExtras {
     pub(super) folders: Vec<MusicFolder>,
     chosen_folder: Mutex<Option<MusicFolderId>>,
     pub(super) refused: Vec<Refused>,
     bookmarks: Mutex<Vec<Bookmark>>,
     shared: Mutex<Vec<ShareTarget>>,
+    scan_polls_left: Mutex<Option<u64>>,
+    pub(super) scan_permission: ScanPermission,
+}
+
+impl Default for FakeExtras {
+    fn default() -> Self {
+        Self {
+            folders: Vec::new(),
+            chosen_folder: Mutex::default(),
+            refused: Vec::new(),
+            bookmarks: Mutex::default(),
+            shared: Mutex::default(),
+            scan_polls_left: Mutex::default(),
+            scan_permission: ScanPermission::Allowed,
+        }
+    }
 }
 
 impl FakeExtras {
@@ -300,6 +318,48 @@ impl FakeExtras {
         let index = shared.len();
         shared.push(target.clone());
         share(index, target).map(Some)
+    }
+
+    pub(super) fn scan_status(
+        &self,
+        tracks: Option<TrackCount>,
+    ) -> Result<ScanStatus, SubsonicError> {
+        if tracks.is_none() {
+            return Err(SubsonicError::Server {
+                code: ErrorCode::Generic,
+                message: None,
+            });
+        }
+        let mut polls_left = self
+            .scan_polls_left
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        Ok(match *polls_left {
+            Some(0) | None => {
+                *polls_left = None;
+                ScanStatus::Idle { tracks }
+            }
+            Some(left) => {
+                *polls_left = Some(left - 1);
+                ScanStatus::Scanning {
+                    scanned: SCANNED_PER_POLL * (SCAN_POLLS - left + 1),
+                }
+            }
+        })
+    }
+
+    pub(super) fn start_scan(&self) -> Result<ScanStatus, SubsonicError> {
+        if self.scan_permission == ScanPermission::Denied {
+            return Err(SubsonicError::Server {
+                code: ErrorCode::NotAuthorized,
+                message: None,
+            });
+        }
+        *self
+            .scan_polls_left
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(SCAN_POLLS);
+        Ok(ScanStatus::Scanning { scanned: 0 })
     }
 
     pub(super) fn holds_album(&self, index: usize) -> bool {

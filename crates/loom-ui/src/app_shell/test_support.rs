@@ -21,9 +21,9 @@ use loom_domain::{
     MusicFolderId, NowPlaying, OutputConnection, OutputDevice, OutputDeviceId, OutputDevices,
     OutputKind, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility,
     PodcastChannel, PodcastChannelId, PodcastEpisode, PodcastEpisodeId, RadioStation, Rating,
-    ReleaseDate, ReleaseType, ReplayGain, SavedQueue, SearchQuery, Server, ServerId, ServerUrl,
-    Settings, Share, ShareTarget, StartView, Submission, Track, TrackCount, TrackFormat, TrackId,
-    TrackOrigin,
+    ReleaseDate, ReleaseType, ReplayGain, SavedQueue, ScanPermission, ScanStatus, SearchQuery,
+    Server, ServerId, ServerUrl, Settings, Share, ShareTarget, StartView, Submission, Track,
+    TrackCount, TrackFormat, TrackId, TrackOrigin,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -33,7 +33,7 @@ use loom_subsonic::{
 
 pub(super) use self::extras::{
     ALBUM_DIRECTORY, ARTIST_DIRECTORY, AUDIOBOOKS_FOLDER, FakeExtras, LOOSE_TRACKS, PLS_STATION,
-    PLS_STATION_URL, PODCAST_CHANNEL, Refused, share_url,
+    PLS_STATION_URL, PODCAST_CHANNEL, Refused, SCAN_POLLS, SCANNED_PER_POLL, share_url,
 };
 use super::album_detail::AlbumPage;
 use super::album_grid::card_id;
@@ -184,6 +184,12 @@ impl FakeLibrary {
     pub(super) fn without_bookmarks() -> Self {
         let mut library = Self::default();
         library.extras.refused.push(Refused::Bookmarks);
+        library
+    }
+
+    pub(super) fn for_a_listener() -> Self {
+        let mut library = Self::default();
+        library.extras.scan_permission = ScanPermission::Denied;
         library
     }
 
@@ -824,6 +830,18 @@ impl MusicLibrary for FakeLibrary {
 
     fn create_share(&self, target: &ShareTarget) -> Result<Option<Share>, SubsonicError> {
         self.extras.create_share(target)
+    }
+
+    fn scan_status(&self) -> Result<ScanStatus, SubsonicError> {
+        self.extras.scan_status(self.track_count)
+    }
+
+    fn start_scan(&self) -> Result<ScanStatus, SubsonicError> {
+        self.extras.start_scan()
+    }
+
+    fn scan_permission(&self) -> Result<ScanPermission, SubsonicError> {
+        Ok(self.extras.scan_permission)
     }
 
     fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {

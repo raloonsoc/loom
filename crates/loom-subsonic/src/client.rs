@@ -9,6 +9,7 @@ mod play_queue;
 mod playlists;
 mod podcasts;
 mod radio;
+mod scan;
 mod scrobble;
 mod search;
 mod shares;

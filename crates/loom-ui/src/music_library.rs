@@ -4,8 +4,8 @@ use loom_domain::{
     Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, Bookmark, CoverArtId,
     DirectoryId, Favorite, FolderContents, Genre, LibraryItems, Lyrics, MusicFolder, MusicFolderId,
     Playlist, PlaylistDetail, PlaylistId, PodcastChannel, PodcastChannelId, PodcastEpisode,
-    PodcastEpisodeId, RadioStation, Rating, SavedQueue, SearchQuery, Share, ShareTarget,
-    Submission, Track, TrackCount, TrackId,
+    PodcastEpisodeId, RadioStation, Rating, SavedQueue, ScanPermission, ScanStatus, SearchQuery,
+    Share, ShareTarget, Submission, Track, TrackCount, TrackId,
 };
 use loom_subsonic::{
     AlbumListType, Page, PlaylistChanges, RandomSongFilter, SearchPages, SongCount, StarTarget,
@@ -90,6 +90,21 @@ pub trait MusicLibrary: Send + Sync {
     ///
     /// Returns [`SubsonicError`] when the share link cannot be created.
     fn create_share(&self, target: &ShareTarget) -> Result<Option<Share>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not report its scan status.
+    fn scan_status(&self) -> Result<ScanStatus, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the scan cannot be started.
+    fn start_scan(&self) -> Result<ScanStatus, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the user's roles cannot be fetched.
+    fn scan_permission(&self) -> Result<ScanPermission, SubsonicError>;
 
     /// # Errors
     ///
@@ -303,6 +318,18 @@ impl MusicLibrary for SubsonicClient {
 
     fn create_share(&self, target: &ShareTarget) -> Result<Option<Share>, SubsonicError> {
         SubsonicClient::create_share(self, target)
+    }
+
+    fn scan_status(&self) -> Result<ScanStatus, SubsonicError> {
+        SubsonicClient::scan_status(self)
+    }
+
+    fn start_scan(&self) -> Result<ScanStatus, SubsonicError> {
+        SubsonicClient::start_scan(self)
+    }
+
+    fn scan_permission(&self) -> Result<ScanPermission, SubsonicError> {
+        SubsonicClient::scan_permission(self)
     }
 
     fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {

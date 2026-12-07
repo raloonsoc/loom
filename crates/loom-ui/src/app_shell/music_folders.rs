@@ -111,13 +111,24 @@ impl AppShell {
     ) {
         let Screen::Library {
             server,
-            content: LibraryContent::Ready(browser),
+            content: LibraryContent::Ready(_),
             ..
         } = &mut self.screen
         else {
             return;
         };
         server.music_folder.clone_from(folder);
+        self.reload_catalog(cx);
+    }
+
+    pub(super) fn reload_catalog(&mut self, cx: &mut Context<Self>) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
         browser.grid.update(cx, AlbumGrid::refresh);
         browser.artists.update(cx, ArtistGrid::reload);
         browser.genres.update(cx, BrowseList::reload);

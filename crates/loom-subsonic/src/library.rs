@@ -32,7 +32,7 @@ pub(crate) use play_queue::{PlayQueueByIndexPayload, PlayQueuePayload};
 pub(crate) use playlists::{CreatedPlaylistPayload, PlaylistDetailPayload, PlaylistsPayload};
 pub(crate) use podcasts::{NewestPodcastsPayload, PodcastEpisodePayload, PodcastsPayload};
 pub(crate) use radio::RadioStationsPayload;
-pub(crate) use scan_status::ScanStatusPayload;
+pub(crate) use scan_status::{ScanStatusPayload, UserPayload};
 pub(crate) use search::SearchPayload;
 pub(crate) use shares::SharesPayload;
 pub(crate) use song_lists::{
