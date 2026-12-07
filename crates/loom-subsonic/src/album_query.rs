@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use loom_domain::{AlbumSort, YearRange};
+use loom_domain::{AlbumSort, HomeShelf, YearRange};
 use thiserror::Error;
 
 pub const MAX_PAGE_SIZE: u16 = 500;
@@ -70,6 +70,19 @@ impl From<AlbumSort> for AlbumListType {
             AlbumSort::RecentlyAdded => Self::Newest,
             AlbumSort::MostPlayed => Self::Frequent,
             AlbumSort::RecentlyPlayed => Self::Recent,
+        }
+    }
+}
+
+impl From<HomeShelf> for AlbumListType {
+    fn from(shelf: HomeShelf) -> Self {
+        match shelf {
+            HomeShelf::RecentlyPlayed => Self::Recent,
+            HomeShelf::RecentlyAdded => Self::Newest,
+            HomeShelf::MostPlayed => Self::Frequent,
+            HomeShelf::HighestRated => Self::Highest,
+            HomeShelf::Random => Self::Random,
+            HomeShelf::Starred => Self::Starred,
         }
     }
 }

@@ -5,6 +5,7 @@ mod authenticated_url;
 mod capabilities;
 mod credentials;
 mod credits;
+mod home_shelf;
 mod id;
 mod library;
 mod lyrics;
@@ -33,6 +34,7 @@ pub use authenticated_url::AuthenticatedUrl;
 pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtension};
 pub use credentials::{Credentials, Secret};
 pub use credits::{ArtistCredits, Contributor, ContributorRole, CreditSegment, CreditedArtist};
+pub use home_shelf::HomeShelf;
 pub use id::{AlbumId, ArtistId, CoverArtId, IdError, PlaylistId, ServerId, TrackId};
 pub use library::{
     Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Genre, LibraryItems, Track,

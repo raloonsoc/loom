@@ -8,6 +8,7 @@ use super::artist_grid::ArtistGrid;
 use super::artist_page::ArtistPage;
 use super::browse_list::BrowseList;
 use super::favorites::FavoritesView;
+use super::home::HomePage;
 use super::library::LibraryContent;
 use super::playlist_page::PlaylistPage;
 use super::playlists::Playlists;
@@ -42,6 +43,7 @@ impl AppShell {
         }
         match view {
             LibraryView::Albums | LibraryView::Years => browser.grid.update(cx, AlbumGrid::refresh),
+            LibraryView::Home => browser.home.update(cx, HomePage::reload),
             LibraryView::Genres => browser.genres.update(cx, BrowseList::reload),
             LibraryView::Favorites => browser.favorites.update(cx, FavoritesView::reload),
             LibraryView::Search => browser.search.update(cx, SearchView::refresh),

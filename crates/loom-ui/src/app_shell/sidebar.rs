@@ -37,6 +37,7 @@ const SEARCH_ICON_SIZE: f32 = 14.0;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum LibraryView {
+    Home,
     #[default]
     Albums,
     Artists,
@@ -48,7 +49,8 @@ pub(super) enum LibraryView {
 }
 
 impl LibraryView {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
+        Self::Home,
         Self::Albums,
         Self::Artists,
         Self::Genres,
@@ -58,6 +60,7 @@ impl LibraryView {
 
     pub(super) const fn label(self) -> &'static str {
         match self {
+            Self::Home => "Listen now",
             Self::Albums => "Albums",
             Self::Artists => "Artists",
             Self::Genres => "Genres",
@@ -70,6 +73,7 @@ impl LibraryView {
 
     const fn icon(self) -> IconName {
         match self {
+            Self::Home => IconName::Home,
             Self::Albums => IconName::Album,
             Self::Artists => IconName::Artist,
             Self::Genres => IconName::MusicNote,
@@ -82,6 +86,7 @@ impl LibraryView {
 
     pub(super) const fn entry_id(self) -> &'static str {
         match self {
+            Self::Home => "sidebar-home",
             Self::Albums => "sidebar-albums",
             Self::Artists => "sidebar-artists",
             Self::Genres => "sidebar-genres",

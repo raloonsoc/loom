@@ -15,6 +15,7 @@ mod custom_covers;
 mod favorites;
 mod glass;
 mod header_button;
+mod home;
 mod instant_mix;
 mod library;
 mod library_refresh;
