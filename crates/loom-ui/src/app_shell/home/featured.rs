@@ -60,20 +60,30 @@ impl FeaturedDay<'_> {
     }
 }
 
-pub(super) fn featured_album<'a>(
+pub(super) fn forgotten_favorites<'a>(
     favorites: impl IntoIterator<Item = &'a Album>,
+    day: &FeaturedDay<'_>,
+) -> Vec<&'a Album> {
+    by_id(favorites.into_iter().filter(|album| day.forgotten(album)))
+}
+
+fn by_id<'a>(albums: impl IntoIterator<Item = &'a Album>) -> Vec<&'a Album> {
+    let mut albums = albums.into_iter().collect::<Vec<_>>();
+    albums.sort_by(|left, right| left.id.cmp(&right.id));
+    albums.dedup_by(|left, right| left.id == right.id);
+    albums
+}
+
+pub(super) fn featured_album<'a>(
+    favorites: &[&'a Album],
     fallback: &'a [Album],
     day: &FeaturedDay<'_>,
 ) -> Option<&'a Album> {
-    let mut candidates = favorites
-        .into_iter()
-        .filter(|album| day.forgotten(album))
-        .collect::<Vec<_>>();
-    if candidates.is_empty() {
-        candidates = fallback.iter().collect();
-    }
-    candidates.sort_by(|left, right| left.id.cmp(&right.id));
-    candidates.dedup_by(|left, right| left.id == right.id);
+    let candidates = if favorites.is_empty() {
+        by_id(fallback)
+    } else {
+        favorites.to_vec()
+    };
     let count = u64::try_from(candidates.len())
         .ok()
         .filter(|&count| count > 0)?;
@@ -182,7 +192,7 @@ mod tests {
     use jiff::{SignedDuration, Timestamp};
     use loom_domain::{Album, AlbumId, AlbumMetadata, ArtistCredits, Favorite, Rating, ServerId};
 
-    use super::{FeaturedDay, featured_album};
+    use super::{FeaturedDay, featured_album, forgotten_favorites};
 
     const NOW: &str = "2026-12-04T12:00:00Z";
     const DAY: SignedDuration = SignedDuration::from_hours(24);
@@ -222,7 +232,8 @@ mod tests {
             now: NOW.parse()?,
             server,
         };
-        Ok(featured_album(favorites, fallback, &featured_day).map(|album| album.id.clone()))
+        let forgotten = forgotten_favorites(favorites, &featured_day);
+        Ok(featured_album(&forgotten, fallback, &featured_day).map(|album| album.id.clone()))
     }
 
     #[test]

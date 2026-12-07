@@ -20,7 +20,7 @@ use super::browse_list::BrowseList;
 use super::cover_cache::CoverCache;
 use super::custom_covers::{CoverRejected, CustomCovers};
 use super::favorites::FavoritesView;
-use super::home::{HomePage, HomeServices};
+use super::home::{HomePage, HomeServices, SeeAll};
 use super::instant_mix::{InstantMix, MixUnavailable};
 use super::media_bridge::MediaBridge;
 use super::player_bar::{
@@ -72,7 +72,7 @@ pub(super) struct Browser {
     _menu_requests: Subscription,
     _mix_unavailable: Subscription,
     _cover_rejected: Subscription,
-    _home_events: [Subscription; 2],
+    _home_events: [Subscription; 3],
     _album_events: [Subscription; 3],
     _browse_events: [Subscription; 2],
     _artist_events: Subscription,
@@ -459,7 +459,7 @@ impl LibraryContent {
         server: &Server,
         window: &Window,
         cx: &mut Context<AppShell>,
-    ) -> (Entity<HomePage>, [Subscription; 2]) {
+    ) -> (Entity<HomePage>, [Subscription; 3]) {
         let services = HomeServices {
             library: Arc::clone(library),
             covers: covers.clone(),
@@ -474,6 +474,9 @@ impl LibraryContent {
             }),
             cx.subscribe_in(&home, window, |shell, _, OpenArtist(id), window, cx| {
                 shell.open_artist(id.clone(), window, cx);
+            }),
+            cx.subscribe(&home, |shell, _, target: &SeeAll, cx| {
+                shell.see_all(*target, cx);
             }),
         ];
         (home, events)

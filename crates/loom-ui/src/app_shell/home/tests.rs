@@ -1,0 +1,242 @@
+use std::sync::Arc;
+
+use gpui_kit as gpui;
+use gpui_kit::test::TestWindowExt;
+use gpui_kit::{
+    AnyWindowHandle, AppContext, ElementId, Entity, ScrollDelta, TestAppContext, point, px,
+};
+
+const VISIBLE_TOP: f32 = 200.0;
+use loom_audio::Command;
+use loom_domain::{AlbumSort, HomeShelf};
+use loom_subsonic::AlbumListType;
+
+use super::HomePage;
+use super::shelves::DiscoveryShelf;
+use crate::app_shell::library::LibraryContent;
+use crate::app_shell::sidebar::LibraryView;
+use crate::app_shell::test_support::{
+    FIRST_ALBUM_TITLE, FakeConnector, FakeLibrary, MemorySettings, click, open_shell,
+    open_shell_with, saved_server,
+};
+use crate::app_shell::{AppShell, Page, Screen};
+use crate::settings_store::SettingsStore;
+use loom_domain::Settings;
+
+fn home_page(cx: &TestAppContext, shell: &Entity<AppShell>) -> Option<Entity<HomePage>> {
+    cx.read(|cx| match &shell.read(cx).screen {
+        Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } => Some(browser.home.clone()),
+        Screen::Library { .. } | Screen::Connect(_) => None,
+    })
+}
+
+#[gpui::test]
+fn a_failing_shelf_does_not_hold_back_the_others(cx: &mut TestAppContext) {
+    let library = FakeLibrary::failing_lists(vec![AlbumListType::Frequent]);
+    let connector = Arc::new(FakeConnector::with_library(library));
+    let opened = saved_server()
+        .ok()
+        .and_then(|server| open_shell(cx, connector, Some(server)).ok());
+    assert!(opened.is_some(), "the library opens");
+    let Some((window, shell)) = opened else {
+        return;
+    };
+    cx.run_until_parked();
+    assert!(click(cx, window, LibraryView::Home.entry_id()).is_some());
+
+    let loaded = home_page(cx, &shell).map(|home| {
+        cx.read(|cx| {
+            let home = home.read(cx);
+            HomeShelf::ALL.map(|shelf| home.shelf(shelf).map(<[_]>::len))
+        })
+    });
+
+    assert_eq!(
+        loaded,
+        Some([Some(3), Some(3), None, None, Some(3), Some(3)]),
+        "every shelf but the failing most played and the unrated highest is delivered"
+    );
+}
+
+#[gpui::test]
+fn starts_on_listen_now_with_its_shelves_and_the_date(cx: &mut TestAppContext) {
+    let settings = Arc::new(MemorySettings::default());
+    let opened = saved_server().ok().and_then(|server| {
+        settings.save(&Settings::default()).ok()?;
+        open_shell_with(cx, Arc::default(), &settings, Some(server)).ok()
+    });
+    assert!(opened.is_some(), "the library opens");
+    let Some((_window, shell)) = opened else {
+        return;
+    };
+    cx.run_until_parked();
+
+    let recently_added = home_page(cx, &shell).and_then(|home| {
+        cx.read(|cx| {
+            home.read(cx)
+                .shelf(HomeShelf::RecentlyAdded)
+                .map(<[_]>::len)
+        })
+    });
+    let breadcrumb = cx.update(|cx| shell.update(cx, |shell, cx| shell.breadcrumb(cx)));
+
+    assert_eq!(recently_added, Some(3), "the start page loads its shelves");
+    assert_eq!(breadcrumb.as_ref().map(|crumb| crumb.root), Some("Home"));
+    assert!(
+        breadcrumb.and_then(|crumb| crumb.caption).is_some(),
+        "the header shows today's date"
+    );
+}
+
+#[gpui::test]
+fn clicking_a_recently_played_album_opens_it(cx: &mut TestAppContext) {
+    let opened = saved_server()
+        .ok()
+        .and_then(|server| open_shell(cx, Arc::default(), Some(server)).ok());
+    assert!(opened.is_some(), "the library opens");
+    let Some((window, shell)) = opened else {
+        return;
+    };
+    cx.run_until_parked();
+    assert!(click(cx, window, LibraryView::Home.entry_id()).is_some());
+
+    assert!(click(cx, window, (super::recent::ROW_PREFIX, 0_usize)).is_some());
+
+    let album = cx.read(|cx| match &shell.read(cx).screen {
+        Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } => browser
+            .album
+            .as_ref()
+            .and_then(|(page, _)| page.read(cx).title()),
+        Screen::Library { .. } | Screen::Connect(_) => None,
+    });
+    assert_eq!(album, Some(FIRST_ALBUM_TITLE.into()));
+}
+
+#[gpui::test]
+fn features_a_favorite_and_plays_it_from_the_hero(cx: &mut TestAppContext) {
+    let connector = Arc::new(FakeConnector::default());
+    let opened = saved_server()
+        .ok()
+        .and_then(|server| open_shell(cx, Arc::clone(&connector), Some(server)).ok());
+    assert!(opened.is_some(), "the library opens");
+    let Some((window, shell)) = opened else {
+        return;
+    };
+    cx.run_until_parked();
+    assert!(click(cx, window, LibraryView::Home.entry_id()).is_some());
+
+    let featured = home_page(cx, &shell)
+        .and_then(|home| cx.read(|cx| home.read(cx).featured().map(|album| album.id.clone())));
+    assert!(featured.is_some(), "an album is featured");
+    assert!(click(cx, window, super::featured::FEATURED_PLAY_ID).is_some());
+
+    let played = connector
+        .player
+        .commands()
+        .into_iter()
+        .rev()
+        .find_map(|command| match command {
+            Command::Play(queue) => queue.current().and_then(|track| track.album_id.clone()),
+            _ => None,
+        });
+    assert_eq!(played, featured, "Play starts the featured album");
+}
+
+fn open_home(
+    cx: &mut TestAppContext,
+    library: FakeLibrary,
+) -> Option<(AnyWindowHandle, Entity<AppShell>)> {
+    let connector = Arc::new(FakeConnector::with_library(library));
+    let server = saved_server().ok()?;
+    let (window, shell) = open_shell(cx, connector, Some(server)).ok()?;
+    cx.run_until_parked();
+    click(cx, window, LibraryView::Home.entry_id())?;
+    Some((window, shell))
+}
+
+fn shows(cx: &mut TestAppContext, window: AnyWindowHandle, id: impl Into<ElementId>) -> bool {
+    let id = id.into();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.try_find(id).is_some()
+    })
+    .unwrap_or(false)
+}
+
+#[gpui::test]
+fn hides_rediscover_when_the_server_has_no_starred_or_rated_albums(cx: &mut TestAppContext) {
+    let opened = open_home(cx, FakeLibrary::failing_lists(vec![AlbumListType::Starred]));
+    assert!(opened.is_some(), "the home page opens");
+    let Some((window, _shell)) = opened else {
+        return;
+    };
+
+    let rediscover = DiscoveryShelf::Rediscover;
+    assert!(!shows(cx, window, (rediscover.tile_prefix(), 0_usize)));
+    assert!(!shows(cx, window, rediscover.see_all_id()));
+    assert!(shows(
+        cx,
+        window,
+        (DiscoveryShelf::RandomPicks.tile_prefix(), 0_usize)
+    ));
+}
+
+#[gpui::test]
+fn clicking_a_tile_on_any_shelf_opens_its_album(cx: &mut TestAppContext) {
+    for shelf in DiscoveryShelf::ALL {
+        let opened = open_home(cx, FakeLibrary::default());
+        assert!(opened.is_some(), "the home page opens");
+        let Some((window, shell)) = opened else {
+            return;
+        };
+
+        let tile = (shelf.tile_prefix(), 0_usize);
+        let scrolled = cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let top = window.find(tile).bounds().top();
+            let delta = point(px(0.0), px(VISIBLE_TOP) - top);
+            window.scroll(super::PAGE_ID, ScrollDelta::Pixels(delta), cx);
+        });
+        assert!(scrolled.is_ok(), "the window is open");
+        assert!(click(cx, window, tile).is_some(), "{shelf:?} shows a tile");
+
+        let opened_album = cx.read(|cx| match &shell.read(cx).screen {
+            Screen::Library {
+                content: LibraryContent::Ready(browser),
+                ..
+            } => browser.album.is_some(),
+            Screen::Library { .. } | Screen::Connect(_) => false,
+        });
+        assert!(opened_album, "a tile on {shelf:?} opens its album");
+    }
+}
+
+#[gpui::test]
+fn see_all_opens_the_album_grid_in_the_shelf_order(cx: &mut TestAppContext) {
+    let opened = open_home(cx, FakeLibrary::default());
+    assert!(opened.is_some(), "the home page opens");
+    let Some((window, shell)) = opened else {
+        return;
+    };
+
+    assert!(click(cx, window, DiscoveryShelf::MostPlayed.see_all_id()).is_some());
+
+    let shown = cx.read(|cx| match &shell.read(cx).screen {
+        Screen::Library {
+            page,
+            content: LibraryContent::Ready(browser),
+            ..
+        } => Some((*page, browser.grid.read(cx).shown_sort())),
+        Screen::Library { .. } | Screen::Connect(_) => None,
+    });
+    assert_eq!(
+        shown,
+        Some((Page::Library(LibraryView::Albums), AlbumSort::MostPlayed))
+    );
+}
