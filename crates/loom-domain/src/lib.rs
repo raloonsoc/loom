@@ -10,6 +10,7 @@ mod id;
 mod library;
 mod lyrics;
 mod media_session;
+mod output_device;
 mod playback;
 mod playlist;
 mod queue;
@@ -35,13 +36,16 @@ pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtensi
 pub use credentials::{Credentials, Secret};
 pub use credits::{ArtistCredits, Contributor, ContributorRole, CreditSegment, CreditedArtist};
 pub use home_shelf::HomeShelf;
-pub use id::{AlbumId, ArtistId, CoverArtId, IdError, PlaylistId, ServerId, TrackId};
+pub use id::{
+    AlbumId, ArtistId, CoverArtId, IdError, OutputDeviceId, PlaylistId, ServerId, TrackId,
+};
 pub use library::{
     Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Genre, LibraryItems, Track,
     TrackCount,
 };
 pub use lyrics::{EmptyLyrics, LyricLine, Lyrics, LyricsOffset, SyncedLyrics};
 pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffset};
+pub use output_device::OutputDevice;
 pub use playback::{PlaybackEvent, PlaybackState, TrackFailure};
 pub use playlist::{Playlist, PlaylistDetail, PlaylistVisibility};
 pub use queue::{

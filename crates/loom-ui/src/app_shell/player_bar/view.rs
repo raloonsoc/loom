@@ -9,6 +9,7 @@ use loom_domain::{PlaybackState, RepeatMode, ShuffleMode, Track};
 
 pub(in crate::app_shell) const ARTIST_LINK_ID: &str = "player-artist-link";
 
+use super::output_picker::OUTPUT_BUTTON_ID;
 use super::{
     EXPAND_ID, NEXT_ID, PREVIOUS_ID, PROGRESS_ID, PlayerBar, REPEAT_ID, SHUFFLE_ID, Sheet,
     TOGGLE_ID,
@@ -251,12 +252,18 @@ impl PlayerBar {
             .child(self.render_time(total.into(), cx))
     }
 
-    fn render_volume(&self, cx: &App) -> impl IntoElement {
+    fn render_volume(&self, cx: &Context<Self>) -> impl IntoElement {
         div()
             .flex_none()
             .flex()
             .items_center()
             .gap(px(VOLUME_GAP))
+            .child(Self::render_output_button(
+                OUTPUT_BUTTON_ID,
+                CONTROL_ICON_SIZE,
+                palette(cx).text.into(),
+                cx,
+            ))
             .child(
                 svg()
                     .path(IconName::Volume.path())
@@ -273,9 +280,13 @@ impl PlayerBar {
 
 impl Render for PlayerBar {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        match self.sheet {
-            Sheet::Closed => self.render_bar(cx),
-            Sheet::Open | Sheet::Closing => self.render_sheet(cx),
+        let (player, holder) = match self.sheet {
+            Sheet::Closed => (self.render_bar(cx), div().w_full()),
+            Sheet::Open | Sheet::Closing => (self.render_sheet(cx), div().size_full()),
+        };
+        match self.render_output_menu(cx) {
+            Some(menu) => holder.child(player).child(menu).into_any_element(),
+            None => player,
         }
     }
 }

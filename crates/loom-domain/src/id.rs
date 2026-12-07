@@ -62,6 +62,7 @@ define_id!(ArtistId);
 define_id!(PlaylistId);
 define_id!(ServerId);
 define_id!(CoverArtId);
+define_id!(OutputDeviceId);
 
 #[cfg(test)]
 mod tests {

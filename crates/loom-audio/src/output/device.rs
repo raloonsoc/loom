@@ -4,10 +4,11 @@ use std::{
 };
 
 use cpal::{
-    Device, FromSample, I24, OutputCallbackInfo, SampleFormat, SizedSample, Stream,
+    Device, DeviceId, FromSample, Host, I24, OutputCallbackInfo, SampleFormat, SizedSample, Stream,
     SupportedStreamConfig, U24,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
+use loom_domain::{OutputDevice, OutputDeviceId};
 
 use super::{AudioOutput, OutputError, SampleConsumer};
 use crate::{AudioFormat, ChannelCount, SampleRate};
@@ -26,12 +27,15 @@ pub struct DeviceOutput {
 impl DeviceOutput {
     /// # Errors
     ///
-    /// Returns [`OutputError`] when the system has no default output device or
-    /// the device does not report a usable output configuration.
+    /// Returns [`OutputError`] when neither the chosen device nor the system
+    /// default can be opened, or the device does not report a usable output
+    /// configuration.
     #[tracing::instrument(skip_all)]
-    pub fn open_default() -> Result<Self, OutputError> {
-        let device = cpal::default_host()
-            .default_output_device()
+    pub fn open(choice: Option<&OutputDeviceId>) -> Result<Self, OutputError> {
+        let host = cpal::default_host();
+        let device = choice
+            .and_then(|id| chosen_device(&host, id))
+            .or_else(|| host.default_output_device())
             .ok_or(OutputError::NoDevice)?;
         let config = device
             .default_output_config()
@@ -115,6 +119,35 @@ impl AudioOutput for DeviceOutput {
     fn stop(&mut self) {
         self.stream = None;
     }
+}
+
+fn chosen_device(host: &Host, id: &OutputDeviceId) -> Option<Device> {
+    let device = id
+        .as_ref()
+        .parse::<DeviceId>()
+        .ok()
+        .and_then(|parsed| host.device_by_id(&parsed));
+    if device.is_none() {
+        tracing::warn!("the chosen audio output is not available, using the system default");
+    }
+    device
+}
+
+/// # Errors
+///
+/// Returns [`OutputError`] when the system cannot list its audio outputs.
+#[tracing::instrument(skip_all)]
+pub fn output_devices() -> Result<Vec<OutputDevice>, OutputError> {
+    let devices = cpal::default_host()
+        .output_devices()
+        .map_err(|error| OutputError::Device(error.kind()))?;
+    Ok(devices.filter_map(|device| listed(&device)).collect())
+}
+
+fn listed(device: &Device) -> Option<OutputDevice> {
+    let id = OutputDeviceId::try_from(device.id().ok()?.to_string()).ok()?;
+    let name = device.description().ok()?.name().to_owned();
+    Some(OutputDevice { id, name })
 }
 
 fn report(sender: &SyncSender<OutputError>, error: &cpal::Error) {

@@ -121,7 +121,7 @@ fn session(
     let codecs = Arc::new(Codecs::default());
     let decodable = codecs.decodable();
     let playback = Engine::spawn(
-        DeviceOutput::open_default,
+        DeviceOutput::open,
         SubsonicTrackSource::new(Arc::clone(&client), decodable),
         codecs,
     )

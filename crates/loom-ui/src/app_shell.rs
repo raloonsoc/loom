@@ -25,6 +25,7 @@ mod media_bridge;
 mod menu_requests;
 mod navigation;
 mod notice;
+mod output_device;
 mod page_section;
 mod playback_keys;
 mod player_bar;
@@ -48,7 +49,7 @@ use gpui_kit::{
     AnyElement, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
     ParentElement, Render, Styled, Subscription, Window, WindowAppearance, div,
 };
-use loom_domain::{Server, Settings, StartView};
+use loom_domain::{OutputDeviceId, Server, Settings, StartView};
 
 use crate::UI_FONT_FAMILY;
 use crate::keymap::{
@@ -63,6 +64,7 @@ use connect_server::ConnectForm;
 use library::LibraryContent;
 use media_bridge::MediaBridge;
 use notice::Notice;
+use output_device::OutputChoice;
 use settings::{SettingsControls, SettingsSection, apply_look};
 use sidebar::LibraryView;
 pub use title_bar::shell_window_options;
@@ -72,6 +74,7 @@ use window_close::Closing;
 pub struct Startup {
     pub saved_server: Option<Server>,
     pub settings: Settings,
+    pub output_device: Option<OutputDeviceId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +113,7 @@ pub struct AppShell {
     focus_handle: FocusHandle,
     closing: Closing,
     notice: Option<Notice>,
+    output: OutputChoice,
     _appearance: Subscription,
 }
 
@@ -126,6 +130,7 @@ impl AppShell {
         let Startup {
             saved_server,
             settings,
+            output_device,
         } = startup;
         let system_appearance = window.appearance();
         apply_look(settings, system_appearance, window, cx);
@@ -160,6 +165,7 @@ impl AppShell {
             focus_handle,
             closing: Closing::default(),
             notice: None,
+            output: OutputChoice::new(output_device),
             _appearance: appearance,
         }
     }
@@ -174,6 +180,7 @@ impl AppShell {
             content,
         };
         self.load_home_if_shown(cx);
+        self.restore_output_device(cx);
         self.focus_handle.focus(window, cx);
         cx.notify();
     }

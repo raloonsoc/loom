@@ -1,4 +1,5 @@
 mod fakes;
+mod output_switch;
 mod queue_insert;
 
 use std::{
@@ -56,7 +57,12 @@ where
     O: AudioOutput + Send + 'static,
     S: TrackSource + 'static,
 {
-    Engine::spawn(move || Ok(output), source, Arc::new(Codecs::default()))
+    let mut output = Some(output);
+    Engine::spawn(
+        move |_| output.take().ok_or(OutputError::NoDevice),
+        source,
+        Arc::new(Codecs::default()),
+    )
 }
 
 fn queue(tracks: &[&Track]) -> Result<PlaybackQueue, Box<dyn Error>> {
@@ -710,7 +716,7 @@ fn spawning_reports_an_output_that_cannot_open() {
     let (source, _) = FakeSource::new(&[], Offsets::Ignored);
 
     let outcome = Engine::spawn(
-        || Err::<DeviceOutput, _>(OutputError::NoDevice),
+        |_| Err::<DeviceOutput, _>(OutputError::NoDevice),
         source,
         Arc::new(Codecs::default()),
     );
@@ -726,11 +732,7 @@ fn spawning_reports_an_output_that_cannot_open() {
 fn plays_the_fixture_through_the_default_audio_device() -> TestResult {
     let song = track("song")?;
     let (source, _) = FakeSource::new(&[(&song, Clip::Fixture)], Offsets::Ignored);
-    let (engine, events) = Engine::spawn(
-        DeviceOutput::open_default,
-        source,
-        Arc::new(Codecs::default()),
-    )?;
+    let (engine, events) = Engine::spawn(DeviceOutput::open, source, Arc::new(Codecs::default()))?;
 
     engine.send(Command::Play(queue(&[&song])?))?;
 

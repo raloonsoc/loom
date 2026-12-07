@@ -24,7 +24,8 @@ use super::home::{HomePage, HomeServices, SeeAll};
 use super::instant_mix::{InstantMix, MixUnavailable};
 use super::media_bridge::MediaBridge;
 use super::player_bar::{
-    MediaChanged, ModesChanged, PlayerBar, PlayerPreferences, PlayerServices, Sheet, SheetChanged,
+    MediaChanged, ModesChanged, OutputChosen, PlayerBar, PlayerPreferences, PlayerServices, Sheet,
+    SheetChanged,
 };
 use super::playlist_page::PlaylistPage;
 use super::playlist_shelf::{OpenPlaylist, PlaylistShelf};
@@ -81,7 +82,7 @@ pub(super) struct Browser {
     _palette_events: [Subscription; 2],
     _favorites_events: [Subscription; 2],
     _playlist_events: [Subscription; 2],
-    _player_events: [Option<Subscription>; 5],
+    _player_events: [Option<Subscription>; 6],
     _auto_refresh: Task<()>,
 }
 
@@ -320,7 +321,7 @@ impl LibraryContent {
         media: &Entity<MediaBridge>,
         window: &Window,
         cx: &mut Context<AppShell>,
-    ) -> [Option<Subscription>; 5] {
+    ) -> [Option<Subscription>; 6] {
         let modes_changed = player_bar.map(|bar| {
             cx.subscribe(bar, |shell, _, modes: &ModesChanged, cx| {
                 shell.remember_modes(*modes, cx);
@@ -349,12 +350,18 @@ impl LibraryContent {
                 shell.open_artist(id.clone(), window, cx);
             })
         });
+        let output_chosen = player_bar.map(|bar| {
+            cx.subscribe(bar, |shell, _, OutputChosen(device): &OutputChosen, cx| {
+                shell.remember_output_device(device.clone(), cx);
+            })
+        });
         [
             modes_changed,
             sheet_changed,
             media_requests,
             media_changed,
             open_artist,
+            output_chosen,
         ]
     }
 
@@ -577,6 +584,7 @@ impl AppShell {
             *current = content;
         }
         self.load_home_if_shown(cx);
+        self.restore_output_device(cx);
         cx.notify();
     }
 

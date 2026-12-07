@@ -8,6 +8,7 @@ use gpui_kit::{
     StyledImage, TestSupportExt, div, ease_out_quint, img, point, px, relative, svg,
 };
 
+use super::output_picker::SHEET_OUTPUT_BUTTON_ID;
 use super::view::{ControlSizes, render_round_button};
 use super::{PlayerBar, Sheet, SheetChanged};
 use crate::app_shell::album_detail::format_duration;
@@ -268,6 +269,12 @@ impl PlayerBar {
             .flex()
             .items_center()
             .gap(px(VOLUME_GAP))
+            .child(Self::render_output_button(
+                SHEET_OUTPUT_BUTTON_ID,
+                VOLUME_ICON_SIZE,
+                palette(cx).muted_text.into(),
+                cx,
+            ))
             .child(
                 svg()
                     .path(IconName::Volume.path())

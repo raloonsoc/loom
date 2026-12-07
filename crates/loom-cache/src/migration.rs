@@ -14,6 +14,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0009_add_normalization.sql"),
     include_str!("migrations/0010_add_credential_kind.sql"),
     include_str!("migrations/0011_create_cached_lyrics.sql"),
+    include_str!("migrations/0012_create_output_device.sql"),
 ];
 
 const USER_VERSION_PRAGMA: &str = "user_version";
