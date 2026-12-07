@@ -684,6 +684,9 @@ impl AppShell {
             (LibraryView::Radio, LibraryContent::Ready(browser)) => {
                 browser.extras.radio.clone().into_any_element()
             }
+            (LibraryView::Podcasts, LibraryContent::Ready(browser)) => {
+                browser.extras.podcasts.clone().into_any_element()
+            }
             (LibraryView::Playlists, LibraryContent::Ready(browser)) => {
                 browser.playlist.as_ref().map_or_else(
                     || div().into_any_element(),
@@ -699,6 +702,7 @@ impl AppShell {
                 | LibraryView::Favorites
                 | LibraryView::Folders
                 | LibraryView::Radio
+                | LibraryView::Podcasts
                 | LibraryView::Playlists,
                 LibraryContent::Connecting,
             ) => Self::render_placeholder(

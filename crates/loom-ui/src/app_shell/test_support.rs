@@ -20,9 +20,9 @@ use loom_domain::{
     ExplicitStatus, Favorite, FolderContents, Genre, LibraryItems, Lyrics, MusicFolder,
     MusicFolderId, NowPlaying, OutputConnection, OutputDevice, OutputDeviceId, OutputDevices,
     OutputKind, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility,
-    RadioStation, Rating, ReleaseDate, ReleaseType, ReplayGain, SavedQueue, SearchQuery, Server,
-    ServerId, ServerUrl, Settings, StartView, Submission, Track, TrackCount, TrackFormat, TrackId,
-    TrackOrigin,
+    PodcastChannel, PodcastChannelId, PodcastEpisode, PodcastEpisodeId, RadioStation, Rating,
+    ReleaseDate, ReleaseType, ReplayGain, SavedQueue, SearchQuery, Server, ServerId, ServerUrl,
+    Settings, StartView, Submission, Track, TrackCount, TrackFormat, TrackId, TrackOrigin,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -32,7 +32,7 @@ use loom_subsonic::{
 
 pub(super) use self::extras::{
     ALBUM_DIRECTORY, ARTIST_DIRECTORY, AUDIOBOOKS_FOLDER, FakeExtras, LOOSE_TRACKS, PLS_STATION,
-    PLS_STATION_URL,
+    PLS_STATION_URL, PODCAST_CHANNEL,
 };
 use super::album_detail::AlbumPage;
 use super::album_grid::card_id;
@@ -171,6 +171,12 @@ impl FakeLibrary {
     pub(super) fn without_folder_browsing() -> Self {
         let mut library = Self::default();
         library.extras.without_folder_browsing = true;
+        library
+    }
+
+    pub(super) fn without_podcasts() -> Self {
+        let mut library = Self::default();
+        library.extras.without_podcasts = true;
         library
     }
 
@@ -760,6 +766,25 @@ impl MusicLibrary for FakeLibrary {
 
     fn radio_stations(&self) -> Result<Vec<RadioStation>, SubsonicError> {
         self.extras.radio_stations()
+    }
+
+    fn podcast_channels(&self) -> Result<Vec<PodcastChannel>, SubsonicError> {
+        self.extras.podcast_channels()
+    }
+
+    fn podcast_episodes(
+        &self,
+        id: &PodcastChannelId,
+    ) -> Result<Vec<PodcastEpisode>, SubsonicError> {
+        self.extras.podcast_episodes(id)
+    }
+
+    fn newest_podcast_episodes(&self, count: u16) -> Result<Vec<PodcastEpisode>, SubsonicError> {
+        self.extras.newest_podcast_episodes(count)
+    }
+
+    fn podcast_episode(&self, id: &PodcastEpisodeId) -> Result<PodcastEpisode, SubsonicError> {
+        self.extras.podcast_episode(id)
     }
 
     fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {

@@ -1,8 +1,12 @@
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use jiff::Timestamp;
 
 use loom_domain::{
     AlbumId, DirectoryId, Folder, FolderContents, IdError, MusicFolder, MusicFolderId,
-    RadioStation, RadioStationId, StationUrl,
+    PodcastChannel, PodcastChannelId, PodcastEpisode, PodcastEpisodeId, RadioStation,
+    RadioStationId, StationUrl, TrackId,
 };
 use loom_subsonic::{ErrorCode, SubsonicError};
 
@@ -26,6 +30,25 @@ const PLS_STATION_ID: &str = "st-jazz";
 const DIRECT_STATION: &str = "News Radio";
 const DIRECT_STATION_ID: &str = "st-news";
 const DIRECT_STATION_URL: &str = "http://news.example.com:8000/live.mp3";
+pub(in crate::app_shell) const PODCAST_CHANNEL: &str = "Tech Weekly";
+const PODCAST_CHANNEL_ID: &str = "pc-tech";
+const PODCAST_EPISODE_ALBUM: &str = "album-0";
+const PODCAST_EPISODE_LENGTH: Duration = Duration::from_mins(30);
+const PODCAST_EPISODES: [(&str, &str, i64, Option<&str>); 3] = [
+    (
+        "ep-old",
+        "Episode 1: Origins",
+        1_767_225_600,
+        Some("stream-old"),
+    ),
+    (
+        "ep-new",
+        "Episode 3: Futures",
+        1_772_323_200,
+        Some("stream-new"),
+    ),
+    ("ep-pending", "Episode 2: Present", 1_769_904_000, None),
+];
 
 #[derive(Default)]
 pub(in crate::app_shell) struct FakeExtras {
@@ -33,6 +56,7 @@ pub(in crate::app_shell) struct FakeExtras {
     chosen_folder: Mutex<Option<MusicFolderId>>,
     pub(super) without_folder_browsing: bool,
     pub(super) without_radio: bool,
+    pub(super) without_podcasts: bool,
 }
 
 impl FakeExtras {
@@ -125,6 +149,71 @@ impl FakeExtras {
         .collect()
     }
 
+    fn podcasts_refused(&self) -> Result<(), SubsonicError> {
+        if self.without_podcasts {
+            return Err(SubsonicError::Server {
+                code: ErrorCode::Generic,
+                message: None,
+            });
+        }
+        Ok(())
+    }
+
+    pub(super) fn podcast_channels(&self) -> Result<Vec<PodcastChannel>, SubsonicError> {
+        self.podcasts_refused()?;
+        Ok(vec![PodcastChannel {
+            id: PodcastChannelId::try_from(PODCAST_CHANNEL_ID)?,
+            title: PODCAST_CHANNEL.to_owned(),
+            description: None,
+            cover_art: None,
+        }])
+    }
+
+    pub(super) fn podcast_episodes(
+        &self,
+        id: &PodcastChannelId,
+    ) -> Result<Vec<PodcastEpisode>, SubsonicError> {
+        self.podcasts_refused()?;
+        if id.as_ref() != PODCAST_CHANNEL_ID {
+            return Err(SubsonicError::Server {
+                code: ErrorCode::NotFound,
+                message: None,
+            });
+        }
+        let mut episodes = PODCAST_EPISODES
+            .into_iter()
+            .map(podcast_episode)
+            .collect::<Result<Vec<_>, _>>()?;
+        PodcastEpisode::sort_newest_first(&mut episodes);
+        Ok(episodes)
+    }
+
+    pub(super) fn newest_podcast_episodes(
+        &self,
+        count: u16,
+    ) -> Result<Vec<PodcastEpisode>, SubsonicError> {
+        let channel = PodcastChannelId::try_from(PODCAST_CHANNEL_ID)?;
+        Ok(self
+            .podcast_episodes(&channel)?
+            .into_iter()
+            .take(usize::from(count))
+            .collect())
+    }
+
+    pub(super) fn podcast_episode(
+        &self,
+        id: &PodcastEpisodeId,
+    ) -> Result<PodcastEpisode, SubsonicError> {
+        let channel = PodcastChannelId::try_from(PODCAST_CHANNEL_ID)?;
+        self.podcast_episodes(&channel)?
+            .into_iter()
+            .find(|episode| &episode.id == id)
+            .ok_or(SubsonicError::Server {
+                code: ErrorCode::NotFound,
+                message: None,
+            })
+    }
+
     pub(super) fn holds_album(&self, index: usize) -> bool {
         let Some(chosen) = self.chosen_folder() else {
             return true;
@@ -134,6 +223,34 @@ impl FakeExtras {
             .position(|folder| folder.id == chosen)
             .is_none_or(|position| index % FOLDERS_SHARING_ALBUMS == position)
     }
+}
+
+fn podcast_episode(
+    (id, title, published, stream): (&str, &str, i64, Option<&str>),
+) -> Result<PodcastEpisode, SubsonicError> {
+    let track = stream
+        .map(|stream| -> Result<_, SubsonicError> {
+            let mut track = FakeLibrary::tracks(&AlbumId::try_from(PODCAST_EPISODE_ALBUM)?)?
+                .into_iter()
+                .next()
+                .ok_or(SubsonicError::Server {
+                    code: ErrorCode::NotFound,
+                    message: None,
+                })?;
+            track.id = TrackId::try_from(stream)?;
+            track.title = title.to_owned();
+            track.duration = Some(PODCAST_EPISODE_LENGTH);
+            Ok(track)
+        })
+        .transpose()?;
+    Ok(PodcastEpisode {
+        id: PodcastEpisodeId::try_from(id)?,
+        channel: Some(PodcastChannelId::try_from(PODCAST_CHANNEL_ID)?),
+        title: title.to_owned(),
+        published: Timestamp::from_second(published).ok(),
+        duration: Some(PODCAST_EPISODE_LENGTH),
+        track,
+    })
 }
 
 fn folder(id: &str, name: &str) -> Result<Folder, SubsonicError> {

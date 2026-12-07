@@ -13,6 +13,7 @@ mod media_session;
 mod output_device;
 mod playback;
 mod playlist;
+mod podcast;
 mod queue;
 mod radio;
 mod rating;
@@ -39,7 +40,7 @@ pub use credits::{ArtistCredits, Contributor, ContributorRole, CreditSegment, Cr
 pub use home_shelf::HomeShelf;
 pub use id::{
     AlbumId, ArtistId, CoverArtId, DirectoryId, IdError, MusicFolderId, OutputDeviceId, PlaylistId,
-    RadioStationId, ServerId, TrackId,
+    PodcastChannelId, PodcastEpisodeId, RadioStationId, ServerId, TrackId,
 };
 pub use library::{
     Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Folder, FolderContents, Genre,
@@ -50,6 +51,7 @@ pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffs
 pub use output_device::{OutputConnection, OutputDevice, OutputDevices, OutputKind};
 pub use playback::{PlaybackEvent, PlaybackState, TrackFailure};
 pub use playlist::{Playlist, PlaylistDetail, PlaylistVisibility};
+pub use podcast::{PodcastChannel, PodcastEpisode};
 pub use queue::{
     Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, QueuePlacement,
     RepeatMode, SavedQueue, ShuffleMode, ShuffleSeed,

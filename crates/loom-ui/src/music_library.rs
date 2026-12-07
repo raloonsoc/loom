@@ -3,8 +3,9 @@ use std::num::NonZeroU32;
 use loom_domain::{
     Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, CoverArtId,
     DirectoryId, Favorite, FolderContents, Genre, LibraryItems, Lyrics, MusicFolder, MusicFolderId,
-    Playlist, PlaylistDetail, PlaylistId, RadioStation, Rating, SavedQueue, SearchQuery,
-    Submission, Track, TrackCount, TrackId,
+    Playlist, PlaylistDetail, PlaylistId, PodcastChannel, PodcastChannelId, PodcastEpisode,
+    PodcastEpisodeId, RadioStation, Rating, SavedQueue, SearchQuery, Submission, Track, TrackCount,
+    TrackId,
 };
 use loom_subsonic::{
     AlbumListType, Page, PlaylistChanges, RandomSongFilter, SearchPages, SongCount, StarTarget,
@@ -43,6 +44,27 @@ pub trait MusicLibrary: Send + Sync {
     ///
     /// Returns [`SubsonicError`] when the server does not serve internet radio.
     fn radio_stations(&self) -> Result<Vec<RadioStation>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not serve podcasts.
+    fn podcast_channels(&self) -> Result<Vec<PodcastChannel>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the channel's episodes cannot be fetched.
+    fn podcast_episodes(&self, id: &PodcastChannelId)
+    -> Result<Vec<PodcastEpisode>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the newest episodes cannot be fetched.
+    fn newest_podcast_episodes(&self, count: u16) -> Result<Vec<PodcastEpisode>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the episode cannot be fetched.
+    fn podcast_episode(&self, id: &PodcastEpisodeId) -> Result<PodcastEpisode, SubsonicError>;
 
     /// # Errors
     ///
@@ -217,6 +239,25 @@ impl MusicLibrary for SubsonicClient {
 
     fn radio_stations(&self) -> Result<Vec<RadioStation>, SubsonicError> {
         SubsonicClient::radio_stations(self)
+    }
+
+    fn podcast_channels(&self) -> Result<Vec<PodcastChannel>, SubsonicError> {
+        SubsonicClient::podcast_channels(self)
+    }
+
+    fn podcast_episodes(
+        &self,
+        id: &PodcastChannelId,
+    ) -> Result<Vec<PodcastEpisode>, SubsonicError> {
+        SubsonicClient::podcast_episodes(self, id)
+    }
+
+    fn newest_podcast_episodes(&self, count: u16) -> Result<Vec<PodcastEpisode>, SubsonicError> {
+        SubsonicClient::newest_podcast_episodes(self, count)
+    }
+
+    fn podcast_episode(&self, id: &PodcastEpisodeId) -> Result<PodcastEpisode, SubsonicError> {
+        SubsonicClient::podcast_episode(self, id)
     }
 
     fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {

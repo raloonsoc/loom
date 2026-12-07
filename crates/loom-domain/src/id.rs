@@ -66,6 +66,8 @@ define_id!(OutputDeviceId);
 define_id!(MusicFolderId);
 define_id!(DirectoryId);
 define_id!(RadioStationId);
+define_id!(PodcastChannelId);
+define_id!(PodcastEpisodeId);
 
 #[cfg(test)]
 mod tests {
