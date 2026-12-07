@@ -267,6 +267,11 @@ impl CommandPalette {
     }
 
     #[cfg(test)]
+    pub(super) fn typed(&self, cx: &App) -> String {
+        self.input.read(cx).value().to_string()
+    }
+
+    #[cfg(test)]
     pub(super) fn shown_query(&self) -> Option<&SearchQuery> {
         match &self.results {
             Results::Ready { query, .. } => Some(query),

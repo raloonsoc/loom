@@ -32,7 +32,17 @@ actions!(
         MenuGoToAlbum,
         MenuGoToArtist,
         MenuStartMix,
-        MenuRemove
+        MenuRemove,
+        TogglePlayback,
+        NextTrack,
+        PreviousTrack,
+        SeekForward,
+        SeekBackward,
+        VolumeUp,
+        VolumeDown,
+        ToggleMute,
+        ToggleShuffle,
+        CycleRepeat
     ]
 );
 
@@ -54,6 +64,18 @@ pub(crate) const START_RADIO_KEYS: &str = "secondary-r";
 pub(crate) const PLAY_NEXT_KEYS: &str = "secondary-shift-n";
 pub(crate) const ADD_TO_QUEUE_KEYS: &str = "secondary-shift-a";
 pub(crate) const ACTION_MENU_CONTEXT: &str = "ActionMenu";
+const PLAYBACK_CONTEXT: &str = "AppShell && !Input";
+pub(crate) const TOGGLE_PLAYBACK_KEYS: &str = "space";
+pub(crate) const NEXT_TRACK_KEYS: &str = "secondary-right";
+pub(crate) const PREVIOUS_TRACK_KEYS: &str = "secondary-left";
+pub(crate) const SEEK_FORWARD_KEYS: &str = "shift-right";
+pub(crate) const SEEK_BACKWARD_KEYS: &str = "shift-left";
+pub(crate) const VOLUME_UP_KEYS: &str = "secondary-up";
+pub(crate) const VOLUME_DOWN_KEYS: &str = "secondary-down";
+pub(crate) const TOGGLE_MUTE_KEYS: &str = "secondary-shift-m";
+pub(crate) const TOGGLE_SHUFFLE_KEYS: &str = "secondary-s";
+pub(crate) const CYCLE_REPEAT_KEYS: &str = "secondary-shift-r";
+
 const MENU_UP_KEYS: &str = "up";
 const MENU_DOWN_KEYS: &str = "down";
 const MENU_CONFIRM_KEYS: &str = "enter";
@@ -132,6 +154,49 @@ pub(crate) const SHORTCUTS: [Shortcut; 5] = [
     },
 ];
 
+pub(crate) const PLAYBACK_SHORTCUTS: [Shortcut; 10] = [
+    Shortcut {
+        label: "Play or pause",
+        keys: TOGGLE_PLAYBACK_KEYS,
+    },
+    Shortcut {
+        label: "Next track",
+        keys: NEXT_TRACK_KEYS,
+    },
+    Shortcut {
+        label: "Previous track",
+        keys: PREVIOUS_TRACK_KEYS,
+    },
+    Shortcut {
+        label: "Seek forward",
+        keys: SEEK_FORWARD_KEYS,
+    },
+    Shortcut {
+        label: "Seek backward",
+        keys: SEEK_BACKWARD_KEYS,
+    },
+    Shortcut {
+        label: "Volume up",
+        keys: VOLUME_UP_KEYS,
+    },
+    Shortcut {
+        label: "Volume down",
+        keys: VOLUME_DOWN_KEYS,
+    },
+    Shortcut {
+        label: "Mute",
+        keys: TOGGLE_MUTE_KEYS,
+    },
+    Shortcut {
+        label: "Shuffle",
+        keys: TOGGLE_SHUFFLE_KEYS,
+    },
+    Shortcut {
+        label: "Repeat",
+        keys: CYCLE_REPEAT_KEYS,
+    },
+];
+
 pub(crate) fn shortcut_label(keys: &str, cx: &App) -> String {
     match Keystroke::parse_with_os(keys, cx.platform_info().os) {
         Ok(keystroke) => Kbd::format(&keystroke),
@@ -150,7 +215,8 @@ pub fn bind_keys(cx: &mut App) -> gpui_kit::Result<()> {
     let palette = Rc::new(KeyBindingContextPredicate::parse(COMMAND_PALETTE_CONTEXT)?);
     let palette_input = Rc::new(KeyBindingContextPredicate::parse(PALETTE_INPUT_CONTEXT)?);
     let menu = Rc::new(KeyBindingContextPredicate::parse(ACTION_MENU_CONTEXT)?);
-    let actions: [(&str, Box<dyn Action>, &Rc<KeyBindingContextPredicate>); 28] = [
+    let playback = Rc::new(KeyBindingContextPredicate::parse(PLAYBACK_CONTEXT)?);
+    let actions: [(&str, Box<dyn Action>, &Rc<KeyBindingContextPredicate>); 38] = [
         (SHOW_ALBUMS_KEYS, Box::new(ShowAlbums), &context),
         (SHOW_ARTISTS_KEYS, Box::new(ShowArtists), &context),
         (OPEN_SETTINGS_KEYS, Box::new(OpenSettings), &context),
@@ -195,6 +261,16 @@ pub fn bind_keys(cx: &mut App) -> gpui_kit::Result<()> {
         (MENU_GO_TO_ARTIST_KEY.keys, Box::new(MenuGoToArtist), &menu),
         (MENU_START_MIX_KEY.keys, Box::new(MenuStartMix), &menu),
         (MENU_REMOVE_KEY.keys, Box::new(MenuRemove), &menu),
+        (TOGGLE_PLAYBACK_KEYS, Box::new(TogglePlayback), &playback),
+        (NEXT_TRACK_KEYS, Box::new(NextTrack), &playback),
+        (PREVIOUS_TRACK_KEYS, Box::new(PreviousTrack), &playback),
+        (SEEK_FORWARD_KEYS, Box::new(SeekForward), &playback),
+        (SEEK_BACKWARD_KEYS, Box::new(SeekBackward), &playback),
+        (VOLUME_UP_KEYS, Box::new(VolumeUp), &playback),
+        (VOLUME_DOWN_KEYS, Box::new(VolumeDown), &playback),
+        (TOGGLE_MUTE_KEYS, Box::new(ToggleMute), &playback),
+        (TOGGLE_SHUFFLE_KEYS, Box::new(ToggleShuffle), &playback),
+        (CYCLE_REPEAT_KEYS, Box::new(CycleRepeat), &playback),
     ];
     let bindings = actions
         .into_iter()

@@ -11,11 +11,13 @@ mod queue_edits;
 mod queue_sync;
 mod scrobbling;
 mod sheet;
+mod shortcuts;
 mod side_panel;
 mod up_next;
 mod view;
 
 pub(super) use sheet::NOW_PLAYING_LABEL;
+pub(super) use shortcuts::PlayerShortcut;
 #[cfg(test)]
 pub(super) use view::ARTIST_LINK_ID;
 
@@ -139,6 +141,7 @@ pub(super) struct PlayerBar {
     repeat: RepeatMode,
     progress: Entity<SliderState>,
     volume: Entity<SliderState>,
+    muted_from: Option<Volume>,
     tabular: FontFeatures,
     panel: PanelTab,
     lyrics: Option<TrackLyrics>,
@@ -228,6 +231,7 @@ impl PlayerBar {
             repeat,
             progress,
             volume,
+            muted_from: None,
             tabular: FontFeatures(Arc::new(vec![(TABULAR_FIGURES.into(), 1)])),
             panel: PanelTab::default(),
             lyrics: None,

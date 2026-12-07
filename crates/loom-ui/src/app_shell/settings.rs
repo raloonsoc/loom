@@ -270,7 +270,7 @@ impl AppShell {
         }
     }
 
-    fn player_bar(&self) -> Option<&Entity<PlayerBar>> {
+    pub(super) fn player_bar(&self) -> Option<&Entity<PlayerBar>> {
         match &self.screen {
             Screen::Library {
                 content: LibraryContent::Ready(browser),
