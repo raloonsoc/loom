@@ -12,6 +12,7 @@ use super::music_folders::MusicFolders;
 use super::player_bar::PlayerBar;
 use super::podcast_view::{EpisodeUnavailable, PodcastView};
 use super::radio_view::RadioView;
+use super::shares::{ShareEvent, Shares};
 use crate::music_library::MusicLibrary;
 use crate::settings_store::SettingsStore;
 
@@ -20,7 +21,8 @@ pub(super) struct LibraryExtras {
     pub(super) folder_view: Entity<FolderView>,
     pub(super) radio: Entity<RadioView>,
     pub(super) podcasts: Entity<PodcastView>,
-    _subscriptions: [Subscription; 3],
+    pub(super) shares: Entity<Shares>,
+    _subscriptions: [Subscription; 4],
 }
 
 impl LibraryExtras {
@@ -40,6 +42,8 @@ impl LibraryExtras {
             .new(|cx| FolderView::new(Arc::clone(library), covers, player_bar.cloned(), menu, cx));
         let radio = cx.new(|cx| RadioView::new(Arc::clone(library), player_bar.cloned(), cx));
         let podcasts = cx.new(|cx| PodcastView::new(Arc::clone(library), player_bar.cloned(), cx));
+        let shares = cx.new(|cx| Shares::new(Arc::clone(library), cx));
+        let sharing_menu = menu.clone();
         let subscriptions = [
             cx.subscribe(&folders, |shell, _, change, cx| {
                 shell.change_library_scope(change, cx);
@@ -54,12 +58,17 @@ impl LibraryExtras {
             cx.subscribe(&podcasts, |shell, _, EpisodeUnavailable(message), cx| {
                 shell.show_notice(*message, cx);
             }),
+            cx.subscribe(&shares, move |shell, _, event, cx| match event {
+                ShareEvent::Available => sharing_menu.update(cx, |menu, _| menu.sharing = true),
+                ShareEvent::Notice(message) => shell.show_notice(*message, cx),
+            }),
         ];
         Self {
             folders,
             folder_view,
             radio,
             podcasts,
+            shares,
             _subscriptions: subscriptions,
         }
     }

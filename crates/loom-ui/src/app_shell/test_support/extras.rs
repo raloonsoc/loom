@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use loom_domain::{
     AlbumId, Bookmark, DirectoryId, Folder, FolderContents, IdError, MusicFolder, MusicFolderId,
     PodcastChannel, PodcastChannelId, PodcastEpisode, PodcastEpisodeId, RadioStation,
-    RadioStationId, StationUrl, TrackId,
+    RadioStationId, Share, ShareId, ShareTarget, StationUrl, TrackId,
 };
 use loom_subsonic::{ErrorCode, SubsonicError};
 
@@ -30,6 +30,8 @@ const PLS_STATION_ID: &str = "st-jazz";
 const DIRECT_STATION: &str = "News Radio";
 const DIRECT_STATION_ID: &str = "st-news";
 const DIRECT_STATION_URL: &str = "http://news.example.com:8000/live.mp3";
+const SHARE_URL_PREFIX: &str = "https://music.example.com/share/sh-";
+const SHARE_ID_PREFIX: &str = "sh-";
 pub(in crate::app_shell) const PODCAST_CHANNEL: &str = "Tech Weekly";
 const PODCAST_CHANNEL_ID: &str = "pc-tech";
 const PODCAST_EPISODE_ALBUM: &str = "album-0";
@@ -56,6 +58,7 @@ pub(in crate::app_shell) enum Refused {
     Radio,
     Podcasts,
     Bookmarks,
+    Sharing,
 }
 
 #[derive(Default)]
@@ -64,6 +67,7 @@ pub(in crate::app_shell) struct FakeExtras {
     chosen_folder: Mutex<Option<MusicFolderId>>,
     pub(super) refused: Vec<Refused>,
     bookmarks: Mutex<Vec<Bookmark>>,
+    shared: Mutex<Vec<ShareTarget>>,
 }
 
 impl FakeExtras {
@@ -267,6 +271,37 @@ impl FakeExtras {
         Ok(())
     }
 
+    pub(in crate::app_shell) fn shared(&self) -> Vec<ShareTarget> {
+        self.shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn shares(&self) -> Result<Vec<Share>, SubsonicError> {
+        if self.refused.contains(&Refused::Sharing) {
+            return Err(SubsonicError::Server {
+                code: ErrorCode::Generic,
+                message: None,
+            });
+        }
+        self.shared()
+            .iter()
+            .enumerate()
+            .map(|(index, target)| share(index, target))
+            .collect()
+    }
+
+    pub(super) fn create_share(
+        &self,
+        target: &ShareTarget,
+    ) -> Result<Option<Share>, SubsonicError> {
+        let mut shared = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        let index = shared.len();
+        shared.push(target.clone());
+        share(index, target).map(Some)
+    }
+
     pub(super) fn holds_album(&self, index: usize) -> bool {
         let Some(chosen) = self.chosen_folder() else {
             return true;
@@ -303,6 +338,21 @@ fn podcast_episode(
         published: Timestamp::from_second(published).ok(),
         duration: Some(PODCAST_EPISODE_LENGTH),
         track,
+    })
+}
+
+pub(in crate::app_shell) fn share_url(index: usize) -> String {
+    format!("{SHARE_URL_PREFIX}{index}")
+}
+
+fn share(index: usize, target: &ShareTarget) -> Result<Share, SubsonicError> {
+    Ok(Share {
+        id: ShareId::try_from(format!("{SHARE_ID_PREFIX}{index}"))?,
+        url: share_url(index),
+        description: Some(target.as_ref().to_owned()),
+        created: None,
+        expires: None,
+        visits: 0,
     })
 }
 

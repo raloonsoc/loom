@@ -6,6 +6,10 @@ mod library;
 mod page;
 mod playback;
 mod servers;
+mod shared_links;
+
+#[cfg(test)]
+pub(super) use shared_links::shared_link_id;
 mod shortcuts;
 
 use std::sync::Arc;

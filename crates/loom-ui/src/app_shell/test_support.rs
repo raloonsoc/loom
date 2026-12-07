@@ -22,7 +22,8 @@ use loom_domain::{
     OutputKind, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility,
     PodcastChannel, PodcastChannelId, PodcastEpisode, PodcastEpisodeId, RadioStation, Rating,
     ReleaseDate, ReleaseType, ReplayGain, SavedQueue, SearchQuery, Server, ServerId, ServerUrl,
-    Settings, StartView, Submission, Track, TrackCount, TrackFormat, TrackId, TrackOrigin,
+    Settings, Share, ShareTarget, StartView, Submission, Track, TrackCount, TrackFormat, TrackId,
+    TrackOrigin,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -32,7 +33,7 @@ use loom_subsonic::{
 
 pub(super) use self::extras::{
     ALBUM_DIRECTORY, ARTIST_DIRECTORY, AUDIOBOOKS_FOLDER, FakeExtras, LOOSE_TRACKS, PLS_STATION,
-    PLS_STATION_URL, PODCAST_CHANNEL, Refused,
+    PLS_STATION_URL, PODCAST_CHANNEL, Refused, share_url,
 };
 use super::album_detail::AlbumPage;
 use super::album_grid::card_id;
@@ -183,6 +184,12 @@ impl FakeLibrary {
     pub(super) fn without_bookmarks() -> Self {
         let mut library = Self::default();
         library.extras.refused.push(Refused::Bookmarks);
+        library
+    }
+
+    pub(super) fn without_sharing() -> Self {
+        let mut library = Self::default();
+        library.extras.refused.push(Refused::Sharing);
         library
     }
 
@@ -809,6 +816,14 @@ impl MusicLibrary for FakeLibrary {
 
     fn delete_bookmark(&self, track: &TrackId) -> Result<(), SubsonicError> {
         self.extras.delete_bookmark(track)
+    }
+
+    fn shares(&self) -> Result<Vec<Share>, SubsonicError> {
+        self.extras.shares()
+    }
+
+    fn create_share(&self, target: &ShareTarget) -> Result<Option<Share>, SubsonicError> {
+        self.extras.create_share(target)
     }
 
     fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {

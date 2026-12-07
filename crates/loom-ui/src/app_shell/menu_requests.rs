@@ -1,4 +1,5 @@
 use gpui_kit::{Context, Entity, Window};
+use loom_domain::ShareTarget;
 
 use super::action_menu::{ActionMenu, MenuRequest, PlaylistEntry};
 use super::library::LibraryContent;
@@ -16,6 +17,7 @@ impl AppShell {
             MenuRequest::OpenAlbum(album) => self.open_album(album.clone(), window, cx),
             MenuRequest::OpenArtist(artist) => self.open_artist(artist.clone(), window, cx),
             MenuRequest::Remove(entry) => self.remove_playlist_entry(entry, cx),
+            MenuRequest::Share(target) => self.share(target.clone(), cx),
         }
     }
 
@@ -38,6 +40,20 @@ impl AppShell {
             return;
         };
         browser.action_menu.update(cx, ActionMenu::close);
+    }
+
+    fn share(&self, target: ShareTarget, cx: &mut Context<Self>) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &self.screen
+        else {
+            return;
+        };
+        browser
+            .extras
+            .shares
+            .update(cx, |shares, cx| shares.create(target, cx));
     }
 
     fn remove_playlist_entry(&self, entry: &PlaylistEntry, cx: &mut Context<Self>) {
