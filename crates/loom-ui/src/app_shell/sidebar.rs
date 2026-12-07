@@ -51,11 +51,12 @@ pub(super) enum LibraryView {
     Favorites,
     Folders,
     Radio,
+    Podcasts,
     Playlists,
 }
 
 impl LibraryView {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Home,
         Self::Albums,
         Self::Artists,
@@ -64,6 +65,7 @@ impl LibraryView {
         Self::Favorites,
         Self::Folders,
         Self::Radio,
+        Self::Podcasts,
     ];
 
     pub(super) const fn label(self) -> &'static str {
@@ -76,6 +78,7 @@ impl LibraryView {
             Self::Favorites => "Favorites",
             Self::Folders => "Folders",
             Self::Radio => "Radio",
+            Self::Podcasts => "Podcasts",
             Self::Playlists => "Playlists",
         }
     }
@@ -90,6 +93,7 @@ impl LibraryView {
             Self::Favorites => IconName::Heart,
             Self::Folders => IconName::Folder,
             Self::Radio => IconName::Radio,
+            Self::Podcasts => IconName::Podcast,
             Self::Playlists => IconName::Playlist,
         }
     }
@@ -104,6 +108,7 @@ impl LibraryView {
             Self::Favorites => "sidebar-favorites",
             Self::Folders => "sidebar-folders",
             Self::Radio => "sidebar-radio",
+            Self::Podcasts => "sidebar-podcasts",
             Self::Playlists => "sidebar-playlists",
         }
     }
@@ -144,8 +149,11 @@ impl AppShell {
             (LibraryView::Radio, LibraryContent::Ready(browser)) => {
                 browser.extras.radio.read(cx).available()
             }
+            (LibraryView::Podcasts, LibraryContent::Ready(browser)) => {
+                browser.extras.podcasts.read(cx).available()
+            }
             (
-                LibraryView::Folders | LibraryView::Radio,
+                LibraryView::Folders | LibraryView::Radio | LibraryView::Podcasts,
                 LibraryContent::Connecting | LibraryContent::Failed(_),
             ) => false,
             _ => true,

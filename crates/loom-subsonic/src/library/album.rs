@@ -48,7 +48,7 @@ pub(crate) struct SongPayload {
     disc_number: Option<u32>,
     year: Option<u16>,
     genre: Option<String>,
-    duration: Option<u64>,
+    pub(super) duration: Option<u64>,
     cover_art: Option<String>,
     starred: Option<IgnoredAny>,
     user_rating: Option<u8>,

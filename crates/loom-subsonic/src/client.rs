@@ -6,6 +6,7 @@ mod lyrics;
 mod media;
 mod play_queue;
 mod playlists;
+mod podcasts;
 mod radio;
 mod scrobble;
 mod search;
