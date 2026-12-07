@@ -1,4 +1,4 @@
-use loom_domain::{AlbumId, ArtistId, CoverArtId, YearRange};
+use loom_domain::{AlbumId, ArtistId, CoverArtId, HomeShelf, YearRange};
 use loom_subsonic::{AlbumListType, Page, SubsonicClient};
 use mockito::{Matcher, ServerGuard};
 
@@ -13,6 +13,9 @@ const NAVIDROME_ALBUM_LIST: &str = include_str!("../fixtures/navidrome_album_lis
 const NAVIDROME_ALBUM: &str = include_str!("../fixtures/navidrome_get_album.json");
 const ARTIST_PATH: &str = "/rest/getArtist";
 const NAVIDROME_ARTIST: &str = include_str!("../fixtures/navidrome_get_artist.json");
+const HTTP_OK: usize = 200;
+const HTTP_SERVER_ERROR: usize = 500;
+const SHELF_SIZE: u16 = 12;
 const GENRES_PATH: &str = "/rest/getGenres";
 const NAVIDROME_GENRES: &str = include_str!("../fixtures/navidrome_get_genres.json");
 
@@ -256,6 +259,55 @@ fn genres_lists_every_genre_on_the_server() -> Result<(), Box<dyn std::error::Er
         ["Folk", "Indie Rock"]
     );
     genres_mock.assert();
+
+    Ok(())
+}
+
+fn serve_shelf(server: &mut ServerGuard, list_type: &str, status: usize) -> mockito::Mock {
+    server
+        .mock("GET", ALBUM_LIST_PATH)
+        .match_query(Matcher::AllOf(vec![
+            common_query_matchers(),
+            Matcher::UrlEncoded("type".into(), list_type.into()),
+        ]))
+        .with_status(status)
+        .with_body(NAVIDROME_ALBUM_LIST)
+        .create()
+}
+
+#[test]
+fn a_failing_home_shelf_does_not_hold_back_the_others() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connect(&mut server)?;
+    let shelves = [
+        (HomeShelf::RecentlyPlayed, "recent", HTTP_OK),
+        (HomeShelf::RecentlyAdded, "newest", HTTP_OK),
+        (HomeShelf::MostPlayed, "frequent", HTTP_SERVER_ERROR),
+    ];
+    let _mocks = shelves.map(|(_, list_type, status)| serve_shelf(&mut server, list_type, status));
+    let page = Page::new(SHELF_SIZE, 0)?;
+
+    let delivered = std::thread::scope(|scope| {
+        shelves
+            .map(|(shelf, _, _)| {
+                let client = &client;
+                scope.spawn(move || (shelf, client.album_list(&shelf.into(), page)))
+            })
+            .map(|fetch| fetch.join().ok())
+    });
+
+    let loaded = delivered
+        .iter()
+        .flatten()
+        .filter_map(|(shelf, albums)| albums.as_ref().ok().map(|albums| (*shelf, albums.len())))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        loaded,
+        [
+            (HomeShelf::RecentlyPlayed, 2),
+            (HomeShelf::RecentlyAdded, 2)
+        ]
+    );
 
     Ok(())
 }

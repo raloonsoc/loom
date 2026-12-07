@@ -47,6 +47,7 @@ pub(super) const API_KEY: &str = "nd-9f8e7d6c5b4a";
 pub(super) const WRONG_API_KEY: &str = "nd-revoked";
 pub(super) const SERVER_ID: &str = "server-1";
 const DEFAULT_ALBUM_COUNT: usize = 3;
+const HTTP_SERVER_ERROR: u16 = 500;
 pub(super) const DUET_PARTNER: &str = "Duet Partner";
 pub(super) const REISSUE_DISC_TITLES: [&str; 2] = ["The Album", "Demos"];
 pub(super) const REISSUE_ORIGINAL_YEAR: u16 = 1950;
@@ -114,6 +115,7 @@ pub(super) struct FakeLibrary {
     lyrics_requests: Mutex<Vec<TrackId>>,
     search_requests: Mutex<Vec<SearchQuery>>,
     album_requests: Mutex<Vec<AlbumListType>>,
+    failing_lists: Vec<AlbumListType>,
     genres_available: bool,
     last_fm: bool,
     playlists: Mutex<Vec<PlaylistDetail>>,
@@ -137,6 +139,7 @@ impl FakeLibrary {
             lyrics_requests: Mutex::default(),
             search_requests: Mutex::default(),
             album_requests: Mutex::default(),
+            failing_lists: Vec::new(),
             genres_available: true,
             last_fm: true,
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
@@ -271,6 +274,13 @@ impl FakeLibrary {
     pub(super) fn without_genres() -> Self {
         Self {
             genres_available: false,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn failing_lists(lists: Vec<AlbumListType>) -> Self {
+        Self {
+            failing_lists: lists,
             ..Self::default()
         }
     }
@@ -603,6 +613,11 @@ impl MusicLibrary for FakeLibrary {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(list.clone());
+        if self.failing_lists.contains(list) {
+            return Err(SubsonicError::Request(RequestError::HttpStatus(
+                HTTP_SERVER_ERROR,
+            )));
+        }
 
         (0..self.album_count())
             .filter(|index| Self::lists(*index, list))

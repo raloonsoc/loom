@@ -20,6 +20,7 @@ use super::browse_list::BrowseList;
 use super::cover_cache::CoverCache;
 use super::custom_covers::{CoverRejected, CustomCovers};
 use super::favorites::FavoritesView;
+use super::home::HomePage;
 use super::instant_mix::{InstantMix, MixUnavailable};
 use super::media_bridge::MediaBridge;
 use super::player_bar::{
@@ -50,6 +51,7 @@ pub(super) struct Browser {
     pub(super) library: Arc<dyn MusicLibrary>,
     pub(super) covers: Entity<CoverCache>,
     pub(super) player_bar: Option<Entity<PlayerBar>>,
+    pub(super) home: Entity<HomePage>,
     pub(super) grid: Entity<AlbumGrid>,
     pub(super) album: Option<(Entity<AlbumPage>, [Subscription; 2])>,
     pub(super) artist: Option<(Entity<ArtistPage>, [Subscription; 3])>,
@@ -69,6 +71,7 @@ pub(super) struct Browser {
     _menu_requests: Subscription,
     _mix_unavailable: Subscription,
     _cover_rejected: Subscription,
+    _home_events: [Subscription; 2],
     _album_events: [Subscription; 3],
     _browse_events: [Subscription; 2],
     _artist_events: Subscription,
@@ -180,11 +183,7 @@ impl LibraryContent {
             cx,
         );
         let (genres, decades, browse_events) = Self::browse_lists(&library, &grid, window, cx);
-        let artists = cx.new(|cx| ArtistGrid::new(Arc::clone(&library), covers.clone(), cx));
-        let artist_events =
-            cx.subscribe_in(&artists, window, |shell, _, OpenArtist(id), window, cx| {
-                shell.open_artist(id.clone(), window, cx);
-            });
+        let (artists, artist_events) = Self::artist_grid(&library, &covers, window, cx);
         let (favorites, favorites_events) = Self::favorites(
             &library,
             &covers,
@@ -194,6 +193,7 @@ impl LibraryContent {
             window,
             cx,
         );
+        let (home, home_events) = Self::home(&library, &covers, &action_menu, window, cx);
         let (search, search_events) = Self::search(
             &library,
             &covers,
@@ -207,6 +207,7 @@ impl LibraryContent {
             library,
             covers,
             player_bar,
+            home,
             grid,
             album: None,
             artist: None,
@@ -226,6 +227,7 @@ impl LibraryContent {
             _menu_requests: menu_requests,
             _mix_unavailable: mix_unavailable,
             _cover_rejected: cover_rejected,
+            _home_events: home_events,
             _album_events: album_events,
             _browse_events: browse_events,
             _artist_events: artist_events,
@@ -270,6 +272,19 @@ impl LibraryContent {
             }),
         ];
         (grid, events)
+    }
+
+    fn artist_grid(
+        library: &Arc<dyn MusicLibrary>,
+        covers: &Entity<CoverCache>,
+        window: &Window,
+        cx: &mut Context<AppShell>,
+    ) -> (Entity<ArtistGrid>, Subscription) {
+        let artists = cx.new(|cx| ArtistGrid::new(Arc::clone(library), covers.clone(), cx));
+        let events = cx.subscribe_in(&artists, window, |shell, _, OpenArtist(id), window, cx| {
+            shell.open_artist(id.clone(), window, cx);
+        });
+        (artists, events)
     }
 
     fn player_events(
@@ -409,6 +424,26 @@ impl LibraryContent {
             ),
         ];
         (favorites, events)
+    }
+
+    fn home(
+        library: &Arc<dyn MusicLibrary>,
+        covers: &Entity<CoverCache>,
+        menu: &Entity<ActionMenu>,
+        window: &Window,
+        cx: &mut Context<AppShell>,
+    ) -> (Entity<HomePage>, [Subscription; 2]) {
+        let home =
+            cx.new(|cx| HomePage::new(Arc::clone(library), covers.clone(), menu.clone(), cx));
+        let events = [
+            cx.subscribe_in(&home, window, |shell, _, OpenAlbum(id), window, cx| {
+                shell.open_album(id.clone(), window, cx);
+            }),
+            cx.subscribe_in(&home, window, |shell, _, OpenArtist(id), window, cx| {
+                shell.open_artist(id.clone(), window, cx);
+            }),
+        ];
+        (home, events)
     }
 
     fn search(
@@ -551,6 +586,9 @@ impl AppShell {
             return detail;
         }
         match (view, content) {
+            (LibraryView::Home, LibraryContent::Ready(browser)) => {
+                browser.home.clone().into_any_element()
+            }
             (LibraryView::Albums, LibraryContent::Ready(browser)) => {
                 browser.grid.clone().into_any_element()
             }
@@ -576,7 +614,8 @@ impl AppShell {
                 )
             }
             (
-                LibraryView::Albums
+                LibraryView::Home
+                | LibraryView::Albums
                 | LibraryView::Artists
                 | LibraryView::Genres
                 | LibraryView::Years
