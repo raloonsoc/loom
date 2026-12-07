@@ -1,3 +1,5 @@
+mod cover;
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,8 +13,8 @@ use gpui_kit::{
 use loom_domain::{Playlist, PlaylistDetail, PlaylistId};
 
 use super::action_menu::ActionMenu;
-use super::album_tile::{TileShape, render_cover};
 use super::cover_cache::CoverCache;
+use super::custom_covers::CustomCovers;
 use super::page_section::render_status;
 use super::player_bar::PlayerBar;
 use super::playlists::{Playlists, move_entry};
@@ -45,7 +47,6 @@ const PAGE_PADDING: f32 = 40.0;
 const PAGE_BOTTOM_PADDING: f32 = 96.0;
 const HEADER_GAP: f32 = 28.0;
 const HEADER_BOTTOM: f32 = 24.0;
-const COVER_SIZE: f32 = 160.0;
 const EYEBROW_SIZE: f32 = 11.0;
 const TITLE_SIZE: f32 = 40.0;
 const SUMMARY_SIZE: f32 = 15.0;
@@ -78,6 +79,7 @@ pub(super) struct PlaylistPage {
     id: PlaylistId,
     library: Arc<dyn MusicLibrary>,
     covers: Entity<CoverCache>,
+    custom_covers: Option<(Entity<CustomCovers>, Subscription)>,
     playlists: Entity<Playlists>,
     pub(super) tracks: Entity<TrackTable>,
     state: PlaylistState,
@@ -112,6 +114,7 @@ impl PlaylistPage {
             id,
             library,
             covers,
+            custom_covers: None,
             playlists,
             tracks,
             state: PlaylistState::Loading,
@@ -207,23 +210,13 @@ impl PlaylistPage {
     }
 
     fn render_header(&self, loaded: &LoadedPlaylist, cx: &mut Context<Self>) -> AnyElement {
-        let cover = loaded
-            .playlist
-            .cover_art
-            .as_ref()
-            .and_then(|id| self.covers.update(cx, |covers, cx| covers.cover(id, cx)));
+        let cover = self.render_cover_art(loaded.playlist.cover_art.as_ref(), cx);
         div()
             .flex()
             .items_end()
             .gap(px(HEADER_GAP))
             .pb(px(HEADER_BOTTOM))
-            .child(render_cover(
-                cover,
-                IconName::Playlist,
-                px(COVER_SIZE),
-                TileShape::Square,
-                cx,
-            ))
+            .child(cover)
             .child(
                 div()
                     .min_w_0()
@@ -311,6 +304,7 @@ impl PlaylistPage {
                     .on_click(move |_, _, cx| shuffle.update(cx, |table, cx| table.shuffle(cx))),
             )
             .child(deletion)
+            .children(self.render_remove_photo(cx))
     }
 }
 

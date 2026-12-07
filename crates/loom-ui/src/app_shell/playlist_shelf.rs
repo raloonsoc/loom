@@ -11,6 +11,7 @@ use loom_domain::{Playlist, PlaylistId};
 
 use super::album_tile::{TileShape, render_cover};
 use super::cover_cache::CoverCache;
+use super::custom_covers::CustomCovers;
 use super::playlists::Playlists;
 use crate::assets::IconName;
 use crate::theme::palette;
@@ -62,6 +63,7 @@ impl From<&Playlist> for ShelfEntry {
 pub(super) struct PlaylistShelf {
     playlists: Entity<Playlists>,
     covers: Entity<CoverCache>,
+    custom_covers: Option<(Entity<CustomCovers>, Subscription)>,
     entries: Vec<ShelfEntry>,
     pub(super) selected: Option<PlaylistId>,
     new_name: Entity<InputState>,
@@ -105,12 +107,24 @@ impl PlaylistShelf {
         Self {
             playlists,
             covers,
+            custom_covers: None,
             entries: Vec::new(),
             selected: None,
             new_name,
             naming: false,
             _subscriptions: subscriptions,
         }
+    }
+
+    #[must_use]
+    pub(super) fn with_custom_covers(
+        mut self,
+        custom_covers: Entity<CustomCovers>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let changed = cx.observe(&custom_covers, |_, _, cx| cx.notify());
+        self.custom_covers = Some((custom_covers, changed));
+        self
     }
 
     pub(super) fn select(&mut self, playlist: Option<PlaylistId>, cx: &mut Context<Self>) {
@@ -156,11 +170,16 @@ impl PlaylistShelf {
         entry: &ShelfEntry,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let cover = entry
-            .playlist
-            .cover_art
-            .as_ref()
-            .and_then(|id| self.covers.update(cx, |covers, cx| covers.cover(id, cx)));
+        let custom = self.custom_covers.as_ref().and_then(|(custom, _)| {
+            custom.update(cx, |custom, cx| custom.cover(&entry.playlist.id, cx))
+        });
+        let cover = custom.or_else(|| {
+            entry
+                .playlist
+                .cover_art
+                .as_ref()
+                .and_then(|id| self.covers.update(cx, |covers, cx| covers.cover(id, cx)))
+        });
         let selected = self.selected.as_ref() == Some(&entry.playlist.id);
         let id = entry.playlist.id.clone();
         div()

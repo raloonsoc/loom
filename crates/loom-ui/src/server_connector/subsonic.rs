@@ -1,26 +1,33 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use loom_audio::{Codecs, DeviceOutput, Engine};
-use loom_cache::{CacheError, Database, PasswordStore};
+use loom_cache::{CacheError, Database, PasswordStore, PlaylistCoverStore};
 use loom_domain::{Credentials, Server, ServerUrl};
 use loom_subsonic::SubsonicClient;
 
 use super::track_source::SubsonicTrackSource;
 use super::{ConnectError, ServerConnector, Session};
 use crate::playback::Playback;
+use crate::playlist_covers::ServerPlaylistCovers;
 use crate::scrobble_backlog::ServerBacklog;
 
 pub struct SubsonicConnector {
     database: Arc<Mutex<Database>>,
     passwords: PasswordStore,
+    playlist_covers: Arc<PlaylistCoverStore>,
 }
 
 impl SubsonicConnector {
     #[must_use]
-    pub fn new(database: Arc<Mutex<Database>>, passwords: PasswordStore) -> Self {
+    pub fn new(
+        database: Arc<Mutex<Database>>,
+        passwords: PasswordStore,
+        playlist_covers: Arc<PlaylistCoverStore>,
+    ) -> Self {
         Self {
             database,
             passwords,
+            playlist_covers,
         }
     }
 
@@ -38,7 +45,9 @@ impl SubsonicConnector {
 
     fn session(&self, server: Server, client: SubsonicClient) -> Session {
         let backlog = ServerBacklog::new(Arc::clone(&self.database), server.id.clone());
-        session(server, client, backlog)
+        let covers =
+            ServerPlaylistCovers::new(Arc::clone(&self.playlist_covers), server.id.clone());
+        session(server, client, backlog, covers)
     }
 }
 
@@ -91,7 +100,12 @@ fn open_client(url: ServerUrl, credentials: Credentials) -> Result<SubsonicClien
     })
 }
 
-fn session(server: Server, client: SubsonicClient, backlog: ServerBacklog) -> Session {
+fn session(
+    server: Server,
+    client: SubsonicClient,
+    backlog: ServerBacklog,
+    playlist_covers: ServerPlaylistCovers,
+) -> Session {
     let client = Arc::new(client);
     let playback = Engine::spawn(
         DeviceOutput::open_default,
@@ -110,5 +124,6 @@ fn session(server: Server, client: SubsonicClient, backlog: ServerBacklog) -> Se
         library: client,
         playback,
         backlog: Arc::new(backlog),
+        playlist_covers: Arc::new(playlist_covers),
     }
 }

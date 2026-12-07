@@ -8,7 +8,7 @@ use gpui_kit::{AppContext, Context, Image};
 use loom_domain::CoverArtId;
 
 use crate::music_library::MusicLibrary;
-use format::image_from_bytes;
+pub(super) use format::image_from_bytes;
 
 const COVER_FETCH_SIZE: NonZeroU32 = NonZeroU32::new(400).unwrap();
 

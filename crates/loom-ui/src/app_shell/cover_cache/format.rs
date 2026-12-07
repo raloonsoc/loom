@@ -25,7 +25,7 @@ fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
     is_webp.then_some(ImageFormat::Webp)
 }
 
-pub(super) fn image_from_bytes(bytes: Vec<u8>) -> Option<Image> {
+pub(in crate::app_shell) fn image_from_bytes(bytes: Vec<u8>) -> Option<Image> {
     let format = image_format(&bytes)?;
 
     Some(Image::from_bytes(format, bytes))
