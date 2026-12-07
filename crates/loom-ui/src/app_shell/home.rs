@@ -1,7 +1,8 @@
+mod featured;
 mod greeting;
 mod recent;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use gpui_kit::{
@@ -10,7 +11,7 @@ use gpui_kit::{
     Subscription, Task, Window, div, px,
 };
 use jiff::ZonedDateTime;
-use loom_domain::{Album, HomeShelf};
+use loom_domain::{Album, HomeShelf, ServerId};
 use loom_subsonic::{Page as ListPage, SubsonicError};
 
 use super::action_menu::ActionMenu;
@@ -19,10 +20,12 @@ use super::album_tile::{AlbumSubtitle, OpenArtist, render_album_tiles, tile_widt
 use super::cover_cache::CoverCache;
 use super::library::LibraryContent;
 use super::page_section::render_section;
+use super::player_bar::PlayerBar;
 use super::sidebar::LibraryView;
 use super::{AppShell, Page, Screen};
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
+use featured::{FeaturedDay, featured_album, render_featured};
 use greeting::{DayPart, date_caption};
 
 const PAGE_ID: &str = "home-page";
@@ -32,6 +35,11 @@ const PAGE_PADDING: f32 = 40.0;
 const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const TITLE_SIZE: f32 = 32.0;
 const SECTION_GAP: f32 = 32.0;
+const FEATURED_SOURCES: [HomeShelf; 3] = [
+    HomeShelf::Starred,
+    HomeShelf::HighestRated,
+    HomeShelf::Random,
+];
 
 const fn heading(shelf: HomeShelf) -> &'static str {
     match shelf {
@@ -72,14 +80,23 @@ impl Today {
     }
 }
 
+pub(super) struct HomeServices {
+    pub(super) library: Arc<dyn MusicLibrary>,
+    pub(super) covers: Entity<CoverCache>,
+    pub(super) menu: Entity<ActionMenu>,
+    pub(super) player: Option<Entity<PlayerBar>>,
+    pub(super) server: ServerId,
+}
+
 pub(super) struct HomePage {
-    library: Arc<dyn MusicLibrary>,
-    covers: Entity<CoverCache>,
-    menu: Entity<ActionMenu>,
+    services: HomeServices,
     shelves: HashMap<HomeShelf, Vec<Album>>,
+    settled: HashSet<HomeShelf>,
+    featured: Option<Album>,
     today: Today,
     played_labels: Vec<Option<SharedString>>,
     loading: Vec<Task<()>>,
+    playing: Option<Task<()>>,
     _covers_changed: Subscription,
 }
 
@@ -88,21 +105,17 @@ impl EventEmitter<OpenAlbum> for HomePage {}
 impl EventEmitter<OpenArtist> for HomePage {}
 
 impl HomePage {
-    pub(super) fn new(
-        library: Arc<dyn MusicLibrary>,
-        covers: Entity<CoverCache>,
-        menu: Entity<ActionMenu>,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let covers_changed = cx.observe(&covers, |_, _, cx| cx.notify());
+    pub(super) fn new(services: HomeServices, cx: &mut Context<Self>) -> Self {
+        let covers_changed = cx.observe(&services.covers, |_, _, cx| cx.notify());
         Self {
-            library,
-            covers,
-            menu,
+            services,
             shelves: HashMap::new(),
+            settled: HashSet::new(),
+            featured: None,
             today: Today::now(),
             played_labels: Vec::new(),
             loading: Vec::new(),
+            playing: None,
             _covers_changed: covers_changed,
         }
     }
@@ -112,6 +125,7 @@ impl HomePage {
             return;
         };
         self.today = Today::now();
+        self.settled.clear();
         self.loading = HomeShelf::ALL
             .into_iter()
             .map(|kind| self.load_shelf(kind, page, cx))
@@ -123,7 +137,7 @@ impl HomePage {
     }
 
     fn load_shelf(&self, kind: HomeShelf, page: ListPage, cx: &mut Context<Self>) -> Task<()> {
-        let library = Arc::clone(&self.library);
+        let library = Arc::clone(&self.services.library);
         cx.spawn(async move |home, cx| {
             let result = cx
                 .background_spawn(async move { library.albums(&kind.into(), page) })
@@ -158,7 +172,59 @@ impl HomePage {
                 tracing::warn!(%error, ?kind, "could not load a home shelf");
             }
         }
+        self.settled.insert(kind);
+        if FEATURED_SOURCES
+            .iter()
+            .all(|source| self.settled.contains(source))
+        {
+            self.choose_featured();
+        }
         cx.notify();
+    }
+
+    fn choose_featured(&mut self) {
+        let albums_of = |kind| self.shelves.get(&kind).map_or(&[][..], Vec::as_slice);
+        let day = FeaturedDay {
+            today: self.today.now.date(),
+            now: self.today.now.timestamp(),
+            server: &self.services.server,
+        };
+        let favorites = albums_of(HomeShelf::Starred)
+            .iter()
+            .chain(albums_of(HomeShelf::HighestRated));
+        self.featured = featured_album(favorites, albums_of(HomeShelf::Random), &day).cloned();
+    }
+
+    fn play_featured(&mut self, shuffled: bool, cx: &mut Context<Self>) {
+        let (Some(album), Some(player)) = (&self.featured, &self.services.player) else {
+            return;
+        };
+        let (library, id) = (Arc::clone(&self.services.library), album.id.clone());
+        let player = player.downgrade();
+        self.playing = Some(cx.spawn(async move |_, cx| {
+            let tracks = match cx.background_spawn(async move { library.album(&id) }).await {
+                Ok(detail) => detail.tracks,
+                Err(error) => {
+                    tracing::warn!(%error, "could not load the featured album's tracks");
+                    return;
+                }
+            };
+            let outcome = player.update(cx, |player, cx| {
+                if shuffled {
+                    player.play_shuffled(tracks, cx);
+                } else {
+                    player.play(tracks, 0);
+                }
+            });
+            if outcome.is_err() {
+                tracing::debug!("the player closed before the featured album loaded");
+            }
+        }));
+    }
+
+    #[cfg(test)]
+    pub(super) fn featured(&self) -> Option<&Album> {
+        self.featured.as_ref()
     }
 
     #[cfg(test)]
@@ -170,7 +236,12 @@ impl HomePage {
         let recently_played = self.shelves.get(&HomeShelf::RecentlyPlayed).map(|albums| {
             render_section(
                 recent::HEADING,
-                recent::render_recently_played(albums, &self.played_labels, &self.covers, cx),
+                recent::render_recently_played(
+                    albums,
+                    &self.played_labels,
+                    &self.services.covers,
+                    cx,
+                ),
             )
         });
         let shelves = HomeShelf::ALL
@@ -182,15 +253,23 @@ impl HomePage {
                     tile_prefix(kind),
                     albums,
                     AlbumSubtitle::Artist,
-                    &self.covers,
-                    Some(&self.menu),
+                    &self.services.covers,
+                    Some(&self.services.menu),
                     width,
                     cx,
                 );
                 Some(render_section(heading(kind), tiles))
             })
             .collect::<Vec<_>>();
-        recently_played.into_iter().chain(shelves).collect()
+        let featured = self
+            .featured
+            .as_ref()
+            .map(|album| render_featured(album, &self.services.covers, cx));
+        featured
+            .into_iter()
+            .chain(recently_played)
+            .chain(shelves)
+            .collect()
     }
 }
 
@@ -236,6 +315,7 @@ mod tests {
 
     use gpui_kit as gpui;
     use gpui_kit::{Entity, TestAppContext};
+    use loom_audio::Command;
     use loom_domain::HomeShelf;
     use loom_subsonic::AlbumListType;
 
@@ -343,5 +423,38 @@ mod tests {
             Screen::Library { .. } | Screen::Connect(_) => None,
         });
         assert_eq!(album, Some(FIRST_ALBUM_TITLE.into()));
+    }
+
+    #[gpui::test]
+    fn features_a_favorite_and_plays_it_from_the_hero(cx: &mut TestAppContext) {
+        let connector = Arc::new(FakeConnector::default());
+        let opened = saved_server()
+            .ok()
+            .and_then(|server| open_shell(cx, Arc::clone(&connector), Some(server)).ok());
+        assert!(opened.is_some(), "the library opens");
+        let Some((window, shell)) = opened else {
+            return;
+        };
+        cx.run_until_parked();
+        assert!(click(cx, window, LibraryView::Home.entry_id()).is_some());
+
+        let featured = home_page(cx, &shell)
+            .and_then(|home| cx.read(|cx| home.read(cx).featured().map(|album| album.id.clone())));
+        assert!(featured.is_some(), "an album is featured");
+        assert!(click(cx, window, super::featured::FEATURED_PLAY_ID).is_some());
+
+        let played =
+            connector
+                .player
+                .commands()
+                .into_iter()
+                .rev()
+                .find_map(|command| match command {
+                    Command::Play(queue) => {
+                        queue.current().and_then(|track| track.album_id.clone())
+                    }
+                    _ => None,
+                });
+        assert_eq!(played, featured, "Play starts the featured album");
     }
 }
