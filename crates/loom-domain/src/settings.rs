@@ -5,6 +5,7 @@ use thiserror::Error;
 
 use crate::accent::AccentColor;
 use crate::queue::{RepeatMode, ShuffleMode};
+use crate::stream_quality::StreamQuality;
 use crate::volume::Volume;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -93,6 +94,7 @@ pub struct Settings {
     pub motion: MotionPreference,
     pub album_sort: AlbumSort,
     pub album_layout: AlbumLayout,
+    pub stream_quality: StreamQuality,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -269,5 +271,6 @@ mod tests {
         assert_eq!(settings.motion, MotionPreference::System);
         assert_eq!(settings.album_sort, AlbumSort::Title);
         assert_eq!(settings.album_layout, AlbumLayout::Grid);
+        assert_eq!(settings.stream_quality, StreamQuality::Original);
     }
 }
