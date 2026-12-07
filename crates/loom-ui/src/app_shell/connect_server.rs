@@ -3,12 +3,13 @@ use std::sync::Arc;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    SharedString, Styled, Subscription, Window, div, px, svg,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, SharedString, Styled, Subscription, Window, div, px, svg,
 };
-use loom_domain::{Credentials, ServerUrl};
+use loom_domain::{CredentialKind, Credentials, ServerUrl};
 use thiserror::Error;
 
+use super::settings::controls::{Choice, segmented};
 use super::{AppShell, Screen};
 use crate::assets::IconName;
 use crate::server_connector::{ConnectError, Session};
@@ -21,12 +22,19 @@ const URL_LABEL: &str = "Server URL";
 const URL_PLACEHOLDER: &str = "https://music.example.com";
 const USERNAME_LABEL: &str = "Username";
 const PASSWORD_LABEL: &str = "Password";
+const API_KEY_LABEL: &str = "API key";
+const METHOD_LABEL: &str = "Sign in with";
+const PASSWORD_METHOD_LABEL: &str = "Password";
+const API_KEY_METHOD_LABEL: &str = "API key";
 const SUBMIT_LABEL: &str = "Connect";
 const CONNECTING_LABEL: &str = "Connecting…";
 
 pub(super) const URL_INPUT_ID: &str = "connect-url";
 pub(super) const USERNAME_INPUT_ID: &str = "connect-username";
 pub(super) const PASSWORD_INPUT_ID: &str = "connect-password";
+pub(super) const API_KEY_INPUT_ID: &str = "connect-api-key";
+pub(super) const PASSWORD_METHOD_ID: &str = "connect-method-password";
+pub(super) const API_KEY_METHOD_ID: &str = "connect-method-api-key";
 pub(super) const SUBMIT_BUTTON_ID: &str = "connect-submit";
 const ERROR_ID: &str = "connect-error";
 
@@ -59,12 +67,14 @@ impl ConnectFailure {
         match self {
             Self::InvalidUrl => "Check the server address",
             Self::Connection(ConnectError::WrongCredentials) => "Wrong username or password",
+            Self::Connection(ConnectError::InvalidApiKey) => "Invalid API key",
+            Self::Connection(ConnectError::UnsupportedSignIn) => "Sign-in method not supported",
             Self::Connection(ConnectError::Unreachable) => "Can't reach the server",
             Self::Connection(ConnectError::NotSubsonic) => "Not a Subsonic server",
             Self::Connection(ConnectError::Incompatible) => "Incompatible server",
             Self::Connection(ConnectError::Rejected) => "The server refused to connect",
             Self::Connection(ConnectError::NotSaved) => "Couldn't save the server",
-            Self::Connection(ConnectError::PasswordMissing) => "Password not found",
+            Self::Connection(ConnectError::PasswordMissing) => "Saved sign-in not found",
         }
     }
 }
@@ -80,6 +90,8 @@ pub(super) struct ConnectForm {
     url: Entity<InputState>,
     username: Entity<InputState>,
     password: Entity<InputState>,
+    api_key: Entity<InputState>,
+    pub(super) credential_kind: CredentialKind,
     pub(super) status: ConnectStatus,
     _subscriptions: Vec<Subscription>,
 }
@@ -89,7 +101,8 @@ impl ConnectForm {
         let url = cx.new(|cx| InputState::new(window, cx).placeholder(URL_PLACEHOLDER));
         let username = cx.new(|cx| InputState::new(window, cx));
         let password = cx.new(|cx| InputState::new(window, cx).masked(true));
-        let subscriptions = [&url, &username, &password]
+        let api_key = cx.new(|cx| InputState::new(window, cx).masked(true));
+        let subscriptions = [&url, &username, &password, &api_key]
             .into_iter()
             .map(|input| cx.subscribe_in(input, window, AppShell::on_connect_input_event))
             .collect();
@@ -98,6 +111,8 @@ impl ConnectForm {
             url,
             username,
             password,
+            api_key,
+            credential_kind: CredentialKind::Password,
             status: ConnectStatus::Idle,
             _subscriptions: subscriptions,
         }
@@ -106,10 +121,13 @@ impl ConnectForm {
     fn request(&self, cx: &Context<AppShell>) -> Result<(ServerUrl, Credentials), ConnectFailure> {
         let url = ServerUrl::try_from(self.url.read(cx).value().as_ref())
             .map_err(|_| ConnectFailure::InvalidUrl)?;
-        let credentials = Credentials::new(
-            self.username.read(cx).value().as_ref(),
-            self.password.read(cx).value().as_ref(),
-        );
+        let credentials = match self.credential_kind {
+            CredentialKind::Password => Credentials::new(
+                self.username.read(cx).value().as_ref(),
+                self.password.read(cx).value().as_ref(),
+            ),
+            CredentialKind::ApiKey => Credentials::api_key(self.api_key.read(cx).value().as_ref()),
+        };
 
         Ok((url, credentials))
     }
@@ -126,6 +144,22 @@ impl AppShell {
         if matches!(event, InputEvent::PressEnter { .. }) {
             self.submit_connect(window, cx);
         }
+    }
+
+    fn select_credential_kind(
+        &mut self,
+        kind: CredentialKind,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Screen::Connect(form) = &mut self.screen else {
+            return;
+        };
+        if form.status == ConnectStatus::Connecting {
+            return;
+        }
+        form.credential_kind = kind;
+        cx.notify();
     }
 
     pub(super) fn submit_connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -213,18 +247,8 @@ impl AppShell {
                                 &form.url,
                                 connecting,
                             ))
-                            .child(Self::render_field(
-                                USERNAME_LABEL,
-                                USERNAME_INPUT_ID,
-                                &form.username,
-                                connecting,
-                            ))
-                            .child(Self::render_field(
-                                PASSWORD_LABEL,
-                                PASSWORD_INPUT_ID,
-                                &form.password,
-                                connecting,
-                            )),
+                            .child(Self::render_credential_kind(form, cx))
+                            .children(Self::render_credential_fields(form, connecting)),
                     )
                     .children(match form.status {
                         ConnectStatus::Failed(failure) => Some(Self::render_failure(failure, cx)),
@@ -245,6 +269,61 @@ impl AppShell {
                             })),
                     ),
             )
+    }
+
+    fn render_credential_kind(form: &ConnectForm, cx: &Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .text_size(px(LABEL_SIZE))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(METHOD_LABEL),
+            )
+            .child(segmented(
+                [
+                    Choice {
+                        value: CredentialKind::Password,
+                        id: PASSWORD_METHOD_ID,
+                        label: PASSWORD_METHOD_LABEL,
+                    },
+                    Choice {
+                        value: CredentialKind::ApiKey,
+                        id: API_KEY_METHOD_ID,
+                        label: API_KEY_METHOD_LABEL,
+                    },
+                ],
+                form.credential_kind,
+                Self::select_credential_kind,
+                cx,
+            ))
+    }
+
+    fn render_credential_fields(form: &ConnectForm, connecting: bool) -> Vec<AnyElement> {
+        match form.credential_kind {
+            CredentialKind::Password => vec![
+                Self::render_field(
+                    USERNAME_LABEL,
+                    USERNAME_INPUT_ID,
+                    &form.username,
+                    connecting,
+                )
+                .into_any_element(),
+                Self::render_field(
+                    PASSWORD_LABEL,
+                    PASSWORD_INPUT_ID,
+                    &form.password,
+                    connecting,
+                )
+                .into_any_element(),
+            ],
+            CredentialKind::ApiKey => vec![
+                Self::render_field(API_KEY_LABEL, API_KEY_INPUT_ID, &form.api_key, connecting)
+                    .into_any_element(),
+            ],
+        }
     }
 
     fn render_connect_header(cx: &App) -> impl IntoElement {
@@ -353,9 +432,11 @@ mod tests {
     use loom_domain::Server;
 
     use super::*;
+    use loom_domain::CredentialKind;
+
     use crate::app_shell::test_support::{
-        FakeConnector, PASSWORD, UNREACHABLE_URL, USERNAME, VALID_URL, WRONG_PASSWORD, open_shell,
-        saved_server,
+        API_KEY, FakeConnector, PASSWORD, UNREACHABLE_URL, USERNAME, VALID_URL, WRONG_API_KEY,
+        WRONG_PASSWORD, open_shell, saved_server,
     };
 
     const MALFORMED_URL: &str = "music.example.com";
@@ -375,6 +456,26 @@ mod tests {
                 window.click(id, cx);
                 window.input(value, cx);
             }
+            window.click(SUBMIT_BUTTON_ID, cx);
+        })?;
+        cx.run_until_parked();
+        Ok(())
+    }
+
+    fn submit_api_key_form(
+        cx: &mut TestAppContext,
+        window: AnyWindowHandle,
+        api_key: &str,
+    ) -> gpui_kit::Result<()> {
+        cx.update_window(window, |_, window, cx| {
+            window.click(URL_INPUT_ID, cx);
+            window.input(VALID_URL, cx);
+            window.click(API_KEY_METHOD_ID, cx);
+        })?;
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.click(API_KEY_INPUT_ID, cx);
+            window.input(api_key, cx);
             window.click(SUBMIT_BUTTON_ID, cx);
         })?;
         cx.run_until_parked();
@@ -407,6 +508,41 @@ mod tests {
             status(&shell, cx),
             Some(ConnectStatus::Failed(ConnectFailure::Connection(
                 ConnectError::WrongCredentials
+            )))
+        );
+    }
+
+    #[gpui::test]
+    fn opens_the_library_with_an_api_key(cx: &mut TestAppContext) {
+        let opened = open_shell(cx, Arc::default(), None);
+        assert!(opened.is_ok(), "the app shell opens");
+        let Ok((window, shell)) = opened else { return };
+
+        assert!(submit_api_key_form(cx, window, API_KEY).is_ok());
+
+        let server = library_server(&shell, cx);
+        assert_eq!(
+            server.as_ref().map(|server| server.credential_kind),
+            Some(CredentialKind::ApiKey)
+        );
+        assert_eq!(
+            server.map(|server| server.username),
+            Some(USERNAME.to_owned())
+        );
+    }
+
+    #[gpui::test]
+    fn shows_an_api_key_error_for_a_rejected_key(cx: &mut TestAppContext) {
+        let opened = open_shell(cx, Arc::default(), None);
+        assert!(opened.is_ok(), "the app shell opens");
+        let Ok((window, shell)) = opened else { return };
+
+        assert!(submit_api_key_form(cx, window, WRONG_API_KEY).is_ok());
+
+        assert_eq!(
+            status(&shell, cx),
+            Some(ConnectStatus::Failed(ConnectFailure::Connection(
+                ConnectError::InvalidApiKey
             )))
         );
     }

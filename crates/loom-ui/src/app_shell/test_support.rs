@@ -14,9 +14,9 @@ use loom_audio::{Command, EngineError};
 use loom_cache::{CacheError, CoverArtStore, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
     Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, CoverArtId,
-    Credentials, Favorite, Genre, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist,
-    PlaylistDetail, PlaylistId, PlaylistVisibility, Rating, ReplayGain, SavedQueue, SearchQuery,
-    Server, ServerId, ServerUrl, Settings, Submission, Track, TrackFormat, TrackId,
+    CredentialKind, Credentials, Favorite, Genre, LibraryItems, Lyrics, NowPlaying, PlaybackEvent,
+    Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility, Rating, ReplayGain, SavedQueue,
+    SearchQuery, Server, ServerId, ServerUrl, Settings, Submission, Track, TrackFormat, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -42,6 +42,8 @@ pub(super) const UNREACHABLE_URL: &str = "https://offline.example.com";
 pub(super) const USERNAME: &str = "alice";
 pub(super) const PASSWORD: &str = "correct horse";
 pub(super) const WRONG_PASSWORD: &str = "wrong horse";
+pub(super) const API_KEY: &str = "nd-9f8e7d6c5b4a";
+pub(super) const WRONG_API_KEY: &str = "nd-revoked";
 pub(super) const SERVER_ID: &str = "server-1";
 const DEFAULT_ALBUM_COUNT: usize = 3;
 pub(super) const ALBUM_GENRES: [&str; 3] = ["Folk", "Jazz", "Rock"];
@@ -1011,17 +1013,21 @@ impl ServerConnector for FakeConnector {
         if url.as_str() != VALID_URL {
             return Err(ConnectError::Unreachable);
         }
-        let Credentials::Password { username, password } = credentials else {
-            return Err(ConnectError::WrongCredentials);
+        let credential_kind = CredentialKind::from(&credentials);
+        let username = match credentials {
+            Credentials::Password { username, password } if password.expose() == PASSWORD => {
+                username
+            }
+            Credentials::Password { .. } => return Err(ConnectError::WrongCredentials),
+            Credentials::ApiKey(key) if key.expose() == API_KEY => USERNAME.to_owned(),
+            Credentials::ApiKey(_) => return Err(ConnectError::InvalidApiKey),
         };
-        if password.expose() != PASSWORD {
-            return Err(ConnectError::WrongCredentials);
-        }
 
         Ok(self.session(Server {
             id: ServerId::try_from(SERVER_ID).map_err(|_| ConnectError::NotSaved)?,
             url,
             username,
+            credential_kind,
         }))
     }
 
@@ -1072,6 +1078,7 @@ pub(super) fn saved_server() -> Result<Server, Box<dyn Error>> {
         id: ServerId::try_from(SERVER_ID)?,
         url: ServerUrl::try_from(VALID_URL)?,
         username: USERNAME.to_owned(),
+        credential_kind: CredentialKind::Password,
     })
 }
 

@@ -47,6 +47,10 @@ pub trait ServerConnector: Send + Sync {
 pub enum ConnectError {
     #[error("The server rejected these credentials. Check them and try again.")]
     WrongCredentials,
+    #[error("The server rejected this API key. Check it or create a new one on the server.")]
+    InvalidApiKey,
+    #[error("The server doesn't accept this sign-in method. Try a password or an API key instead.")]
+    UnsupportedSignIn,
     #[error("The server didn't answer. Check the address and your connection.")]
     Unreachable,
     #[error("This address doesn't look like a Subsonic server.")]
@@ -57,7 +61,7 @@ pub enum ConnectError {
     Rejected,
     #[error("Connected, but the server could not be saved on this device.")]
     NotSaved,
-    #[error("The saved password for this server is missing. Connect to it again.")]
+    #[error("The saved password or API key for this server is missing. Connect to it again.")]
     PasswordMissing,
 }
 
@@ -77,12 +81,10 @@ impl From<SubsonicError> for ConnectError {
 impl From<ErrorCode> for ConnectError {
     fn from(code: ErrorCode) -> Self {
         match code {
-            ErrorCode::WrongCredentials | ErrorCode::InvalidApiKey | ErrorCode::NotAuthorized => {
-                Self::WrongCredentials
-            }
-            ErrorCode::ClientMustUpgrade
-            | ErrorCode::ServerMustUpgrade
-            | ErrorCode::AuthenticationMechanismNotSupported => Self::Incompatible,
+            ErrorCode::WrongCredentials | ErrorCode::NotAuthorized => Self::WrongCredentials,
+            ErrorCode::InvalidApiKey => Self::InvalidApiKey,
+            ErrorCode::AuthenticationMechanismNotSupported => Self::UnsupportedSignIn,
+            ErrorCode::ClientMustUpgrade | ErrorCode::ServerMustUpgrade => Self::Incompatible,
             ErrorCode::Generic
             | ErrorCode::MissingParameter
             | ErrorCode::TokenAuthenticationNotSupported
@@ -162,6 +164,22 @@ mod tests {
                 NOT_FOUND_STATUS
             ))),
             ConnectError::NotSubsonic
+        );
+    }
+
+    #[test]
+    fn classifies_a_rejected_api_key_as_an_invalid_api_key() {
+        assert_eq!(
+            ConnectError::from(server_error(ErrorCode::InvalidApiKey)),
+            ConnectError::InvalidApiKey
+        );
+    }
+
+    #[test]
+    fn classifies_an_unsupported_authentication_mechanism_as_an_unsupported_sign_in() {
+        assert_eq!(
+            ConnectError::from(server_error(ErrorCode::AuthenticationMechanismNotSupported)),
+            ConnectError::UnsupportedSignIn
         );
     }
 

@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use loom_audio::{Codecs, DeviceOutput, Engine};
 use loom_cache::{CacheError, Database, PasswordStore, PlaylistCoverStore};
-use loom_domain::{Credentials, Server, ServerUrl};
+use loom_domain::{CredentialKind, Credentials, Server, ServerUrl};
 use loom_subsonic::SubsonicClient;
 
 use super::track_source::SubsonicTrackSource;
@@ -38,7 +38,7 @@ impl SubsonicConnector {
         credentials: &Credentials,
     ) -> Result<Server, CacheError> {
         let database = self.database.lock().unwrap_or_else(PoisonError::into_inner);
-        let server = database.add_server(url, username)?;
+        let server = database.add_server(url, username, CredentialKind::from(credentials))?;
 
         if let Err(error) = self.passwords.save(&server.id, credentials) {
             database.remove_server(&server.id)?;

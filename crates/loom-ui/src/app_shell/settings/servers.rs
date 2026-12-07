@@ -2,7 +2,7 @@ use gpui_kit::{
     AnyElement, App, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
     Rgba, StatefulInteractiveElement, Styled, TestSupportExt, div, px, svg,
 };
-use loom_domain::Server;
+use loom_domain::{CredentialKind, Server};
 
 use super::controls::badge;
 use crate::app_shell::AppShell;
@@ -17,6 +17,7 @@ const USER_COLUMN: &str = "User";
 const AUTH_COLUMN: &str = "Auth";
 const STATUS_COLUMN: &str = "Status";
 const TOKEN_AUTH: &str = "TOKEN";
+const API_KEY_AUTH: &str = "API KEY";
 
 const TABLE_RADIUS: f32 = 12.0;
 const HEADER_HEIGHT: f32 = 36.0;
@@ -140,7 +141,12 @@ impl AppShell {
                             .truncate()
                             .child(server.username.clone()),
                     )
-                    .child(div().w(px(AUTH_WIDTH)).flex().child(badge(TOKEN_AUTH, cx)))
+                    .child(
+                        div()
+                            .w(px(AUTH_WIDTH))
+                            .flex()
+                            .child(badge(auth_label(server.credential_kind), cx)),
+                    )
                     .child(
                         div()
                             .w(px(STATUS_WIDTH))
@@ -171,6 +177,13 @@ impl AppShell {
             .on_click(cx.listener(|shell, _, window, cx| shell.sign_out(window, cx)))
             .child(SIGN_OUT_LABEL)
             .into_any_element()
+    }
+}
+
+const fn auth_label(kind: CredentialKind) -> &'static str {
+    match kind {
+        CredentialKind::Password => TOKEN_AUTH,
+        CredentialKind::ApiKey => API_KEY_AUTH,
     }
 }
 

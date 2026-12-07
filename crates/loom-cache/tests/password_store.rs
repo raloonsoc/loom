@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use loom_cache::PasswordStore;
-use loom_domain::{Credentials, Server, ServerId, ServerUrl};
+use loom_domain::{CredentialKind, Credentials, Server, ServerId, ServerUrl};
 
 const URL: &str = "https://music.example.com";
 const USERNAME: &str = "loom-keyring-test";
@@ -37,6 +37,7 @@ fn round_trips_through_the_real_os_keyring() -> Result<(), Box<dyn Error>> {
         id,
         url: ServerUrl::try_from(URL)?,
         username: USERNAME.to_owned(),
+        credential_kind: CredentialKind::Password,
     };
     let directory = TemporaryDirectory::new(&name);
     let store = PasswordStore::new(directory.path.clone());

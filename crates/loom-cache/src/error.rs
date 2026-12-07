@@ -1,6 +1,8 @@
 use std::num::TryFromIntError;
 
-use loom_domain::{IdError, InvalidLoudness, ServerUrlError, UnknownSetting, VolumeError};
+use loom_domain::{
+    IdError, InvalidLoudness, ServerUrlError, UnknownCredentialKind, UnknownSetting, VolumeError,
+};
 use thiserror::Error;
 
 use crate::password_store::CredentialStoreError;
@@ -25,6 +27,8 @@ pub enum InvalidRow {
     Identifier(#[from] IdError),
     #[error("stored server URL is invalid")]
     ServerUrl(#[from] ServerUrlError),
+    #[error("stored credential kind is invalid")]
+    CredentialKind(#[from] UnknownCredentialKind),
     #[error("stored setting is invalid")]
     Setting(#[from] UnknownSetting),
     #[error("stored volume is invalid")]
