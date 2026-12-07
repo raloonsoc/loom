@@ -1,4 +1,5 @@
 mod actions;
+mod layout;
 mod lyrics;
 
 use std::sync::Arc;

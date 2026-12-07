@@ -36,6 +36,7 @@ const LYRICS_HEADING: &str = "In lyrics";
 const PALETTE_PRIORITY: usize = 2;
 const PALETTE_WIDTH: f32 = 640.0;
 const PALETTE_TOP: f32 = 96.0;
+const PALETTE_MARGIN: f32 = 16.0;
 const PALETTE_RADIUS: f32 = 16.0;
 const PALETTE_PADDING: f32 = 8.0;
 const RESULTS_MAX_HEIGHT: f32 = 440.0;
@@ -121,7 +122,9 @@ impl Render for CommandPalette {
                 .test_support()
                 .key_context(COMMAND_PALETTE_CONTEXT)
                 .occlude()
-                .w(px(PALETTE_WIDTH))
+                .w_full()
+                .max_w(px(PALETTE_WIDTH))
+                .max_h_full()
                 .p(px(PALETTE_PADDING))
                 .flex()
                 .flex_col()
@@ -171,6 +174,8 @@ impl Render for CommandPalette {
             div()
                 .id(RESULTS_ID)
                 .max_h(px(RESULTS_MAX_HEIGHT))
+                .min_h(px(0.0))
+                .flex_shrink_1()
                 .overflow_y_scroll()
                 .track_scroll(&self.scroll)
                 .flex()
@@ -187,7 +192,10 @@ impl Render for CommandPalette {
                 .size_full()
                 .flex()
                 .justify_center()
+                .items_start()
                 .pt(px(PALETTE_TOP))
+                .px(px(PALETTE_MARGIN))
+                .pb(px(PALETTE_MARGIN))
                 .child(panel),
         )
         .with_priority(PALETTE_PRIORITY)
