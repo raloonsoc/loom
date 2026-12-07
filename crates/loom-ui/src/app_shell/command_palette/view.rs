@@ -9,6 +9,7 @@ use super::actions::PaletteAction;
 use super::entries::{Line, Section, lines};
 use super::rows::{RowPlace, row};
 use super::{CommandPalette, Results};
+use crate::app_shell::entrance::entrance;
 use crate::app_shell::glass::glass_surface;
 use crate::assets::IconName;
 use crate::keymap::{
@@ -21,6 +22,7 @@ use crate::theme::palette;
 pub(in crate::app_shell) const PALETTE_ID: &str = "command-palette";
 pub(in crate::app_shell) const INPUT_ID: &str = "command-palette-input";
 const RESULTS_ID: &str = "command-palette-results";
+const PALETTE_ENTRANCE_ID: &str = "command-palette-entrance";
 const INPUT_LABEL: &str = "Search music";
 
 const HINT: &str = "Find songs, albums, and artists on your server.";
@@ -184,21 +186,20 @@ impl Render for CommandPalette {
         )
         .children(self.render_actions(cx))
         .child(self.render_footer(cx));
-        deferred(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .flex()
-                .justify_center()
-                .items_start()
-                .pt(px(PALETTE_TOP))
-                .px(px(PALETTE_MARGIN))
-                .pb(px(PALETTE_MARGIN))
-                .child(panel),
-        )
-        .with_priority(PALETTE_PRIORITY)
-        .into_any_element()
+        let frame = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .flex()
+            .justify_center()
+            .items_start()
+            .pt(px(PALETTE_TOP))
+            .px(px(PALETTE_MARGIN))
+            .pb(px(PALETTE_MARGIN))
+            .child(panel);
+        deferred(entrance(PALETTE_ENTRANCE_ID, frame, Styled::top, cx))
+            .with_priority(PALETTE_PRIORITY)
+            .into_any_element()
     }
 }
