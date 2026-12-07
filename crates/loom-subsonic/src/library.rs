@@ -1,6 +1,7 @@
 mod album;
 mod album_list;
 mod artists;
+mod genres;
 mod lyrics;
 mod play_queue;
 mod playlists;
@@ -10,6 +11,7 @@ mod starred;
 pub(crate) use album::{AlbumDetailPayload, SongPayload};
 pub(crate) use album_list::{AlbumHeader, AlbumListPayload};
 pub(crate) use artists::{ArtistDetailPayload, ArtistPayload, ArtistsPayload};
+pub(crate) use genres::GenresPayload;
 pub(crate) use lyrics::{ClassicLyricsPayload, LyricsListPayload};
 pub(crate) use play_queue::{PlayQueueByIndexPayload, PlayQueuePayload};
 pub(crate) use playlists::{CreatedPlaylistPayload, PlaylistDetailPayload, PlaylistsPayload};

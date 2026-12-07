@@ -1,14 +1,17 @@
-use loom_domain::{Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId};
+use loom_domain::{Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, Genre};
 
 use super::SubsonicClient;
 use crate::SubsonicError;
 use crate::album_query::{AlbumListType, Page};
-use crate::library::{AlbumDetailPayload, AlbumListPayload, ArtistDetailPayload, ArtistsPayload};
+use crate::library::{
+    AlbumDetailPayload, AlbumListPayload, ArtistDetailPayload, ArtistsPayload, GenresPayload,
+};
 
 const ARTISTS_ENDPOINT: &str = "getArtists";
 const ARTIST_ENDPOINT: &str = "getArtist";
 const ALBUM_LIST_ENDPOINT: &str = "getAlbumList2";
 const ALBUM_ENDPOINT: &str = "getAlbum";
+const GENRES_ENDPOINT: &str = "getGenres";
 const LIST_TYPE_PARAM: &str = "type";
 const SIZE_PARAM: &str = "size";
 const OFFSET_PARAM: &str = "offset";
@@ -41,16 +44,20 @@ impl SubsonicClient {
     /// invalid identifier.
     pub fn album_list(
         &self,
-        list_type: AlbumListType,
+        list_type: &AlbumListType,
         page: Page,
     ) -> Result<Vec<Album>, SubsonicError> {
         let size = page.size.to_string();
         let offset = page.offset.to_string();
+        let filters = list_type.filter_parameters();
         let parameters = [
             (LIST_TYPE_PARAM, list_type.wire_name()),
             (SIZE_PARAM, size.as_str()),
             (OFFSET_PARAM, offset.as_str()),
-        ];
+        ]
+        .into_iter()
+        .chain(filters.iter().map(|(name, value)| (*name, value.as_ref())))
+        .collect::<Vec<_>>();
 
         self.get::<AlbumListPayload>(ALBUM_LIST_ENDPOINT, &parameters)?
             .into_albums()
@@ -65,5 +72,14 @@ impl SubsonicClient {
 
         self.get::<AlbumDetailPayload>(ALBUM_ENDPOINT, &parameters)?
             .into_detail()
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the request fails.
+    pub fn genres(&self) -> Result<Vec<Genre>, SubsonicError> {
+        Ok(self
+            .get::<GenresPayload>(GENRES_ENDPOINT, &[])?
+            .into_genres())
     }
 }

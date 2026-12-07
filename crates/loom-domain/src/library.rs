@@ -30,6 +30,13 @@ pub struct Artist {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Genre {
+    pub name: String,
+    pub album_count: Option<u32>,
+    pub track_count: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Album {
     pub id: AlbumId,
     pub name: String,
