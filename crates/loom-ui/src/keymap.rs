@@ -13,6 +13,8 @@ actions!(
         CloseCommandPalette,
         NextPaletteFilter,
         PreviousPaletteFilter,
+        SelectNextResult,
+        SelectPreviousResult,
         RefreshLibrary,
         CloseWindow,
         MenuUp,
@@ -42,6 +44,9 @@ pub(crate) const COMMAND_PALETTE_CONTEXT: &str = "CommandPalette";
 pub(crate) const CLOSE_PALETTE_KEYS: &str = "escape";
 pub(crate) const NEXT_FILTER_KEYS: &str = "tab";
 pub(crate) const PREVIOUS_FILTER_KEYS: &str = "shift-tab";
+const PALETTE_INPUT_CONTEXT: &str = "CommandPalette > Input";
+pub(crate) const NEXT_RESULT_KEYS: &str = "down";
+pub(crate) const PREVIOUS_RESULT_KEYS: &str = "up";
 pub(crate) const ACTION_MENU_CONTEXT: &str = "ActionMenu";
 const MENU_UP_KEYS: &str = "up";
 const MENU_DOWN_KEYS: &str = "down";
@@ -137,8 +142,9 @@ pub(crate) fn shortcut_label(keys: &str, cx: &App) -> String {
 pub fn bind_keys(cx: &mut App) -> gpui_kit::Result<()> {
     let context = Rc::new(KeyBindingContextPredicate::parse(APP_SHELL_CONTEXT)?);
     let palette = Rc::new(KeyBindingContextPredicate::parse(COMMAND_PALETTE_CONTEXT)?);
+    let palette_input = Rc::new(KeyBindingContextPredicate::parse(PALETTE_INPUT_CONTEXT)?);
     let menu = Rc::new(KeyBindingContextPredicate::parse(ACTION_MENU_CONTEXT)?);
-    let actions: [(&str, Box<dyn Action>, &Rc<KeyBindingContextPredicate>); 23] = [
+    let actions: [(&str, Box<dyn Action>, &Rc<KeyBindingContextPredicate>); 25] = [
         (SHOW_ALBUMS_KEYS, Box::new(ShowAlbums), &context),
         (SHOW_ARTISTS_KEYS, Box::new(ShowArtists), &context),
         (OPEN_SETTINGS_KEYS, Box::new(OpenSettings), &context),
@@ -155,6 +161,12 @@ pub fn bind_keys(cx: &mut App) -> gpui_kit::Result<()> {
             PREVIOUS_FILTER_KEYS,
             Box::new(PreviousPaletteFilter),
             &palette,
+        ),
+        (NEXT_RESULT_KEYS, Box::new(SelectNextResult), &palette_input),
+        (
+            PREVIOUS_RESULT_KEYS,
+            Box::new(SelectPreviousResult),
+            &palette_input,
         ),
         (MENU_UP_KEYS, Box::new(MenuUp), &menu),
         (MENU_DOWN_KEYS, Box::new(MenuDown), &menu),

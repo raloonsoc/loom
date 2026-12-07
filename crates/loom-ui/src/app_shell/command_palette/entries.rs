@@ -113,6 +113,42 @@ pub(super) fn entries(ranked: &RankedResults, filter: Filter) -> Vec<Entry> {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Section {
+    Top,
+    Kind(ResultKind),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Line {
+    Heading(Section),
+    Row {
+        entry: Entry,
+        top: bool,
+        position: usize,
+    },
+}
+
+pub(super) fn lines(ranked: &RankedResults, filter: Filter) -> Vec<Line> {
+    let mut lines = Vec::new();
+    let mut section = None;
+    for (position, entry) in entries(ranked, filter).into_iter().enumerate() {
+        let top = position == 0 && filter == Filter::All && ranked.top.is_some();
+        if top {
+            lines.push(Line::Heading(Section::Top));
+        } else if section != Some(entry.kind()) {
+            section = Some(entry.kind());
+            lines.push(Line::Heading(Section::Kind(entry.kind())));
+        }
+        lines.push(Line::Row {
+            entry,
+            top,
+            position,
+        });
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use loom_domain::SearchQuery;
@@ -176,5 +212,33 @@ mod tests {
         }
         assert_eq!(Filter::All.next(), Filter::Songs);
         assert_eq!(Filter::All.previous(), Filter::Artists);
+    }
+
+    #[test]
+    fn the_top_result_gets_its_own_heading_before_the_sections() {
+        let items = FakeLibrary::search_results();
+        let query = SearchQuery::try_from("track 2");
+        assert!(items.is_ok() && query.is_ok(), "the fixtures are valid");
+        let (Ok(items), Ok(query)) = (items, query) else {
+            return;
+        };
+        let ranked = RankedResults::new(items, &query);
+
+        let listed = lines(&ranked, Filter::All);
+
+        assert_eq!(
+            listed.get(..3),
+            Some(
+                &[
+                    Line::Heading(Section::Top),
+                    Line::Row {
+                        entry: Entry::Song(0),
+                        top: true,
+                        position: 0,
+                    },
+                    Line::Heading(Section::Kind(ResultKind::Song)),
+                ][..]
+            )
+        );
     }
 }

@@ -1,3 +1,4 @@
+use std::num::NonZeroU64;
 use std::ops::Not;
 use std::time::Duration;
 
@@ -79,6 +80,9 @@ pub struct AlbumDetail {
     pub album: Album,
     pub tracks: Vec<Track>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TrackCount(pub NonZeroU64);
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LibraryItems {

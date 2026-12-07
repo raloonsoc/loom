@@ -1,10 +1,11 @@
-use loom_domain::{Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, Genre};
+use loom_domain::{Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, Genre, TrackCount};
 
 use super::SubsonicClient;
 use crate::SubsonicError;
 use crate::album_query::{AlbumListType, Page};
 use crate::library::{
     AlbumDetailPayload, AlbumListPayload, ArtistDetailPayload, ArtistsPayload, GenresPayload,
+    ScanStatusPayload,
 };
 
 const ARTISTS_ENDPOINT: &str = "getArtists";
@@ -12,6 +13,7 @@ const ARTIST_ENDPOINT: &str = "getArtist";
 const ALBUM_LIST_ENDPOINT: &str = "getAlbumList2";
 const ALBUM_ENDPOINT: &str = "getAlbum";
 const GENRES_ENDPOINT: &str = "getGenres";
+const SCAN_STATUS_ENDPOINT: &str = "getScanStatus";
 const LIST_TYPE_PARAM: &str = "type";
 const SIZE_PARAM: &str = "size";
 const OFFSET_PARAM: &str = "offset";
@@ -81,5 +83,15 @@ impl SubsonicClient {
         Ok(self
             .call::<GenresPayload>(GENRES_ENDPOINT, &[])?
             .into_genres())
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the request fails, including on servers
+    /// that do not implement `getScanStatus`.
+    pub fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {
+        Ok(self
+            .call::<ScanStatusPayload>(SCAN_STATUS_ENDPOINT, &[])?
+            .into_track_count())
     }
 }

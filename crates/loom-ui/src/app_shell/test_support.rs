@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::error::Error;
-use std::num::NonZeroU32;
+use std::num::{NonZeroU32, NonZeroU64};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
@@ -17,8 +17,8 @@ use loom_domain::{
     ArtistInfo, CoverArtId, CredentialKind, Credentials, CreditedArtist, DiscTitle, ExplicitStatus,
     Favorite, Genre, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist, PlaylistDetail,
     PlaylistId, PlaylistVisibility, Rating, ReleaseDate, ReleaseType, ReplayGain, SavedQueue,
-    SearchQuery, Server, ServerId, ServerUrl, Settings, StartView, Submission, Track, TrackFormat,
-    TrackId,
+    SearchQuery, Server, ServerId, ServerUrl, Settings, StartView, Submission, Track, TrackCount,
+    TrackFormat, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -49,6 +49,8 @@ pub(super) const WRONG_API_KEY: &str = "nd-revoked";
 pub(super) const SERVER_ID: &str = "server-1";
 const DEFAULT_ALBUM_COUNT: usize = 3;
 const HTTP_SERVER_ERROR: u16 = 500;
+const HTTP_NOT_FOUND: u16 = 404;
+pub(super) const LIBRARY_TRACKS: u64 = 12_482;
 pub(super) const DUET_PARTNER: &str = "Duet Partner";
 pub(super) const REISSUE_DISC_TITLES: [&str; 2] = ["The Album", "Demos"];
 pub(super) const REISSUE_ORIGINAL_YEAR: u16 = 1950;
@@ -119,6 +121,7 @@ pub(super) struct FakeLibrary {
     failing_lists: Vec<AlbumListType>,
     first_album_release: Option<ReleaseDate>,
     genres_available: bool,
+    track_count: Option<TrackCount>,
     last_fm: bool,
     playlists: Mutex<Vec<PlaylistDetail>>,
     scrobbles: Mutex<Vec<(TrackId, Submission)>>,
@@ -144,6 +147,7 @@ impl FakeLibrary {
             failing_lists: Vec::new(),
             first_album_release: None,
             genres_available: true,
+            track_count: NonZeroU64::new(LIBRARY_TRACKS).map(TrackCount),
             last_fm: true,
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
             scrobbles: Mutex::default(),
@@ -277,6 +281,13 @@ impl FakeLibrary {
     pub(super) fn without_genres() -> Self {
         Self {
             genres_available: false,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn without_scan_status() -> Self {
+        Self {
+            track_count: None,
             ..Self::default()
         }
     }
@@ -697,6 +708,14 @@ impl MusicLibrary for FakeLibrary {
         _count: SongCount,
     ) -> Result<Vec<Track>, SubsonicError> {
         self.mix()
+    }
+
+    fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {
+        self.track_count
+            .map(Some)
+            .ok_or(SubsonicError::Request(RequestError::HttpStatus(
+                HTTP_NOT_FOUND,
+            )))
     }
 
     fn genres(&self) -> Result<Vec<Genre>, SubsonicError> {
