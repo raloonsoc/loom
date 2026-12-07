@@ -71,7 +71,8 @@ mod tests {
     use std::time::Duration;
 
     use loom_domain::{
-        AlbumId, ArtistId, CoverArtId, Favorite, Rating, ReplayGain, Track, TrackId,
+        AlbumId, ArtistId, Bitrate, CoverArtId, Favorite, Rating, ReplayGain, Track, TrackFormat,
+        TrackId,
     };
 
     use super::{
@@ -117,6 +118,11 @@ mod tests {
                 rating: Rating::Unrated,
                 favorite: Favorite::Unstarred,
                 replay_gain: ReplayGain::default(),
+                format: TrackFormat {
+                    suffix: Some("flac".to_owned()),
+                    bit_rate: Bitrate::try_from(900).ok(),
+                    ..TrackFormat::default()
+                },
             }
         );
 

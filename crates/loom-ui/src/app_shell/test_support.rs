@@ -16,7 +16,7 @@ use loom_domain::{
     Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, CoverArtId,
     Credentials, Favorite, Genre, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist,
     PlaylistDetail, PlaylistId, PlaylistVisibility, Rating, ReplayGain, SavedQueue, SearchQuery,
-    Server, ServerId, ServerUrl, Settings, Submission, Track, TrackId,
+    Server, ServerId, ServerUrl, Settings, Submission, Track, TrackFormat, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -166,6 +166,7 @@ impl FakeLibrary {
             rating: Rating::Unrated,
             favorite: Favorite::Unstarred,
             replay_gain: ReplayGain::default(),
+            format: TrackFormat::default(),
         })
     }
 
@@ -473,6 +474,7 @@ impl FakeLibrary {
                         Favorite::Unstarred
                     },
                     replay_gain: ReplayGain::default(),
+                    format: TrackFormat::default(),
                 })
             })
             .collect()
