@@ -31,6 +31,7 @@ use super::{AppShell, Screen, Startup};
 use crate::keymap::bind_keys;
 use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
+use crate::playlist_covers::PlaylistCovers;
 use crate::scrobble_backlog::ScrobbleBacklog;
 use crate::server_connector::{ConnectError, ServerConnector, Session};
 use crate::settings_store::SettingsStore;
@@ -885,11 +886,49 @@ impl PlaybackControl for FakePlayer {
 }
 
 #[derive(Default)]
+pub(super) struct MemoryPlaylistCovers {
+    saved: Mutex<HashMap<PlaylistId, Vec<u8>>>,
+}
+
+impl MemoryPlaylistCovers {
+    pub(super) fn saved(&self, playlist: &PlaylistId) -> Option<Vec<u8>> {
+        self.saved
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(playlist)
+            .cloned()
+    }
+}
+
+impl PlaylistCovers for MemoryPlaylistCovers {
+    fn load(&self, playlist: &PlaylistId) -> Result<Option<Vec<u8>>, CacheError> {
+        Ok(self.saved(playlist))
+    }
+
+    fn save(&self, playlist: &PlaylistId, image: &[u8]) -> Result<(), CacheError> {
+        self.saved
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(playlist.clone(), image.to_vec());
+        Ok(())
+    }
+
+    fn remove(&self, playlist: &PlaylistId) -> Result<(), CacheError> {
+        self.saved
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(playlist);
+        Ok(())
+    }
+}
+
+#[derive(Default)]
 pub(super) struct FakeConnector {
     attempts: Mutex<Vec<ServerUrl>>,
     pub(super) library: Arc<FakeLibrary>,
     pub(super) player: Arc<FakePlayer>,
     pub(super) backlog: Arc<MemoryBacklog>,
+    pub(super) playlist_covers: Arc<MemoryPlaylistCovers>,
     engine_events: Mutex<Option<Sender<PlaybackEvent>>>,
     forgotten: Mutex<Vec<Server>>,
 }
@@ -901,6 +940,7 @@ impl FakeConnector {
             library: Arc::new(library),
             player: Arc::default(),
             backlog: Arc::default(),
+            playlist_covers: Arc::default(),
             engine_events: Mutex::default(),
             forgotten: Mutex::default(),
         }
@@ -937,6 +977,7 @@ impl FakeConnector {
                 events,
             }),
             backlog: Arc::clone(&self.backlog) as Arc<dyn ScrobbleBacklog>,
+            playlist_covers: Arc::clone(&self.playlist_covers) as Arc<dyn PlaylistCovers>,
         }
     }
 

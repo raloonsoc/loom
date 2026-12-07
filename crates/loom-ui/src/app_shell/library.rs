@@ -17,6 +17,7 @@ use super::annotation_sync::AnnotationSync;
 use super::artist_page::ArtistPage;
 use super::browse_list::BrowseList;
 use super::cover_cache::CoverCache;
+use super::custom_covers::{CoverRejected, CustomCovers};
 use super::favorites::FavoritesView;
 use super::instant_mix::{InstantMix, MixUnavailable};
 use super::media_bridge::MediaBridge;
@@ -59,11 +60,13 @@ pub(super) struct Browser {
     pub(super) shelf: Entity<PlaylistShelf>,
     pub(super) playlists: Entity<Playlists>,
     pub(super) playlist: Option<(Entity<PlaylistPage>, Subscription)>,
+    pub(super) custom_covers: Entity<CustomCovers>,
     pub(super) annotations: Entity<AnnotationSync>,
     pub(super) action_menu: Entity<ActionMenu>,
     pub(super) mix: Entity<InstantMix>,
     _menu_requests: Subscription,
     _mix_unavailable: Subscription,
+    _cover_rejected: Subscription,
     _album_events: [Subscription; 3],
     _browse_events: [Subscription; 2],
     _search_events: [Subscription; 3],
@@ -133,13 +136,20 @@ impl LibraryContent {
             library,
             playback,
             backlog,
+            playlist_covers,
         } = session;
         media.update(cx, |bridge, _| {
             bridge.connect(server.id.clone(), Arc::clone(&library));
         });
         let (covers, player_bar) = Self::player(&library, playback, backlog, settings, window, cx);
         let player_events = Self::player_events(player_bar.as_ref(), media, window, cx);
-        let (playlists, shelf, playlist_events) = Self::playlists(&library, &covers, window, cx);
+        let custom_covers = cx.new(|_| CustomCovers::new(playlist_covers));
+        let cover_rejected =
+            cx.subscribe(&custom_covers, |shell, _, CoverRejected(message), cx| {
+                shell.show_notice(*message, cx);
+            });
+        let (playlists, shelf, playlist_events) =
+            Self::playlists(&library, (&covers, &custom_covers), window, cx);
         let annotations = cx.new(|_| AnnotationSync::new(Arc::clone(&library)));
         let mix = cx.new(|_| InstantMix::new(Arc::clone(&library), player_bar.clone()));
         let mix_unavailable = cx.subscribe(&mix, |shell, _, MixUnavailable(message), cx| {
@@ -200,11 +210,13 @@ impl LibraryContent {
             shelf,
             playlists,
             playlist: None,
+            custom_covers,
             annotations,
             action_menu,
             mix,
             _menu_requests: menu_requests,
             _mix_unavailable: mix_unavailable,
+            _cover_rejected: cover_rejected,
             _album_events: album_events,
             _browse_events: browse_events,
             _search_events: search_events,
@@ -331,12 +343,15 @@ impl LibraryContent {
 
     fn playlists(
         library: &Arc<dyn MusicLibrary>,
-        covers: &Entity<CoverCache>,
+        (covers, custom_covers): (&Entity<CoverCache>, &Entity<CustomCovers>),
         window: &mut Window,
         cx: &mut Context<AppShell>,
     ) -> (Entity<Playlists>, Entity<PlaylistShelf>, [Subscription; 2]) {
         let playlists = cx.new(|cx| Playlists::new(Arc::clone(library), cx));
-        let shelf = cx.new(|cx| PlaylistShelf::new(playlists.clone(), covers.clone(), window, cx));
+        let shelf = cx.new(|cx| {
+            PlaylistShelf::new(playlists.clone(), covers.clone(), window, cx)
+                .with_custom_covers(custom_covers.clone(), cx)
+        });
         let events = [
             cx.subscribe(&shelf, |shell, _, OpenPlaylist(id), cx| {
                 shell.open_playlist(id.clone(), cx);

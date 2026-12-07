@@ -119,7 +119,7 @@ impl CoverArtStore {
     }
 }
 
-fn partial_path(path: &Path) -> PathBuf {
+pub(crate) fn partial_path(path: &Path) -> PathBuf {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
     path.with_extension(format!(
@@ -128,7 +128,11 @@ fn partial_path(path: &Path) -> PathBuf {
     ))
 }
 
-fn write_and_rename(mut artwork: impl Read, partial: &Path, path: &Path) -> io::Result<()> {
+pub(crate) fn write_and_rename(
+    mut artwork: impl Read,
+    partial: &Path,
+    path: &Path,
+) -> io::Result<()> {
     let mut file = File::create(partial)?;
     io::copy(&mut artwork, &mut file)?;
     file.sync_all()?;

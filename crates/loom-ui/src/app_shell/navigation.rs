@@ -25,16 +25,20 @@ impl AppShell {
         else {
             return;
         };
-        let (library, covers, player, playlists, menu, sidebar_shelf) = (
+        let (library, covers, custom_covers, player, playlists, menu, sidebar_shelf) = (
             Arc::clone(&browser.library),
             browser.covers.clone(),
+            browser.custom_covers.clone(),
             browser.player_bar.clone(),
             browser.playlists.clone(),
             browser.action_menu.clone(),
             browser.shelf.clone(),
         );
         sidebar_shelf.update(cx, |shelf, cx| shelf.select(Some(id.clone()), cx));
-        let page = cx.new(|cx| PlaylistPage::new(id, library, covers, player, playlists, menu, cx));
+        let page = cx.new(|cx| {
+            PlaylistPage::new(id, library, covers, player, playlists, menu, cx)
+                .with_custom_covers(custom_covers, cx)
+        });
         let observed = cx.observe(&page, |_, _, cx| cx.notify());
         let Screen::Library {
             content: LibraryContent::Ready(browser),

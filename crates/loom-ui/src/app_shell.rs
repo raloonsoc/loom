@@ -9,6 +9,7 @@ mod artist_page;
 mod browse_list;
 mod connect_server;
 mod cover_cache;
+mod custom_covers;
 mod favorites;
 mod glass;
 mod header_button;

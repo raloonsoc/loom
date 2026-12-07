@@ -12,6 +12,7 @@ pub use subsonic::SubsonicConnector;
 
 use crate::music_library::MusicLibrary;
 use crate::playback::Playback;
+use crate::playlist_covers::PlaylistCovers;
 use crate::scrobble_backlog::ScrobbleBacklog;
 
 pub struct Session {
@@ -19,6 +20,7 @@ pub struct Session {
     pub library: Arc<dyn MusicLibrary>,
     pub playback: Option<Playback>,
     pub backlog: Arc<dyn ScrobbleBacklog>,
+    pub playlist_covers: Arc<dyn PlaylistCovers>,
 }
 
 pub trait ServerConnector: Send + Sync {
