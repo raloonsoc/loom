@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use loom_domain::{Track, TrackFailure};
+use loom_domain::{StreamQuality, Track, TrackFailure};
 
 use super::{Generation, Message, OpenedTrack, Report, TrackSource};
 use crate::{
@@ -45,6 +45,7 @@ impl Discard {
 pub(super) struct DecodeJob {
     pub(super) track: Track,
     pub(super) position: Duration,
+    pub(super) quality: StreamQuality,
     pub(super) generation: Generation,
     pub(super) format: AudioFormat,
     pub(super) source: Arc<dyn TrackSource>,
@@ -73,7 +74,7 @@ impl DecodeJob {
     fn decode(&mut self) -> Result<(), TrackFailure> {
         let OpenedTrack { reader, starts_at } = self
             .source
-            .open(&self.track, self.position)
+            .open(&self.track, self.position, self.quality)
             .map_err(|error| {
                 tracing::warn!(%error, "audio source could not open the track");
                 TrackFailure::Unavailable

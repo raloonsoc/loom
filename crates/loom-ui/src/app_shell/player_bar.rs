@@ -25,7 +25,7 @@ use gpui_kit::{
 use loom_audio::Command;
 use loom_domain::{
     AlbumId, ModeMemory, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, Settings,
-    ShuffleMode, ShuffleSeed, Track, TrackId, Volume,
+    ShuffleMode, ShuffleSeed, StreamQuality, Track, TrackId, Volume,
 };
 
 use super::cover_cache::CoverCache;
@@ -83,6 +83,7 @@ pub(super) struct PlayerPreferences {
     pub(super) volume: Volume,
     pub(super) shuffle: ShuffleMode,
     pub(super) repeat: RepeatMode,
+    pub(super) stream_quality: StreamQuality,
 }
 
 impl From<Settings> for PlayerPreferences {
@@ -95,6 +96,7 @@ impl From<Settings> for PlayerPreferences {
             volume: settings.volume,
             shuffle,
             repeat,
+            stream_quality: settings.stream_quality,
         }
     }
 }
@@ -164,6 +166,7 @@ impl PlayerBar {
             volume: initial_volume,
             shuffle,
             repeat,
+            stream_quality,
         } = preferences;
         let progress = cx.new(|_| {
             SliderState::new()
@@ -223,6 +226,9 @@ impl PlayerBar {
         };
         if initial_volume != Volume::default() {
             bar.send(Command::SetVolume(initial_volume));
+        }
+        if stream_quality != StreamQuality::default() {
+            bar.set_stream_quality(stream_quality);
         }
         bar
     }
@@ -420,6 +426,10 @@ impl PlayerBar {
 
     fn jump_to(&self, track: TrackId) {
         self.send(Command::JumpTo(track));
+    }
+
+    pub(super) fn set_stream_quality(&self, quality: StreamQuality) {
+        self.send(Command::SetStreamQuality(quality));
     }
 
     fn send(&self, command: Command) {

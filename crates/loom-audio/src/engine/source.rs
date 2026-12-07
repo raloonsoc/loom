@@ -1,6 +1,6 @@
 use std::{io::Read, time::Duration};
 
-use loom_domain::Track;
+use loom_domain::{StreamQuality, Track};
 
 use crate::StreamError;
 
@@ -13,5 +13,10 @@ pub trait TrackSource: Send + Sync {
     /// # Errors
     ///
     /// Returns [`StreamError`] when the track cannot be streamed.
-    fn open(&self, track: &Track, position: Duration) -> Result<OpenedTrack, StreamError>;
+    fn open(
+        &self,
+        track: &Track,
+        position: Duration,
+        quality: StreamQuality,
+    ) -> Result<OpenedTrack, StreamError>;
 }

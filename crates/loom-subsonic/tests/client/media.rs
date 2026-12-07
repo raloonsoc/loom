@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::num::NonZeroU32;
 
-use loom_domain::{CoverArtId, TrackId};
+use loom_domain::{Bitrate, CoverArtId, StreamFormat, StreamQuality, TrackId};
 use loom_subsonic::SubsonicClient;
 use mockito::Matcher;
 
@@ -31,7 +31,7 @@ fn stream_url_exposes_authentication_but_redacts_it_in_display_and_debug()
         .create();
 
     let client = SubsonicClient::connect(server_url(&server)?, credentials())?;
-    let url = client.stream_url(&TrackId::try_from(TRACK_ID)?)?;
+    let url = client.stream_url(&TrackId::try_from(TRACK_ID)?, StreamQuality::Original)?;
     let exposed = url.expose();
 
     assert!(exposed.contains(&format!("id={TRACK_ID}")));
@@ -78,13 +78,56 @@ fn stream_url_fetches_from_a_server_that_validates_the_token_and_track()
         .create();
 
     let client = SubsonicClient::connect(server_url(&server)?, credentials())?;
-    let url = client.stream_url(&TrackId::try_from(TRACK_ID)?)?;
+    let url = client.stream_url(&TrackId::try_from(TRACK_ID)?, StreamQuality::Original)?;
     let mut response = ureq::get(&url.expose()).call()?;
     let body = response.body_mut().read_to_string()?;
 
     assert_eq!(body, "audio-bytes");
     ping.assert();
     stream.assert();
+
+    Ok(())
+}
+
+fn connected_client(server: &mut mockito::ServerGuard) -> Result<SubsonicClient, Box<dyn Error>> {
+    server
+        .mock("GET", PING_PATH)
+        .match_query(common_query_matchers())
+        .with_body(CLASSIC_PING_OK)
+        .create();
+    Ok(SubsonicClient::connect(server_url(server)?, credentials())?)
+}
+
+#[test]
+fn a_capped_stream_url_asks_the_server_to_transcode() -> Result<(), Box<dyn Error>> {
+    let mut server = mockito::Server::new();
+    let client = connected_client(&mut server)?;
+    let capped = StreamQuality::Capped {
+        bitrate: Bitrate::KBPS_128,
+        format: StreamFormat::Mp3,
+    };
+
+    let exposed = client
+        .stream_url(&TrackId::try_from(TRACK_ID)?, capped)?
+        .expose();
+
+    assert_eq!(query_param(&exposed, "maxBitRate"), Some("128"));
+    assert_eq!(query_param(&exposed, "format"), Some("mp3"));
+
+    Ok(())
+}
+
+#[test]
+fn an_original_stream_url_asks_for_the_untouched_file() -> Result<(), Box<dyn Error>> {
+    let mut server = mockito::Server::new();
+    let client = connected_client(&mut server)?;
+
+    let exposed = client
+        .stream_url(&TrackId::try_from(TRACK_ID)?, StreamQuality::Original)?
+        .expose();
+
+    assert_eq!(query_param(&exposed, "maxBitRate"), None);
+    assert_eq!(query_param(&exposed, "format"), Some("raw"));
 
     Ok(())
 }
@@ -114,7 +157,7 @@ fn legacy_password_stream_url_redacts_the_password() -> Result<(), Box<dyn Error
         .create();
 
     let client = SubsonicClient::connect(server_url(&server)?, credentials())?;
-    let url = client.stream_url(&TrackId::try_from(TRACK_ID)?)?;
+    let url = client.stream_url(&TrackId::try_from(TRACK_ID)?, StreamQuality::Original)?;
     let exposed = url.expose();
     let encoded_password = hex_encode(PASSWORD.as_bytes());
 
