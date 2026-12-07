@@ -404,7 +404,7 @@ impl ActionMenu {
 mod tests {
     use gpui_kit as gpui;
     use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{AppContext, ElementId, Entity, TestAppContext};
+    use gpui_kit::{AppContext, ElementId, Entity, Pixels, TestAppContext};
     use loom_audio::Command;
     use loom_domain::{AlbumId, PlaylistId, QueuePlacement, Track, TrackId};
 
@@ -415,6 +415,7 @@ mod tests {
     use crate::app_shell::Screen;
     use crate::app_shell::album_detail::{ALBUM_MORE_ID, track_id};
     use crate::app_shell::album_grid::card_id;
+    use crate::app_shell::entrance::ENTRANCE;
     use crate::app_shell::library::LibraryContent;
     use crate::app_shell::player_bar::tests::{last_command, start_first_track};
     use crate::app_shell::playlist_page::TRACKS_LIST_ID;
@@ -520,6 +521,32 @@ mod tests {
             } => browser.artist.is_some(),
             Screen::Library { .. } | Screen::Connect(_) => false,
         })
+    }
+
+    fn menu_top(opened: &OpenedAlbum, cx: &mut TestAppContext) -> Option<Pixels> {
+        cx.update_window(opened.window, |_, window, cx| {
+            window.render_frame(cx);
+            window
+                .try_find(ACTION_MENU_ID)
+                .map(|menu| menu.bounds().top())
+        })
+        .ok()
+        .flatten()
+    }
+
+    #[gpui::test]
+    fn the_menu_eases_into_place_when_it_opens(cx: &mut TestAppContext) {
+        let opened = open_first_album(cx);
+        assert!(opened.is_some(), "the album opens");
+        let Some(opened) = opened else { return };
+
+        right_click(&opened, cx, track_id(THIRD_TRACK));
+        let entering = menu_top(&opened, cx);
+        cx.executor().advance_clock(ENTRANCE);
+        let settled = menu_top(&opened, cx);
+
+        assert!(settled.is_some());
+        assert!(entering > settled, "{entering:?} starts below {settled:?}");
     }
 
     #[gpui::test]

@@ -9,6 +9,7 @@ use loom_domain::{Favorite, Playlist};
 use super::commands::ADD_TO_PLAYLIST_LABEL;
 use super::{ActionMenu, MenuCommand, MenuPage, MenuTarget, OpenMenu};
 use crate::app_shell::album_tile::{TileShape, render_cover};
+use crate::app_shell::entrance::entrance;
 use crate::app_shell::glass::glass_surface;
 use crate::assets::IconName;
 use crate::keymap::{
@@ -18,6 +19,7 @@ use crate::keymap::{
 };
 use crate::theme::palette;
 
+const MENU_ENTRANCE_ID: &str = "action-menu-entrance";
 pub(in crate::app_shell) const ACTION_MENU_ID: &str = "action-menu";
 pub(in crate::app_shell) const BACK_ROW_ID: &str = "action-menu-back";
 const COMMAND_ROW_PREFIX: &str = "action-menu-command";
@@ -470,7 +472,12 @@ impl Render for ActionMenu {
             anchored()
                 .position(position)
                 .snap_to_window_with_margin(px(WINDOW_MARGIN))
-                .child(panel),
+                .child(entrance(
+                    MENU_ENTRANCE_ID,
+                    div().child(panel),
+                    Styled::pt,
+                    cx,
+                )),
         )
         .with_priority(MENU_PRIORITY)
         .into_any_element()

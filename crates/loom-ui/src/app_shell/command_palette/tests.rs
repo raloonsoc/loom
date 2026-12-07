@@ -1,4 +1,5 @@
 mod actions;
+mod entrance;
 mod layout;
 mod lyrics;
 

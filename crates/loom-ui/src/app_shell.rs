@@ -13,6 +13,7 @@ mod command_palette;
 mod connect_server;
 mod cover_cache;
 mod custom_covers;
+mod entrance;
 mod favorites;
 mod folder_view;
 mod glass;
