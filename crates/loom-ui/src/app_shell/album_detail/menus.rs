@@ -51,7 +51,7 @@ impl AlbumPage {
         let AlbumState::Ready(album) = &self.state else {
             return None;
         };
-        Some(MenuTarget::Album(album.album.clone()))
+        Some(MenuTarget::Album(Box::new(album.album.clone())))
     }
 
     pub(super) fn with_track_menu<E: InteractiveElement + ParentElement + IntoElement>(

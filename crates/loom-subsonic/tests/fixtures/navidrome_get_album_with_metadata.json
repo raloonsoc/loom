@@ -1,0 +1,57 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.55.2",
+    "openSubsonic": true,
+    "album": {
+      "id": "al-blue-deluxe",
+      "name": "Blue (Deluxe Edition)",
+      "artist": "Joni Mitchell",
+      "artistId": "ar-joni-mitchell",
+      "coverArt": "al-blue-deluxe",
+      "songCount": 2,
+      "duration": 386,
+      "year": 2021,
+      "genre": "Folk",
+      "sortName": "blue deluxe edition",
+      "genres": [{ "name": "Folk" }, { "name": "Singer-Songwriter" }],
+      "releaseTypes": ["Album", "Compilation"],
+      "originalReleaseDate": { "year": 1971 },
+      "releaseDate": { "year": 2021, "month": 6, "day": 25 },
+      "recordLabels": [{ "name": "Reprise" }, { "name": "Rhino" }],
+      "moods": ["Melancholy", "Intimate"],
+      "isCompilation": false,
+      "explicitStatus": "clean",
+      "discTitles": [
+        { "disc": 1, "title": "The Album" },
+        { "disc": 2, "title": "Demos" }
+      ],
+      "song": [
+        {
+          "id": "tr-all-i-want",
+          "title": "All I Want",
+          "album": "Blue (Deluxe Edition)",
+          "artist": "Joni Mitchell",
+          "track": 1,
+          "discNumber": 1,
+          "duration": 203,
+          "albumId": "al-blue-deluxe",
+          "artistId": "ar-joni-mitchell"
+        },
+        {
+          "id": "tr-all-i-want-demo",
+          "title": "All I Want (Demo)",
+          "album": "Blue (Deluxe Edition)",
+          "artist": "Joni Mitchell",
+          "track": 1,
+          "discNumber": 2,
+          "duration": 183,
+          "albumId": "al-blue-deluxe",
+          "artistId": "ar-joni-mitchell"
+        }
+      ]
+    }
+  }
+}

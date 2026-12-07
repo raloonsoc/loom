@@ -1,9 +1,10 @@
 use std::time::Duration;
 
-use loom_domain::{Album, AlbumId, CoverArtId};
+use loom_domain::{Album, AlbumId, AlbumMetadata, CoverArtId};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
+use super::album_metadata::{AlbumMetadataPayload, NamePayload, genres};
 use super::credits::{ClassicArtist, CreditedArtistPayload, artist_credits};
 use super::{favorite, rating};
 use crate::SubsonicError;
@@ -32,11 +33,15 @@ pub(crate) struct AlbumHeader {
     display_artist: Option<String>,
     year: Option<u16>,
     genre: Option<String>,
+    #[serde(default)]
+    genres: Vec<NamePayload>,
     song_count: Option<u32>,
     duration: Option<u64>,
     cover_art: Option<String>,
     starred: Option<IgnoredAny>,
     user_rating: Option<u8>,
+    #[serde(flatten)]
+    metadata: AlbumMetadataPayload,
 }
 
 impl AlbumListPayload {
@@ -65,12 +70,13 @@ impl TryFrom<AlbumHeader> for Album {
                 },
             )?,
             year: header.year,
-            genre: header.genre,
+            genres: genres(header.genres, header.genre),
             track_count: header.song_count,
             duration: header.duration.map(Duration::from_secs),
             cover_art: header.cover_art.map(CoverArtId::try_from).transpose()?,
             rating: rating(header.user_rating),
             favorite: favorite(header.starred.as_ref()),
+            metadata: AlbumMetadata::from(header.metadata),
         })
     }
 }
@@ -80,7 +86,8 @@ mod tests {
     use std::time::Duration;
 
     use loom_domain::{
-        Album, AlbumId, ArtistCredits, ArtistId, CoverArtId, CreditedArtist, Favorite, Rating,
+        Album, AlbumId, AlbumMetadata, ArtistCredits, ArtistId, CoverArtId, CreditedArtist,
+        Favorite, Rating,
     };
 
     use super::AlbumListPayload;
@@ -109,12 +116,13 @@ mod tests {
                         name: "Joni Mitchell".to_owned()
                     }),
                     year: Some(1971),
-                    genre: Some("Folk".to_owned()),
+                    genres: vec!["Folk".to_owned()],
                     track_count: Some(10),
                     duration: Some(Duration::from_secs(2565)),
                     cover_art: Some(CoverArtId::try_from("al-blue")?),
                     rating: Rating::Unrated,
                     favorite: Favorite::Unstarred,
+                    metadata: AlbumMetadata::default(),
                 },
                 Album {
                     id: AlbumId::try_from("al-funeral")?,
@@ -124,12 +132,13 @@ mod tests {
                         name: "Arcade Fire".to_owned()
                     }),
                     year: Some(2004),
-                    genre: Some("Indie Rock".to_owned()),
+                    genres: vec!["Indie Rock".to_owned()],
                     track_count: Some(13),
                     duration: Some(Duration::from_secs(2948)),
                     cover_art: Some(CoverArtId::try_from("al-funeral")?),
                     rating: Rating::Unrated,
                     favorite: Favorite::Unstarred,
+                    metadata: AlbumMetadata::default(),
                 },
             ]
         );
@@ -143,7 +152,7 @@ mod tests {
 
         assert_eq!(albums.len(), 2);
         assert_eq!(albums[0].year, None);
-        assert_eq!(albums[0].genre, None);
+        assert_eq!(albums[0].genres, Vec::<String>::new());
         assert_eq!(albums[0].cover_art, None);
         assert_eq!(
             albums[0].artists.primary_id().cloned(),

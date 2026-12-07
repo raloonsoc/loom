@@ -33,7 +33,7 @@ pub(super) enum MenuTarget {
         track: Box<Track>,
         entry: Option<PlaylistEntry>,
     },
-    Album(Album),
+    Album(Box<Album>),
 }
 
 impl MenuTarget {

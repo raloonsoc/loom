@@ -1,6 +1,7 @@
 use std::ops::Not;
 use std::time::Duration;
 
+use crate::album_metadata::AlbumMetadata;
 use crate::credits::{ArtistCredits, Contributor};
 use crate::id::{AlbumId, ArtistId, CoverArtId, TrackId};
 use crate::rating::Rating;
@@ -55,12 +56,13 @@ pub struct Album {
     pub name: String,
     pub artists: ArtistCredits,
     pub year: Option<u16>,
-    pub genre: Option<String>,
+    pub genres: Vec<String>,
     pub track_count: Option<u32>,
     pub duration: Option<Duration>,
     pub cover_art: Option<CoverArtId>,
     pub rating: Rating,
     pub favorite: Favorite,
+    pub metadata: AlbumMetadata,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

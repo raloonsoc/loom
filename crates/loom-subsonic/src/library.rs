@@ -1,5 +1,6 @@
 mod album;
 mod album_list;
+mod album_metadata;
 mod artist_info;
 mod artists;
 mod credits;

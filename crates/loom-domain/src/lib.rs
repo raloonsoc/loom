@@ -1,4 +1,5 @@
 mod accent;
+mod album_metadata;
 mod audio_codec;
 mod authenticated_url;
 mod capabilities;
@@ -24,6 +25,9 @@ mod volume;
 mod year_range;
 
 pub use accent::{AccentColor, HexColor, Hue, InvalidHexColor};
+pub use album_metadata::{
+    AlbumMetadata, DiscTitle, ExplicitStatus, InvalidReleaseDate, ReleaseDate, ReleaseType,
+};
 pub use audio_codec::AudioCodec;
 pub use authenticated_url::AuthenticatedUrl;
 pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtension};

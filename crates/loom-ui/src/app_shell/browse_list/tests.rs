@@ -101,14 +101,14 @@ fn opening_a_genre_shows_only_its_albums(cx: &mut TestAppContext) {
     assert!(grid.is_some(), "the genre opens a filtered album grid");
     let Some(grid) = grid else { return };
 
-    let genres: Vec<Option<String>> = cx.read(|cx| {
+    let genres: Vec<Vec<String>> = cx.read(|cx| {
         grid.read(cx)
             .albums()
-            .map(|album| album.genre.clone())
+            .map(|album| album.genres.clone())
             .collect()
     });
     assert_eq!(genres.len(), SMALL_LIBRARY / ALBUM_GENRES.len());
-    assert!(genres.iter().all(|genre| genre.as_deref() == Some(FOLK)));
+    assert!(genres.iter().all(|genres| genres == &[FOLK]));
     assert_eq!(
         opened.connector.library.album_requests().last(),
         Some(&AlbumListType::ByGenre(FOLK.to_owned()))
