@@ -1,12 +1,12 @@
-use gpui_kit::component::kbd::Kbd;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, BoxShadow, Context, Div, FontWeight, InteractiveElement, IntoElement,
-    Keystroke, ParentElement, SharedString, StatefulInteractiveElement, Styled, TestSupportExt,
-    Window, div, point, px,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, TestSupportExt, Window, div,
+    point, px,
 };
 
 use crate::app_shell::AppShell;
+use crate::keymap::shortcut_label;
 use crate::theme::palette;
 
 const CARD_RADIUS: f32 = 12.0;
@@ -220,12 +220,8 @@ pub(super) fn badge(label: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 pub(super) fn keycaps(keys: &'static str, cx: &App) -> impl IntoElement {
-    let label = match Keystroke::parse_with_os(keys, cx.platform_info().os) {
-        Ok(keystroke) => Kbd::format(&keystroke),
-        Err(error) => {
-            tracing::warn!(%error, keys, "a shortcut could not be shown");
-            keys.to_owned()
-        }
-    };
-    div().flex().gap(px(KEYCAP_GAP)).child(badge(label, cx))
+    div()
+        .flex()
+        .gap(px(KEYCAP_GAP))
+        .child(badge(shortcut_label(keys, cx), cx))
 }

@@ -4,22 +4,22 @@ use gpui_kit::{
 };
 
 use gpui_kit::TestSupportExt;
-use gpui_kit::component::input::Input;
 use gpui_kit::prelude::FluentBuilder;
 
 use super::library::LibraryContent;
 use super::playlist_shelf::PlaylistShelf;
-use super::search::{PLACEHOLDER, SEARCH_FIELD_ID};
 use super::settings::SettingsSection;
 use super::{AppShell, Page, Screen};
 use crate::assets::IconName;
-use crate::keymap::{SEARCH_FIELD_CONTEXT, SelectNextResult, SelectPreviousResult};
+use crate::keymap::{FOCUS_SEARCH_KEYS, shortcut_label};
 use crate::theme::palette;
 
 const LIBRARY_SECTION: &str = "Library";
 const SETTINGS_LABEL: &str = "Settings";
 pub(super) const SETTINGS_ENTRY_ID: &str = "sidebar-settings";
 const PLAYLISTS_SCROLL_ID: &str = "sidebar-playlists-scroll";
+pub(super) const SEARCH_BUTTON_ID: &str = "sidebar-search";
+const SEARCH_LABEL: &str = "Search music";
 
 pub(super) const SIDEBAR_WIDTH: f32 = 232.0;
 const SIDEBAR_PADDING: f32 = 12.0;
@@ -34,6 +34,11 @@ const ENTRY_TEXT_SIZE: f32 = 14.0;
 const SECTION_LABEL_SIZE: f32 = 12.0;
 const SECTION_LABEL_GAP: f32 = 6.0;
 const SEARCH_ICON_SIZE: f32 = 14.0;
+const SEARCH_HEIGHT: f32 = 32.0;
+const SEARCH_PADDING_X: f32 = 10.0;
+const SEARCH_GAP: f32 = 8.0;
+const SEARCH_TEXT_SIZE: f32 = 13.0;
+const SEARCH_HINT_SIZE: f32 = 12.0;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum LibraryView {
@@ -44,7 +49,6 @@ pub(super) enum LibraryView {
     Genres,
     Years,
     Favorites,
-    Search,
     Playlists,
 }
 
@@ -66,7 +70,6 @@ impl LibraryView {
             Self::Genres => "Genres",
             Self::Years => "Years",
             Self::Favorites => "Favorites",
-            Self::Search => "Search",
             Self::Playlists => "Playlists",
         }
     }
@@ -79,7 +82,6 @@ impl LibraryView {
             Self::Genres => IconName::MusicNote,
             Self::Years => IconName::Clock,
             Self::Favorites => IconName::Heart,
-            Self::Search => IconName::Search,
             Self::Playlists => IconName::Playlist,
         }
     }
@@ -92,7 +94,6 @@ impl LibraryView {
             Self::Genres => "sidebar-genres",
             Self::Years => "sidebar-years",
             Self::Favorites => "sidebar-favorites",
-            Self::Search => SEARCH_FIELD_ID,
             Self::Playlists => "sidebar-playlists",
         }
     }
@@ -115,13 +116,11 @@ impl AppShell {
         *page = Page::Library(view);
         self.collapse_now_playing(cx);
         self.close_action_menu(cx);
-        if !unchanged || view != LibraryView::Search {
-            self.close_details(cx);
-        }
+        self.close_details(cx);
         if view != LibraryView::Playlists {
             self.close_playlist(cx);
         }
-        if view != LibraryView::Search && (!unchanged || view == LibraryView::Favorites) {
+        if !unchanged || view == LibraryView::Favorites {
             self.refresh_library(cx);
         }
         cx.notify();
@@ -134,34 +133,49 @@ impl AppShell {
         }
     }
 
-    fn render_search_field(
+    fn render_search_button(
         content: &LibraryContent,
         cx: &Context<Self>,
     ) -> Option<impl IntoElement> {
-        let LibraryContent::Ready(browser) = content else {
+        let LibraryContent::Ready(_) = content else {
             return None;
         };
-        let input = browser.search.read(cx).input.clone();
         Some(
             div()
-                .key_context(SEARCH_FIELD_CONTEXT)
-                .on_action(cx.listener(|shell, _: &SelectNextResult, _, cx| {
-                    shell.move_search_highlight(1, cx);
-                }))
-                .on_action(cx.listener(|shell, _: &SelectPreviousResult, _, cx| {
-                    shell.move_search_highlight(-1, cx);
+                .id(SEARCH_BUTTON_ID)
+                .test_support()
+                .h(px(SEARCH_HEIGHT))
+                .px(px(SEARCH_PADDING_X))
+                .flex()
+                .items_center()
+                .gap(px(SEARCH_GAP))
+                .rounded(px(ENTRY_RADIUS))
+                .border_1()
+                .border_color(palette(cx).border)
+                .bg(palette(cx).surface)
+                .cursor_pointer()
+                .hover(|button| button.bg(palette(cx).hover_background))
+                .on_click(cx.listener(|shell, _, window, cx| {
+                    shell.open_command_palette(window, cx);
                 }))
                 .child(
-                    Input::new(&input)
-                        .id(SEARCH_FIELD_ID)
-                        .aria_label(PLACEHOLDER)
-                        .cleanable(true)
-                        .prefix(
-                            svg()
-                                .path(IconName::Search.path())
-                                .size(px(SEARCH_ICON_SIZE))
-                                .text_color(palette(cx).muted_text),
-                        ),
+                    svg()
+                        .path(IconName::Search.path())
+                        .size(px(SEARCH_ICON_SIZE))
+                        .text_color(palette(cx).muted_text),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(px(SEARCH_TEXT_SIZE))
+                        .text_color(palette(cx).muted_text)
+                        .child(SEARCH_LABEL),
+                )
+                .child(
+                    div()
+                        .text_size(px(SEARCH_HINT_SIZE))
+                        .text_color(palette(cx).muted_text)
+                        .child(shortcut_label(FOCUS_SEARCH_KEYS, cx)),
                 ),
         )
     }
@@ -182,7 +196,7 @@ impl AppShell {
             .bg(palette(cx).sidebar_background)
             .border_r_1()
             .border_color(palette(cx).border)
-            .children(Self::render_search_field(content, cx))
+            .children(Self::render_search_button(content, cx))
             .child(
                 div()
                     .flex()

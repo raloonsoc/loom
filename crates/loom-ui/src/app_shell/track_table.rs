@@ -114,7 +114,6 @@ pub(super) struct TrackTable {
     covers: Option<(Entity<CoverCache>, Subscription)>,
     editing: RowEditing,
     now_playing: Option<NowPlaying>,
-    pub(super) highlighted: Option<usize>,
     pub(super) scroll: UniformListScrollHandle,
     tabular: FontFeatures,
     _now_playing_changed: Option<Subscription>,
@@ -155,7 +154,6 @@ impl TrackTable {
             covers: None,
             editing: RowEditing::Locked,
             now_playing,
-            highlighted: None,
             scroll: UniformListScrollHandle::new(),
             tabular: FontFeatures(Arc::new(vec![(TABULAR_FIGURES.into(), 1)])),
             _now_playing_changed: now_playing_changed,
@@ -191,7 +189,6 @@ impl TrackTable {
             .map(|(position, track)| TableRow::new(position, track))
             .collect();
         self.tracks = tracks;
-        self.highlighted = None;
         cx.notify();
     }
 
@@ -214,24 +211,6 @@ impl TrackTable {
         };
         let tracks = self.tracks.clone();
         player.update(cx, |player, cx| player.play_shuffled(tracks, cx));
-    }
-
-    pub(super) fn move_highlight(&mut self, step: isize, cx: &mut Context<Self>) {
-        let Some(last) = self.tracks.len().checked_sub(1) else {
-            return;
-        };
-        let next = match self.highlighted {
-            None => 0,
-            Some(current) => current.saturating_add_signed(step).min(last),
-        };
-        self.highlighted = Some(next);
-        self.scroll
-            .scroll_to_item(next, gpui_kit::ScrollStrategy::Nearest);
-        cx.notify();
-    }
-
-    pub(super) fn play_highlighted(&self, cx: &mut Context<Self>) {
-        self.play_from(self.highlighted.unwrap_or_default(), cx);
     }
 
     pub(super) fn move_row(&self, from: usize, to: usize, cx: &mut Context<Self>) {
@@ -342,7 +321,6 @@ impl TrackTable {
     ) -> AnyElement {
         let playing = self.is_playing(index);
         let title = self.render_title(row, track, playing, cx);
-        let highlighted = self.highlighted == Some(index);
         div()
             .id(row_id(self.list_id, index))
             .test_support()
@@ -359,8 +337,6 @@ impl TrackTable {
             .map(|element| {
                 if playing {
                     element.bg(palette(cx).positive_surface)
-                } else if highlighted {
-                    element.bg(palette(cx).selected_background)
                 } else {
                     element.hover(|style| style.bg(palette(cx).hover_background))
                 }

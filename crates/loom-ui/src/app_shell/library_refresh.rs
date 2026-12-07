@@ -12,7 +12,6 @@ use super::home::HomePage;
 use super::library::LibraryContent;
 use super::playlist_page::PlaylistPage;
 use super::playlists::Playlists;
-use super::search::SearchView;
 use super::sidebar::LibraryView;
 use super::{AppShell, Page, Screen};
 
@@ -46,7 +45,6 @@ impl AppShell {
             LibraryView::Home => browser.home.update(cx, HomePage::reload),
             LibraryView::Genres => browser.genres.update(cx, BrowseList::reload),
             LibraryView::Favorites => browser.favorites.update(cx, FavoritesView::reload),
-            LibraryView::Search => browser.search.update(cx, SearchView::refresh),
             LibraryView::Playlists => {
                 if let Some((playlist, _)) = &browser.playlist {
                     playlist.update(cx, PlaylistPage::reload);

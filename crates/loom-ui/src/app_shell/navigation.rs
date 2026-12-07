@@ -256,32 +256,6 @@ impl AppShell {
         }
     }
 
-    pub(super) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &self.screen
-        else {
-            return;
-        };
-        let input = browser.search.read(cx).input.clone();
-        self.show_view(LibraryView::Search, cx);
-        input.update(cx, |input, cx| input.focus(window, cx));
-    }
-
-    pub(super) fn move_search_highlight(&self, step: isize, cx: &mut Context<Self>) {
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &self.screen
-        else {
-            return;
-        };
-        browser
-            .search
-            .update(cx, |search, cx| search.move_highlight(step, cx));
-    }
-
     pub(super) fn close_detail(&mut self, cx: &mut Context<Self>) {
         let Screen::Library {
             content: LibraryContent::Ready(browser),
