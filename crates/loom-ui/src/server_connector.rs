@@ -10,6 +10,7 @@ use thiserror::Error;
 
 pub use subsonic::SubsonicConnector;
 
+use crate::lyrics_index::LyricsIndex;
 use crate::music_library::MusicLibrary;
 use crate::playback::Playback;
 use crate::playlist_covers::PlaylistCovers;
@@ -20,6 +21,7 @@ pub struct Session {
     pub library: Arc<dyn MusicLibrary>,
     pub playback: Option<Playback>,
     pub backlog: Arc<dyn ScrobbleBacklog>,
+    pub lyrics: Arc<dyn LyricsIndex>,
     pub playlist_covers: Arc<dyn PlaylistCovers>,
 }
 

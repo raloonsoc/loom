@@ -1,6 +1,7 @@
 mod cover_art_store;
 mod database;
 mod error;
+mod lyrics_cache;
 mod migration;
 mod password_store;
 mod playlist_cover_store;
@@ -14,6 +15,7 @@ mod test_support;
 pub use cover_art_store::CoverArtStore;
 pub use database::Database;
 pub use error::{CacheError, InvalidRow};
+pub use lyrics_cache::LyricsMatch;
 pub use password_store::{CredentialStoreError, PasswordStore};
 pub use playlist_cover_store::PlaylistCoverStore;
 pub use scrobbles::{PendingScrobble, PendingScrobbleId};

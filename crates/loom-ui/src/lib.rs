@@ -1,6 +1,7 @@
 mod app_shell;
 mod assets;
 mod keymap;
+mod lyrics_index;
 mod music_library;
 mod playback;
 mod playlist_covers;
@@ -14,6 +15,7 @@ mod window_material;
 pub use app_shell::{AppShell, Startup, shell_window_options};
 pub use assets::AppAssets;
 pub use keymap::{ShowAlbums, ShowArtists, bind_keys};
+pub use lyrics_index::{LyricsIndex, ServerLyricsIndex};
 pub use music_library::MusicLibrary;
 pub use playback::{Playback, PlaybackControl};
 pub use playlist_covers::{PlaylistCovers, ServerPlaylistCovers};

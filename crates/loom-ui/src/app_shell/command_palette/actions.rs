@@ -66,7 +66,7 @@ impl PaletteAction {
 
     pub(super) const fn available(entry: Entry) -> &'static [Self] {
         match entry {
-            Entry::Song(_) => &SONG_ACTIONS,
+            Entry::Song(_) | Entry::Lyrics(_) => &SONG_ACTIONS,
             Entry::Album(_) => &ALBUM_ACTIONS,
             Entry::Artist(_) => &ARTIST_ACTIONS,
         }
@@ -80,9 +80,10 @@ enum Subject {
 
 impl CommandPalette {
     fn subject(&self, entry: Entry, action: PaletteAction) -> Option<Subject> {
-        let Results::Ready { ranked, .. } = &self.results else {
+        let Results::Ready { found, .. } = &self.results else {
             return None;
         };
+        let ranked = &found.ranked;
         Some(match (action, entry) {
             (PaletteAction::StartRadio, Entry::Song(index)) => Subject::Radio(MixSeed::Track(
                 Box::new(ranked.tracks.get(index)?.item.clone()),
@@ -100,6 +101,15 @@ impl CommandPalette {
                 Subject::Queue(MenuTarget::Album(Box::new(
                     ranked.albums.get(index)?.item.clone(),
                 )))
+            }
+            (PaletteAction::StartRadio, Entry::Lyrics(index)) => Subject::Radio(MixSeed::Track(
+                Box::new(found.lyrics.get(index)?.track.clone()),
+            )),
+            (PaletteAction::PlayNext | PaletteAction::AddToQueue, Entry::Lyrics(index)) => {
+                Subject::Queue(MenuTarget::Track {
+                    track: Box::new(found.lyrics.get(index)?.track.clone()),
+                    entry: None,
+                })
             }
             (PaletteAction::StartRadio, Entry::Album(_))
             | (PaletteAction::PlayNext | PaletteAction::AddToQueue, Entry::Artist(_)) => {

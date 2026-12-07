@@ -14,9 +14,9 @@ use gpui_kit::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, ScrollHandle, Subscription, Task,
     Window,
 };
-use loom_domain::{AlbumId, ArtistId, RankedResults, SearchQuery, TrackCount};
+use loom_domain::{AlbumId, ArtistId, SearchQuery, TrackCount};
 
-use entries::{Entry, Filter, Line, lines};
+use entries::{Entry, Filter, Found, Line, lines};
 
 use super::action_menu::ActionMenu;
 use super::album_grid::OpenAlbum;
@@ -26,6 +26,7 @@ use super::instant_mix::InstantMix;
 use super::library::LibraryContent;
 use super::player_bar::PlayerBar;
 use super::{AppShell, Screen};
+use crate::lyrics_index::LyricsIndex;
 use crate::music_library::MusicLibrary;
 
 const PLACEHOLDER: &str = "Search songs, albums, and artists";
@@ -33,10 +34,7 @@ const PLACEHOLDER: &str = "Search songs, albums, and artists";
 enum Results {
     Idle,
     Searching,
-    Ready {
-        query: SearchQuery,
-        ranked: RankedResults,
-    },
+    Ready { query: SearchQuery, found: Found },
     Failed,
 }
 
@@ -46,6 +44,7 @@ pub(super) struct PaletteServices {
     pub(super) player: Option<Entity<PlayerBar>>,
     pub(super) menu: Entity<ActionMenu>,
     pub(super) mix: Entity<InstantMix>,
+    pub(super) lyrics: Arc<dyn LyricsIndex>,
 }
 
 pub(super) struct CommandPalette {
@@ -148,14 +147,14 @@ impl CommandPalette {
 
     fn entries(&self) -> Vec<Entry> {
         match &self.results {
-            Results::Ready { ranked, .. } => entries::entries(ranked, self.filter),
+            Results::Ready { found, .. } => entries::entries(found, self.filter),
             Results::Idle | Results::Searching | Results::Failed => Vec::new(),
         }
     }
 
     fn lines(&self) -> Vec<Line> {
         match &self.results {
-            Results::Ready { ranked, .. } => lines(ranked, self.filter),
+            Results::Ready { found, .. } => lines(found, self.filter),
             Results::Idle | Results::Searching | Results::Failed => Vec::new(),
         }
     }
@@ -193,10 +192,11 @@ impl CommandPalette {
     }
 
     fn play_song(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Results::Ready { ranked, .. } = &self.results else {
+        let Results::Ready { found, .. } = &self.results else {
             return;
         };
-        let tracks = ranked
+        let tracks = found
+            .ranked
             .tracks
             .iter()
             .map(|ranked| ranked.item.clone())
@@ -208,9 +208,10 @@ impl CommandPalette {
     }
 
     fn activate(&mut self, entry: Entry, window: &mut Window, cx: &mut Context<Self>) {
-        let Results::Ready { ranked, .. } = &self.results else {
+        let Results::Ready { found, .. } = &self.results else {
             return;
         };
+        let ranked = &found.ranked;
         match entry {
             Entry::Song(index) => self.play_song(index, window, cx),
             Entry::Album(index) => {
@@ -225,6 +226,22 @@ impl CommandPalette {
                     self.open_artist(id, window, cx);
                 }
             }
+            Entry::Lyrics(index) => {
+                if let Some(found) = found.lyrics.get(index) {
+                    let (track, start) = (found.track.clone(), found.first.unwrap_or_default());
+                    self.close(window, cx);
+                    if let Some(player) = &self.services.player {
+                        player.update(cx, |player, _| player.play_at(vec![track], 0, start));
+                    }
+                }
+            }
+        }
+    }
+
+    fn found(&self) -> Option<&Found> {
+        match &self.results {
+            Results::Ready { found, .. } => Some(found),
+            Results::Idle | Results::Searching | Results::Failed => None,
         }
     }
 

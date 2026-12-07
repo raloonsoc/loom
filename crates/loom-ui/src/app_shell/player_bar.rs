@@ -32,6 +32,7 @@ use loom_domain::{
 use super::cover_cache::CoverCache;
 use super::media_bridge::MediaUpdate;
 use super::scrobble_sync::ScrobbleSync;
+use crate::lyrics_index::LyricsIndex;
 use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
 use lyrics::{LyricsView, TrackLyrics};
@@ -114,6 +115,7 @@ struct PlayedStream {
 pub(super) struct PlayerServices {
     pub(super) covers: Entity<CoverCache>,
     pub(super) library: Arc<dyn MusicLibrary>,
+    pub(super) lyrics: Arc<dyn LyricsIndex>,
     pub(super) scrobbles: Entity<ScrobbleSync>,
 }
 
@@ -121,6 +123,7 @@ pub(super) struct PlayerBar {
     control: Arc<dyn PlaybackControl>,
     covers: Entity<CoverCache>,
     library: Arc<dyn MusicLibrary>,
+    lyrics_index: Arc<dyn LyricsIndex>,
     scrobbles: Entity<ScrobbleSync>,
     tracks: HashMap<TrackId, Track>,
     pub(super) now: Option<TrackId>,
@@ -172,6 +175,7 @@ impl PlayerBar {
         let PlayerServices {
             covers,
             library,
+            lyrics: lyrics_index,
             scrobbles,
         } = services;
         let PlayerPreferences {
@@ -208,6 +212,7 @@ impl PlayerBar {
             control,
             covers,
             library,
+            lyrics_index,
             scrobbles,
             tracks: HashMap::new(),
             now: None,
@@ -268,6 +273,13 @@ impl PlayerBar {
             queue.enable_shuffle(random_seed());
         }
         self.send(Command::Play(queue));
+    }
+
+    pub(super) fn play_at(&mut self, tracks: Vec<Track>, start: usize, position: Duration) {
+        self.play(tracks, start);
+        if !position.is_zero() {
+            self.send(Command::Seek(position));
+        }
     }
 
     pub(super) fn play_shuffled(&mut self, tracks: Vec<Track>, cx: &mut Context<Self>) {

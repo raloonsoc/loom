@@ -17,7 +17,12 @@ const CHIP_SIZE: f32 = 12.0;
 
 impl CommandPalette {
     pub(super) fn render_chips(&self, cx: &mut Context<Self>) -> AnyElement {
-        let chips = Filter::ALL.into_iter().map(|filter| {
+        let found = self.found();
+        let offered = Filter::ALL
+            .into_iter()
+            .filter(|filter| filter.offered(found))
+            .collect::<Vec<_>>();
+        let chips = offered.into_iter().map(|filter| {
             let selected = filter == self.filter;
             div()
                 .id(filter.chip_id())
