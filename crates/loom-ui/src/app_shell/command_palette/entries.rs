@@ -17,21 +17,100 @@ impl Entry {
     }
 }
 
-pub(super) fn entries(ranked: &RankedResults) -> Vec<Entry> {
-    let skip = |kind| usize::from(ranked.top == Some(kind));
-    let top = ranked.top.map(|kind| match kind {
-        ResultKind::Song => Entry::Song(0),
-        ResultKind::Album => Entry::Album(0),
-        ResultKind::Artist => Entry::Artist(0),
-    });
-    let songs = (skip(ResultKind::Song)..ranked.tracks.len()).map(Entry::Song);
-    let albums = (skip(ResultKind::Album)..ranked.albums.len()).map(Entry::Album);
-    let artists = (skip(ResultKind::Artist)..ranked.artists.len()).map(Entry::Artist);
-    top.into_iter()
-        .chain(songs)
-        .chain(albums)
-        .chain(artists)
-        .collect()
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Filter {
+    #[default]
+    All,
+    Songs,
+    Albums,
+    Artists,
+}
+
+impl Filter {
+    pub(super) const ALL: [Self; 4] = [Self::All, Self::Songs, Self::Albums, Self::Artists];
+
+    pub(super) const fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Songs => "Songs",
+            Self::Albums => "Albums",
+            Self::Artists => "Artists",
+        }
+    }
+
+    pub(super) const fn chip_id(self) -> &'static str {
+        match self {
+            Self::All => "palette-filter-all",
+            Self::Songs => "palette-filter-songs",
+            Self::Albums => "palette-filter-albums",
+            Self::Artists => "palette-filter-artists",
+        }
+    }
+
+    pub(super) const fn next(self) -> Self {
+        match self {
+            Self::All => Self::Songs,
+            Self::Songs => Self::Albums,
+            Self::Albums => Self::Artists,
+            Self::Artists => Self::All,
+        }
+    }
+
+    pub(super) const fn previous(self) -> Self {
+        match self {
+            Self::All => Self::Artists,
+            Self::Songs => Self::All,
+            Self::Albums => Self::Songs,
+            Self::Artists => Self::Albums,
+        }
+    }
+}
+
+const ALL_SECTION_LIMIT: usize = 3;
+
+fn section(
+    kind: ResultKind,
+    len: usize,
+    ranked: &RankedResults,
+    entry: fn(usize) -> Entry,
+) -> impl Iterator<Item = Entry> {
+    let first = usize::from(ranked.top == Some(kind));
+    (first..len.min(first + ALL_SECTION_LIMIT)).map(entry)
+}
+
+pub(super) fn entries(ranked: &RankedResults, filter: Filter) -> Vec<Entry> {
+    match filter {
+        Filter::Songs => (0..ranked.tracks.len()).map(Entry::Song).collect(),
+        Filter::Albums => (0..ranked.albums.len()).map(Entry::Album).collect(),
+        Filter::Artists => (0..ranked.artists.len()).map(Entry::Artist).collect(),
+        Filter::All => {
+            let top = ranked.top.map(|kind| match kind {
+                ResultKind::Song => Entry::Song(0),
+                ResultKind::Album => Entry::Album(0),
+                ResultKind::Artist => Entry::Artist(0),
+            });
+            top.into_iter()
+                .chain(section(
+                    ResultKind::Song,
+                    ranked.tracks.len(),
+                    ranked,
+                    Entry::Song,
+                ))
+                .chain(section(
+                    ResultKind::Album,
+                    ranked.albums.len(),
+                    ranked,
+                    Entry::Album,
+                ))
+                .chain(section(
+                    ResultKind::Artist,
+                    ranked.artists.len(),
+                    ranked,
+                    Entry::Artist,
+                ))
+                .collect()
+        }
+    }
 }
 
 #[cfg(test)]
@@ -49,10 +128,8 @@ mod tests {
         let (Ok(items), Ok(query)) = (items, query) else {
             return;
         };
-        let counts = (items.tracks.len(), items.albums.len(), items.artists.len());
-
         let ranked = RankedResults::new(items, &query);
-        let listed = entries(&ranked);
+        let listed = entries(&ranked, Filter::All);
 
         assert_eq!(ranked.top, Some(ResultKind::Song));
         assert_eq!(listed.first(), Some(&Entry::Song(0)));
@@ -63,6 +140,41 @@ mod tests {
                 .count(),
             1
         );
-        assert_eq!(listed.len(), counts.0 + counts.1 + counts.2);
+    }
+
+    #[test]
+    fn all_shows_a_few_rows_per_kind_and_a_kind_filter_shows_them_all() {
+        let items = FakeLibrary::search_results();
+        let query = SearchQuery::try_from("track");
+        assert!(items.is_ok() && query.is_ok(), "the fixtures are valid");
+        let (Ok(items), Ok(query)) = (items, query) else {
+            return;
+        };
+        let songs = items.tracks.len();
+        let ranked = RankedResults::new(items, &query);
+
+        let all_songs = entries(&ranked, Filter::All)
+            .into_iter()
+            .filter(|entry| entry.kind() == ResultKind::Song)
+            .count();
+        let filtered = entries(&ranked, Filter::Songs);
+
+        assert!(songs > ALL_SECTION_LIMIT + 1, "the fixture has many songs");
+        assert_eq!(all_songs, ALL_SECTION_LIMIT + 1);
+        assert_eq!(filtered.len(), songs);
+        assert!(
+            filtered
+                .iter()
+                .all(|entry| entry.kind() == ResultKind::Song)
+        );
+    }
+
+    #[test]
+    fn tab_order_cycles_through_every_filter_both_ways() {
+        for filter in Filter::ALL {
+            assert_eq!(filter.next().previous(), filter);
+        }
+        assert_eq!(Filter::All.next(), Filter::Songs);
+        assert_eq!(Filter::All.previous(), Filter::Artists);
     }
 }

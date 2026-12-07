@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use gpui_kit as gpui;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AnyWindowHandle, AppContext, Entity, Focusable, TestAppContext};
+use gpui_kit::{AnyWindowHandle, AppContext, ElementId, Entity, Focusable, TestAppContext};
 use loom_audio::Command;
 use loom_domain::{LibraryItems, PlaybackQueue, SearchQuery};
 
+use super::entries::Filter;
 use super::view::{ALBUM_ROW_PREFIX, ARTIST_ROW_PREFIX, INPUT_ID, SONG_ROW_PREFIX, TOP_RESULT_ID};
 use super::{CommandPalette, SEARCH_DEBOUNCE};
 use crate::app_shell::album_detail::FILTER_ID;
@@ -15,7 +16,9 @@ use crate::app_shell::test_support::{
     FakeConnector, FakeLibrary, OpenedAlbum, click, open_first_album, open_shell, saved_server,
 };
 use crate::app_shell::{AppShell, Screen};
-use crate::keymap::{CLOSE_PALETTE_KEYS, FOCUS_SEARCH_KEYS};
+use crate::keymap::{
+    CLOSE_PALETTE_KEYS, FOCUS_SEARCH_KEYS, NEXT_FILTER_KEYS, PREVIOUS_FILTER_KEYS,
+};
 
 const FINAL_QUERY: &str = "joni";
 const SLOW_QUERY: &str = "lem";
@@ -285,4 +288,57 @@ fn album_and_artist_results_open_their_pages(cx: &mut TestAppContext) {
         artist.map(|page| cx.read(|cx| page.read(cx).album_count())),
         Some(1)
     );
+}
+
+fn shows(opened: &Opened, cx: &mut TestAppContext, id: impl Into<ElementId>) -> bool {
+    let id = id.into();
+    cx.update_window(opened.window, |_, window, cx| {
+        window.render_frame(cx);
+        window.try_find(id).is_some()
+    })
+    .unwrap_or_default()
+}
+
+#[gpui::test]
+fn tab_moves_from_all_to_songs_and_keeps_the_query(cx: &mut TestAppContext) {
+    let opened = open_library(cx);
+    assert!(opened.is_some(), "the library opens");
+    let Some(opened) = opened else { return };
+    assert!(search(&opened, cx).is_some());
+    assert!(shows(&opened, cx, (ALBUM_ROW_PREFIX, 0_usize)));
+
+    assert!(opened.press(cx, NEXT_FILTER_KEYS).is_some());
+
+    let palette = opened.palette(cx);
+    let state = palette.map(|palette| {
+        cx.read(|cx| {
+            let palette = palette.read(cx);
+            (palette.filter, palette.input.read(cx).value().to_string())
+        })
+    });
+    assert_eq!(state, Some((Filter::Songs, FINAL_QUERY.to_owned())));
+    assert!(shows(&opened, cx, (SONG_ROW_PREFIX, 0_usize)));
+    assert!(!shows(&opened, cx, (ALBUM_ROW_PREFIX, 0_usize)));
+    assert!(!shows(&opened, cx, (ARTIST_ROW_PREFIX, 0_usize)));
+
+    assert!(opened.press(cx, PREVIOUS_FILTER_KEYS).is_some());
+    assert_eq!(
+        opened
+            .palette(cx)
+            .map(|palette| cx.read(|cx| palette.read(cx).filter)),
+        Some(Filter::All)
+    );
+}
+
+#[gpui::test]
+fn clicking_a_chip_selects_its_filter(cx: &mut TestAppContext) {
+    let opened = open_library(cx);
+    assert!(opened.is_some(), "the library opens");
+    let Some(opened) = opened else { return };
+    assert!(search(&opened, cx).is_some());
+
+    assert!(click(cx, opened.window, Filter::Artists.chip_id()).is_some());
+
+    assert!(shows(&opened, cx, (ARTIST_ROW_PREFIX, 0_usize)));
+    assert!(!shows(&opened, cx, (SONG_ROW_PREFIX, 0_usize)));
 }
