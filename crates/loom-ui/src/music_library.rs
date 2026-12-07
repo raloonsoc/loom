@@ -114,7 +114,7 @@ pub trait MusicLibrary: Send + Sync {
 
 impl MusicLibrary for SubsonicClient {
     fn albums(&self, sort: AlbumSort, page: Page) -> Result<Vec<Album>, SubsonicError> {
-        self.album_list(AlbumListType::from(sort), page)
+        self.album_list(&AlbumListType::from(sort), page)
     }
 
     fn album(&self, id: &AlbumId) -> Result<AlbumDetail, SubsonicError> {

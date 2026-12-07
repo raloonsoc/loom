@@ -1,6 +1,6 @@
-use loom_domain::{AlbumId, ArtistId, CoverArtId};
+use loom_domain::{AlbumId, ArtistId, CoverArtId, YearRange};
 use loom_subsonic::{AlbumListType, Page, SubsonicClient};
-use mockito::Matcher;
+use mockito::{Matcher, ServerGuard};
 
 use crate::support::{PING_PATH, common_query_matchers, credentials, server_url, token_is_valid};
 
@@ -13,6 +13,40 @@ const NAVIDROME_ALBUM_LIST: &str = include_str!("../fixtures/navidrome_album_lis
 const NAVIDROME_ALBUM: &str = include_str!("../fixtures/navidrome_get_album.json");
 const ARTIST_PATH: &str = "/rest/getArtist";
 const NAVIDROME_ARTIST: &str = include_str!("../fixtures/navidrome_get_artist.json");
+const GENRES_PATH: &str = "/rest/getGenres";
+const NAVIDROME_GENRES: &str = include_str!("../fixtures/navidrome_get_genres.json");
+
+fn connect(server: &mut ServerGuard) -> Result<SubsonicClient, Box<dyn std::error::Error>> {
+    server
+        .mock("GET", PING_PATH)
+        .match_query(common_query_matchers())
+        .with_body(CLASSIC_PING_OK)
+        .create();
+
+    Ok(SubsonicClient::connect(server_url(server)?, credentials())?)
+}
+
+fn expect_album_list(server: &mut ServerGuard, parameters: Vec<Matcher>) -> mockito::Mock {
+    server
+        .mock("GET", ALBUM_LIST_PATH)
+        .match_query(Matcher::AllOf(
+            [vec![common_query_matchers()], parameters].concat(),
+        ))
+        .match_request(|request| token_is_valid(request.path_and_query()))
+        .with_body(NAVIDROME_ALBUM_LIST)
+        .expect(1)
+        .create()
+}
+
+fn year_list_parameters() -> Vec<Matcher> {
+    vec![
+        Matcher::UrlEncoded("type".into(), "byYear".into()),
+        Matcher::UrlEncoded("fromYear".into(), "1970".into()),
+        Matcher::UrlEncoded("toYear".into(), "1979".into()),
+        Matcher::UrlEncoded("size".into(), "50".into()),
+        Matcher::UrlEncoded("offset".into(), "0".into()),
+    ]
+}
 
 #[test]
 fn flattens_artists_across_index_entries() -> Result<(), Box<dyn std::error::Error>> {
@@ -68,7 +102,7 @@ fn album_list_sends_type_size_and_offset() -> Result<(), Box<dyn std::error::Err
         .create();
 
     let client = SubsonicClient::connect(server_url(&server)?, credentials())?;
-    let albums = client.album_list(AlbumListType::AlphabeticalByName, Page::new(2, 40)?)?;
+    let albums = client.album_list(&AlbumListType::AlphabeticalByName, Page::new(2, 40)?)?;
 
     assert_eq!(albums.len(), 2);
     assert_eq!(albums[0].name, "Blue");
@@ -139,6 +173,89 @@ fn artist_sends_the_artist_id() -> Result<(), Box<dyn std::error::Error>> {
         Some(CoverArtId::try_from("ar-joni-mitchell")?)
     );
     artist_mock.assert();
+
+    Ok(())
+}
+
+#[test]
+fn year_list_sends_the_year_range() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connect(&mut server)?;
+    let albums_mock = expect_album_list(&mut server, year_list_parameters());
+
+    let albums = client.album_list(
+        &AlbumListType::ByYear(YearRange::new(1970, 1979)),
+        Page::new(50, 0)?,
+    )?;
+
+    assert_eq!(albums.len(), 2);
+    albums_mock.assert();
+
+    Ok(())
+}
+
+#[test]
+fn year_list_sends_a_reversed_range_in_ascending_order() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connect(&mut server)?;
+    let albums_mock = expect_album_list(&mut server, year_list_parameters());
+
+    client.album_list(
+        &AlbumListType::ByYear(YearRange::new(1979, 1970)),
+        Page::new(50, 0)?,
+    )?;
+
+    albums_mock.assert();
+
+    Ok(())
+}
+
+#[test]
+fn genre_list_sends_the_genre_name() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connect(&mut server)?;
+    let albums_mock = expect_album_list(
+        &mut server,
+        vec![
+            Matcher::UrlEncoded("type".into(), "byGenre".into()),
+            Matcher::UrlEncoded("genre".into(), "Indie Rock".into()),
+            Matcher::UrlEncoded("size".into(), "20".into()),
+            Matcher::UrlEncoded("offset".into(), "60".into()),
+        ],
+    );
+
+    client.album_list(
+        &AlbumListType::ByGenre("Indie Rock".to_owned()),
+        Page::new(20, 60)?,
+    )?;
+
+    albums_mock.assert();
+
+    Ok(())
+}
+
+#[test]
+fn genres_lists_every_genre_on_the_server() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connect(&mut server)?;
+    let genres_mock = server
+        .mock("GET", GENRES_PATH)
+        .match_query(common_query_matchers())
+        .match_request(|request| token_is_valid(request.path_and_query()))
+        .with_body(NAVIDROME_GENRES)
+        .expect(1)
+        .create();
+
+    let genres = client.genres()?;
+
+    assert_eq!(
+        genres
+            .iter()
+            .map(|genre| genre.name.as_str())
+            .collect::<Vec<_>>(),
+        ["Folk", "Indie Rock"]
+    );
+    genres_mock.assert();
 
     Ok(())
 }
