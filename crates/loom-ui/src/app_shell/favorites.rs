@@ -60,7 +60,7 @@ pub(super) struct FavoritesView {
     tracks: Entity<TrackTable>,
     state: FavoritesState,
     loading: Option<Task<()>>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl EventEmitter<OpenAlbum> for FavoritesView {}
@@ -84,6 +84,9 @@ impl FavoritesView {
         let subscriptions = [
             cx.observe(&covers, |_, _, cx| cx.notify()),
             cx.observe(&tracks, |_, _, cx| cx.notify()),
+            cx.subscribe(&tracks, |_, _, OpenArtist(id), cx| {
+                cx.emit(OpenArtist(id.clone()));
+            }),
             cx.subscribe(favorites, |view, _, change: &FavoriteChanged, cx| {
                 view.apply_favorite(change, cx);
             }),

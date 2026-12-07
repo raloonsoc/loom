@@ -263,7 +263,10 @@ mod tests {
             cx.run_until_parked();
             let playlist = PlaylistId::try_from(format!("playlist-{LONG_PLAYLIST}")).ok()?;
             let id = playlist.clone();
-            cx.update(|cx| shell.update(cx, |shell, cx| shell.open_playlist(id, cx)));
+            let opened = cx.update_window(window, |_, window, cx| {
+                shell.update(cx, |shell, cx| shell.open_playlist(id, window, cx));
+            });
+            assert!(opened.is_ok(), "the playlist opens");
             cx.run_until_parked();
             let opened = Self {
                 window,

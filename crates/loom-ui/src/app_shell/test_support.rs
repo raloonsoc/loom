@@ -47,6 +47,8 @@ pub(super) const API_KEY: &str = "nd-9f8e7d6c5b4a";
 pub(super) const WRONG_API_KEY: &str = "nd-revoked";
 pub(super) const SERVER_ID: &str = "server-1";
 const DEFAULT_ALBUM_COUNT: usize = 3;
+pub(super) const DUET_PARTNER: &str = "Duet Partner";
+pub(super) const DUET_PARTNER_ID: &str = "artist-duet-partner";
 pub(super) const ALBUM_GENRES: [&str; 3] = ["Folk", "Jazz", "Rock"];
 const FIRST_ALBUM_YEAR: u16 = 1960;
 const ALBUM_YEAR_SPAN: usize = 50;
@@ -89,6 +91,12 @@ pub(super) enum FavoriteReplies {
     Reject,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AlbumCredits {
+    Solo,
+    Duet,
+}
+
 pub(super) struct FakeLibrary {
     album_count: AtomicUsize,
     cover_fetches: Mutex<HashMap<CoverArtId, usize>>,
@@ -96,6 +104,7 @@ pub(super) struct FakeLibrary {
     favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
     rating_changes: Mutex<Vec<(StarTarget, Rating)>>,
     track_covers: bool,
+    credits: AlbumCredits,
     lyrics: Option<Lyrics>,
     lyrics_requests: Mutex<Vec<TrackId>>,
     search_requests: Mutex<Vec<SearchQuery>>,
@@ -118,6 +127,7 @@ impl FakeLibrary {
             favorite_changes: Mutex::default(),
             rating_changes: Mutex::default(),
             track_covers: false,
+            credits: AlbumCredits::Solo,
             lyrics: None,
             lyrics_requests: Mutex::default(),
             search_requests: Mutex::default(),
@@ -159,7 +169,7 @@ impl FakeLibrary {
             album: Some(format!("Album {number}")),
             album_id: Some(AlbumId::try_from(format!("album-{number}"))?),
             artists: ArtistCredits::from(CreditedArtist {
-                id: None,
+                id: Some(ArtistId::try_from(format!("{ARTIST_ID_PREFIX}{number}"))?),
                 name: format!("Artist {number}"),
             }),
             album_artists: ArtistCredits::default(),
@@ -391,6 +401,28 @@ impl FakeLibrary {
             .clone()
     }
 
+    pub(super) fn with_duets() -> Self {
+        Self {
+            credits: AlbumCredits::Duet,
+            ..Self::default()
+        }
+    }
+
+    fn duet(album: Album) -> Result<Album, SubsonicError> {
+        let mut artists = album.artists.artists;
+        let lead = artists
+            .first()
+            .map_or_else(String::new, |artist| artist.name.clone());
+        artists.push(CreditedArtist {
+            id: Some(ArtistId::try_from(DUET_PARTNER_ID)?),
+            name: DUET_PARTNER.to_owned(),
+        });
+        Ok(Album {
+            artists: ArtistCredits::new(Some(format!("{lead} & {DUET_PARTNER}")), artists),
+            ..album
+        })
+    }
+
     pub(super) fn with_track_covers() -> Self {
         Self {
             track_covers: true,
@@ -619,8 +651,12 @@ impl MusicLibrary for FakeLibrary {
                 track.cover_art = Some(Self::track_cover(&track.id)?);
             }
         }
+        let album = Self::album(index)?;
         Ok(AlbumDetail {
-            album: Self::album(index)?,
+            album: match self.credits {
+                AlbumCredits::Solo => album,
+                AlbumCredits::Duet => Self::duet(album)?,
+            },
             tracks,
         })
     }

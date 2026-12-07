@@ -99,6 +99,9 @@ impl SearchView {
             }),
             cx.observe(&covers, |_, _, cx| cx.notify()),
             cx.observe(&tracks, |_, _, cx| cx.notify()),
+            cx.subscribe(&tracks, |_, _, OpenArtist(id), cx| {
+                cx.emit(OpenArtist(id.clone()));
+            }),
         ];
 
         Self {

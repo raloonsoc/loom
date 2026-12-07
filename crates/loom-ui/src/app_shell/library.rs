@@ -61,7 +61,7 @@ pub(super) struct Browser {
     pub(super) favorites: Entity<FavoritesView>,
     pub(super) shelf: Entity<PlaylistShelf>,
     pub(super) playlists: Entity<Playlists>,
-    pub(super) playlist: Option<(Entity<PlaylistPage>, Subscription)>,
+    pub(super) playlist: Option<(Entity<PlaylistPage>, [Subscription; 2])>,
     pub(super) custom_covers: Entity<CustomCovers>,
     pub(super) annotations: Entity<AnnotationSync>,
     pub(super) action_menu: Entity<ActionMenu>,
@@ -363,12 +363,16 @@ impl LibraryContent {
                 .with_custom_covers(custom_covers.clone(), cx)
         });
         let events = [
-            cx.subscribe(&shelf, |shell, _, OpenPlaylist(id), cx| {
-                shell.open_playlist(id.clone(), cx);
+            cx.subscribe_in(&shelf, window, |shell, _, OpenPlaylist(id), window, cx| {
+                shell.open_playlist(id.clone(), window, cx);
             }),
-            cx.subscribe(&playlists, |shell, _, event: &PlaylistEvent, cx| {
-                shell.handle_playlist_event(event, cx);
-            }),
+            cx.subscribe_in(
+                &playlists,
+                window,
+                |shell, _, event: &PlaylistEvent, window, cx| {
+                    shell.handle_playlist_event(event, window, cx);
+                },
+            ),
         ];
         (playlists, shelf, events)
     }

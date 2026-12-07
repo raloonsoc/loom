@@ -12,7 +12,8 @@ use loom_domain::{CoverArtId, PlaylistId, Track};
 
 use super::action_menu::{ActionMenu, MenuTarget, PlaylistEntry};
 use super::album_detail::format_duration;
-use super::album_tile::{TileShape, render_cover};
+use super::album_tile::{OpenArtist, TileShape, render_cover};
+use super::artist_links::render_artist_links;
 use super::cover_cache::CoverCache;
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use super::playing_mark::render_playing_mark;
@@ -21,6 +22,7 @@ use crate::theme::palette;
 
 const TABULAR_FIGURES: &str = "tnum";
 const ROW_GROUP: &str = "track-table-row";
+pub(super) const ARTIST_LINK_ID: &str = "track-artist-link";
 
 pub(super) const ROW_HEIGHT: f32 = 56.0;
 const ROW_PADDING_X: f32 = 16.0;
@@ -83,7 +85,6 @@ struct TableRow {
     cover_art: Option<CoverArtId>,
     number: SharedString,
     title: SharedString,
-    artist: SharedString,
     album: SharedString,
     duration: SharedString,
 }
@@ -94,7 +95,6 @@ impl TableRow {
             cover_art: track.cover_art.clone(),
             number: (position + 1).to_string().into(),
             title: track.title.clone().into(),
-            artist: track.artists.display.clone().unwrap_or_default().into(),
             album: track.album.clone().unwrap_or_default().into(),
             duration: track
                 .duration
@@ -121,6 +121,8 @@ pub(super) struct TrackTable {
 }
 
 impl EventEmitter<TableEdit> for TrackTable {}
+
+impl EventEmitter<OpenArtist> for TrackTable {}
 
 pub(super) fn row_id(list_id: &'static str, position: usize) -> ElementId {
     (list_id, position).into()
@@ -272,11 +274,21 @@ impl TrackTable {
 
     fn render_rows(&self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
         range
-            .filter_map(|index| Some(self.render_row(index, self.rows.get(index)?, cx)))
+            .filter_map(|index| {
+                let row = self.rows.get(index)?;
+                let track = self.tracks.get(index)?;
+                Some(self.render_row(index, row, track, cx))
+            })
             .collect()
     }
 
-    fn render_title(&self, row: &TableRow, playing: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn render_title(
+        &self,
+        row: &TableRow,
+        track: &Track,
+        playing: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let cover = match (&self.covers, &row.cover_art) {
             (Some((covers, _)), Some(id)) => covers.update(cx, |covers, cx| covers.cover(id, cx)),
             _ => None,
@@ -310,22 +322,26 @@ impl TrackTable {
                             })
                             .child(row.title.clone()),
                     )
-                    .when(!row.artist.is_empty(), |cell| {
+                    .when(track.artists.display.is_some(), |cell| {
                         cell.child(
-                            div()
-                                .truncate()
+                            render_artist_links(ARTIST_LINK_ID, &track.artists, cx)
                                 .text_size(px(DETAIL_TEXT_SIZE))
-                                .text_color(palette(cx).muted_text)
-                                .child(row.artist.clone()),
+                                .text_color(palette(cx).muted_text),
                         )
                     }),
             )
             .into_any_element()
     }
 
-    fn render_row(&self, index: usize, row: &TableRow, cx: &mut Context<Self>) -> AnyElement {
+    fn render_row(
+        &self,
+        index: usize,
+        row: &TableRow,
+        track: &Track,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let playing = self.is_playing(index);
-        let title = self.render_title(row, playing, cx);
+        let title = self.render_title(row, track, playing, cx);
         let highlighted = self.highlighted == Some(index);
         div()
             .id(row_id(self.list_id, index))

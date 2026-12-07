@@ -27,6 +27,64 @@ impl ArtistCredits {
     pub fn primary_id(&self) -> Option<&ArtistId> {
         self.artists.iter().find_map(|artist| artist.id.as_ref())
     }
+
+    #[must_use]
+    pub fn segments(&self) -> Vec<CreditSegment<'_>> {
+        let Some(display) = self.display.as_deref() else {
+            return Vec::new();
+        };
+        if self.artists.is_empty() {
+            return vec![CreditSegment::Text(display)];
+        }
+        self.segments_within(display)
+            .unwrap_or_else(|| self.separated_segments())
+    }
+
+    fn segments_within<'a>(&'a self, display: &'a str) -> Option<Vec<CreditSegment<'a>>> {
+        let mut segments = Vec::new();
+        let mut rest = display;
+        for artist in &self.artists {
+            let name = artist.name.as_str();
+            if name.is_empty() {
+                return None;
+            }
+            let start = rest.find(name)?;
+            let (before, from_name) = rest.split_at(start);
+            if !before.is_empty() {
+                segments.push(CreditSegment::Text(before));
+            }
+            let (text, after) = from_name.split_at(name.len());
+            segments.push(CreditSegment::Artist { artist, text });
+            rest = after;
+        }
+        if !rest.is_empty() {
+            segments.push(CreditSegment::Text(rest));
+        }
+        Some(segments)
+    }
+
+    fn separated_segments(&self) -> Vec<CreditSegment<'_>> {
+        let mut segments = Vec::new();
+        for (position, artist) in self.artists.iter().enumerate() {
+            if position > 0 {
+                segments.push(CreditSegment::Text(NAME_SEPARATOR));
+            }
+            segments.push(CreditSegment::Artist {
+                artist,
+                text: &artist.name,
+            });
+        }
+        segments
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreditSegment<'a> {
+    Text(&'a str),
+    Artist {
+        artist: &'a CreditedArtist,
+        text: &'a str,
+    },
 }
 
 impl From<CreditedArtist> for ArtistCredits {
@@ -141,6 +199,87 @@ mod tests {
         );
 
         assert_eq!(credits.primary_id().map(AsRef::as_ref), Some("ar-krall"));
+    }
+
+    fn duet(display: &str) -> ArtistCredits {
+        ArtistCredits::new(
+            Some(display.to_owned()),
+            vec![
+                artist("Tony Bennett", Some("ar-bennett")),
+                artist("Diana Krall", Some("ar-krall")),
+            ],
+        )
+    }
+
+    #[test]
+    fn links_each_artist_inside_the_display_text() {
+        let credits = duet("Tony Bennett & Diana Krall");
+
+        assert_eq!(
+            credits.segments(),
+            vec![
+                CreditSegment::Artist {
+                    artist: &credits.artists[0],
+                    text: "Tony Bennett",
+                },
+                CreditSegment::Text(" & "),
+                CreditSegment::Artist {
+                    artist: &credits.artists[1],
+                    text: "Diana Krall",
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn keeps_the_text_around_the_artist_names() {
+        let credits = duet("Tony Bennett feat. Diana Krall (live)");
+
+        assert_eq!(
+            credits.segments()[1..],
+            [
+                CreditSegment::Text(" feat. "),
+                CreditSegment::Artist {
+                    artist: &credits.artists[1],
+                    text: "Diana Krall",
+                },
+                CreditSegment::Text(" (live)"),
+            ]
+        );
+    }
+
+    #[test]
+    fn separates_the_names_when_the_display_text_omits_an_artist() {
+        let credits = duet("Bennett & Krall");
+
+        assert_eq!(
+            credits.segments(),
+            vec![
+                CreditSegment::Artist {
+                    artist: &credits.artists[0],
+                    text: "Tony Bennett",
+                },
+                CreditSegment::Text(", "),
+                CreditSegment::Artist {
+                    artist: &credits.artists[1],
+                    text: "Diana Krall",
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn shows_the_display_text_alone_without_credited_artists() {
+        let credits = ArtistCredits {
+            display: Some("Various Artists".to_owned()),
+            artists: Vec::new(),
+        };
+
+        assert_eq!(
+            credits.segments(),
+            vec![CreditSegment::Text("Various Artists")]
+        );
+        assert_eq!(ArtistCredits::default().segments(), Vec::new());
     }
 
     #[test]
