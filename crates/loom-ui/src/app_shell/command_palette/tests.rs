@@ -6,7 +6,7 @@ use gpui_kit::{AnyWindowHandle, AppContext, Entity, Focusable, TestAppContext};
 use loom_audio::Command;
 use loom_domain::{LibraryItems, PlaybackQueue, SearchQuery};
 
-use super::view::{ALBUM_ROW_PREFIX, ARTIST_ROW_PREFIX, INPUT_ID, SONG_ROW_PREFIX};
+use super::view::{ALBUM_ROW_PREFIX, ARTIST_ROW_PREFIX, INPUT_ID, SONG_ROW_PREFIX, TOP_RESULT_ID};
 use super::{CommandPalette, SEARCH_DEBOUNCE};
 use crate::app_shell::album_detail::FILTER_ID;
 use crate::app_shell::library::LibraryContent;
@@ -17,9 +17,11 @@ use crate::app_shell::test_support::{
 use crate::app_shell::{AppShell, Screen};
 use crate::keymap::{CLOSE_PALETTE_KEYS, FOCUS_SEARCH_KEYS};
 
-const TYPED: [&str; 4] = ["j", "o", "n", "i"];
 const FINAL_QUERY: &str = "joni";
-const STALE_QUERY: &str = "jon";
+const SLOW_QUERY: &str = "lem";
+const LATER_TYPING: &str = "onade";
+const NEWER_QUERY: &str = "lemonade";
+const EXACT_TITLE: &str = "Track 2";
 const SECOND_SONG: usize = 1;
 
 struct Opened {
@@ -90,16 +92,26 @@ fn open_library(cx: &mut TestAppContext) -> Option<Opened> {
     })
 }
 
-fn search(opened: &Opened, cx: &mut TestAppContext) -> Option<()> {
-    opened.press(cx, FOCUS_SEARCH_KEYS)?;
-    for letter in TYPED {
-        cx.update_window(opened.window, |_, window, cx| window.input(letter, cx))
-            .ok()?;
+fn type_text(opened: &Opened, cx: &mut TestAppContext, text: &str) -> Option<()> {
+    for letter in text.chars() {
+        cx.update_window(opened.window, |_, window, cx| {
+            window.input(&letter.to_string(), cx);
+        })
+        .ok()?;
         cx.run_until_parked();
     }
     cx.executor().advance_clock(SEARCH_DEBOUNCE);
     cx.run_until_parked();
     Some(())
+}
+
+fn search_for(opened: &Opened, cx: &mut TestAppContext, query: &str) -> Option<()> {
+    opened.press(cx, FOCUS_SEARCH_KEYS)?;
+    type_text(opened, cx, query)
+}
+
+fn search(opened: &Opened, cx: &mut TestAppContext) -> Option<()> {
+    search_for(opened, cx, FINAL_QUERY)
 }
 
 fn album_filter_focused(opened: &Opened, cx: &mut TestAppContext) -> Option<bool> {
@@ -185,25 +197,48 @@ fn typing_quickly_searches_only_for_the_final_query(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn late_results_for_an_older_query_are_dropped(cx: &mut TestAppContext) {
+fn a_slow_response_for_an_older_query_does_not_replace_newer_results(cx: &mut TestAppContext) {
     let opened = open_library(cx);
     assert!(opened.is_some(), "the library opens");
     let Some(opened) = opened else { return };
-    assert!(search(&opened, cx).is_some());
     let Some(palette) = opened.palette(cx) else {
         return;
     };
-    let stale = SearchQuery::try_from(STALE_QUERY);
-    assert!(stale.is_ok(), "the stale query is valid");
-    let Ok(stale) = stale else { return };
+    assert!(search_for(&opened, cx, SLOW_QUERY).is_some());
+    let slow_generation = cx.read(|cx| palette.read(cx).generation);
+    assert!(type_text(&opened, cx, LATER_TYPING).is_some());
+    let slow = SearchQuery::try_from(SLOW_QUERY);
+    assert!(slow.is_ok(), "the slow query is valid");
+    let Ok(slow) = slow else { return };
 
     cx.update(|cx| {
         palette.update(cx, |palette, cx| {
-            palette.finish_search(&stale, Ok(LibraryItems::default()), cx);
+            palette.finish_search(slow_generation, slow, Ok(LibraryItems::default()), cx);
         });
     });
 
-    assert_eq!(opened.shown_query(cx), Some(FINAL_QUERY.to_owned()));
+    assert_eq!(opened.shown_query(cx), Some(NEWER_QUERY.to_owned()));
+}
+
+#[gpui::test]
+fn clicking_the_top_result_plays_the_exact_title(cx: &mut TestAppContext) {
+    let opened = open_library(cx);
+    assert!(opened.is_some(), "the library opens");
+    let Some(opened) = opened else { return };
+    assert!(search_for(&opened, cx, EXACT_TITLE).is_some());
+
+    assert!(click(cx, opened.window, TOP_RESULT_ID).is_some());
+
+    let played = opened
+        .connector
+        .player
+        .commands()
+        .into_iter()
+        .find_map(|command| match command {
+            Command::Play(queue) => queue.current().map(|track| track.title.clone()),
+            _ => None,
+        });
+    assert_eq!(played.as_deref(), Some(EXACT_TITLE));
 }
 
 #[gpui::test]

@@ -4,8 +4,9 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement, Styled, TestSupportExt, Window, deferred, div, px,
     svg,
 };
-use loom_domain::{Album, Artist, CoverArtId, Track};
+use loom_domain::{CoverArtId, MatchField, Ranked, RankedResults, ResultKind};
 
+use super::entries::{Entry, entries};
 use super::{CommandPalette, Results};
 use crate::app_shell::album_tile::{TileShape, render_cover};
 use crate::app_shell::cover_cache::CoverCache;
@@ -19,6 +20,7 @@ pub(in crate::app_shell) const INPUT_ID: &str = "command-palette-input";
 pub(in crate::app_shell) const SONG_ROW_PREFIX: &str = "palette-song";
 pub(in crate::app_shell) const ALBUM_ROW_PREFIX: &str = "palette-album";
 pub(in crate::app_shell) const ARTIST_ROW_PREFIX: &str = "palette-artist";
+pub(in crate::app_shell) const TOP_RESULT_ID: &str = "palette-top-result";
 const RESULTS_ID: &str = "command-palette-results";
 const INPUT_LABEL: &str = "Search music";
 
@@ -26,6 +28,7 @@ const HINT: &str = "Find songs, albums, and artists on your server.";
 const SEARCHING_LABEL: &str = "Searching…";
 const FAILED_LABEL: &str = "Couldn't search the server.";
 const NO_RESULTS_PREFIX: &str = "No results for";
+const TOP_RESULT_HEADING: &str = "Top result";
 const SONGS_HEADING: &str = "Songs";
 const ALBUMS_HEADING: &str = "Albums";
 const ARTISTS_HEADING: &str = "Artists";
@@ -52,6 +55,11 @@ const ROW_PADDING_X: f32 = 10.0;
 const ROW_RADIUS: f32 = 8.0;
 const ROW_GAP: f32 = 12.0;
 const ROW_COVER_SIZE: f32 = 36.0;
+const TOP_ROW_HEIGHT: f32 = 68.0;
+const TOP_COVER_SIZE: f32 = 52.0;
+const TAG_PADDING_X: f32 = 6.0;
+const TAG_RADIUS: f32 = 4.0;
+const TAG_SIZE: f32 = 10.0;
 const TITLE_SIZE: f32 = 14.0;
 const SUBTITLE_SIZE: f32 = 12.0;
 
@@ -59,9 +67,27 @@ struct Row {
     id: ElementId,
     title: SharedString,
     subtitle: SharedString,
+    tag: Option<&'static str>,
     cover: Option<CoverArtId>,
     placeholder: IconName,
     shape: TileShape,
+}
+
+const fn match_label(field: MatchField) -> &'static str {
+    match field {
+        MatchField::Title => "TITLE",
+        MatchField::Version => "VERSION",
+        MatchField::Artist => "ARTIST",
+        MatchField::Album => "ALBUM",
+    }
+}
+
+const fn section_heading(kind: ResultKind) -> &'static str {
+    match kind {
+        ResultKind::Song => SONGS_HEADING,
+        ResultKind::Album => ALBUMS_HEADING,
+        ResultKind::Artist => ARTISTS_HEADING,
+    }
 }
 
 fn subtitle(kind: &'static str, credit: Option<&str>) -> SharedString {
@@ -71,37 +97,55 @@ fn subtitle(kind: &'static str, credit: Option<&str>) -> SharedString {
     }
 }
 
-fn song_row(position: usize, track: &Track) -> Row {
-    Row {
-        id: (SONG_ROW_PREFIX, position).into(),
-        title: track.title.clone().into(),
-        subtitle: subtitle(SONG_KIND, track.artists.display.as_deref()),
-        cover: track.cover_art.clone(),
-        placeholder: IconName::MusicNote,
-        shape: TileShape::Square,
+fn row_id(entry: Entry, top: bool) -> ElementId {
+    match (top, entry) {
+        (true, _) => TOP_RESULT_ID.into(),
+        (false, Entry::Song(index)) => (SONG_ROW_PREFIX, index).into(),
+        (false, Entry::Album(index)) => (ALBUM_ROW_PREFIX, index).into(),
+        (false, Entry::Artist(index)) => (ARTIST_ROW_PREFIX, index).into(),
     }
 }
 
-fn album_row(position: usize, album: &Album) -> Row {
-    Row {
-        id: (ALBUM_ROW_PREFIX, position).into(),
-        title: album.name.clone().into(),
-        subtitle: subtitle(ALBUM_KIND, album.artists.display.as_deref()),
-        cover: album.cover_art.clone(),
-        placeholder: IconName::Album,
-        shape: TileShape::Square,
-    }
-}
-
-fn artist_row(position: usize, artist: &Artist) -> Row {
-    Row {
-        id: (ARTIST_ROW_PREFIX, position).into(),
-        title: artist.name.clone().into(),
-        subtitle: subtitle(ARTIST_KIND, None),
-        cover: artist.cover_art.clone(),
-        placeholder: IconName::Artist,
-        shape: TileShape::Round,
-    }
+fn row(ranked: &RankedResults, entry: Entry, top: bool) -> Option<Row> {
+    let id = row_id(entry, top);
+    Some(match entry {
+        Entry::Song(index) => {
+            let Ranked { item, matched, .. } = ranked.tracks.get(index)?;
+            Row {
+                id,
+                title: item.title.clone().into(),
+                subtitle: subtitle(SONG_KIND, item.artists.display.as_deref()),
+                tag: matched.map(match_label),
+                cover: item.cover_art.clone(),
+                placeholder: IconName::MusicNote,
+                shape: TileShape::Square,
+            }
+        }
+        Entry::Album(index) => {
+            let Ranked { item, matched, .. } = ranked.albums.get(index)?;
+            Row {
+                id,
+                title: item.name.clone().into(),
+                subtitle: subtitle(ALBUM_KIND, item.artists.display.as_deref()),
+                tag: matched.map(match_label),
+                cover: item.cover_art.clone(),
+                placeholder: IconName::Album,
+                shape: TileShape::Square,
+            }
+        }
+        Entry::Artist(index) => {
+            let Ranked { item, matched, .. } = ranked.artists.get(index)?;
+            Row {
+                id,
+                title: item.name.clone().into(),
+                subtitle: subtitle(ARTIST_KIND, None),
+                tag: matched.map(match_label),
+                cover: item.cover_art.clone(),
+                placeholder: IconName::Artist,
+                shape: TileShape::Round,
+            }
+        }
+    })
 }
 
 fn render_status(message: impl Into<SharedString>, cx: &App) -> AnyElement {
@@ -124,22 +168,35 @@ fn render_heading(heading: &'static str, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+fn render_tag(tag: &'static str, cx: &App) -> AnyElement {
+    div()
+        .flex_none()
+        .px(px(TAG_PADDING_X))
+        .rounded(px(TAG_RADIUS))
+        .border_1()
+        .border_color(palette(cx).border)
+        .text_size(px(TAG_SIZE))
+        .text_color(palette(cx).muted_text)
+        .child(tag)
+        .into_any_element()
+}
+
 impl CommandPalette {
-    fn render_row(
-        &self,
-        row: Row,
-        on_click: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn render_row(&self, row: Row, entry: Entry, top: bool, cx: &mut Context<Self>) -> AnyElement {
         let cover = row.cover.as_ref().and_then(|id| {
             self.services
                 .covers
                 .update(cx, |covers: &mut CoverCache, cx| covers.cover(id, cx))
         });
+        let (height, cover_size) = if top {
+            (TOP_ROW_HEIGHT, TOP_COVER_SIZE)
+        } else {
+            (ROW_HEIGHT, ROW_COVER_SIZE)
+        };
         div()
             .id(row.id)
             .test_support()
-            .h(px(ROW_HEIGHT))
+            .h(px(height))
             .px(px(ROW_PADDING_X))
             .flex()
             .items_center()
@@ -147,16 +204,19 @@ impl CommandPalette {
             .rounded(px(ROW_RADIUS))
             .cursor_pointer()
             .hover(|row| row.bg(palette(cx).hover_background))
-            .on_click(cx.listener(move |palette, _, window, cx| on_click(palette, window, cx)))
+            .on_click(
+                cx.listener(move |palette, _, window, cx| palette.activate(entry, window, cx)),
+            )
             .child(render_cover(
                 cover,
                 row.placeholder,
-                px(ROW_COVER_SIZE),
+                px(cover_size),
                 row.shape,
                 cx,
             ))
             .child(
                 div()
+                    .flex_1()
                     .flex()
                     .flex_col()
                     .min_w_0()
@@ -169,51 +229,32 @@ impl CommandPalette {
                             .child(row.subtitle),
                     ),
             )
+            .children(row.tag.map(|tag| render_tag(tag, cx)))
             .into_any_element()
     }
 
     fn render_results(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let (query, items) = match &self.results {
+        let (query, ranked) = match &self.results {
             Results::Idle => return vec![render_status(HINT, cx)],
             Results::Searching => return vec![render_status(SEARCHING_LABEL, cx)],
             Results::Failed => return vec![render_status(FAILED_LABEL, cx)],
-            Results::Ready { query, items } => (query, items),
+            Results::Ready { query, ranked } => (query, ranked),
         };
-        if items.tracks.is_empty() && items.albums.is_empty() && items.artists.is_empty() {
+        if ranked.is_empty() {
             return vec![render_status(format!("{NO_RESULTS_PREFIX} “{query}”."), cx)];
         }
         let mut elements = Vec::new();
-        if !items.tracks.is_empty() {
-            elements.push(render_heading(SONGS_HEADING, cx));
-            for (position, track) in items.tracks.iter().enumerate() {
-                let row = song_row(position, track);
-                elements.push(self.render_row(
-                    row,
-                    move |palette, window, cx| palette.play_song(position, window, cx),
-                    cx,
-                ));
+        let mut section = None;
+        for (position, entry) in entries(ranked).into_iter().enumerate() {
+            let top = position == 0 && ranked.top.is_some();
+            if top {
+                elements.push(render_heading(TOP_RESULT_HEADING, cx));
+            } else if section != Some(entry.kind()) {
+                section = Some(entry.kind());
+                elements.push(render_heading(section_heading(entry.kind()), cx));
             }
-        }
-        if !items.albums.is_empty() {
-            elements.push(render_heading(ALBUMS_HEADING, cx));
-            for (position, album) in items.albums.iter().enumerate() {
-                let id = album.id.clone();
-                elements.push(self.render_row(
-                    album_row(position, album),
-                    move |palette, window, cx| palette.open_album(id.clone(), window, cx),
-                    cx,
-                ));
-            }
-        }
-        if !items.artists.is_empty() {
-            elements.push(render_heading(ARTISTS_HEADING, cx));
-            for (position, artist) in items.artists.iter().enumerate() {
-                let id = artist.id.clone();
-                elements.push(self.render_row(
-                    artist_row(position, artist),
-                    move |palette, window, cx| palette.open_artist(id.clone(), window, cx),
-                    cx,
-                ));
+            if let Some(row) = row(ranked, entry, top) {
+                elements.push(self.render_row(row, entry, top, cx));
             }
         }
         elements
