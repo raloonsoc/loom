@@ -8,6 +8,7 @@ use super::action_menu::ActionMenu;
 use super::album_tile::OpenArtist;
 use super::cover_cache::CoverCache;
 use super::folder_view::FolderView;
+use super::library_scan::{LibraryScan, ScanFinished};
 use super::music_folders::MusicFolders;
 use super::player_bar::PlayerBar;
 use super::podcast_view::{EpisodeUnavailable, PodcastView};
@@ -22,7 +23,8 @@ pub(super) struct LibraryExtras {
     pub(super) radio: Entity<RadioView>,
     pub(super) podcasts: Entity<PodcastView>,
     pub(super) shares: Entity<Shares>,
-    _subscriptions: [Subscription; 4],
+    pub(super) scan: Entity<LibraryScan>,
+    _subscriptions: [Subscription; 5],
 }
 
 impl LibraryExtras {
@@ -44,6 +46,7 @@ impl LibraryExtras {
         let podcasts = cx.new(|cx| PodcastView::new(Arc::clone(library), player_bar.cloned(), cx));
         let shares = cx.new(|cx| Shares::new(Arc::clone(library), cx));
         let sharing_menu = menu.clone();
+        let scan = cx.new(|cx| LibraryScan::new(Arc::clone(library), cx));
         let subscriptions = [
             cx.subscribe(&folders, |shell, _, change, cx| {
                 shell.change_library_scope(change, cx);
@@ -62,6 +65,7 @@ impl LibraryExtras {
                 ShareEvent::Available => sharing_menu.update(cx, |menu, _| menu.sharing = true),
                 ShareEvent::Notice(message) => shell.show_notice(*message, cx),
             }),
+            cx.subscribe(&scan, |shell, _, ScanFinished, cx| shell.reload_catalog(cx)),
         ];
         Self {
             folders,
@@ -69,6 +73,7 @@ impl LibraryExtras {
             radio,
             podcasts,
             shares,
+            scan,
             _subscriptions: subscriptions,
         }
     }

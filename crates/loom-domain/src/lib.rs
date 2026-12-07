@@ -19,6 +19,7 @@ mod queue;
 mod radio;
 mod rating;
 mod replay_gain;
+mod scan;
 mod scrobble;
 mod search;
 mod server;
@@ -64,6 +65,7 @@ pub use rating::{InvalidRating, Rating};
 pub use replay_gain::{
     Decibels, InvalidLoudness, Normalization, NormalizationMode, Peak, PlayContext, ReplayGain,
 };
+pub use scan::{ScanPermission, ScanStatus};
 pub use scrobble::{Scrobble, ScrobbleTracker, Submission};
 pub use search::{EmptySearchQuery, MatchField, Ranked, RankedResults, ResultKind, SearchQuery};
 pub use server::{CredentialKind, Server, UnknownCredentialKind};

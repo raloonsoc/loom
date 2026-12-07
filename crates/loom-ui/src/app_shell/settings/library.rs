@@ -6,6 +6,7 @@ use gpui_kit::{
 use loom_domain::MusicFolderId;
 
 use super::controls::card;
+use super::scan_card::scan_card;
 use super::shared_links::shared_links_card;
 use crate::app_shell::AppShell;
 use crate::app_shell::library::LibraryContent;
@@ -45,6 +46,7 @@ impl AppShell {
             .flex()
             .flex_col()
             .gap(px(CARD_GAP))
+            .children(scan_card(&browser.extras.scan, cx))
             .child(folders_card(&browser.extras.folders, cx))
             .children(shared_links_card(&browser.extras.shares, cx))
             .into_any_element()

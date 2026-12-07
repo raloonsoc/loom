@@ -5,9 +5,12 @@ mod general;
 mod library;
 mod page;
 mod playback;
+mod scan_card;
 mod servers;
 mod shared_links;
 
+#[cfg(test)]
+pub(super) use scan_card::START_SCAN_ID;
 #[cfg(test)]
 pub(super) use shared_links::shared_link_id;
 mod shortcuts;

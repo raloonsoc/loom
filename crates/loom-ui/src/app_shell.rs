@@ -22,6 +22,7 @@ mod instant_mix;
 mod library;
 mod library_extras;
 mod library_refresh;
+mod library_scan;
 mod line_slider;
 mod media_bridge;
 mod menu_requests;
