@@ -50,6 +50,7 @@ ureq = { version = "3.5", default-features = false, features = [
   "json",
   "rustls",
 ] }
+winresource = "0.1.34"
 zbus = "5.19"
 
 [profile.dev.package]
