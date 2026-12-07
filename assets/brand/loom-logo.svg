@@ -1,6 +1,3 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="160" height="160" viewBox="0 0 160 160">
-  <g transform="translate(28, 28)">
-    <path d="M100.86 69.79C92.87 91.74 71.22 105.67 47.92 103.84C24.63 102.01 5.41 84.86 0.96 61.92C-3.5 38.98 7.89 15.89 28.8 5.46C49.71 -4.96 75.01 -0.16 90.64 17.21C104.03 32.07 92.05 44.88 80 52L36 26L36 78L80 52" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="176" height="176" viewBox="0 0 176 176">
+  <path fill="currentColor" d="M78.805 145.598A60 60 0 1 1 116.844 112.334A24.5 24.5 0 0 1 92.075 98.933A32 32 0 1 0 54.036 118.993A67.5 67.5 0 0 0 78.805 145.598ZM97.195 30.402A60 60 0 1 1 59.156 63.666A24.5 24.5 0 0 1 83.925 77.067A32 32 0 1 0 121.964 57.007A67.5 67.5 0 0 0 97.195 30.402Z"/>
 </svg>
