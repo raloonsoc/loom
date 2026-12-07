@@ -12,12 +12,9 @@ pub(crate) struct SearchPayload {
 
 #[derive(Debug, Deserialize)]
 struct SearchResult {
-    #[serde(default)]
-    artist: Vec<ArtistPayload>,
-    #[serde(default)]
-    album: Vec<AlbumHeader>,
-    #[serde(default)]
-    song: Vec<SongPayload>,
+    artist: Option<Vec<ArtistPayload>>,
+    album: Option<Vec<AlbumHeader>>,
+    song: Option<Vec<SongPayload>>,
 }
 
 impl SearchPayload {
@@ -29,16 +26,19 @@ impl SearchPayload {
         Ok(LibraryItems {
             artists: result
                 .artist
+                .unwrap_or_default()
                 .into_iter()
                 .map(Artist::try_from)
                 .collect::<Result<_, _>>()?,
             albums: result
                 .album
+                .unwrap_or_default()
                 .into_iter()
                 .map(Album::try_from)
                 .collect::<Result<_, _>>()?,
             tracks: result
                 .song
+                .unwrap_or_default()
                 .into_iter()
                 .map(Track::try_from)
                 .collect::<Result<_, _>>()?,
@@ -56,6 +56,8 @@ mod tests {
     const NAVIDROME: &str = include_str!("../../tests/fixtures/navidrome_search3.json");
     const GONIC_WITHOUT_SONG: &str =
         include_str!("../../tests/fixtures/gonic_search3_without_song.json");
+    const NAVIDROME_NULL_GROUPS: &str =
+        include_str!("../../tests/fixtures/navidrome_search3_null_groups.json");
     const WITHOUT_RESULT: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#;
 
     fn parse(fixture: &str) -> Result<LibraryItems, SubsonicError> {
@@ -102,6 +104,17 @@ mod tests {
         assert_eq!(items.artists.len(), 1);
         assert_eq!(items.albums.len(), 1);
         assert_eq!(items.tracks, Vec::new());
+
+        Ok(())
+    }
+
+    #[test]
+    fn navidrome_null_groups_parse_as_empty_lists() -> Result<(), SubsonicError> {
+        let items = parse(NAVIDROME_NULL_GROUPS)?;
+
+        assert_eq!(items.artists, Vec::new());
+        assert_eq!(items.albums, Vec::new());
+        assert_eq!(items.tracks.len(), 1);
 
         Ok(())
     }
