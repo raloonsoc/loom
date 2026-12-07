@@ -22,8 +22,8 @@ use super::custom_covers::{CoverRejected, CustomCovers};
 use super::favorites::FavoritesView;
 use super::home::{HomePage, HomeServices, SeeAll};
 use super::instant_mix::{InstantMix, MixUnavailable};
+use super::library_extras::LibraryExtras;
 use super::media_bridge::MediaBridge;
-use super::music_folders::MusicFolders;
 use super::player_bar::{
     MediaChanged, ModesChanged, OutputChosen, PlayerBar, PlayerPreferences, PlayerServices, Sheet,
     SheetChanged,
@@ -74,7 +74,7 @@ pub(super) struct Browser {
     pub(super) annotations: Entity<AnnotationSync>,
     pub(super) action_menu: Entity<ActionMenu>,
     pub(super) mix: Entity<InstantMix>,
-    pub(super) folders: Entity<MusicFolders>,
+    pub(super) extras: LibraryExtras,
     _menu_requests: Subscription,
     _mix_unavailable: Subscription,
     _cover_rejected: Subscription,
@@ -86,7 +86,6 @@ pub(super) struct Browser {
     _favorites_events: [Subscription; 2],
     _playlist_events: [Subscription; 2],
     _player_events: [Option<Subscription>; 6],
-    _scope_changed: Subscription,
     _auto_refresh: Task<()>,
 }
 
@@ -186,9 +185,7 @@ impl LibraryContent {
             cx,
         );
         let (grid, album_events) = Self::album_grid(
-            &library,
-            &covers,
-            player_bar.as_ref(),
+            (&library, &covers, player_bar.as_ref()),
             (&action_menu, &mix),
             settings,
             window,
@@ -197,11 +194,8 @@ impl LibraryContent {
         let (genres, decades, browse_events) = Self::browse_lists(&library, &grid, window, cx);
         let (artists, artist_events) = Self::artist_grid(&library, &covers, window, cx);
         let (favorites, favorites_events) = Self::favorites(
-            &library,
-            &covers,
-            &annotations,
-            player_bar.as_ref(),
-            &action_menu,
+            (&library, &covers, &annotations),
+            (player_bar.as_ref(), &action_menu),
             window,
             cx,
         );
@@ -212,8 +206,12 @@ impl LibraryContent {
             window,
             cx,
         );
-
-        let (folders, scope_changed) = Self::music_folders(&library, store, &server, cx);
+        let extras = LibraryExtras::new(
+            (&library, store, &server),
+            (&covers, player_bar.as_ref(), &action_menu),
+            window,
+            cx,
+        );
 
         Self::Ready(Box::new(Browser {
             library,
@@ -236,7 +234,7 @@ impl LibraryContent {
             annotations,
             action_menu,
             mix,
-            folders,
+            extras,
             _menu_requests: menu_requests,
             _mix_unavailable: mix_unavailable,
             _cover_rejected: cover_rejected,
@@ -248,15 +246,16 @@ impl LibraryContent {
             _favorites_events: favorites_events,
             _playlist_events: playlist_events,
             _player_events: player_events,
-            _scope_changed: scope_changed,
             _auto_refresh: AppShell::schedule_library_refresh(cx),
         }))
     }
 
     fn album_grid(
-        library: &Arc<dyn MusicLibrary>,
-        covers: &Entity<CoverCache>,
-        player_bar: Option<&Entity<PlayerBar>>,
+        (library, covers, player_bar): (
+            &Arc<dyn MusicLibrary>,
+            &Entity<CoverCache>,
+            Option<&Entity<PlayerBar>>,
+        ),
         (menu, mix): (&Entity<ActionMenu>, &Entity<InstantMix>),
         settings: Settings,
         window: &mut Window,
@@ -286,20 +285,6 @@ impl LibraryContent {
             }),
         ];
         (grid, events)
-    }
-
-    fn music_folders(
-        library: &Arc<dyn MusicLibrary>,
-        store: Arc<dyn SettingsStore>,
-        server: &Server,
-        cx: &mut Context<AppShell>,
-    ) -> (Entity<MusicFolders>, Subscription) {
-        let scope = (server.id.clone(), server.music_folder.clone());
-        let folders = cx.new(|cx| MusicFolders::new(Arc::clone(library), store, scope, cx));
-        let changed = cx.subscribe(&folders, |shell, _, change, cx| {
-            shell.change_library_scope(change, cx);
-        });
-        (folders, changed)
     }
 
     fn custom_covers(
@@ -450,11 +435,12 @@ impl LibraryContent {
     }
 
     fn favorites(
-        library: &Arc<dyn MusicLibrary>,
-        covers: &Entity<CoverCache>,
-        annotations: &Entity<AnnotationSync>,
-        player_bar: Option<&Entity<PlayerBar>>,
-        menu: &Entity<ActionMenu>,
+        (library, covers, annotations): (
+            &Arc<dyn MusicLibrary>,
+            &Entity<CoverCache>,
+            &Entity<AnnotationSync>,
+        ),
+        (player_bar, menu): (Option<&Entity<PlayerBar>>, &Entity<ActionMenu>),
         window: &Window,
         cx: &mut Context<AppShell>,
     ) -> (Entity<FavoritesView>, [Subscription; 2]) {
@@ -692,6 +678,9 @@ impl AppShell {
             (LibraryView::Favorites, LibraryContent::Ready(browser)) => {
                 browser.favorites.clone().into_any_element()
             }
+            (LibraryView::Folders, LibraryContent::Ready(browser)) => {
+                browser.extras.folder_view.clone().into_any_element()
+            }
             (LibraryView::Playlists, LibraryContent::Ready(browser)) => {
                 browser.playlist.as_ref().map_or_else(
                     || div().into_any_element(),
@@ -705,6 +694,7 @@ impl AppShell {
                 | LibraryView::Genres
                 | LibraryView::Years
                 | LibraryView::Favorites
+                | LibraryView::Folders
                 | LibraryView::Playlists,
                 LibraryContent::Connecting,
             ) => Self::render_placeholder(

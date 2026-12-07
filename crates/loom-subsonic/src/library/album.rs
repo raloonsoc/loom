@@ -29,8 +29,8 @@ struct AlbumDetailAlbum {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SongPayload {
-    id: String,
-    title: String,
+    pub(super) id: String,
+    pub(super) title: String,
     album: Option<String>,
     album_id: Option<String>,
     artist: Option<String>,

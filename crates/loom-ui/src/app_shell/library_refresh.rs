@@ -8,6 +8,7 @@ use super::artist_grid::ArtistGrid;
 use super::artist_page::ArtistPage;
 use super::browse_list::BrowseList;
 use super::favorites::FavoritesView;
+use super::folder_view::FolderView;
 use super::home::HomePage;
 use super::library::LibraryContent;
 use super::playlist_page::PlaylistPage;
@@ -45,6 +46,7 @@ impl AppShell {
             LibraryView::Home => browser.home.update(cx, HomePage::reload),
             LibraryView::Genres => browser.genres.update(cx, BrowseList::reload),
             LibraryView::Favorites => browser.favorites.update(cx, FavoritesView::reload),
+            LibraryView::Folders => browser.extras.folder_view.update(cx, FolderView::reload),
             LibraryView::Playlists => {
                 if let Some((playlist, _)) = &browser.playlist {
                     playlist.update(cx, PlaylistPage::reload);

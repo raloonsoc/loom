@@ -16,12 +16,12 @@ use loom_audio::{Command, EngineError, OutputError};
 use loom_cache::{CacheError, CoverArtStore, LyricsMatch, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumMetadata, Artist, ArtistCredits, ArtistDetail, ArtistId,
-    ArtistInfo, CoverArtId, CredentialKind, Credentials, CreditedArtist, DiscTitle, ExplicitStatus,
-    Favorite, Genre, LibraryItems, Lyrics, MusicFolder, MusicFolderId, NowPlaying,
-    OutputConnection, OutputDevice, OutputDeviceId, OutputDevices, OutputKind, PlaybackEvent,
-    Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility, Rating, ReleaseDate, ReleaseType,
-    ReplayGain, SavedQueue, SearchQuery, Server, ServerId, ServerUrl, Settings, StartView,
-    Submission, Track, TrackCount, TrackFormat, TrackId,
+    ArtistInfo, CoverArtId, CredentialKind, Credentials, CreditedArtist, DirectoryId, DiscTitle,
+    ExplicitStatus, Favorite, FolderContents, Genre, LibraryItems, Lyrics, MusicFolder,
+    MusicFolderId, NowPlaying, OutputConnection, OutputDevice, OutputDeviceId, OutputDevices,
+    OutputKind, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility, Rating,
+    ReleaseDate, ReleaseType, ReplayGain, SavedQueue, SearchQuery, Server, ServerId, ServerUrl,
+    Settings, StartView, Submission, Track, TrackCount, TrackFormat, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -29,7 +29,9 @@ use loom_subsonic::{
     SongCount, StarTarget, SubsonicError,
 };
 
-pub(super) use self::extras::{AUDIOBOOKS_FOLDER, FakeExtras};
+pub(super) use self::extras::{
+    ALBUM_DIRECTORY, ARTIST_DIRECTORY, AUDIOBOOKS_FOLDER, FakeExtras, LOOSE_TRACKS,
+};
 use super::album_detail::AlbumPage;
 use super::album_grid::card_id;
 use super::library::LibraryContent;
@@ -162,6 +164,12 @@ impl FakeLibrary {
             queue_saves: Mutex::default(),
             extras: FakeExtras::default(),
         }
+    }
+
+    pub(super) fn without_folder_browsing() -> Self {
+        let mut library = Self::default();
+        library.extras.without_folder_browsing = true;
+        library
     }
 
     pub(super) fn with_music_folders() -> Self {
@@ -730,6 +738,14 @@ impl MusicLibrary for FakeLibrary {
 
     fn set_music_folder(&self, folder: Option<MusicFolderId>) {
         self.extras.choose_folder(folder);
+    }
+
+    fn folder_index(&self) -> Result<FolderContents, SubsonicError> {
+        self.extras.directory(None)
+    }
+
+    fn music_directory(&self, id: &DirectoryId) -> Result<FolderContents, SubsonicError> {
+        self.extras.directory(Some(id))
     }
 
     fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {

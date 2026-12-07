@@ -1,4 +1,4 @@
-use loom_domain::{MusicFolderId, SearchQuery};
+use loom_domain::{DirectoryId, MusicFolderId, SearchQuery};
 use loom_subsonic::{
     AlbumListType, Page, RandomSongFilter, SearchPages, SongCount, SubsonicClient,
 };
@@ -12,7 +12,12 @@ const NAVIDROME_ALBUM_LIST: &str = include_str!("../fixtures/navidrome_album_lis
 const NAVIDROME_ARTISTS: &str = include_str!("../fixtures/navidrome_get_artists.json");
 const NAVIDROME_SEARCH: &str = include_str!("../fixtures/navidrome_search3.json");
 const NAVIDROME_RANDOM_SONGS: &str = include_str!("../fixtures/navidrome_get_random_songs.json");
+const NAVIDROME_INDEXES: &str = include_str!("../fixtures/navidrome_get_indexes.json");
+const NAVIDROME_DIRECTORY: &str = include_str!("../fixtures/navidrome_get_music_directory.json");
 const FOLDERS_PATH: &str = "/rest/getMusicFolders";
+const INDEXES_PATH: &str = "/rest/getIndexes";
+const DIRECTORY_PATH: &str = "/rest/getMusicDirectory";
+const JONI_DIRECTORY: &str = "dir-joni";
 const ALBUM_LIST_PATH: &str = "/rest/getAlbumList2";
 const ARTISTS_PATH: &str = "/rest/getArtists";
 const SEARCH_PATH: &str = "/rest/search3";
@@ -172,5 +177,45 @@ fn choosing_all_folders_stops_sending_a_folder() -> Result<(), Box<dyn std::erro
     for mock in mocks {
         mock.assert();
     }
+    Ok(())
+}
+
+#[test]
+fn the_folder_index_follows_the_chosen_folder() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connected(&mut server)?;
+    let indexes = expect(
+        &mut server,
+        INDEXES_PATH,
+        Scope::Audiobooks,
+        NAVIDROME_INDEXES,
+    );
+
+    client.set_music_folder(Some(MusicFolderId::try_from(AUDIOBOOKS)?));
+    let root = client.folder_index()?;
+
+    indexes.assert();
+    assert_eq!(root.folders.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn opens_a_directory_by_its_id() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connected(&mut server)?;
+    let directory = server
+        .mock("GET", DIRECTORY_PATH)
+        .match_query(Matcher::AllOf(vec![
+            common_query_matchers(),
+            Matcher::UrlEncoded("id".into(), JONI_DIRECTORY.into()),
+        ]))
+        .with_body(NAVIDROME_DIRECTORY)
+        .expect(1)
+        .create();
+
+    let contents = client.music_directory(&DirectoryId::try_from(JONI_DIRECTORY)?)?;
+
+    directory.assert();
+    assert_eq!(contents.tracks.len(), 2);
     Ok(())
 }
