@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use gpui_kit::component::input::InputEvent;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Div, Entity, FontWeight, IntoElement, ParentElement,
@@ -17,6 +16,7 @@ use super::annotation_sync::AnnotationSync;
 use super::artist_grid::ArtistGrid;
 use super::artist_page::ArtistPage;
 use super::browse_list::BrowseList;
+use super::command_palette::{CommandPalette, PaletteServices};
 use super::cover_cache::CoverCache;
 use super::custom_covers::{CoverRejected, CustomCovers};
 use super::favorites::FavoritesView;
@@ -30,7 +30,6 @@ use super::playlist_page::PlaylistPage;
 use super::playlist_shelf::{OpenPlaylist, PlaylistShelf};
 use super::playlists::{PlaylistEvent, Playlists};
 use super::scrobble_sync::ScrobbleSync;
-use super::search::SearchView;
 use super::sidebar::LibraryView;
 use super::{AppShell, Page, Screen};
 use crate::music_library::MusicLibrary;
@@ -60,7 +59,7 @@ pub(super) struct Browser {
     pub(super) artists: Entity<ArtistGrid>,
     pub(super) genres: Entity<BrowseList>,
     pub(super) decades: Entity<BrowseList>,
-    pub(super) search: Entity<SearchView>,
+    pub(super) palette: Entity<CommandPalette>,
     pub(super) favorites: Entity<FavoritesView>,
     pub(super) shelf: Entity<PlaylistShelf>,
     pub(super) playlists: Entity<Playlists>,
@@ -76,7 +75,7 @@ pub(super) struct Browser {
     _album_events: [Subscription; 3],
     _browse_events: [Subscription; 2],
     _artist_events: Subscription,
-    _search_events: [Subscription; 3],
+    _palette_events: [Subscription; 2],
     _favorites_events: [Subscription; 2],
     _playlist_events: [Subscription; 2],
     _player_events: [Option<Subscription>; 5],
@@ -194,11 +193,12 @@ impl LibraryContent {
             window,
             cx,
         );
-        let (search, search_events) = Self::search(
-            &library,
-            &covers,
-            player_bar.as_ref(),
-            &action_menu,
+        let (palette, palette_events) = Self::palette(
+            PaletteServices {
+                library: Arc::clone(&library),
+                covers: covers.clone(),
+                player: player_bar.clone(),
+            },
             window,
             cx,
         );
@@ -215,7 +215,7 @@ impl LibraryContent {
             artists,
             genres,
             decades,
-            search,
+            palette,
             favorites,
             shelf,
             playlists,
@@ -231,7 +231,7 @@ impl LibraryContent {
             _album_events: album_events,
             _browse_events: browse_events,
             _artist_events: artist_events,
-            _search_events: search_events,
+            _palette_events: palette_events,
             _favorites_events: favorites_events,
             _playlist_events: playlist_events,
             _player_events: player_events,
@@ -482,39 +482,21 @@ impl LibraryContent {
         (home, events)
     }
 
-    fn search(
-        library: &Arc<dyn MusicLibrary>,
-        covers: &Entity<CoverCache>,
-        player_bar: Option<&Entity<PlayerBar>>,
-        menu: &Entity<ActionMenu>,
+    fn palette(
+        services: PaletteServices,
         window: &mut Window,
         cx: &mut Context<AppShell>,
-    ) -> (Entity<SearchView>, [Subscription; 3]) {
-        let search = cx.new(|cx| {
-            SearchView::new(
-                Arc::clone(library),
-                covers.clone(),
-                player_bar.cloned(),
-                menu,
-                window,
-                cx,
-            )
-        });
-        let search_input = search.read(cx).input.clone();
+    ) -> (Entity<CommandPalette>, [Subscription; 2]) {
+        let palette = cx.new(|cx| CommandPalette::new(services, window, cx));
         let events = [
-            cx.subscribe_in(&search, window, |shell, _, OpenAlbum(id), window, cx| {
+            cx.subscribe_in(&palette, window, |shell, _, OpenAlbum(id), window, cx| {
                 shell.open_album(id.clone(), window, cx);
             }),
-            cx.subscribe_in(&search, window, |shell, _, OpenArtist(id), window, cx| {
+            cx.subscribe_in(&palette, window, |shell, _, OpenArtist(id), window, cx| {
                 shell.open_artist(id.clone(), window, cx);
             }),
-            cx.subscribe(&search_input, |shell, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change | InputEvent::Focus) {
-                    shell.show_view(LibraryView::Search, cx);
-                }
-            }),
         ];
-        (search, events)
+        (palette, events)
     }
 }
 
@@ -629,9 +611,6 @@ impl AppShell {
             (LibraryView::Albums, LibraryContent::Ready(browser)) => {
                 browser.grid.clone().into_any_element()
             }
-            (LibraryView::Search, LibraryContent::Ready(browser)) => {
-                browser.search.clone().into_any_element()
-            }
             (LibraryView::Artists, LibraryContent::Ready(browser)) => {
                 browser.artists.clone().into_any_element()
             }
@@ -656,7 +635,6 @@ impl AppShell {
                 | LibraryView::Artists
                 | LibraryView::Genres
                 | LibraryView::Years
-                | LibraryView::Search
                 | LibraryView::Favorites
                 | LibraryView::Playlists,
                 LibraryContent::Connecting,

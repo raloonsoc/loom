@@ -9,6 +9,7 @@ mod artist_grid;
 mod artist_links;
 mod artist_page;
 mod browse_list;
+mod command_palette;
 mod connect_server;
 mod cover_cache;
 mod custom_covers;
@@ -32,7 +33,6 @@ mod playlist_shelf;
 mod playlists;
 mod rating_stars;
 mod scrobble_sync;
-mod search;
 mod settings;
 mod sidebar;
 #[cfg(test)]
@@ -51,7 +51,7 @@ use loom_domain::{Server, Settings, StartView};
 
 use crate::UI_FONT_FAMILY;
 use crate::keymap::{
-    APP_SHELL_CONTEXT, CloseWindow, FocusSearch, OpenSettings, RefreshLibrary, ShowAlbums,
+    APP_SHELL_CONTEXT, CloseWindow, OpenCommandPalette, OpenSettings, RefreshLibrary, ShowAlbums,
     ShowArtists,
 };
 use crate::server_connector::{ServerConnector, Session};
@@ -200,8 +200,8 @@ impl Render for AppShell {
             .on_action(cx.listener(|shell, _: &ShowArtists, _, cx| {
                 shell.show_view(LibraryView::Artists, cx);
             }))
-            .on_action(cx.listener(|shell, _: &FocusSearch, window, cx| {
-                shell.focus_search(window, cx);
+            .on_action(cx.listener(|shell, _: &OpenCommandPalette, window, cx| {
+                shell.open_command_palette(window, cx);
             }))
             .on_action(cx.listener(|shell, _: &RefreshLibrary, _, cx| {
                 shell.refresh_library(cx);
@@ -223,6 +223,7 @@ impl Render for AppShell {
             .child(self.render_title_bar(window, cx))
             .child(div().flex_1().min_h_0().child(content))
             .children(self.action_menu())
+            .children(self.command_palette())
             .children(self.render_notice(cx))
     }
 }
