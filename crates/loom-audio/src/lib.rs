@@ -10,7 +10,7 @@ mod stream;
 pub use decode::{Codecs, DecodeError, Decoder};
 pub use engine::{Command, Engine, EngineError, OpenedTrack, TrackSource};
 pub use format::{AudioFormat, ChannelCount, SampleRate};
-pub use output::{AudioOutput, DeviceOutput, OutputError, SampleConsumer};
+pub use output::{AudioOutput, DeviceOutput, OutputError, SampleConsumer, output_devices};
 pub use pipeline::{Pipeline, PipelineError};
 pub use resample::ResampleError;
 pub use stream::{BufferCapacity, ByteOffset, HttpStream, Seekability, StreamError};

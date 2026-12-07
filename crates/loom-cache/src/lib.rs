@@ -3,6 +3,7 @@ mod database;
 mod error;
 mod lyrics_cache;
 mod migration;
+mod output_device;
 mod password_store;
 mod playlist_cover_store;
 mod scrobbles;

@@ -2,7 +2,7 @@ mod device;
 mod ring;
 mod transport;
 
-pub use device::DeviceOutput;
+pub use device::{DeviceOutput, output_devices};
 pub use ring::SampleConsumer;
 pub(crate) use ring::{Delivery, SampleProducer, sample_ring};
 use thiserror::Error;

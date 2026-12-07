@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
 use loom_cache::{CoverArtStore, Database, PasswordStore, PlaylistCoverStore};
-use loom_domain::{Server, Settings};
+use loom_domain::{OutputDeviceId, Server, Settings};
 use loom_ui::SubsonicConnector;
 
 use crate::logging::APP_DIRECTORY;
@@ -18,6 +18,7 @@ pub(crate) struct Storage {
     pub(crate) database: Arc<Mutex<Database>>,
     pub(crate) saved_server: Option<Server>,
     pub(crate) settings: Settings,
+    pub(crate) output_device: Option<OutputDeviceId>,
     pub(crate) artwork: Arc<CoverArtStore>,
 }
 
@@ -37,6 +38,9 @@ pub(crate) fn open() -> Result<Storage> {
     let settings = database
         .settings()
         .context("failed to read the saved settings")?;
+    let output_device = database
+        .output_device()
+        .context("failed to read the chosen audio output")?;
     let database = Arc::new(Mutex::new(database));
     let passwords = PasswordStore::new(app_directory.join(CREDENTIALS_DIRECTORY));
     let playlist_covers = Arc::new(PlaylistCoverStore::new(
@@ -51,6 +55,7 @@ pub(crate) fn open() -> Result<Storage> {
         database,
         saved_server,
         settings,
+        output_device,
         artwork: Arc::new(CoverArtStore::new(covers_directory)),
     })
 }

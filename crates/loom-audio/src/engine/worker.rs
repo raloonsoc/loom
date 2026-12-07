@@ -7,8 +7,8 @@ use std::{
 };
 
 use loom_domain::{
-    Advance, Normalization, PlayContext, PlaybackEvent, PlaybackQueue, PlaybackState, Previous,
-    StreamQuality, Track, TrackFailure, TrackId, Volume,
+    Advance, Normalization, OutputDeviceId, PlayContext, PlaybackEvent, PlaybackQueue,
+    PlaybackState, Previous, StreamQuality, Track, TrackFailure, TrackId, Volume,
 };
 
 use super::{
@@ -18,7 +18,7 @@ use super::{
     state::{Input, State},
 };
 use crate::{
-    AudioOutput, Codecs, SampleRate,
+    AudioOutput, Codecs, OutputError, SampleRate,
     output::{Transport, sample_ring},
 };
 
@@ -48,8 +48,11 @@ impl Current {
     }
 }
 
+pub(super) type OpenOutput<O> = Box<dyn FnMut(Option<&OutputDeviceId>) -> Result<O, OutputError>>;
+
 pub(super) struct Worker<O> {
     output: O,
+    open_output: OpenOutput<O>,
     source: Arc<dyn TrackSource>,
     codecs: Arc<Codecs>,
     inbox: Receiver<Message>,
@@ -68,6 +71,7 @@ pub(super) struct Worker<O> {
 impl<O: AudioOutput> Worker<O> {
     pub(super) fn new(
         output: O,
+        open_output: OpenOutput<O>,
         source: Arc<dyn TrackSource>,
         codecs: Arc<Codecs>,
         inbox: Receiver<Message>,
@@ -76,6 +80,7 @@ impl<O: AudioOutput> Worker<O> {
     ) -> Self {
         Self {
             output,
+            open_output,
             source,
             codecs,
             inbox,
@@ -165,6 +170,24 @@ impl<O: AudioOutput> Worker<O> {
                     self.publish_queue();
                 }
             }
+            Command::SetOutputDevice(device) => self.switch_output(device.as_ref()),
+        }
+    }
+
+    fn switch_output(&mut self, device: Option<&OutputDeviceId>) {
+        let output = match (self.open_output)(device) {
+            Ok(output) => output,
+            Err(error) => {
+                tracing::warn!(%error, "could not open the chosen audio output, keeping the current one");
+                return;
+            }
+        };
+        self.output.stop();
+        self.output = output;
+        tracing::info!("audio output switched");
+        if self.state != State::Stopped && self.current.is_some() {
+            let position = self.position();
+            self.open(Input::Seek, position);
         }
     }
 

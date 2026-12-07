@@ -10,15 +10,15 @@ use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext, ElementId, Entity, TestAppContext, WindowOptions};
 use std::time::{Duration, SystemTime};
 
-use loom_audio::{Command, EngineError};
+use loom_audio::{Command, EngineError, OutputError};
 use loom_cache::{CacheError, CoverArtStore, LyricsMatch, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumMetadata, Artist, ArtistCredits, ArtistDetail, ArtistId,
     ArtistInfo, CoverArtId, CredentialKind, Credentials, CreditedArtist, DiscTitle, ExplicitStatus,
-    Favorite, Genre, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist, PlaylistDetail,
-    PlaylistId, PlaylistVisibility, Rating, ReleaseDate, ReleaseType, ReplayGain, SavedQueue,
-    SearchQuery, Server, ServerId, ServerUrl, Settings, StartView, Submission, Track, TrackCount,
-    TrackFormat, TrackId,
+    Favorite, Genre, LibraryItems, Lyrics, NowPlaying, OutputDevice, OutputDeviceId, PlaybackEvent,
+    Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility, Rating, ReleaseDate, ReleaseType,
+    ReplayGain, SavedQueue, SearchQuery, Server, ServerId, ServerUrl, Settings, StartView,
+    Submission, Track, TrackCount, TrackFormat, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -1094,6 +1094,19 @@ impl FakePlayer {
     }
 }
 
+pub(super) const OUTPUT_DEVICES: [(&str, &str); 2] = [
+    ("fake:speakers", "Speakers"),
+    ("fake:headphones", "Headphones"),
+];
+
+pub(super) fn output_device(index: usize) -> Option<OutputDevice> {
+    let (id, name) = OUTPUT_DEVICES.get(index)?;
+    Some(OutputDevice {
+        id: OutputDeviceId::try_from(*id).ok()?,
+        name: (*name).to_owned(),
+    })
+}
+
 impl PlaybackControl for FakePlayer {
     fn send(&self, command: Command) -> Result<(), EngineError> {
         self.commands
@@ -1101,6 +1114,12 @@ impl PlaybackControl for FakePlayer {
             .unwrap_or_else(PoisonError::into_inner)
             .push(command);
         Ok(())
+    }
+
+    fn output_devices(&self) -> Result<Vec<OutputDevice>, OutputError> {
+        Ok((0..OUTPUT_DEVICES.len())
+            .filter_map(output_device)
+            .collect())
     }
 }
 
@@ -1259,11 +1278,19 @@ impl ServerConnector for FakeConnector {
 #[derive(Default)]
 pub(super) struct MemorySettings {
     saved: Mutex<Option<Settings>>,
+    output_device: Mutex<Option<OutputDeviceId>>,
 }
 
 impl MemorySettings {
     pub(super) fn saved(&self) -> Option<Settings> {
         *self.saved.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn saved_output_device(&self) -> Option<OutputDeviceId> {
+        self.output_device
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub(super) fn startup(&self, saved_server: Option<Server>) -> Startup {
@@ -1273,6 +1300,7 @@ impl MemorySettings {
                 start_view: StartView::Albums,
                 ..Settings::default()
             }),
+            output_device: self.saved_output_device(),
         }
     }
 }
@@ -1280,6 +1308,14 @@ impl MemorySettings {
 impl SettingsStore for MemorySettings {
     fn save(&self, settings: &Settings) -> Result<(), CacheError> {
         *self.saved.lock().unwrap_or_else(PoisonError::into_inner) = Some(*settings);
+        Ok(())
+    }
+
+    fn save_output_device(&self, device: Option<&OutputDeviceId>) -> Result<(), CacheError> {
+        *self
+            .output_device
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = device.cloned();
         Ok(())
     }
 }

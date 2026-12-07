@@ -7,6 +7,7 @@ use std::time::Duration;
 mod format_badge;
 mod lyrics;
 mod media_requests;
+mod output_picker;
 mod queue_edits;
 mod queue_sync;
 mod scrobbling;
@@ -16,6 +17,7 @@ mod side_panel;
 mod up_next;
 mod view;
 
+pub(super) use output_picker::OutputChosen;
 pub(super) use sheet::NOW_PLAYING_LABEL;
 pub(super) use shortcuts::PlayerShortcut;
 #[cfg(test)]
@@ -38,6 +40,7 @@ use crate::lyrics_index::LyricsIndex;
 use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
 use lyrics::{LyricsView, TrackLyrics};
+use output_picker::OutputPicker;
 use queue_sync::QueueSync;
 use scrobbling::Listening;
 use side_panel::PanelTab;
@@ -142,6 +145,7 @@ pub(super) struct PlayerBar {
     progress: Entity<SliderState>,
     volume: Entity<SliderState>,
     muted_from: Option<Volume>,
+    output: OutputPicker,
     tabular: FontFeatures,
     panel: PanelTab,
     lyrics: Option<TrackLyrics>,
@@ -163,6 +167,8 @@ impl EventEmitter<ModesChanged> for PlayerBar {}
 impl EventEmitter<SheetChanged> for PlayerBar {}
 
 impl EventEmitter<MediaChanged> for PlayerBar {}
+
+impl EventEmitter<OutputChosen> for PlayerBar {}
 
 impl EventEmitter<super::album_tile::OpenArtist> for PlayerBar {}
 
@@ -232,6 +238,7 @@ impl PlayerBar {
             progress,
             volume,
             muted_from: None,
+            output: OutputPicker::default(),
             tabular: FontFeatures(Arc::new(vec![(TABULAR_FIGURES.into(), 1)])),
             panel: PanelTab::default(),
             lyrics: None,

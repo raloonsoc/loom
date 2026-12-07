@@ -46,6 +46,7 @@ fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
         database,
         saved_server,
         settings,
+        output_device,
         artwork,
     } = storage;
     let connector: Arc<dyn ServerConnector> = Arc::new(connector);
@@ -53,6 +54,7 @@ fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
     let startup = Startup {
         saved_server,
         settings,
+        output_device,
     };
     let window_bounds =
         WindowBounds::centered(None, size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)), cx);

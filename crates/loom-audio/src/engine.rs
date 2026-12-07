@@ -15,8 +15,8 @@ use std::{
 
 use events::Events;
 use loom_domain::{
-    DecodedFormat, Normalization, PlaybackEvent, PlaybackQueue, QueuePlacement, RepeatMode,
-    ShuffleSeed, StreamQuality, Track, TrackFailure, TrackId, Volume,
+    DecodedFormat, Normalization, OutputDeviceId, PlaybackEvent, PlaybackQueue, QueuePlacement,
+    RepeatMode, ShuffleSeed, StreamQuality, Track, TrackFailure, TrackId, Volume,
 };
 pub use source::{OpenedTrack, TrackSource};
 use thiserror::Error;
@@ -51,6 +51,7 @@ pub enum Command {
         tracks: Vec<Track>,
         placement: QueuePlacement,
     },
+    SetOutputDevice(Option<OutputDeviceId>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -107,7 +108,7 @@ impl Engine {
         codecs: Arc<Codecs>,
     ) -> Result<(Self, Receiver<PlaybackEvent>), EngineError>
     where
-        F: FnOnce() -> Result<O, OutputError> + Send + 'static,
+        F: FnMut(Option<&OutputDeviceId>) -> Result<O, OutputError> + Send + 'static,
         O: AudioOutput + 'static,
         S: TrackSource + 'static,
     {
@@ -121,11 +122,14 @@ impl Engine {
             .name(ENGINE_THREAD_NAME.into())
             .spawn(move || {
                 span.in_scope(|| {
-                    let Some(output) = open_on_engine_thread(open_output, &opened_sender) else {
+                    let mut open_output = open_output;
+                    let Some(output) = open_on_engine_thread(&mut open_output, &opened_sender)
+                    else {
                         return;
                     };
                     Worker::new(
                         output,
+                        Box::new(open_output),
                         source,
                         codecs,
                         messages,
@@ -179,13 +183,13 @@ impl Drop for Engine {
 }
 
 fn open_on_engine_thread<F, O>(
-    open_output: F,
+    open_output: &mut F,
     opened: &SyncSender<Result<(), OutputError>>,
 ) -> Option<O>
 where
-    F: FnOnce() -> Result<O, OutputError>,
+    F: FnMut(Option<&OutputDeviceId>) -> Result<O, OutputError>,
 {
-    let outcome = open_output();
+    let outcome = open_output(None);
     let report = outcome.as_ref().map(drop).map_err(|error| *error);
     if let Err(error) = &report {
         tracing::error!(%error, "audio output failed to open");
