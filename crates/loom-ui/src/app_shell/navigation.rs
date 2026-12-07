@@ -6,6 +6,7 @@ use loom_domain::{AlbumId, ArtistId, PlaylistId};
 use super::album_detail::AlbumPage;
 use super::album_filter::AlbumFilter;
 use super::album_grid::{AlbumGrid, OpenAlbum};
+use super::album_tile::OpenArtist;
 use super::artist_page::ArtistPage;
 use super::library::LibraryContent;
 use super::player_bar::PlayerBar;
@@ -122,7 +123,12 @@ impl AppShell {
         let page = cx.new(|cx| {
             AlbumPage::new(id, &library, covers, favorites, player, window, cx).with_menu(menu)
         });
-        let observed = cx.observe(&page, |_, _, cx| cx.notify());
+        let subscriptions = [
+            cx.observe(&page, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&page, window, |shell, _, OpenArtist(id), window, cx| {
+                shell.open_artist(id.clone(), window, cx);
+            }),
+        ];
         let Screen::Library {
             content: LibraryContent::Ready(browser),
             ..
@@ -130,7 +136,7 @@ impl AppShell {
         else {
             return;
         };
-        browser.album = Some((page, observed));
+        browser.album = Some((page, subscriptions));
         cx.notify();
     }
 
@@ -142,21 +148,22 @@ impl AppShell {
         else {
             return;
         };
-        let (library, covers, menu, mix) = (
+        let (library, covers, player, menu, mix) = (
             Arc::clone(&browser.library),
             browser.covers.clone(),
+            browser.player_bar.clone(),
             browser.action_menu.clone(),
             browser.mix.clone(),
         );
-        let page = cx.new(|cx| {
-            ArtistPage::new(id, library, covers, cx)
-                .with_menu(menu)
-                .with_mix(mix)
-        });
+        let page =
+            cx.new(|cx| ArtistPage::new(id, library, covers, player, Some(menu), cx).with_mix(mix));
         let subscriptions = [
             cx.observe(&page, |_, _, cx| cx.notify()),
             cx.subscribe_in(&page, window, |shell, _, OpenAlbum(id), window, cx| {
                 shell.open_album(id.clone(), window, cx);
+            }),
+            cx.subscribe_in(&page, window, |shell, _, OpenArtist(id), window, cx| {
+                shell.open_artist(id.clone(), window, cx);
             }),
         ];
         let Screen::Library {
@@ -197,6 +204,9 @@ impl AppShell {
             cx.observe(&grid, |_, _, cx| cx.notify()),
             cx.subscribe_in(&grid, window, |shell, _, OpenAlbum(id), window, cx| {
                 shell.open_album(id.clone(), window, cx);
+            }),
+            cx.subscribe_in(&grid, window, |shell, _, OpenArtist(id), window, cx| {
+                shell.open_artist(id.clone(), window, cx);
             }),
         ];
         let Screen::Library {
@@ -279,3 +289,6 @@ impl AppShell {
         cx.notify();
     }
 }
+
+#[cfg(test)]
+mod tests;

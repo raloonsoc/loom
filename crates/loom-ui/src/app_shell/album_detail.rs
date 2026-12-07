@@ -3,9 +3,9 @@ use std::time::Duration;
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    AnyElement, App, AppContext, Context, Entity, FontFeatures, InteractiveElement, IntoElement,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, div, px,
+    AnyElement, App, AppContext, Context, Entity, EventEmitter, FontFeatures, InteractiveElement,
+    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Task, Window, div, px,
 };
 use loom_domain::{Album, AlbumDetail, AlbumId, CoverArtId, Favorite, Track};
 
@@ -16,6 +16,7 @@ mod title;
 mod tracks;
 
 use super::action_menu::ActionMenu;
+use super::album_tile::OpenArtist;
 use super::cover_cache::CoverCache;
 use super::favorite_sync::{FavoriteChanged, FavoriteSync};
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
@@ -23,7 +24,7 @@ use crate::music_library::MusicLibrary;
 use crate::theme::palette;
 use favorites::heart_icon;
 #[cfg(test)]
-pub(super) use header::ALBUM_HEART_ID;
+pub(super) use header::{ALBUM_HEART_ID, ARTIST_LINK_ID};
 #[cfg(test)]
 pub(super) use menus::ALBUM_MORE_ID;
 use title::split_featuring;
@@ -129,6 +130,8 @@ pub(super) struct AlbumPage {
     loading: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
+
+impl EventEmitter<OpenArtist> for AlbumPage {}
 
 impl AlbumPage {
     pub(super) fn new(

@@ -1,3 +1,5 @@
+mod sections;
+
 use std::sync::Arc;
 
 use gpui_kit::{
@@ -5,20 +7,25 @@ use gpui_kit::{
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
     Subscription, Task, Window, div, px,
 };
-use loom_domain::{ArtistDetail, ArtistId};
-use loom_subsonic::SubsonicError;
+use loom_domain::{ArtistDetail, ArtistId, ArtistInfo, Track};
+use loom_subsonic::{SongCount, SubsonicError};
 
 use super::action_menu::ActionMenu;
 use super::album_grid::OpenAlbum;
-use super::album_tile::{AlbumSubtitle, TileShape, render_album_tiles, render_cover};
+use super::album_tile::{OpenArtist, TileShape, render_cover};
 use super::cover_cache::CoverCache;
 use super::header_button::render_header_button;
 use super::instant_mix::{InstantMix, MixSeed};
+use super::player_bar::PlayerBar;
+use super::track_table::{RowEditing, TableHeight, TrackTable};
 use crate::assets::IconName;
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
+#[cfg(test)]
+pub(super) use sections::ArtistSection;
 
 pub(super) const ALBUM_TILE_PREFIX: &str = "artist-album";
+pub(super) const TOP_SONGS_LIST_ID: &str = "artist-top-songs";
 const PAGE_ID: &str = "artist-page";
 const LOADING_LABEL: &str = "Loading artist…";
 const FAILED_LABEL: &str = "Couldn't load this artist from the server.";
@@ -26,16 +33,19 @@ const ALBUM_SINGULAR: &str = "album";
 const ALBUM_PLURAL: &str = "albums";
 pub(super) const START_MIX_ID: &str = "artist-start-mix";
 const START_MIX_LABEL: &str = "Start mix";
-const ACTIONS_TOP: f32 = 12.0;
+const TOP_SONG_COUNT: u16 = 10;
 
 const PAGE_PADDING: f32 = 40.0;
 const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const HEADER_GAP: f32 = 24.0;
 const HEADER_BOTTOM: f32 = 32.0;
+const HEADER_TEXT_GAP: f32 = 4.0;
+const ACTIONS_TOP: f32 = 12.0;
 const PORTRAIT_SIZE: f32 = 160.0;
 const NAME_SIZE: f32 = 40.0;
 const SUMMARY_SIZE: f32 = 14.0;
 const STATUS_SIZE: f32 = 15.0;
+const SECTION_GAP: f32 = 40.0;
 
 enum ArtistState {
     Loading,
@@ -47,41 +57,54 @@ pub(super) struct ArtistPage {
     id: ArtistId,
     library: Arc<dyn MusicLibrary>,
     state: ArtistState,
+    info: ArtistInfo,
+    top_songs: Entity<TrackTable>,
     covers: Entity<CoverCache>,
     menu: Option<Entity<ActionMenu>>,
     mix: Option<Entity<InstantMix>>,
-    loading: Task<()>,
-    _covers_changed: Subscription,
+    loading: [Task<()>; 2],
+    _subscriptions: [Subscription; 2],
 }
 
 impl EventEmitter<OpenAlbum> for ArtistPage {}
+impl EventEmitter<OpenArtist> for ArtistPage {}
 
 impl ArtistPage {
     pub(super) fn new(
         id: ArtistId,
         library: Arc<dyn MusicLibrary>,
         covers: Entity<CoverCache>,
+        player: Option<Entity<PlayerBar>>,
+        menu: Option<Entity<ActionMenu>>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let loading = Self::load(id.clone(), Arc::clone(&library), cx);
-        let covers_changed = cx.observe(&covers, |_, _, cx| cx.notify());
+        let top_songs = cx.new(|cx| {
+            let table = TrackTable::new(TOP_SONGS_LIST_ID, TableHeight::Content, player, cx);
+            match &menu {
+                Some(menu) => table.with_menu(menu.clone(), RowEditing::Locked),
+                None => table,
+            }
+        });
+        let subscriptions = [
+            cx.observe(&covers, |_, _, cx| cx.notify()),
+            cx.observe(&top_songs, |_, _, cx| cx.notify()),
+        ];
 
         Self {
+            loading: [
+                Self::load(id.clone(), Arc::clone(&library), cx),
+                Self::load_info(id.clone(), Arc::clone(&library), cx),
+            ],
             id,
             library,
             state: ArtistState::Loading,
+            info: ArtistInfo::default(),
+            top_songs,
             covers,
-            menu: None,
+            menu,
             mix: None,
-            loading,
-            _covers_changed: covers_changed,
+            _subscriptions: subscriptions,
         }
-    }
-
-    #[must_use]
-    pub(super) fn with_menu(mut self, menu: Entity<ActionMenu>) -> Self {
-        self.menu = Some(menu);
-        self
     }
 
     #[must_use]
@@ -90,33 +113,57 @@ impl ArtistPage {
         self
     }
 
-    fn render_mix_button(&self, cx: &App) -> Option<impl IntoElement + use<>> {
-        let (mix, artist) = (self.mix.clone()?, self.id.clone());
-        Some(div().pt(px(ACTIONS_TOP)).child(render_header_button(
-            START_MIX_ID,
-            IconName::Shuffle,
-            START_MIX_LABEL,
-            move |_, _, cx| {
-                let seed = MixSeed::Artist(artist.clone());
-                mix.update(cx, |mix, cx| mix.start(seed, cx));
-            },
-            cx,
-        )))
+    #[cfg(test)]
+    pub(super) fn id(&self) -> &ArtistId {
+        &self.id
     }
 
     fn load(id: ArtistId, library: Arc<dyn MusicLibrary>, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |page, cx| {
-            let result = cx
-                .background_spawn(async move { library.artist(&id) })
-                .await;
+            let loader = Arc::clone(&library);
+            let result = cx.background_spawn(async move { loader.artist(&id) }).await;
+            let name = result
+                .as_ref()
+                .ok()
+                .map(|detail| detail.artist.name.clone());
             if page.update(cx, |page, cx| page.show(result, cx)).is_err() {
                 tracing::debug!("the artist page closed before the artist loaded");
+                return;
+            }
+            let (Some(name), Ok(count)) = (name, SongCount::new(TOP_SONG_COUNT)) else {
+                return;
+            };
+            let top_songs = cx
+                .background_spawn(async move { library.top_songs(&name, count) })
+                .await;
+            if page
+                .update(cx, |page, cx| page.show_top_songs(top_songs, cx))
+                .is_err()
+            {
+                tracing::debug!("the artist page closed before the top songs loaded");
+            }
+        })
+    }
+
+    fn load_info(id: ArtistId, library: Arc<dyn MusicLibrary>, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |page, cx| {
+            let result = cx
+                .background_spawn(async move { library.artist_info(&id) })
+                .await;
+            if page
+                .update(cx, |page, cx| page.show_info(result, cx))
+                .is_err()
+            {
+                tracing::debug!("the artist page closed before the artist details loaded");
             }
         })
     }
 
     pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
-        self.loading = Self::load(self.id.clone(), Arc::clone(&self.library), cx);
+        self.loading = [
+            Self::load(self.id.clone(), Arc::clone(&self.library), cx),
+            Self::load_info(self.id.clone(), Arc::clone(&self.library), cx),
+        ];
     }
 
     fn show(&mut self, result: Result<ArtistDetail, SubsonicError>, cx: &mut Context<Self>) {
@@ -130,6 +177,27 @@ impl ArtistPage {
             }
         }
         cx.notify();
+    }
+
+    fn show_info(&mut self, result: Result<ArtistInfo, SubsonicError>, cx: &mut Context<Self>) {
+        match result {
+            Ok(info) => self.info = info,
+            Err(error) => tracing::warn!(%error, "could not load the artist's details"),
+        }
+        cx.notify();
+    }
+
+    fn show_top_songs(
+        &mut self,
+        result: Result<Vec<Track>, SubsonicError>,
+        cx: &mut Context<Self>,
+    ) {
+        match result {
+            Ok(tracks) => self
+                .top_songs
+                .update(cx, |table, cx| table.set_tracks(tracks, cx)),
+            Err(error) => tracing::warn!(%error, "could not load the artist's top songs"),
+        }
     }
 
     pub(super) fn title(&self) -> Option<SharedString> {
@@ -155,7 +223,21 @@ impl ArtistPage {
             .into_any_element()
     }
 
-    fn render_detail(&self, detail: &ArtistDetail, cx: &mut Context<Self>) -> AnyElement {
+    fn render_mix_button(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let (mix, artist) = (self.mix.clone()?, self.id.clone());
+        Some(div().pt(px(ACTIONS_TOP)).child(render_header_button(
+            START_MIX_ID,
+            IconName::Shuffle,
+            START_MIX_LABEL,
+            move |_, _, cx| {
+                let seed = MixSeed::Artist(artist.clone());
+                mix.update(cx, |mix, cx| mix.start(seed, cx));
+            },
+            cx,
+        )))
+    }
+
+    fn render_header(&self, detail: &ArtistDetail, cx: &mut Context<Self>) -> AnyElement {
         let portrait = detail
             .artist
             .cover_art
@@ -167,51 +249,59 @@ impl ArtistPage {
         } else {
             ALBUM_PLURAL
         };
-        let tiles = render_album_tiles(
-            ALBUM_TILE_PREFIX,
-            &detail.albums,
-            AlbumSubtitle::Year,
-            &self.covers,
-            self.menu.as_ref(),
-            cx,
-        );
+
+        div()
+            .flex()
+            .items_center()
+            .gap(px(HEADER_GAP))
+            .pb(px(HEADER_BOTTOM))
+            .child(render_cover(
+                portrait,
+                IconName::Artist,
+                px(PORTRAIT_SIZE),
+                TileShape::Round,
+                cx,
+            ))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(HEADER_TEXT_GAP))
+                    .child(
+                        div()
+                            .text_size(px(NAME_SIZE))
+                            .font_weight(FontWeight::BOLD)
+                            .child(detail.artist.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(SUMMARY_SIZE))
+                            .text_color(palette(cx).muted_text)
+                            .child(format!("{count} {noun}")),
+                    )
+                    .children(self.render_mix_button(cx)),
+            )
+            .into_any_element()
+    }
+
+    fn render_detail(&self, detail: &ArtistDetail, cx: &mut Context<Self>) -> AnyElement {
+        let sections = self
+            .sections(detail, cx)
+            .into_iter()
+            .map(|section| self.render_artist_section(section, detail, cx))
+            .collect::<Vec<_>>();
 
         div()
             .flex()
             .flex_col()
+            .child(self.render_header(detail, cx))
             .child(
                 div()
                     .flex()
-                    .items_center()
-                    .gap(px(HEADER_GAP))
-                    .pb(px(HEADER_BOTTOM))
-                    .child(render_cover(
-                        portrait,
-                        IconName::Artist,
-                        px(PORTRAIT_SIZE),
-                        TileShape::Round,
-                        cx,
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .text_size(px(NAME_SIZE))
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(detail.artist.name.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(SUMMARY_SIZE))
-                                    .text_color(palette(cx).muted_text)
-                                    .child(format!("{count} {noun}")),
-                            )
-                            .children(self.render_mix_button(cx)),
-                    ),
+                    .flex_col()
+                    .gap(px(SECTION_GAP))
+                    .children(sections),
             )
-            .child(tiles)
             .into_any_element()
     }
 }
@@ -234,3 +324,6 @@ impl Render for ArtistPage {
             .child(body)
     }
 }
+
+#[cfg(test)]
+mod tests;

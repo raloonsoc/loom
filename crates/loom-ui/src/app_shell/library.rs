@@ -49,9 +49,9 @@ pub(super) struct Browser {
     pub(super) covers: Entity<CoverCache>,
     pub(super) player_bar: Option<Entity<PlayerBar>>,
     pub(super) grid: Entity<AlbumGrid>,
-    pub(super) album: Option<(Entity<AlbumPage>, Subscription)>,
-    pub(super) artist: Option<(Entity<ArtistPage>, [Subscription; 2])>,
-    pub(super) filtered: Option<(Entity<AlbumGrid>, [Subscription; 2])>,
+    pub(super) album: Option<(Entity<AlbumPage>, [Subscription; 2])>,
+    pub(super) artist: Option<(Entity<ArtistPage>, [Subscription; 3])>,
+    pub(super) filtered: Option<(Entity<AlbumGrid>, [Subscription; 3])>,
     pub(super) genres: Entity<BrowseList>,
     pub(super) decades: Entity<BrowseList>,
     pub(super) search: Entity<SearchView>,
@@ -64,12 +64,12 @@ pub(super) struct Browser {
     pub(super) mix: Entity<InstantMix>,
     _menu_requests: Subscription,
     _mix_unavailable: Subscription,
-    _album_events: [Subscription; 2],
+    _album_events: [Subscription; 3],
     _browse_events: [Subscription; 2],
     _search_events: [Subscription; 3],
     _favorites_events: [Subscription; 2],
     _playlist_events: [Subscription; 2],
-    _player_events: [Option<Subscription>; 4],
+    _player_events: [Option<Subscription>; 5],
     _auto_refresh: Task<()>,
 }
 
@@ -223,7 +223,7 @@ impl LibraryContent {
         settings: Settings,
         window: &mut Window,
         cx: &mut Context<AppShell>,
-    ) -> (Entity<AlbumGrid>, [Subscription; 2]) {
+    ) -> (Entity<AlbumGrid>, [Subscription; 3]) {
         let grid = cx.new(|cx| {
             AlbumGrid::new(
                 Arc::clone(library),
@@ -239,6 +239,9 @@ impl LibraryContent {
             cx.subscribe_in(&grid, window, |shell, _, OpenAlbum(id), window, cx| {
                 shell.open_album(id.clone(), window, cx);
             }),
+            cx.subscribe_in(&grid, window, |shell, _, OpenArtist(id), window, cx| {
+                shell.open_artist(id.clone(), window, cx);
+            }),
             cx.subscribe(&grid, |shell, _, AlbumSortChanged(sort), cx| {
                 let sort = *sort;
                 shell.change_settings(|settings| settings.album_sort = sort, cx);
@@ -252,7 +255,7 @@ impl LibraryContent {
         media: &Entity<MediaBridge>,
         window: &Window,
         cx: &mut Context<AppShell>,
-    ) -> [Option<Subscription>; 4] {
+    ) -> [Option<Subscription>; 5] {
         let modes_changed = player_bar.map(|bar| {
             cx.subscribe(bar, |shell, _, modes: &ModesChanged, cx| {
                 shell.remember_modes(*modes, cx);
@@ -275,7 +278,19 @@ impl LibraryContent {
                 media.update(cx, |bridge, cx| bridge.show(update.clone(), cx));
             })
         });
-        [modes_changed, sheet_changed, media_requests, media_changed]
+        let open_artist = player_bar.map(|bar| {
+            cx.subscribe_in(bar, window, |shell, _, OpenArtist(id), window, cx| {
+                shell.collapse_now_playing(cx);
+                shell.open_artist(id.clone(), window, cx);
+            })
+        });
+        [
+            modes_changed,
+            sheet_changed,
+            media_requests,
+            media_changed,
+            open_artist,
+        ]
     }
 
     fn browse_lists(
