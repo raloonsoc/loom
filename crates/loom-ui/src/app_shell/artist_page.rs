@@ -2,17 +2,20 @@ mod sections;
 
 use std::sync::Arc;
 
+use gpui_kit::component::Icon;
+use gpui_kit::component::button::Button;
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
     Subscription, Task, Window, div, px,
 };
 use loom_domain::{ArtistDetail, ArtistId, ArtistInfo, Track};
-use loom_subsonic::{SongCount, SubsonicError};
+use loom_subsonic::{SongCount, StarTarget, SubsonicError};
 
 use super::action_menu::ActionMenu;
 use super::album_grid::OpenAlbum;
 use super::album_tile::{OpenArtist, TileShape, render_cover};
+use super::annotation_sync::{AnnotationSync, FavoriteChanged, heart_icon};
 use super::cover_cache::CoverCache;
 use super::header_button::render_header_button;
 use super::instant_mix::{InstantMix, MixSeed};
@@ -33,6 +36,7 @@ const ALBUM_SINGULAR: &str = "album";
 const ALBUM_PLURAL: &str = "albums";
 pub(super) const START_MIX_ID: &str = "artist-start-mix";
 const START_MIX_LABEL: &str = "Start mix";
+pub(super) const ARTIST_HEART_ID: &str = "artist-heart";
 const TOP_SONG_COUNT: u16 = 10;
 
 const PAGE_PADDING: f32 = 40.0;
@@ -41,6 +45,7 @@ const HEADER_GAP: f32 = 24.0;
 const HEADER_BOTTOM: f32 = 32.0;
 const HEADER_TEXT_GAP: f32 = 4.0;
 const ACTIONS_TOP: f32 = 12.0;
+const ACTIONS_GAP: f32 = 8.0;
 const PORTRAIT_SIZE: f32 = 160.0;
 const NAME_SIZE: f32 = 40.0;
 const SUMMARY_SIZE: f32 = 14.0;
@@ -60,10 +65,11 @@ pub(super) struct ArtistPage {
     info: ArtistInfo,
     top_songs: Entity<TrackTable>,
     covers: Entity<CoverCache>,
+    annotations: Entity<AnnotationSync>,
     menu: Option<Entity<ActionMenu>>,
     mix: Option<Entity<InstantMix>>,
     loading: [Task<()>; 2],
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<OpenAlbum> for ArtistPage {}
@@ -74,6 +80,7 @@ impl ArtistPage {
         id: ArtistId,
         library: Arc<dyn MusicLibrary>,
         covers: Entity<CoverCache>,
+        annotations: Entity<AnnotationSync>,
         player: Option<Entity<PlayerBar>>,
         menu: Option<Entity<ActionMenu>>,
         cx: &mut Context<Self>,
@@ -88,6 +95,9 @@ impl ArtistPage {
         let subscriptions = [
             cx.observe(&covers, |_, _, cx| cx.notify()),
             cx.observe(&top_songs, |_, _, cx| cx.notify()),
+            cx.subscribe(&annotations, |page, _, change: &FavoriteChanged, cx| {
+                page.apply_favorite(change, cx);
+            }),
         ];
 
         Self {
@@ -101,6 +111,7 @@ impl ArtistPage {
             info: ArtistInfo::default(),
             top_songs,
             covers,
+            annotations,
             menu,
             mix: None,
             _subscriptions: subscriptions,
@@ -223,9 +234,47 @@ impl ArtistPage {
             .into_any_element()
     }
 
+    fn toggle_favorite(&self, cx: &mut Context<Self>) {
+        let ArtistState::Ready(detail) = &self.state else {
+            return;
+        };
+        let (target, favorite) = (
+            StarTarget::Artist(detail.artist.id.clone()),
+            !detail.artist.favorite,
+        );
+        self.annotations
+            .update(cx, |sync, cx| sync.set(target, favorite, cx));
+    }
+
+    fn apply_favorite(&mut self, change: &FavoriteChanged, cx: &mut Context<Self>) {
+        let ArtistState::Ready(detail) = &mut self.state else {
+            return;
+        };
+        if change.target != StarTarget::Artist(detail.artist.id.clone()) {
+            return;
+        }
+        detail.artist.favorite = change.favorite;
+        cx.notify();
+    }
+
+    fn render_actions(&self, detail: &ArtistDetail, cx: &Context<Self>) -> impl IntoElement {
+        div()
+            .pt(px(ACTIONS_TOP))
+            .flex()
+            .items_center()
+            .gap(px(ACTIONS_GAP))
+            .child(
+                Button::new(ARTIST_HEART_ID)
+                    .outline()
+                    .icon(Icon::empty().path(heart_icon(detail.artist.favorite).path()))
+                    .on_click(cx.listener(|page, _, _, cx| page.toggle_favorite(cx))),
+            )
+            .children(self.render_mix_button(cx))
+    }
+
     fn render_mix_button(&self, cx: &App) -> Option<impl IntoElement + use<>> {
         let (mix, artist) = (self.mix.clone()?, self.id.clone());
-        Some(div().pt(px(ACTIONS_TOP)).child(render_header_button(
+        Some(render_header_button(
             START_MIX_ID,
             IconName::Shuffle,
             START_MIX_LABEL,
@@ -234,7 +283,7 @@ impl ArtistPage {
                 mix.update(cx, |mix, cx| mix.start(seed, cx));
             },
             cx,
-        )))
+        ))
     }
 
     fn render_header(&self, detail: &ArtistDetail, cx: &mut Context<Self>) -> AnyElement {
@@ -279,7 +328,7 @@ impl ArtistPage {
                             .text_color(palette(cx).muted_text)
                             .child(format!("{count} {noun}")),
                     )
-                    .children(self.render_mix_button(cx)),
+                    .child(self.render_actions(detail, cx)),
             )
             .into_any_element()
     }

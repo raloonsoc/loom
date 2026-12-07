@@ -12,17 +12,17 @@ use loom_domain::{Album, AlbumDetail, AlbumId, CoverArtId, Favorite, Track};
 mod favorites;
 mod header;
 mod menus;
+mod ratings;
 mod title;
 mod tracks;
 
 use super::action_menu::ActionMenu;
 use super::album_tile::OpenArtist;
+use super::annotation_sync::{AnnotationSync, FavoriteChanged, RatingChanged, heart_icon};
 use super::cover_cache::CoverCache;
-use super::favorite_sync::{FavoriteChanged, FavoriteSync};
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
-use favorites::heart_icon;
 #[cfg(test)]
 pub(super) use header::{ALBUM_HEART_ID, ARTIST_LINK_ID};
 #[cfg(test)]
@@ -120,7 +120,7 @@ pub(super) struct AlbumPage {
     library: Arc<dyn MusicLibrary>,
     state: AlbumState,
     covers: Entity<CoverCache>,
-    favorites: Entity<FavoriteSync>,
+    annotations: Entity<AnnotationSync>,
     player: Option<Entity<PlayerBar>>,
     menu: Option<Entity<ActionMenu>>,
     filter: Entity<InputState>,
@@ -138,7 +138,7 @@ impl AlbumPage {
         id: AlbumId,
         library: &Arc<dyn MusicLibrary>,
         covers: Entity<CoverCache>,
-        favorites: Entity<FavoriteSync>,
+        annotations: Entity<AnnotationSync>,
         player: Option<Entity<PlayerBar>>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -147,8 +147,11 @@ impl AlbumPage {
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder(FILTER_PLACEHOLDER));
         let mut subscriptions = vec![
             cx.observe(&covers, |_, _, cx| cx.notify()),
-            cx.subscribe(&favorites, |page, _, change: &FavoriteChanged, cx| {
+            cx.subscribe(&annotations, |page, _, change: &FavoriteChanged, cx| {
                 page.apply_favorite(change, cx);
+            }),
+            cx.subscribe(&annotations, |page, _, change: &RatingChanged, cx| {
+                page.apply_rating(change, cx);
             }),
             cx.subscribe(&filter, |page, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -171,7 +174,7 @@ impl AlbumPage {
             library: Arc::clone(library),
             state: AlbumState::Loading,
             covers,
-            favorites,
+            annotations,
             player,
             menu: None,
             filter,

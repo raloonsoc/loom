@@ -11,8 +11,8 @@ use loom_subsonic::StarTarget;
 use super::action_menu::ActionMenu;
 use super::album_grid::OpenAlbum;
 use super::album_tile::{AlbumSubtitle, OpenArtist, render_album_tiles, render_artist_tiles};
+use super::annotation_sync::{AnnotationSync, FavoriteChanged};
 use super::cover_cache::CoverCache;
-use super::favorite_sync::{FavoriteChanged, FavoriteSync};
 use super::page_section::{render_section, render_status};
 use super::player_bar::PlayerBar;
 use super::track_table::{RowEditing, TableHeight, TrackTable};
@@ -63,7 +63,7 @@ impl FavoritesView {
     pub(super) fn new(
         library: Arc<dyn MusicLibrary>,
         covers: Entity<CoverCache>,
-        favorites: &Entity<FavoriteSync>,
+        favorites: &Entity<AnnotationSync>,
         player: Option<Entity<PlayerBar>>,
         menu: &Entity<ActionMenu>,
         cx: &mut Context<Self>,

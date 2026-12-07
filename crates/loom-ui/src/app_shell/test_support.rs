@@ -89,6 +89,7 @@ pub(super) struct FakeLibrary {
     cover_fetches: Mutex<HashMap<CoverArtId, usize>>,
     favorite_replies: FavoriteReplies,
     favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
+    rating_changes: Mutex<Vec<(StarTarget, Rating)>>,
     track_covers: bool,
     lyrics: Option<Lyrics>,
     lyrics_requests: Mutex<Vec<TrackId>>,
@@ -110,6 +111,7 @@ impl FakeLibrary {
             cover_fetches: Mutex::new(HashMap::new()),
             favorite_replies: FavoriteReplies::Accept,
             favorite_changes: Mutex::default(),
+            rating_changes: Mutex::default(),
             track_covers: false,
             lyrics: None,
             lyrics_requests: Mutex::default(),
@@ -395,6 +397,13 @@ impl FakeLibrary {
         }
     }
 
+    pub(super) fn rating_changes(&self) -> Vec<(StarTarget, Rating)> {
+        self.rating_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     pub(super) fn favorite_changes(&self) -> Vec<(StarTarget, Favorite)> {
         self.favorite_changes
             .lock()
@@ -476,6 +485,7 @@ impl FakeLibrary {
             track_count: None,
             duration: None,
             cover_art: Some(CoverArtId::try_from(format!("cover-{index}"))?),
+            rating: Rating::Unrated,
             favorite: if index == STARRED_ALBUM {
                 Favorite::Starred
             } else {
@@ -745,6 +755,20 @@ impl MusicLibrary for FakeLibrary {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push((target.clone(), favorite));
+        match self.favorite_replies {
+            FavoriteReplies::Accept => Ok(()),
+            FavoriteReplies::Reject => Err(SubsonicError::Server {
+                code: ErrorCode::NotAuthorized,
+                message: None,
+            }),
+        }
+    }
+
+    fn set_rating(&self, target: &StarTarget, rating: Rating) -> Result<(), SubsonicError> {
+        self.rating_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((target.clone(), rating));
         match self.favorite_replies {
             FavoriteReplies::Accept => Ok(()),
             FavoriteReplies::Reject => Err(SubsonicError::Server {

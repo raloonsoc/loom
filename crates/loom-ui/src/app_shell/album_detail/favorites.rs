@@ -1,17 +1,8 @@
 use gpui_kit::Context;
-use loom_domain::Favorite;
 use loom_subsonic::StarTarget;
 
 use super::{AlbumPage, AlbumState};
-use crate::app_shell::favorite_sync::FavoriteChanged;
-use crate::assets::IconName;
-
-pub(super) const fn heart_icon(favorite: Favorite) -> IconName {
-    match favorite {
-        Favorite::Starred => IconName::HeartFilled,
-        Favorite::Unstarred => IconName::Heart,
-    }
-}
+use crate::app_shell::annotation_sync::FavoriteChanged;
 
 impl AlbumPage {
     pub(super) fn toggle_track_favorite(&self, index: usize, cx: &mut Context<Self>) {
@@ -22,7 +13,7 @@ impl AlbumPage {
             return;
         };
         let (target, favorite) = (StarTarget::Track(track.id.clone()), !track.favorite);
-        self.favorites
+        self.annotations
             .update(cx, |favorites, cx| favorites.set(target, favorite, cx));
     }
 
@@ -31,7 +22,7 @@ impl AlbumPage {
             return;
         };
         let (target, favorite) = (StarTarget::Album(album.id.clone()), !album.favorite);
-        self.favorites
+        self.annotations
             .update(cx, |favorites, cx| favorites.set(target, favorite, cx));
     }
 
@@ -61,7 +52,7 @@ mod tests {
     use gpui_kit as gpui;
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AppContext, TestAppContext};
-    use loom_domain::{AlbumId, TrackId};
+    use loom_domain::{AlbumId, Favorite, TrackId};
 
     use super::*;
     use crate::app_shell::album_detail::header::ALBUM_HEART_ID;

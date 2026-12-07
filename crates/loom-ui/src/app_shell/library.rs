@@ -13,10 +13,10 @@ use super::album_detail::AlbumPage;
 use super::album_filter::OpenAlbumFilter;
 use super::album_grid::{AlbumGrid, AlbumSortChanged, OpenAlbum};
 use super::album_tile::OpenArtist;
+use super::annotation_sync::AnnotationSync;
 use super::artist_page::ArtistPage;
 use super::browse_list::BrowseList;
 use super::cover_cache::CoverCache;
-use super::favorite_sync::FavoriteSync;
 use super::favorites::FavoritesView;
 use super::instant_mix::{InstantMix, MixUnavailable};
 use super::media_bridge::MediaBridge;
@@ -59,7 +59,7 @@ pub(super) struct Browser {
     pub(super) shelf: Entity<PlaylistShelf>,
     pub(super) playlists: Entity<Playlists>,
     pub(super) playlist: Option<(Entity<PlaylistPage>, Subscription)>,
-    pub(super) favorite_sync: Entity<FavoriteSync>,
+    pub(super) annotations: Entity<AnnotationSync>,
     pub(super) action_menu: Entity<ActionMenu>,
     pub(super) mix: Entity<InstantMix>,
     _menu_requests: Subscription,
@@ -140,7 +140,7 @@ impl LibraryContent {
         let (covers, player_bar) = Self::player(&library, playback, backlog, settings, window, cx);
         let player_events = Self::player_events(player_bar.as_ref(), media, window, cx);
         let (playlists, shelf, playlist_events) = Self::playlists(&library, &covers, window, cx);
-        let favorite_sync = cx.new(|_| FavoriteSync::new(Arc::clone(&library)));
+        let annotations = cx.new(|_| AnnotationSync::new(Arc::clone(&library)));
         let mix = cx.new(|_| InstantMix::new(Arc::clone(&library), player_bar.clone()));
         let mix_unavailable = cx.subscribe(&mix, |shell, _, MixUnavailable(message), cx| {
             shell.show_notice(*message, cx);
@@ -149,7 +149,7 @@ impl LibraryContent {
             MenuServices {
                 library: Arc::clone(&library),
                 playlists: playlists.clone(),
-                favorites: favorite_sync.clone(),
+                favorites: annotations.clone(),
                 player: player_bar.clone(),
                 covers: covers.clone(),
                 mix: mix.clone(),
@@ -170,7 +170,7 @@ impl LibraryContent {
         let (favorites, favorites_events) = Self::favorites(
             &library,
             &covers,
-            &favorite_sync,
+            &annotations,
             player_bar.as_ref(),
             &action_menu,
             window,
@@ -200,7 +200,7 @@ impl LibraryContent {
             shelf,
             playlists,
             playlist: None,
-            favorite_sync,
+            annotations,
             action_menu,
             mix,
             _menu_requests: menu_requests,
@@ -351,7 +351,7 @@ impl LibraryContent {
     fn favorites(
         library: &Arc<dyn MusicLibrary>,
         covers: &Entity<CoverCache>,
-        favorite_sync: &Entity<FavoriteSync>,
+        annotations: &Entity<AnnotationSync>,
         player_bar: Option<&Entity<PlayerBar>>,
         menu: &Entity<ActionMenu>,
         window: &Window,
@@ -361,7 +361,7 @@ impl LibraryContent {
             FavoritesView::new(
                 Arc::clone(library),
                 covers.clone(),
-                favorite_sync,
+                annotations,
                 player_bar.cloned(),
                 menu,
                 cx,

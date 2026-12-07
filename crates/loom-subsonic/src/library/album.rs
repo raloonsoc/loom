@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use loom_domain::{Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Rating, Track, TrackId};
+use loom_domain::{Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Track, TrackId};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
-use super::{AlbumHeader, favorite};
+use super::{AlbumHeader, favorite, rating};
 use crate::SubsonicError;
 
 #[derive(Debug, Deserialize)]
@@ -51,16 +51,6 @@ impl AlbumDetailPayload {
 
         Ok(AlbumDetail { album, tracks })
     }
-}
-
-fn rating(stars: Option<u8>) -> Rating {
-    let Some(stars) = stars else {
-        return Rating::Unrated;
-    };
-    Rating::try_from(stars).unwrap_or_else(|error| {
-        tracing::warn!(%error, "ignoring an invalid rating from the server");
-        Rating::Unrated
-    })
 }
 
 impl TryFrom<SongPayload> for Track {
@@ -121,6 +111,7 @@ mod tests {
                 track_count: Some(2),
                 duration: Some(Duration::from_secs(386)),
                 cover_art: Some(CoverArtId::try_from("al-blue")?),
+                rating: Rating::Unrated,
                 favorite: Favorite::Starred,
             }
         );

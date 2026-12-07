@@ -116,7 +116,7 @@ impl AppShell {
         let (library, covers, favorites, player, menu) = (
             Arc::clone(&browser.library),
             browser.covers.clone(),
-            browser.favorite_sync.clone(),
+            browser.annotations.clone(),
             browser.player_bar.clone(),
             browser.action_menu.clone(),
         );
@@ -148,15 +148,17 @@ impl AppShell {
         else {
             return;
         };
-        let (library, covers, player, menu, mix) = (
+        let (library, covers, annotations, player, menu, mix) = (
             Arc::clone(&browser.library),
             browser.covers.clone(),
+            browser.annotations.clone(),
             browser.player_bar.clone(),
             browser.action_menu.clone(),
             browser.mix.clone(),
         );
-        let page =
-            cx.new(|cx| ArtistPage::new(id, library, covers, player, Some(menu), cx).with_mix(mix));
+        let page = cx.new(|cx| {
+            ArtistPage::new(id, library, covers, annotations, player, Some(menu), cx).with_mix(mix)
+        });
         let subscriptions = [
             cx.observe(&page, |_, _, cx| cx.notify()),
             cx.subscribe_in(&page, window, |shell, _, OpenAlbum(id), window, cx| {

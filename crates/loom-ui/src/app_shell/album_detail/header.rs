@@ -2,18 +2,20 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Context, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement,
+    Context, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, StyledImage, TestSupportExt, div, img, px, svg,
 };
 
 use super::{AlbumPage, LoadedAlbum, SUMMARY_SEPARATOR, heart_icon};
 use crate::app_shell::album_tile::OpenArtist;
+use crate::app_shell::rating_stars::render_rating_stars;
 use crate::assets::IconName;
 use crate::theme::palette;
 
 pub(super) const PLAY_ID: &str = "album-play";
 pub(super) const SHUFFLE_ID: &str = "album-shuffle";
 pub(in crate::app_shell) const ALBUM_HEART_ID: &str = "album-heart";
+const ALBUM_RATING_ID: &str = "album-rating";
 pub(super) const ARTIST_AVATAR_ID: &str = "album-artist-avatar";
 pub(in crate::app_shell) const ARTIST_LINK_ID: &str = "album-artist-link";
 const EYEBROW: &str = "ALBUM";
@@ -33,6 +35,13 @@ const ACTIONS_TOP: f32 = 12.0;
 const ACTIONS_GAP: f32 = 8.0;
 const AVATAR_SIZE: f32 = 22.0;
 const AVATAR_GAP: f32 = 8.0;
+const RATING_STAR_SIZE: f32 = 16.0;
+const RATING_GAP: f32 = 8.0;
+
+#[cfg(test)]
+pub(super) fn album_star_id(star: loom_domain::Rating) -> gpui_kit::ElementId {
+    crate::app_shell::rating_stars::star_id(ALBUM_RATING_ID, star)
+}
 
 impl AlbumPage {
     pub(super) fn render_header(
@@ -153,6 +162,14 @@ impl AlbumPage {
 
     fn render_actions(&self, album: &LoadedAlbum, cx: &Context<Self>) -> impl IntoElement {
         let favorite = album.favorite;
+        let page = cx.entity();
+        let stars = render_rating_stars(
+            &SharedString::from(ALBUM_RATING_ID),
+            album.album.rating,
+            RATING_STAR_SIZE,
+            move |rating, _, cx| page.update(cx, |page, cx| page.rate_album(rating, cx)),
+            cx,
+        );
         div()
             .pt(px(ACTIONS_TOP))
             .flex()
@@ -179,6 +196,7 @@ impl AlbumPage {
                     .on_click(cx.listener(|page, _, _, cx| page.toggle_album_favorite(cx))),
             )
             .children(self.render_more_button(cx))
+            .child(div().pl(px(RATING_GAP)).child(stars))
     }
 }
 

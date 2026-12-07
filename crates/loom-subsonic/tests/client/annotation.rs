@@ -123,12 +123,12 @@ fn starring_an_artist_sends_its_artist_id() -> Result<(), Box<dyn std::error::Er
     Ok(())
 }
 
-fn rating_mock(server: &mut ServerGuard, stars: &str) -> Mock {
+fn rating_mock(server: &mut ServerGuard, id: &str, stars: &str) -> Mock {
     server
         .mock("GET", SET_RATING_PATH)
         .match_query(Matcher::AllOf(vec![
             common_query_matchers(),
-            Matcher::UrlEncoded("id".into(), TRACK.into()),
+            Matcher::UrlEncoded("id".into(), id.into()),
             Matcher::UrlEncoded("rating".into(), stars.into()),
         ]))
         .match_request(|request| token_is_valid(request.path_and_query()))
@@ -141,9 +141,9 @@ fn rating_mock(server: &mut ServerGuard, stars: &str) -> Mock {
 fn rating_a_track_sends_its_star_count() -> Result<(), Box<dyn std::error::Error>> {
     let mut server = mockito::Server::new();
     let client = connected(&mut server)?;
-    let rate = rating_mock(&mut server, "4");
+    let rate = rating_mock(&mut server, TRACK, "4");
 
-    client.set_rating(&TrackId::try_from(TRACK)?, Rating::Four)?;
+    client.set_rating(&StarTarget::Track(TrackId::try_from(TRACK)?), Rating::Four)?;
 
     rate.assert();
     Ok(())
@@ -153,10 +153,25 @@ fn rating_a_track_sends_its_star_count() -> Result<(), Box<dyn std::error::Error
 fn clearing_a_rating_sends_zero() -> Result<(), Box<dyn std::error::Error>> {
     let mut server = mockito::Server::new();
     let client = connected(&mut server)?;
-    let clear = rating_mock(&mut server, "0");
+    let clear = rating_mock(&mut server, TRACK, "0");
 
-    client.set_rating(&TrackId::try_from(TRACK)?, Rating::Unrated)?;
+    client.set_rating(
+        &StarTarget::Track(TrackId::try_from(TRACK)?),
+        Rating::Unrated,
+    )?;
 
     clear.assert();
+    Ok(())
+}
+
+#[test]
+fn rating_an_album_sends_its_id() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connected(&mut server)?;
+    let rate = rating_mock(&mut server, ALBUM, "3");
+
+    client.set_rating(&StarTarget::Album(AlbumId::try_from(ALBUM)?), Rating::Three)?;
+
+    rate.assert();
     Ok(())
 }

@@ -24,7 +24,7 @@ pub(crate) use song_lists::{
 };
 pub(crate) use starred::StarredPayload;
 
-use loom_domain::Favorite;
+use loom_domain::{Favorite, Rating};
 use serde::de::IgnoredAny;
 
 fn favorite(starred: Option<&IgnoredAny>) -> Favorite {
@@ -32,4 +32,14 @@ fn favorite(starred: Option<&IgnoredAny>) -> Favorite {
         Some(_) => Favorite::Starred,
         None => Favorite::Unstarred,
     }
+}
+
+fn rating(stars: Option<u8>) -> Rating {
+    let Some(stars) = stars else {
+        return Rating::Unrated;
+    };
+    Rating::try_from(stars).unwrap_or_else(|error| {
+        tracing::warn!(%error, "ignoring an invalid rating from the server");
+        Rating::Unrated
+    })
 }
