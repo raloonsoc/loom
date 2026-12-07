@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use loom_domain::{Credentials, Server, ServerId};
+use loom_domain::{CredentialKind, Credentials, Server, ServerId};
 
 use crate::error::CacheError;
 
@@ -114,7 +114,10 @@ impl PasswordStore {
 }
 
 fn credentials_from(server: &Server, secret: String) -> Credentials {
-    Credentials::new(server.username.clone(), secret)
+    match server.credential_kind {
+        CredentialKind::Password => Credentials::new(server.username.clone(), secret),
+        CredentialKind::ApiKey => Credentials::api_key(secret),
+    }
 }
 
 fn warn_fallback(server: &ServerId) {
@@ -129,7 +132,7 @@ mod tests {
     use std::error::Error;
     use std::sync::{Arc, Mutex};
 
-    use loom_domain::{Credentials, Server, ServerId, ServerUrl};
+    use loom_domain::{CredentialKind, Credentials, Server, ServerId, ServerUrl};
 
     use super::{CredentialStoreError, PasswordStore, SecretBackend};
     use crate::error::CacheError;
@@ -142,6 +145,7 @@ mod tests {
     const USERNAME: &str = "alice";
     const OTHER_USERNAME: &str = "bob";
     const PASSWORD: &str = "s3cr3t";
+    const API_KEY: &str = "nd-9f8e7d6c5b4a";
     const FALLBACK_MESSAGE_FRAGMENT: &str = "fallback";
     const IO_MESSAGE: &str = "io failure";
     #[cfg(unix)]
@@ -152,6 +156,7 @@ mod tests {
             id: ServerId::try_from("server-1")?,
             url: ServerUrl::try_from(URL)?,
             username: USERNAME.to_owned(),
+            credential_kind: CredentialKind::Password,
         })
     }
 
@@ -341,6 +346,26 @@ mod tests {
             store.load(&server)?,
             Some(Credentials::new(USERNAME, PASSWORD))
         );
+
+        Ok(())
+    }
+
+    #[test]
+    fn loads_an_api_key_for_a_server_that_signs_in_with_one() -> Result<(), Box<dyn Error>> {
+        let keyring = MemoryBackend::new();
+        let directory = TemporaryDirectory::new();
+        let store =
+            PasswordStore::with_backends(keyring.clone(), FileBackend::new(directory.path.clone()));
+        let server = Server {
+            credential_kind: CredentialKind::ApiKey,
+            ..server()?
+        };
+        let credentials = Credentials::api_key(API_KEY);
+
+        store.save(&server.id, &credentials)?;
+
+        assert!(keyring.contains(server.id.as_ref()));
+        assert_eq!(store.load(&server)?, Some(credentials));
 
         Ok(())
     }

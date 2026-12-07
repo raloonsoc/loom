@@ -1,18 +1,20 @@
-use loom_domain::{Server, ServerId, ServerUrl};
+use loom_domain::{CredentialKind, Server, ServerId, ServerUrl};
 
 use crate::database::Database;
 use crate::error::{CacheError, InvalidRow};
 
 const SERVER_ID_BYTES: i64 = 16;
-const INSERT_SERVER: &str = "INSERT INTO servers (id, url, username) \
-     VALUES (lower(hex(randomblob(?1))), ?2, ?3) RETURNING id";
-const SELECT_SERVERS: &str = "SELECT id, url, username FROM servers ORDER BY rowid";
+const INSERT_SERVER: &str = "INSERT INTO servers (id, url, username, credential_kind) \
+     VALUES (lower(hex(randomblob(?1))), ?2, ?3, ?4) RETURNING id";
+const SELECT_SERVERS: &str =
+    "SELECT id, url, username, credential_kind FROM servers ORDER BY rowid";
 const DELETE_SERVER: &str = "DELETE FROM servers WHERE id = ?1";
 
 struct ServerRow {
     id: String,
     url: String,
     username: String,
+    credential_kind: String,
 }
 
 impl TryFrom<ServerRow> for Server {
@@ -23,6 +25,7 @@ impl TryFrom<ServerRow> for Server {
             id: ServerId::try_from(row.id)?,
             url: ServerUrl::try_from(row.url)?,
             username: row.username,
+            credential_kind: row.credential_kind.parse()?,
         })
     }
 }
@@ -33,10 +36,20 @@ impl Database {
     /// Returns [`CacheError`] when the insert fails or the generated identifier
     /// is invalid.
     #[tracing::instrument(skip_all)]
-    pub fn add_server(&self, url: &ServerUrl, username: &str) -> Result<Server, CacheError> {
+    pub fn add_server(
+        &self,
+        url: &ServerUrl,
+        username: &str,
+        credential_kind: CredentialKind,
+    ) -> Result<Server, CacheError> {
         let id: String = self.connection.query_row(
             INSERT_SERVER,
-            rusqlite::params![SERVER_ID_BYTES, url.as_str(), username],
+            rusqlite::params![
+                SERVER_ID_BYTES,
+                url.as_str(),
+                username,
+                credential_kind.to_string()
+            ],
             |row| row.get(0),
         )?;
 
@@ -44,6 +57,7 @@ impl Database {
             id: ServerId::try_from(id).map_err(InvalidRow::from)?,
             url: url.clone(),
             username: username.to_owned(),
+            credential_kind,
         })
     }
 
@@ -59,6 +73,7 @@ impl Database {
                 id: row.get(0)?,
                 url: row.get(1)?,
                 username: row.get(2)?,
+                credential_kind: row.get(3)?,
             })
         })?;
 
@@ -84,7 +99,7 @@ mod tests {
     use super::Database;
     use crate::error::CacheError;
     use crate::test_support::TemporaryDatabase;
-    use loom_domain::ServerUrl;
+    use loom_domain::{CredentialKind, ServerUrl};
 
     const URL: &str = "https://music.example.com";
     const USERNAME: &str = "alice";
@@ -93,6 +108,8 @@ mod tests {
     const INVALID_URL: &str = "ftp://example.com";
     const INSERT_INVALID_URL: &str =
         "INSERT INTO servers (id, url, username) VALUES ('server-1', ?1, 'alice')";
+    const INSERT_UNKNOWN_KIND: &str = "INSERT INTO servers (id, url, username, credential_kind) \
+         VALUES ('server-1', 'https://music.example.com', 'alice', 'ldap')";
 
     fn url(value: &str) -> Result<ServerUrl, Box<dyn Error>> {
         Ok(ServerUrl::try_from(value)?)
@@ -102,7 +119,7 @@ mod tests {
     fn adds_lists_and_removes_servers() -> Result<(), Box<dyn Error>> {
         let database = Database::open_in_memory()?;
 
-        let added = database.add_server(&url(URL)?, USERNAME)?;
+        let added = database.add_server(&url(URL)?, USERNAME, CredentialKind::Password)?;
 
         assert_ne!(added.id.as_ref(), "");
         assert_eq!(added.url.as_str(), URL);
@@ -120,8 +137,9 @@ mod tests {
     fn lists_servers_in_insertion_order() -> Result<(), Box<dyn Error>> {
         let database = Database::open_in_memory()?;
 
-        let first = database.add_server(&url(URL)?, USERNAME)?;
-        let second = database.add_server(&url(OTHER_URL)?, OTHER_USERNAME)?;
+        let first = database.add_server(&url(URL)?, USERNAME, CredentialKind::Password)?;
+        let second =
+            database.add_server(&url(OTHER_URL)?, OTHER_USERNAME, CredentialKind::ApiKey)?;
 
         assert_eq!(database.servers()?, vec![first, second]);
 
@@ -133,12 +151,55 @@ mod tests {
         let temporary = TemporaryDatabase::new();
         let added = {
             let database = Database::open(&temporary.path)?;
-            database.add_server(&url(URL)?, USERNAME)?
+            database.add_server(&url(URL)?, USERNAME, CredentialKind::Password)?
         };
 
         let reopened = Database::open(&temporary.path)?;
 
         assert_eq!(reopened.servers()?, vec![added]);
+
+        Ok(())
+    }
+
+    #[test]
+    fn keeps_the_credential_kind_of_each_server() -> Result<(), Box<dyn Error>> {
+        let database = Database::open_in_memory()?;
+
+        database.add_server(&url(URL)?, USERNAME, CredentialKind::Password)?;
+        database.add_server(&url(OTHER_URL)?, OTHER_USERNAME, CredentialKind::ApiKey)?;
+
+        let kinds: Vec<_> = database
+            .servers()?
+            .into_iter()
+            .map(|server| server.credential_kind)
+            .collect();
+        assert_eq!(kinds, [CredentialKind::Password, CredentialKind::ApiKey]);
+
+        Ok(())
+    }
+
+    #[test]
+    fn treats_servers_saved_before_api_keys_as_password_logins() -> Result<(), Box<dyn Error>> {
+        let database = Database::open_in_memory()?;
+        database.connection.execute(INSERT_INVALID_URL, [URL])?;
+
+        let kinds: Vec<_> = database
+            .servers()?
+            .into_iter()
+            .map(|server| server.credential_kind)
+            .collect();
+
+        assert_eq!(kinds, [CredentialKind::Password]);
+
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_a_row_with_an_unknown_credential_kind() -> Result<(), Box<dyn Error>> {
+        let database = Database::open_in_memory()?;
+        database.connection.execute(INSERT_UNKNOWN_KIND, [])?;
+
+        assert!(matches!(database.servers(), Err(CacheError::InvalidRow(_))));
 
         Ok(())
     }

@@ -1,6 +1,6 @@
 mod accent;
 mod appearance;
-mod controls;
+pub(super) mod controls;
 mod general;
 mod page;
 mod playback;

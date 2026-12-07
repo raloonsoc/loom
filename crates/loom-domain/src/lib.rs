@@ -45,7 +45,7 @@ pub use replay_gain::{
 };
 pub use scrobble::{Scrobble, ScrobbleTracker, Submission};
 pub use search::{EmptySearchQuery, SearchQuery};
-pub use server::Server;
+pub use server::{CredentialKind, Server, UnknownCredentialKind};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::{
     AlbumLayout, AlbumSort, ModeMemory, MotionPreference, Settings, StartView, Theme,

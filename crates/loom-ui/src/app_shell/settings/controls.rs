@@ -38,10 +38,10 @@ const BADGE_TEXT_SIZE: f32 = 11.0;
 const KEYCAP_GAP: f32 = 4.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Choice<T> {
-    pub(super) value: T,
-    pub(super) id: &'static str,
-    pub(super) label: &'static str,
+pub(in crate::app_shell) struct Choice<T> {
+    pub(in crate::app_shell) value: T,
+    pub(in crate::app_shell) id: &'static str,
+    pub(in crate::app_shell) label: &'static str,
 }
 
 pub(super) fn card(
@@ -117,7 +117,7 @@ pub(super) fn row(
         .into_any_element()
 }
 
-pub(super) fn segmented<T>(
+pub(in crate::app_shell) fn segmented<T>(
     choices: impl IntoIterator<Item = Choice<T>>,
     selected: T,
     on_select: fn(&mut AppShell, T, &mut Window, &mut Context<AppShell>),

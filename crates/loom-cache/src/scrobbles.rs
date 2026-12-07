@@ -111,7 +111,7 @@ mod tests {
     use std::error::Error;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    use loom_domain::{Server, ServerUrl, TrackId};
+    use loom_domain::{CredentialKind, Server, ServerUrl, TrackId};
 
     use super::Database;
     use crate::test_support::TemporaryDatabase;
@@ -123,7 +123,11 @@ mod tests {
     const MINUTE_MS: u64 = 60_000;
 
     fn server(database: &Database) -> Result<Server, Box<dyn Error>> {
-        Ok(database.add_server(&ServerUrl::try_from(URL)?, USERNAME)?)
+        Ok(database.add_server(
+            &ServerUrl::try_from(URL)?,
+            USERNAME,
+            CredentialKind::Password,
+        )?)
     }
 
     fn started_at(index: u64) -> SystemTime {

@@ -12,6 +12,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0007_create_pending_scrobbles.sql"),
     include_str!("migrations/0008_add_stream_quality.sql"),
     include_str!("migrations/0009_add_normalization.sql"),
+    include_str!("migrations/0010_add_credential_kind.sql"),
 ];
 
 const USER_VERSION_PRAGMA: &str = "user_version";
