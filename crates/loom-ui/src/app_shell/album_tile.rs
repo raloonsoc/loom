@@ -156,7 +156,25 @@ pub(super) fn render_album_tiles<V: EventEmitter<OpenAlbum>>(
     width: Pixels,
     cx: &mut Context<V>,
 ) -> AnyElement {
-    let tiles = albums
+    let tiles = album_tiles(prefix, albums, subtitle, covers, menu, width, cx);
+    div()
+        .flex()
+        .flex_wrap()
+        .gap(px(COLUMN_GAP))
+        .children(tiles)
+        .into_any_element()
+}
+
+pub(super) fn album_tiles<V: EventEmitter<OpenAlbum>>(
+    prefix: &'static str,
+    albums: &[Album],
+    subtitle: AlbumSubtitle,
+    covers: &Entity<CoverCache>,
+    menu: Option<&Entity<ActionMenu>>,
+    width: Pixels,
+    cx: &mut Context<V>,
+) -> Vec<AnyElement> {
+    albums
         .iter()
         .enumerate()
         .map(|(position, album)| {
@@ -188,13 +206,7 @@ pub(super) fn render_album_tiles<V: EventEmitter<OpenAlbum>>(
                 cx,
             )
         })
-        .collect::<Vec<_>>();
-    div()
-        .flex()
-        .flex_wrap()
-        .gap(px(COLUMN_GAP))
-        .children(tiles)
-        .into_any_element()
+        .collect()
 }
 
 pub(super) fn artist_subtitle(album_count: Option<u32>) -> SharedString {

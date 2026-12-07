@@ -219,6 +219,11 @@ impl AlbumGrid {
     }
 
     #[cfg(test)]
+    pub(super) fn shown_sort(&self) -> AlbumSort {
+        self.sort
+    }
+
+    #[cfg(test)]
     pub(super) fn album_count(&self) -> usize {
         self.cards.len()
     }
