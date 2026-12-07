@@ -25,7 +25,11 @@ impl SubsonicClient {
     /// Returns [`SubsonicError`] when the request fails or the server sends an
     /// invalid identifier.
     pub fn artists(&self) -> Result<Vec<Artist>, SubsonicError> {
-        self.call::<ArtistsPayload>(ARTISTS_ENDPOINT, &[])?
+        let folder = self.folder_scope();
+        let mut parameters = Vec::new();
+        Self::with_folder_scope(&mut parameters, folder.as_ref());
+
+        self.call::<ArtistsPayload>(ARTISTS_ENDPOINT, &parameters)?
             .into_artists()
     }
 
@@ -52,7 +56,8 @@ impl SubsonicClient {
         let size = page.size.to_string();
         let offset = page.offset.to_string();
         let filters = list_type.filter_parameters();
-        let parameters = [
+        let folder = self.folder_scope();
+        let mut parameters = [
             (LIST_TYPE_PARAM, list_type.wire_name()),
             (SIZE_PARAM, size.as_str()),
             (OFFSET_PARAM, offset.as_str()),
@@ -60,6 +65,7 @@ impl SubsonicClient {
         .into_iter()
         .chain(filters.iter().map(|(name, value)| (*name, value.as_ref())))
         .collect::<Vec<_>>();
+        Self::with_folder_scope(&mut parameters, folder.as_ref());
 
         self.call::<AlbumListPayload>(ALBUM_LIST_ENDPOINT, &parameters)?
             .into_albums()

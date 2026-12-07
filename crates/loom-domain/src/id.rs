@@ -63,6 +63,7 @@ define_id!(PlaylistId);
 define_id!(ServerId);
 define_id!(CoverArtId);
 define_id!(OutputDeviceId);
+define_id!(MusicFolderId);
 
 #[cfg(test)]
 mod tests {

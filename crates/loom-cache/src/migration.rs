@@ -16,6 +16,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0011_create_cached_lyrics.sql"),
     include_str!("migrations/0012_create_output_device.sql"),
     include_str!("migrations/0013_drop_mica_material.sql"),
+    include_str!("migrations/0014_add_music_folder.sql"),
 ];
 
 const USER_VERSION_PRAGMA: &str = "user_version";

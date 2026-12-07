@@ -37,11 +37,12 @@ pub use credentials::{Credentials, Secret};
 pub use credits::{ArtistCredits, Contributor, ContributorRole, CreditSegment, CreditedArtist};
 pub use home_shelf::HomeShelf;
 pub use id::{
-    AlbumId, ArtistId, CoverArtId, IdError, OutputDeviceId, PlaylistId, ServerId, TrackId,
+    AlbumId, ArtistId, CoverArtId, IdError, MusicFolderId, OutputDeviceId, PlaylistId, ServerId,
+    TrackId,
 };
 pub use library::{
-    Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Genre, LibraryItems, Track,
-    TrackCount,
+    Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Genre, LibraryItems,
+    MusicFolder, Track, TrackCount,
 };
 pub use lyrics::{EmptyLyrics, LyricLine, Lyrics, LyricsOffset, SyncedLyrics};
 pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffset};

@@ -1,4 +1,4 @@
-use loom_domain::{CredentialKind, Server, ServerId, ServerUrl};
+use loom_domain::{CredentialKind, MusicFolderId, Server, ServerId, ServerUrl};
 
 use crate::database::Database;
 use crate::error::{CacheError, InvalidRow};
@@ -7,7 +7,8 @@ const SERVER_ID_BYTES: i64 = 16;
 const INSERT_SERVER: &str = "INSERT INTO servers (id, url, username, credential_kind) \
      VALUES (lower(hex(randomblob(?1))), ?2, ?3, ?4) RETURNING id";
 const SELECT_SERVERS: &str =
-    "SELECT id, url, username, credential_kind FROM servers ORDER BY rowid";
+    "SELECT id, url, username, credential_kind, music_folder FROM servers ORDER BY rowid";
+const UPDATE_MUSIC_FOLDER: &str = "UPDATE servers SET music_folder = ?2 WHERE id = ?1";
 const DELETE_SERVER: &str = "DELETE FROM servers WHERE id = ?1";
 
 struct ServerRow {
@@ -15,6 +16,7 @@ struct ServerRow {
     url: String,
     username: String,
     credential_kind: String,
+    music_folder: Option<String>,
 }
 
 impl TryFrom<ServerRow> for Server {
@@ -26,6 +28,7 @@ impl TryFrom<ServerRow> for Server {
             url: ServerUrl::try_from(row.url)?,
             username: row.username,
             credential_kind: row.credential_kind.parse()?,
+            music_folder: row.music_folder.map(MusicFolderId::try_from).transpose()?,
         })
     }
 }
@@ -58,6 +61,7 @@ impl Database {
             url: url.clone(),
             username: username.to_owned(),
             credential_kind,
+            music_folder: None,
         })
     }
 
@@ -74,11 +78,29 @@ impl Database {
                 url: row.get(1)?,
                 username: row.get(2)?,
                 credential_kind: row.get(3)?,
+                music_folder: row.get(4)?,
             })
         })?;
 
         rows.map(|row| Server::try_from(row?).map_err(CacheError::from))
             .collect()
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`CacheError`] when the write fails.
+    #[tracing::instrument(skip_all, fields(server_id = %server))]
+    pub fn save_music_folder(
+        &self,
+        server: &ServerId,
+        folder: Option<&MusicFolderId>,
+    ) -> Result<(), CacheError> {
+        self.connection.execute(
+            UPDATE_MUSIC_FOLDER,
+            rusqlite::params![server.as_ref(), folder.map(AsRef::<str>::as_ref)],
+        )?;
+
+        Ok(())
     }
 
     /// # Errors
@@ -99,10 +121,11 @@ mod tests {
     use super::Database;
     use crate::error::CacheError;
     use crate::test_support::TemporaryDatabase;
-    use loom_domain::{CredentialKind, ServerUrl};
+    use loom_domain::{CredentialKind, MusicFolderId, Server, ServerUrl};
 
     const URL: &str = "https://music.example.com";
     const USERNAME: &str = "alice";
+    const AUDIOBOOKS: &str = "2";
     const OTHER_URL: &str = "http://localhost:4040";
     const OTHER_USERNAME: &str = "bob";
     const INVALID_URL: &str = "ftp://example.com";
@@ -190,6 +213,43 @@ mod tests {
             .collect();
 
         assert_eq!(kinds, [CredentialKind::Password]);
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_chosen_music_folder_survives_reopening_the_database() -> Result<(), Box<dyn Error>> {
+        let temporary = TemporaryDatabase::new();
+        let audiobooks = MusicFolderId::try_from(AUDIOBOOKS)?;
+        let added = {
+            let database = Database::open(&temporary.path)?;
+            let added = database.add_server(&url(URL)?, USERNAME, CredentialKind::Password)?;
+            database.save_music_folder(&added.id, Some(&audiobooks))?;
+            added
+        };
+
+        let reopened = Database::open(&temporary.path)?;
+
+        assert_eq!(
+            reopened.servers()?,
+            vec![Server {
+                music_folder: Some(audiobooks),
+                ..added
+            }]
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn choosing_all_folders_clears_the_saved_folder() -> Result<(), Box<dyn Error>> {
+        let database = Database::open_in_memory()?;
+        let added = database.add_server(&url(URL)?, USERNAME, CredentialKind::Password)?;
+        database.save_music_folder(&added.id, Some(&MusicFolderId::try_from(AUDIOBOOKS)?))?;
+
+        database.save_music_folder(&added.id, None)?;
+
+        assert_eq!(database.servers()?, vec![added]);
 
         Ok(())
     }

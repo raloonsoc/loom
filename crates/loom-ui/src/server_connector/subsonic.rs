@@ -50,6 +50,7 @@ impl SubsonicConnector {
     }
 
     fn session(&self, server: Server, client: SubsonicClient) -> Session {
+        client.set_music_folder(server.music_folder.clone());
         let backlog = ServerBacklog::new(Arc::clone(&self.database), server.id.clone());
         let lyrics = ServerLyricsIndex::new(Arc::clone(&self.database), server.id.clone());
         let covers =

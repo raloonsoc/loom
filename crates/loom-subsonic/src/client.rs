@@ -1,6 +1,7 @@
 mod annotation;
 mod browse;
 mod discovery;
+mod folders;
 mod lyrics;
 mod media;
 mod play_queue;
@@ -14,8 +15,11 @@ pub use annotation::StarTarget;
 pub use playlists::PlaylistChanges;
 pub use transcoding::{TranscodePlan, TranscodeRequest};
 
+use std::sync::{PoisonError, RwLock};
+
 use loom_domain::{
-    AuthenticatedUrl, Credentials, OpenSubsonicExtension, ServerCapabilities, ServerUrl,
+    AuthenticatedUrl, Credentials, MusicFolderId, OpenSubsonicExtension, ServerCapabilities,
+    ServerUrl,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -63,6 +67,7 @@ pub struct SubsonicClient {
     server: ServerUrl,
     authentication: Authentication,
     capabilities: ServerCapabilities,
+    music_folder: RwLock<Option<MusicFolderId>>,
 }
 
 impl SubsonicClient {
@@ -127,7 +132,15 @@ impl SubsonicClient {
             server,
             authentication: Authentication::from(credentials),
             capabilities: ServerCapabilities::default(),
+            music_folder: RwLock::default(),
         }
+    }
+
+    fn folder_scope(&self) -> Option<MusicFolderId> {
+        self.music_folder
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     fn ping_payload(&self) -> Result<PingPayload, SubsonicError> {

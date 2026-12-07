@@ -2,6 +2,7 @@ mod accent;
 mod appearance;
 pub(super) mod controls;
 mod general;
+mod library;
 mod page;
 mod playback;
 mod servers;
@@ -32,6 +33,7 @@ const PREAMP_STEP_DECIBELS: f32 = 1.0;
 pub(super) enum SettingsSection {
     #[default]
     General,
+    Library,
     Servers,
     Playback,
     Shortcuts,
@@ -39,8 +41,9 @@ pub(super) enum SettingsSection {
 }
 
 impl SettingsSection {
-    pub(super) const ALL: [Self; 5] = [
+    pub(super) const ALL: [Self; 6] = [
         Self::General,
+        Self::Library,
         Self::Servers,
         Self::Playback,
         Self::Shortcuts,
@@ -50,6 +53,7 @@ impl SettingsSection {
     pub(super) const fn label(self) -> &'static str {
         match self {
             Self::General => "General",
+            Self::Library => "Library",
             Self::Servers => "Servers",
             Self::Playback => "Playback",
             Self::Shortcuts => "Shortcuts",
@@ -60,6 +64,7 @@ impl SettingsSection {
     pub(super) const fn subtitle(self) -> &'static str {
         match self {
             Self::General => "How Loom starts.",
+            Self::Library => "What Loom shows from your server.",
             Self::Servers => "Subsonic and OpenSubsonic servers Loom streams from.",
             Self::Playback => "How Loom plays your music.",
             Self::Shortcuts => "Keyboard shortcuts available anywhere in Loom.",
@@ -70,6 +75,7 @@ impl SettingsSection {
     pub(super) const fn icon(self) -> IconName {
         match self {
             Self::General => IconName::Settings,
+            Self::Library => IconName::Folder,
             Self::Servers => IconName::Server,
             Self::Playback => IconName::MusicNote,
             Self::Shortcuts => IconName::Keyboard,
@@ -80,6 +86,7 @@ impl SettingsSection {
     pub(super) const fn entry_id(self) -> &'static str {
         match self {
             Self::General => "settings-general",
+            Self::Library => "settings-library",
             Self::Servers => "settings-servers",
             Self::Playback => "settings-playback",
             Self::Shortcuts => "settings-shortcuts",

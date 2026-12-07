@@ -1,3 +1,5 @@
+mod extras;
+
 use std::collections::HashMap;
 use std::error::Error;
 use std::num::{NonZeroU32, NonZeroU64};
@@ -15,11 +17,11 @@ use loom_cache::{CacheError, CoverArtStore, LyricsMatch, PendingScrobble, Pendin
 use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumMetadata, Artist, ArtistCredits, ArtistDetail, ArtistId,
     ArtistInfo, CoverArtId, CredentialKind, Credentials, CreditedArtist, DiscTitle, ExplicitStatus,
-    Favorite, Genre, LibraryItems, Lyrics, NowPlaying, OutputConnection, OutputDevice,
-    OutputDeviceId, OutputDevices, OutputKind, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId,
-    PlaylistVisibility, Rating, ReleaseDate, ReleaseType, ReplayGain, SavedQueue, SearchQuery,
-    Server, ServerId, ServerUrl, Settings, StartView, Submission, Track, TrackCount, TrackFormat,
-    TrackId,
+    Favorite, Genre, LibraryItems, Lyrics, MusicFolder, MusicFolderId, NowPlaying,
+    OutputConnection, OutputDevice, OutputDeviceId, OutputDevices, OutputKind, PlaybackEvent,
+    Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility, Rating, ReleaseDate, ReleaseType,
+    ReplayGain, SavedQueue, SearchQuery, Server, ServerId, ServerUrl, Settings, StartView,
+    Submission, Track, TrackCount, TrackFormat, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -27,6 +29,7 @@ use loom_subsonic::{
     SongCount, StarTarget, SubsonicError,
 };
 
+pub(super) use self::extras::{AUDIOBOOKS_FOLDER, FakeExtras};
 use super::album_detail::AlbumPage;
 use super::album_grid::card_id;
 use super::library::LibraryContent;
@@ -130,6 +133,7 @@ pub(super) struct FakeLibrary {
     offline: AtomicBool,
     server_queue: Mutex<Option<SavedQueue>>,
     queue_saves: Mutex<Vec<SavedQueue>>,
+    pub(super) extras: FakeExtras,
 }
 
 impl FakeLibrary {
@@ -156,6 +160,14 @@ impl FakeLibrary {
             offline: AtomicBool::new(false),
             server_queue: Mutex::default(),
             queue_saves: Mutex::default(),
+            extras: FakeExtras::default(),
+        }
+    }
+
+    pub(super) fn with_music_folders() -> Self {
+        Self {
+            extras: FakeExtras::with_folders().unwrap_or_default(),
+            ..Self::default()
         }
     }
 
@@ -643,7 +655,7 @@ impl MusicLibrary for FakeLibrary {
         }
 
         (0..self.album_count())
-            .filter(|index| Self::lists(*index, list))
+            .filter(|index| Self::lists(*index, list) && self.extras.holds_album(*index))
             .skip(usize::try_from(page.offset()).unwrap_or(usize::MAX))
             .take(usize::from(page.size()))
             .map(|index| {
@@ -710,6 +722,14 @@ impl MusicLibrary for FakeLibrary {
         _count: SongCount,
     ) -> Result<Vec<Track>, SubsonicError> {
         self.mix()
+    }
+
+    fn music_folders(&self) -> Result<Vec<MusicFolder>, SubsonicError> {
+        Ok(self.extras.folders.clone())
+    }
+
+    fn set_music_folder(&self, folder: Option<MusicFolderId>) {
+        self.extras.choose_folder(folder);
     }
 
     fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {
@@ -1220,6 +1240,7 @@ impl FakeConnector {
     }
 
     fn session(&self, server: Server) -> Session {
+        self.library.set_music_folder(server.music_folder.clone());
         let (sender, events) = mpsc::channel();
         *self
             .engine_events
@@ -1271,6 +1292,7 @@ impl ServerConnector for FakeConnector {
             url,
             username,
             credential_kind,
+            music_folder: None,
         }))
     }
 
@@ -1295,6 +1317,7 @@ impl ServerConnector for FakeConnector {
 pub(super) struct MemorySettings {
     saved: Mutex<Option<Settings>>,
     output_device: Mutex<Option<OutputDeviceId>>,
+    music_folders: Mutex<Vec<(ServerId, Option<MusicFolderId>)>>,
 }
 
 impl MemorySettings {
@@ -1304,6 +1327,13 @@ impl MemorySettings {
 
     pub(super) fn saved_output_device(&self) -> Option<OutputDeviceId> {
         self.output_device
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn saved_music_folders(&self) -> Vec<(ServerId, Option<MusicFolderId>)> {
+        self.music_folders
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -1334,6 +1364,18 @@ impl SettingsStore for MemorySettings {
             .unwrap_or_else(PoisonError::into_inner) = device.cloned();
         Ok(())
     }
+
+    fn save_music_folder(
+        &self,
+        server: &ServerId,
+        folder: Option<&MusicFolderId>,
+    ) -> Result<(), CacheError> {
+        self.music_folders
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((server.clone(), folder.cloned()));
+        Ok(())
+    }
 }
 
 pub(super) fn saved_server() -> Result<Server, Box<dyn Error>> {
@@ -1342,6 +1384,7 @@ pub(super) fn saved_server() -> Result<Server, Box<dyn Error>> {
         url: ServerUrl::try_from(VALID_URL)?,
         username: USERNAME.to_owned(),
         credential_kind: CredentialKind::Password,
+        music_folder: None,
     })
 }
 

@@ -37,6 +37,7 @@ impl AppShell {
     ) -> AnyElement {
         let body = match section {
             SettingsSection::General => self.render_general(cx),
+            SettingsSection::Library => Self::render_library_settings(content, cx),
             SettingsSection::Servers => Self::render_servers(server, content, cx),
             SettingsSection::Playback => self.render_playback(cx),
             SettingsSection::Shortcuts => Self::render_shortcuts(cx),
@@ -45,6 +46,7 @@ impl AppShell {
         let action = match section {
             SettingsSection::Servers => Some(Self::render_sign_out(cx)),
             SettingsSection::General
+            | SettingsSection::Library
             | SettingsSection::Playback
             | SettingsSection::Shortcuts
             | SettingsSection::Appearance => None,
