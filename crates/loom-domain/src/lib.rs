@@ -24,6 +24,7 @@ mod search;
 mod server;
 mod server_url;
 mod settings;
+mod share;
 mod stream_quality;
 mod track_format;
 mod volume;
@@ -42,7 +43,7 @@ pub use credits::{ArtistCredits, Contributor, ContributorRole, CreditSegment, Cr
 pub use home_shelf::HomeShelf;
 pub use id::{
     AlbumId, ArtistId, CoverArtId, DirectoryId, IdError, MusicFolderId, OutputDeviceId, PlaylistId,
-    PodcastChannelId, PodcastEpisodeId, RadioStationId, ServerId, TrackId,
+    PodcastChannelId, PodcastEpisodeId, RadioStationId, ServerId, ShareId, TrackId,
 };
 pub use library::{
     Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Folder, FolderContents, Genre,
@@ -71,6 +72,7 @@ pub use settings::{
     AlbumLayout, AlbumSort, ModeMemory, MotionPreference, Settings, StartView, Theme,
     UnknownSetting, WindowMaterial,
 };
+pub use share::{Share, ShareTarget};
 pub use stream_quality::{Bitrate, InvalidBitrate, StreamFormat, StreamQuality};
 pub use track_format::{
     BitDepth, ChannelCount, DecodedFormat, Hertz, InvalidTrackFormat, TrackFormat,

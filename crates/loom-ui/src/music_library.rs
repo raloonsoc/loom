@@ -4,8 +4,8 @@ use loom_domain::{
     Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, Bookmark, CoverArtId,
     DirectoryId, Favorite, FolderContents, Genre, LibraryItems, Lyrics, MusicFolder, MusicFolderId,
     Playlist, PlaylistDetail, PlaylistId, PodcastChannel, PodcastChannelId, PodcastEpisode,
-    PodcastEpisodeId, RadioStation, Rating, SavedQueue, SearchQuery, Submission, Track, TrackCount,
-    TrackId,
+    PodcastEpisodeId, RadioStation, Rating, SavedQueue, SearchQuery, Share, ShareTarget,
+    Submission, Track, TrackCount, TrackId,
 };
 use loom_subsonic::{
     AlbumListType, Page, PlaylistChanges, RandomSongFilter, SearchPages, SongCount, StarTarget,
@@ -80,6 +80,16 @@ pub trait MusicLibrary: Send + Sync {
     ///
     /// Returns [`SubsonicError`] when the bookmark cannot be deleted.
     fn delete_bookmark(&self, track: &TrackId) -> Result<(), SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not share links.
+    fn shares(&self) -> Result<Vec<Share>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the share link cannot be created.
+    fn create_share(&self, target: &ShareTarget) -> Result<Option<Share>, SubsonicError>;
 
     /// # Errors
     ///
@@ -285,6 +295,14 @@ impl MusicLibrary for SubsonicClient {
 
     fn delete_bookmark(&self, track: &TrackId) -> Result<(), SubsonicError> {
         SubsonicClient::delete_bookmark(self, track)
+    }
+
+    fn shares(&self) -> Result<Vec<Share>, SubsonicError> {
+        SubsonicClient::shares(self)
+    }
+
+    fn create_share(&self, target: &ShareTarget) -> Result<Option<Share>, SubsonicError> {
+        SubsonicClient::create_share(self, target)
     }
 
     fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {

@@ -6,6 +6,7 @@ use gpui_kit::{
 use loom_domain::MusicFolderId;
 
 use super::controls::card;
+use super::shared_links::shared_links_card;
 use crate::app_shell::AppShell;
 use crate::app_shell::library::LibraryContent;
 use crate::app_shell::music_folders::MusicFolders;
@@ -19,6 +20,7 @@ const ALL_FOLDERS_LABEL: &str = "All folders";
 pub(in crate::app_shell) const ALL_FOLDERS_ID: &str = "music-folder-all";
 const FOLDER_ID_PREFIX: &str = "music-folder";
 
+const CARD_GAP: f32 = 16.0;
 const ROW_HEIGHT: f32 = 44.0;
 const ROW_PADDING_X: f32 = 16.0;
 const ROW_GAP: f32 = 12.0;
@@ -42,7 +44,9 @@ impl AppShell {
         div()
             .flex()
             .flex_col()
+            .gap(px(CARD_GAP))
             .child(folders_card(&browser.extras.folders, cx))
+            .children(shared_links_card(&browser.extras.shares, cx))
             .into_any_element()
     }
 }
@@ -126,7 +130,7 @@ fn folder_row(
         .into_any_element()
 }
 
-fn note(text: &'static str, cx: &App) -> AnyElement {
+pub(super) fn note(text: &'static str, cx: &App) -> AnyElement {
     div()
         .px(px(ROW_PADDING_X))
         .py(px(NOTE_PADDING_Y))

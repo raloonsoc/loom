@@ -68,6 +68,7 @@ define_id!(DirectoryId);
 define_id!(RadioStationId);
 define_id!(PodcastChannelId);
 define_id!(PodcastEpisodeId);
+define_id!(ShareId);
 
 #[cfg(test)]
 mod tests {

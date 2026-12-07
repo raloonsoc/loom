@@ -15,6 +15,7 @@ mod podcasts;
 mod radio;
 mod scan_status;
 mod search;
+mod shares;
 mod song_lists;
 mod starred;
 
@@ -33,6 +34,7 @@ pub(crate) use podcasts::{NewestPodcastsPayload, PodcastEpisodePayload, Podcasts
 pub(crate) use radio::RadioStationsPayload;
 pub(crate) use scan_status::ScanStatusPayload;
 pub(crate) use search::SearchPayload;
+pub(crate) use shares::SharesPayload;
 pub(crate) use song_lists::{
     ArtistSimilarSongsPayload, RandomSongsPayload, SimilarSongsPayload, TopSongsPayload,
 };

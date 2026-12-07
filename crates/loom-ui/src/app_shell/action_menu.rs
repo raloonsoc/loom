@@ -8,7 +8,7 @@ use gpui_kit::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Pixels, Point, Subscription, Task,
     Window,
 };
-use loom_domain::{Album, AlbumId, ArtistId, CoverArtId, Favorite, PlaylistId, Track};
+use loom_domain::{Album, AlbumId, ArtistId, CoverArtId, Favorite, PlaylistId, ShareTarget, Track};
 use loom_subsonic::StarTarget;
 
 use super::annotation_sync::{AnnotationSync, FavoriteChanged};
@@ -58,6 +58,13 @@ impl MenuTarget {
         }
     }
 
+    fn share_target(&self) -> ShareTarget {
+        match self {
+            Self::Track { track, .. } => ShareTarget::Track(track.id.clone()),
+            Self::Album(album) => ShareTarget::Album(album.id.clone()),
+        }
+    }
+
     fn album(&self) -> Option<&AlbumId> {
         match self {
             Self::Track { track, .. } => track.album_id.as_ref(),
@@ -92,6 +99,7 @@ pub(super) enum MenuRequest {
     OpenAlbum(AlbumId),
     OpenArtist(ArtistId),
     Remove(PlaylistEntry),
+    Share(ShareTarget),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +126,7 @@ pub(super) struct ActionMenu {
     open: Option<OpenMenu>,
     known_favorites: HashMap<StarTarget, Favorite>,
     fetching: Option<Task<()>>,
+    pub(super) sharing: bool,
     _subscriptions: [Subscription; 3],
 }
 
@@ -162,6 +171,7 @@ impl ActionMenu {
             open: None,
             known_favorites: HashMap::new(),
             fetching: None,
+            sharing: false,
             _subscriptions: subscriptions,
         }
     }
@@ -204,9 +214,9 @@ impl ActionMenu {
     }
 
     fn commands(&self) -> Vec<MenuCommand> {
-        self.open
-            .as_ref()
-            .map_or_else(Vec::new, |open| MenuCommand::available(&open.target))
+        self.open.as_ref().map_or_else(Vec::new, |open| {
+            MenuCommand::available(&open.target, self.sharing)
+        })
     }
 
     fn playlist_ids(&self, cx: &App) -> Vec<PlaylistId> {
@@ -289,7 +299,7 @@ impl ActionMenu {
         let Some(target) = self.open.as_ref().map(|open| open.target.clone()) else {
             return;
         };
-        if !MenuCommand::available(&target).contains(&command) {
+        if !MenuCommand::available(&target, self.sharing).contains(&command) {
             return;
         }
         match command {
@@ -333,6 +343,7 @@ impl ActionMenu {
                         .update(cx, |mix, cx| mix.start(MixSeed::Track(track), cx));
                 }
             }
+            MenuCommand::Share => cx.emit(MenuRequest::Share(target.share_target())),
             MenuCommand::RemoveFromPlaylist => {
                 if let Some(entry) = target.entry() {
                     cx.emit(MenuRequest::Remove(entry.clone()));

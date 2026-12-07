@@ -41,6 +41,7 @@ mod radio_view;
 mod rating_stars;
 mod scrobble_sync;
 mod settings;
+mod shares;
 mod sidebar;
 #[cfg(test)]
 mod test_support;

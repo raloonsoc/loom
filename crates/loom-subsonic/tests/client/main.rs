@@ -16,5 +16,6 @@ mod podcasts;
 mod radio;
 mod scrobble;
 mod search;
+mod shares;
 mod support;
 mod transcoding;

@@ -1,0 +1,1 @@
+{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome","serverVersion":"0.55.2","openSubsonic":true,"shares":{"share":[{"entry":[{"id":"tr-1","isDir":false,"title":"All I Want","album":"Blue","duration":215}],"id":"sh-new","url":"https://music.example.com/share/sh-new","username":"admin","created":"2026-12-07T09:00:00Z","visitCount":0}]}}}

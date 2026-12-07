@@ -14,7 +14,7 @@ use crate::assets::IconName;
 use crate::keymap::{
     ACTION_MENU_CONTEXT, MenuAddToPlaylist, MenuAddToQueue, MenuBack, MenuConfirm, MenuDown,
     MenuFavorite, MenuGoToAlbum, MenuGoToArtist, MenuKey, MenuPlay, MenuPlayNext, MenuRemove,
-    MenuStartMix, MenuUp,
+    MenuShare, MenuStartMix, MenuUp,
 };
 use crate::theme::palette;
 
@@ -149,6 +149,9 @@ impl ActionMenu {
             .on_action(cx.listener(|menu, _: &MenuStartMix, window, cx| {
                 menu.run(MenuCommand::StartMix, window, cx);
             }))
+            .on_action(cx.listener(|menu, _: &MenuShare, window, cx| {
+                menu.run(MenuCommand::Share, window, cx);
+            }))
             .on_action(cx.listener(|menu, _: &MenuRemove, window, cx| {
                 menu.run(MenuCommand::RemoveFromPlaylist, window, cx);
             }))
@@ -206,7 +209,7 @@ impl ActionMenu {
 
     fn render_actions(&self, open: &OpenMenu, cx: &Context<Self>) -> AnyElement {
         let favorite = self.favorite_of(&open.target);
-        let rows = MenuCommand::available(&open.target)
+        let rows = MenuCommand::available(&open.target, self.sharing)
             .into_iter()
             .enumerate()
             .flat_map(|(position, command)| {

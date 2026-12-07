@@ -32,6 +32,7 @@ actions!(
         MenuGoToAlbum,
         MenuGoToArtist,
         MenuStartMix,
+        MenuShare,
         MenuRemove,
         TogglePlayback,
         NextTrack,
@@ -119,6 +120,10 @@ pub(crate) const MENU_GO_TO_ARTIST_KEY: MenuKey = MenuKey {
 pub(crate) const MENU_START_MIX_KEY: MenuKey = MenuKey {
     keys: "m",
     cap: "M",
+};
+pub(crate) const MENU_SHARE_KEY: MenuKey = MenuKey {
+    keys: "s",
+    cap: "S",
 };
 pub(crate) const MENU_REMOVE_KEY: MenuKey = MenuKey {
     keys: "backspace",
@@ -216,7 +221,7 @@ pub fn bind_keys(cx: &mut App) -> gpui_kit::Result<()> {
     let palette_input = Rc::new(KeyBindingContextPredicate::parse(PALETTE_INPUT_CONTEXT)?);
     let menu = Rc::new(KeyBindingContextPredicate::parse(ACTION_MENU_CONTEXT)?);
     let playback = Rc::new(KeyBindingContextPredicate::parse(PLAYBACK_CONTEXT)?);
-    let actions: [(&str, Box<dyn Action>, &Rc<KeyBindingContextPredicate>); 38] = [
+    let actions: [(&str, Box<dyn Action>, &Rc<KeyBindingContextPredicate>); 39] = [
         (SHOW_ALBUMS_KEYS, Box::new(ShowAlbums), &context),
         (SHOW_ARTISTS_KEYS, Box::new(ShowArtists), &context),
         (OPEN_SETTINGS_KEYS, Box::new(OpenSettings), &context),
@@ -260,6 +265,7 @@ pub fn bind_keys(cx: &mut App) -> gpui_kit::Result<()> {
         (MENU_GO_TO_ALBUM_KEY.keys, Box::new(MenuGoToAlbum), &menu),
         (MENU_GO_TO_ARTIST_KEY.keys, Box::new(MenuGoToArtist), &menu),
         (MENU_START_MIX_KEY.keys, Box::new(MenuStartMix), &menu),
+        (MENU_SHARE_KEY.keys, Box::new(MenuShare), &menu),
         (MENU_REMOVE_KEY.keys, Box::new(MenuRemove), &menu),
         (TOGGLE_PLAYBACK_KEYS, Box::new(TogglePlayback), &playback),
         (NEXT_TRACK_KEYS, Box::new(NextTrack), &playback),

@@ -75,6 +75,7 @@ icons! {
     Folder => "folder-01.svg",
     Radio => "radio-01.svg",
     Podcast => "mic-01.svg",
+    Share => "share-08.svg",
 }
 
 pub(crate) const LOGO_PATH: &str = "loom-brand/loom-logo.svg";
