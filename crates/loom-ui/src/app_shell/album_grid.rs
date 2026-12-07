@@ -22,6 +22,7 @@ use sort::SortMenu;
 
 use super::action_menu::{ActionMenu, MenuTarget};
 use super::album_filter::AlbumFilter;
+use super::album_tile::OpenArtist;
 use super::cover_cache::CoverCache;
 use super::header_button::render_header_button;
 use super::instant_mix::{InstantMix, MixSeed};
@@ -42,6 +43,7 @@ const SHUFFLE_LIBRARY_LABEL: &str = "Shuffle library";
 const HEADER_ACTIONS_GAP: f32 = 8.0;
 
 const CARD_ID_PREFIX: &str = "album-card";
+const CARD_ARTIST_PREFIX: &str = "album-card-artist";
 const PAGE_PADDING: f32 = 40.0;
 const HEADER_GAP: f32 = 4.0;
 const HEADER_BOTTOM: f32 = 24.0;
@@ -116,9 +118,14 @@ pub(super) struct AlbumGrid {
 
 impl EventEmitter<OpenAlbum> for AlbumGrid {}
 impl EventEmitter<AlbumSortChanged> for AlbumGrid {}
+impl EventEmitter<OpenArtist> for AlbumGrid {}
 
 pub(super) fn card_id(index: usize) -> (&'static str, usize) {
     (CARD_ID_PREFIX, index)
+}
+
+pub(super) fn card_artist_id(index: usize) -> (&'static str, usize) {
+    (CARD_ARTIST_PREFIX, index)
 }
 
 impl AlbumGrid {
@@ -364,6 +371,7 @@ impl AlbumGrid {
             return div().into_any_element();
         };
         let (album, name, artist) = (card.id.clone(), card.name.clone(), card.artist.clone());
+        let artist_id = card.album.artist_id.clone();
         let (menu, target) = (self.menu.clone(), MenuTarget::Album(card.album.clone()));
         let playing = self
             .now_playing
@@ -419,9 +427,19 @@ impl AlbumGrid {
             )
             .child(
                 div()
+                    .id(card_artist_id(index))
+                    .test_support()
                     .text_size(px(ARTIST_SIZE))
                     .text_color(palette(cx).muted_text)
                     .truncate()
+                    .when_some(artist_id, |line, id| {
+                        line.cursor_pointer()
+                            .hover(Styled::underline)
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.stop_propagation();
+                                cx.emit(OpenArtist(id.clone()));
+                            }))
+                    })
                     .child(artist),
             )
             .on_mouse_down(

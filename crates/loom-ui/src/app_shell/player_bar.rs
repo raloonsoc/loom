@@ -15,6 +15,8 @@ mod up_next;
 mod view;
 
 pub(super) use sheet::NOW_PLAYING_LABEL;
+#[cfg(test)]
+pub(super) use view::ARTIST_LINK_ID;
 
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::{
@@ -141,6 +143,8 @@ impl EventEmitter<ModesChanged> for PlayerBar {}
 impl EventEmitter<SheetChanged> for PlayerBar {}
 
 impl EventEmitter<MediaChanged> for PlayerBar {}
+
+impl EventEmitter<super::album_tile::OpenArtist> for PlayerBar {}
 
 impl PlayerBar {
     pub(super) fn new(

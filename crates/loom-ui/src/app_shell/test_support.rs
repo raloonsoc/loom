@@ -13,10 +13,10 @@ use std::time::{Duration, SystemTime};
 use loom_audio::{Command, EngineError};
 use loom_cache::{CacheError, CoverArtStore, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, CoverArtId, Credentials, Favorite,
-    Genre, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId,
-    PlaylistVisibility, Rating, SavedQueue, SearchQuery, Server, ServerId, ServerUrl, Settings,
-    Submission, Track, TrackId,
+    Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, CoverArtId,
+    Credentials, Favorite, Genre, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist,
+    PlaylistDetail, PlaylistId, PlaylistVisibility, Rating, SavedQueue, SearchQuery, Server,
+    ServerId, ServerUrl, Settings, Submission, Track, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -49,6 +49,8 @@ const ALBUM_YEAR_SPAN: usize = 50;
 pub(super) const MIX_SONGS: usize = 4;
 pub(super) const MIX_ARTIST_PREFIX: &str = "Mix Artist ";
 const MIX_TRACK_PREFIX: &str = "mix-track-";
+pub(super) const ARTIST_BIOGRAPHY: &str = "A songwriter from the prairies.";
+pub(super) const SIMILAR_ARTIST: usize = 1;
 pub(super) const TRACKS_PER_ALBUM: usize = 5;
 pub(super) const FIRST_ALBUM_TITLE: &str = "Album 00000";
 pub(super) const FEATURING_TRACK: usize = 1;
@@ -93,7 +95,7 @@ pub(super) struct FakeLibrary {
     search_requests: Mutex<Vec<SearchQuery>>,
     album_requests: Mutex<Vec<AlbumListType>>,
     genres_available: bool,
-    mixes_available: bool,
+    last_fm: bool,
     playlists: Mutex<Vec<PlaylistDetail>>,
     scrobbles: Mutex<Vec<(TrackId, Submission)>>,
     offline: AtomicBool,
@@ -114,7 +116,7 @@ impl FakeLibrary {
             search_requests: Mutex::default(),
             album_requests: Mutex::default(),
             genres_available: true,
-            mixes_available: true,
+            last_fm: true,
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
             scrobbles: Mutex::default(),
             offline: AtomicBool::new(false),
@@ -244,15 +246,15 @@ impl FakeLibrary {
         }
     }
 
-    pub(super) fn without_mixes() -> Self {
+    pub(super) fn without_last_fm() -> Self {
         Self {
-            mixes_available: false,
+            last_fm: false,
             ..Self::default()
         }
     }
 
     fn mix(&self) -> Result<Vec<Track>, SubsonicError> {
-        if !self.mixes_available {
+        if !self.last_fm {
             return Ok(Vec::new());
         }
         (0..MIX_SONGS)
@@ -515,6 +517,32 @@ impl MusicLibrary for FakeLibrary {
     fn artist_similar_songs(
         &self,
         _artist: &ArtistId,
+        _count: SongCount,
+    ) -> Result<Vec<Track>, SubsonicError> {
+        self.mix()
+    }
+
+    fn artist_info(&self, _artist: &ArtistId) -> Result<ArtistInfo, SubsonicError> {
+        if !self.last_fm {
+            return Ok(ArtistInfo::default());
+        }
+        Ok(ArtistInfo {
+            biography: Some(ARTIST_BIOGRAPHY.to_owned()),
+            similar_artists: vec![Artist {
+                id: ArtistId::try_from(format!("{ARTIST_ID_PREFIX}{SIMILAR_ARTIST}"))?,
+                name: format!("Artist {SIMILAR_ARTIST}"),
+                album_count: Some(1),
+                cover_art: None,
+                favorite: Favorite::Unstarred,
+            }],
+            last_fm_url: None,
+            music_brainz_id: None,
+        })
+    }
+
+    fn top_songs(
+        &self,
+        _artist_name: &str,
         _count: SongCount,
     ) -> Result<Vec<Track>, SubsonicError> {
         self.mix()

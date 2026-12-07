@@ -90,7 +90,7 @@ fn starting_a_mix_from_a_song_queues_similar_songs_from_other_artists(cx: &mut T
 
 #[gpui::test]
 fn a_song_without_similar_songs_explains_it_and_keeps_the_queue(cx: &mut TestAppContext) {
-    let started = start_track_mix(cx, FakeLibrary::without_mixes());
+    let started = start_track_mix(cx, FakeLibrary::without_last_fm());
     assert!(started.is_some(), "the album opens");
     let Some((_, shell, connector)) = started else {
         return;

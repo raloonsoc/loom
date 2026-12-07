@@ -1,9 +1,9 @@
 use std::num::NonZeroU32;
 
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, ArtistDetail, ArtistId, CoverArtId, Favorite, Genre, LibraryItems,
-    Lyrics, Playlist, PlaylistDetail, PlaylistId, SavedQueue, SearchQuery, Submission, Track,
-    TrackId,
+    Album, AlbumDetail, AlbumId, ArtistDetail, ArtistId, ArtistInfo, CoverArtId, Favorite, Genre,
+    LibraryItems, Lyrics, Playlist, PlaylistDetail, PlaylistId, SavedQueue, SearchQuery,
+    Submission, Track, TrackId,
 };
 use loom_subsonic::{
     AlbumListType, Page, PlaylistChanges, RandomSongFilter, SearchPages, SongCount, StarTarget,
@@ -30,6 +30,16 @@ pub trait MusicLibrary: Send + Sync {
     ///
     /// Returns [`SubsonicError`] when the artist cannot be fetched.
     fn artist(&self, id: &ArtistId) -> Result<ArtistDetail, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the artist's details cannot be fetched.
+    fn artist_info(&self, artist: &ArtistId) -> Result<ArtistInfo, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the top songs cannot be fetched.
+    fn top_songs(&self, artist_name: &str, count: SongCount) -> Result<Vec<Track>, SubsonicError>;
 
     /// # Errors
     ///
@@ -157,6 +167,14 @@ impl MusicLibrary for SubsonicClient {
 
     fn artist(&self, id: &ArtistId) -> Result<ArtistDetail, SubsonicError> {
         SubsonicClient::artist(self, id)
+    }
+
+    fn artist_info(&self, artist: &ArtistId) -> Result<ArtistInfo, SubsonicError> {
+        SubsonicClient::artist_info(self, artist)
+    }
+
+    fn top_songs(&self, artist_name: &str, count: SongCount) -> Result<Vec<Track>, SubsonicError> {
+        SubsonicClient::top_songs(self, artist_name, count)
     }
 
     fn similar_songs(

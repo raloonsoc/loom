@@ -7,11 +7,14 @@ use gpui_kit::{
 use loom_audio::Command;
 use loom_domain::{PlaybackState, RepeatMode, ShuffleMode, Track};
 
+pub(in crate::app_shell) const ARTIST_LINK_ID: &str = "player-artist-link";
+
 use super::{
     EXPAND_ID, NEXT_ID, PREVIOUS_ID, PROGRESS_ID, PlayerBar, REPEAT_ID, SHUFFLE_ID, Sheet,
     TOGGLE_ID,
 };
 use crate::app_shell::album_detail::format_duration;
+use crate::app_shell::album_tile::OpenArtist;
 use crate::app_shell::glass::glass_surface;
 use crate::app_shell::line_slider::render_line;
 use crate::assets::IconName;
@@ -122,11 +125,22 @@ impl PlayerBar {
                             .child(SharedString::from(track.title.clone())),
                     )
                     .when_some(track.artist.clone(), |info, artist| {
+                        let artist_id = track.artist_id.clone();
                         info.child(
                             div()
+                                .id(ARTIST_LINK_ID)
+                                .test_support()
                                 .text_size(px(ARTIST_SIZE))
                                 .text_color(palette(cx).muted_text)
                                 .truncate()
+                                .when_some(artist_id, |link, id| {
+                                    link.cursor_pointer().hover(Styled::underline).on_click(
+                                        cx.listener(move |_, _, _, cx| {
+                                            cx.stop_propagation();
+                                            cx.emit(OpenArtist(id.clone()));
+                                        }),
+                                    )
+                                })
                                 .child(artist),
                         )
                     }),

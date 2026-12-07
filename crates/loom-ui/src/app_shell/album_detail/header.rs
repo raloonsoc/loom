@@ -2,11 +2,12 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Context, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Styled,
-    StyledImage, TestSupportExt, div, img, px, svg,
+    Context, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement,
+    StatefulInteractiveElement, Styled, StyledImage, TestSupportExt, div, img, px, svg,
 };
 
 use super::{AlbumPage, LoadedAlbum, SUMMARY_SEPARATOR, heart_icon};
+use crate::app_shell::album_tile::OpenArtist;
 use crate::assets::IconName;
 use crate::theme::palette;
 
@@ -14,6 +15,7 @@ pub(super) const PLAY_ID: &str = "album-play";
 pub(super) const SHUFFLE_ID: &str = "album-shuffle";
 pub(in crate::app_shell) const ALBUM_HEART_ID: &str = "album-heart";
 pub(super) const ARTIST_AVATAR_ID: &str = "album-artist-avatar";
+pub(in crate::app_shell) const ARTIST_LINK_ID: &str = "album-artist-link";
 const EYEBROW: &str = "ALBUM";
 const PLAY_LABEL: &str = "Play";
 const SHUFFLE_LABEL: &str = "Shuffle";
@@ -128,10 +130,20 @@ impl AlbumPage {
                 )
             })
             .when_some(album.artist.clone(), |info, artist| {
+                let artist_id = album.album.artist_id.clone();
                 info.child(
                     div()
+                        .id(ARTIST_LINK_ID)
+                        .test_support()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(palette(cx).text)
+                        .when_some(artist_id, |link, id| {
+                            link.cursor_pointer()
+                                .hover(Styled::underline)
+                                .on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.emit(OpenArtist(id.clone()));
+                                }))
+                        })
                         .child(artist),
                 )
                 .child(SUMMARY_SEPARATOR)
