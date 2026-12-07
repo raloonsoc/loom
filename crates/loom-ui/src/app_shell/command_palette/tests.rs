@@ -1,3 +1,5 @@
+mod actions;
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -33,18 +35,18 @@ const NEWER_QUERY: &str = "lemonade";
 const EXACT_TITLE: &str = "Track 2";
 const SECOND_SONG: usize = 1;
 
-struct Opened {
-    window: AnyWindowHandle,
-    shell: Entity<AppShell>,
-    connector: Arc<FakeConnector>,
+pub(super) struct Opened {
+    pub(super) window: AnyWindowHandle,
+    pub(super) shell: Entity<AppShell>,
+    pub(super) connector: Arc<FakeConnector>,
 }
 
 impl Opened {
-    fn palette(&self, cx: &TestAppContext) -> Option<Entity<CommandPalette>> {
+    pub(super) fn palette(&self, cx: &TestAppContext) -> Option<Entity<CommandPalette>> {
         cx.read(|cx| self.shell.read(cx).command_palette())
     }
 
-    fn is_open(&self, cx: &TestAppContext) -> bool {
+    pub(super) fn is_open(&self, cx: &TestAppContext) -> bool {
         self.palette(cx)
             .is_some_and(|palette| cx.read(|cx| palette.read(cx).is_open()))
     }
@@ -54,7 +56,7 @@ impl Opened {
         cx.read(|cx| palette.read(cx).shown_query().map(ToString::to_string))
     }
 
-    fn press(&self, cx: &mut TestAppContext, keys: &str) -> Option<()> {
+    pub(super) fn press(&self, cx: &mut TestAppContext, keys: &str) -> Option<()> {
         cx.update_window(self.window, |_, window, cx| {
             window.render_frame(cx);
             window.press(keys, cx);
@@ -64,7 +66,7 @@ impl Opened {
         Some(())
     }
 
-    fn browser_shows<T>(
+    pub(super) fn browser_shows<T>(
         &self,
         cx: &TestAppContext,
         check: impl Fn(&crate::app_shell::library::Browser) -> T,
@@ -89,7 +91,7 @@ impl From<OpenedAlbum> for Opened {
     }
 }
 
-fn open_library(cx: &mut TestAppContext) -> Option<Opened> {
+pub(super) fn open_library(cx: &mut TestAppContext) -> Option<Opened> {
     open_library_with(cx, FakeConnector::default())
 }
 
@@ -105,7 +107,7 @@ fn open_library_with(cx: &mut TestAppContext, connector: FakeConnector) -> Optio
     })
 }
 
-fn type_text(opened: &Opened, cx: &mut TestAppContext, text: &str) -> Option<()> {
+pub(super) fn type_text(opened: &Opened, cx: &mut TestAppContext, text: &str) -> Option<()> {
     for letter in text.chars() {
         cx.update_window(opened.window, |_, window, cx| {
             window.input(&letter.to_string(), cx);
@@ -118,12 +120,12 @@ fn type_text(opened: &Opened, cx: &mut TestAppContext, text: &str) -> Option<()>
     Some(())
 }
 
-fn search_for(opened: &Opened, cx: &mut TestAppContext, query: &str) -> Option<()> {
+pub(super) fn search_for(opened: &Opened, cx: &mut TestAppContext, query: &str) -> Option<()> {
     opened.press(cx, FOCUS_SEARCH_KEYS)?;
     type_text(opened, cx, query)
 }
 
-fn search(opened: &Opened, cx: &mut TestAppContext) -> Option<()> {
+pub(super) fn search(opened: &Opened, cx: &mut TestAppContext) -> Option<()> {
     search_for(opened, cx, FINAL_QUERY)
 }
 

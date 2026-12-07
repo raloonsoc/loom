@@ -15,6 +15,9 @@ actions!(
         PreviousPaletteFilter,
         SelectNextResult,
         SelectPreviousResult,
+        PaletteStartRadio,
+        PalettePlayNext,
+        PaletteAddToQueue,
         RefreshLibrary,
         CloseWindow,
         MenuUp,
@@ -39,7 +42,7 @@ pub(crate) const SHOW_ARTISTS_KEYS: &str = "secondary-2";
 pub(crate) const OPEN_SETTINGS_KEYS: &str = "secondary-,";
 pub(crate) const FOCUS_SEARCH_KEYS: &str = "secondary-k";
 pub(crate) const REFRESH_LIBRARY_KEYS: &str = "f5";
-const REFRESH_LIBRARY_ALTERNATE_KEYS: &str = "secondary-r";
+pub(crate) const REFRESH_LIBRARY_ALTERNATE_KEYS: &str = "secondary-r";
 pub(crate) const COMMAND_PALETTE_CONTEXT: &str = "CommandPalette";
 pub(crate) const CLOSE_PALETTE_KEYS: &str = "escape";
 pub(crate) const NEXT_FILTER_KEYS: &str = "tab";
@@ -47,6 +50,9 @@ pub(crate) const PREVIOUS_FILTER_KEYS: &str = "shift-tab";
 const PALETTE_INPUT_CONTEXT: &str = "CommandPalette > Input";
 pub(crate) const NEXT_RESULT_KEYS: &str = "down";
 pub(crate) const PREVIOUS_RESULT_KEYS: &str = "up";
+pub(crate) const START_RADIO_KEYS: &str = "secondary-r";
+pub(crate) const PLAY_NEXT_KEYS: &str = "secondary-shift-n";
+pub(crate) const ADD_TO_QUEUE_KEYS: &str = "secondary-shift-a";
 pub(crate) const ACTION_MENU_CONTEXT: &str = "ActionMenu";
 const MENU_UP_KEYS: &str = "up";
 const MENU_DOWN_KEYS: &str = "down";
@@ -144,7 +150,7 @@ pub fn bind_keys(cx: &mut App) -> gpui_kit::Result<()> {
     let palette = Rc::new(KeyBindingContextPredicate::parse(COMMAND_PALETTE_CONTEXT)?);
     let palette_input = Rc::new(KeyBindingContextPredicate::parse(PALETTE_INPUT_CONTEXT)?);
     let menu = Rc::new(KeyBindingContextPredicate::parse(ACTION_MENU_CONTEXT)?);
-    let actions: [(&str, Box<dyn Action>, &Rc<KeyBindingContextPredicate>); 25] = [
+    let actions: [(&str, Box<dyn Action>, &Rc<KeyBindingContextPredicate>); 28] = [
         (SHOW_ALBUMS_KEYS, Box::new(ShowAlbums), &context),
         (SHOW_ARTISTS_KEYS, Box::new(ShowArtists), &context),
         (OPEN_SETTINGS_KEYS, Box::new(OpenSettings), &context),
@@ -162,6 +168,9 @@ pub fn bind_keys(cx: &mut App) -> gpui_kit::Result<()> {
             Box::new(PreviousPaletteFilter),
             &palette,
         ),
+        (START_RADIO_KEYS, Box::new(PaletteStartRadio), &palette),
+        (PLAY_NEXT_KEYS, Box::new(PalettePlayNext), &palette),
+        (ADD_TO_QUEUE_KEYS, Box::new(PaletteAddToQueue), &palette),
         (NEXT_RESULT_KEYS, Box::new(SelectNextResult), &palette_input),
         (
             PREVIOUS_RESULT_KEYS,
