@@ -3,6 +3,7 @@ mod auth;
 mod client;
 mod error;
 mod extensions;
+mod html;
 mod library;
 mod response;
 mod song_query;

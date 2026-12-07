@@ -1,9 +1,10 @@
-use loom_domain::{ArtistId, Track, TrackId};
+use loom_domain::{ArtistId, ArtistInfo, Track, TrackId};
 
 use super::SubsonicClient;
 use crate::SubsonicError;
 use crate::library::{
-    ArtistSimilarSongsPayload, RandomSongsPayload, SimilarSongsPayload, TopSongsPayload,
+    ArtistInfoPayload, ArtistSimilarSongsPayload, RandomSongsPayload, SimilarSongsPayload,
+    TopSongsPayload,
 };
 use crate::song_query::{RandomSongFilter, SongCount};
 
@@ -11,12 +12,24 @@ const RANDOM_SONGS_ENDPOINT: &str = "getRandomSongs";
 const SIMILAR_SONGS_ENDPOINT: &str = "getSimilarSongs";
 const ARTIST_SIMILAR_SONGS_ENDPOINT: &str = "getSimilarSongs2";
 const TOP_SONGS_ENDPOINT: &str = "getTopSongs";
+const ARTIST_INFO_ENDPOINT: &str = "getArtistInfo2";
 const SIZE_PARAM: &str = "size";
 const COUNT_PARAM: &str = "count";
 const ID_PARAM: &str = "id";
 const ARTIST_PARAM: &str = "artist";
 
 impl SubsonicClient {
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the request fails.
+    pub fn artist_info(&self, artist: &ArtistId) -> Result<ArtistInfo, SubsonicError> {
+        let parameters = [(ID_PARAM, artist.as_ref())];
+
+        Ok(self
+            .get::<ArtistInfoPayload>(ARTIST_INFO_ENDPOINT, &parameters)?
+            .into_info())
+    }
+
     /// # Errors
     ///
     /// Returns [`SubsonicError`] when the request fails or the server sends an
