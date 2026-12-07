@@ -4,18 +4,44 @@ use std::time::Duration;
 use loom_audio::{
     BufferCapacity, ByteOffset, HttpStream, OpenedTrack, Seekability, StreamError, TrackSource,
 };
-use loom_domain::{OpenSubsonicExtension, ServerCapabilities, StreamQuality, Track};
-use loom_subsonic::SubsonicClient;
+use loom_domain::{
+    AudioCodec, AuthenticatedUrl, OpenSubsonicExtension, ServerCapabilities, StreamQuality, Track,
+};
+use loom_subsonic::{SubsonicClient, TranscodePlan, TranscodeRequest};
 
 const SMALLEST_OFFSET: Duration = Duration::from_secs(1);
 
 pub(super) struct SubsonicTrackSource {
     client: Arc<SubsonicClient>,
+    decodable: Vec<AudioCodec>,
 }
 
 impl SubsonicTrackSource {
-    pub(super) fn new(client: Arc<SubsonicClient>) -> Self {
-        Self { client }
+    pub(super) fn new(client: Arc<SubsonicClient>, decodable: Vec<AudioCodec>) -> Self {
+        Self { client, decodable }
+    }
+
+    fn planned(
+        &self,
+        track: &Track,
+        position: Duration,
+        quality: StreamQuality,
+    ) -> Option<Result<OpenedTrack, StreamError>> {
+        let request = TranscodeRequest {
+            quality,
+            decodable: &self.decodable,
+            offset: (position >= SMALLEST_OFFSET).then_some(position),
+        };
+        match self.client.transcode_plan(&track.id, &request) {
+            Ok(None) => None,
+            Ok(Some(TranscodePlan::DirectPlay(url))) => Some(open_stream(&url, None)),
+            Ok(Some(TranscodePlan::Transcode { url, offset })) => Some(open_stream(&url, offset)),
+            Ok(Some(TranscodePlan::Unplayable)) => Some(Err(StreamError::Request)),
+            Err(error) => {
+                tracing::warn!(%error, "transcode decision failed, streaming directly");
+                None
+            }
+        }
     }
 }
 
@@ -27,6 +53,9 @@ impl TrackSource for SubsonicTrackSource {
         position: Duration,
         quality: StreamQuality,
     ) -> Result<OpenedTrack, StreamError> {
+        if let Some(opened) = self.planned(track, position, quality) {
+            return opened;
+        }
         let offset = transcode_offset(self.client.capabilities(), quality, position);
         let url = match offset {
             Some(offset) => self.client.stream_url_from(&track.id, quality, offset),
@@ -36,15 +65,22 @@ impl TrackSource for SubsonicTrackSource {
             tracing::error!(%error, "could not build the stream URL");
             StreamError::Request
         })?;
-        let stream = HttpStream::open(&url, ByteOffset::START, BufferCapacity::default())?;
-        let starts_at = stream_start(offset, stream.seekability());
-        tracing::debug!(?starts_at, "track stream opened");
-
-        Ok(OpenedTrack {
-            reader: Box::new(stream),
-            starts_at,
-        })
+        open_stream(&url, offset)
     }
+}
+
+fn open_stream(
+    url: &AuthenticatedUrl,
+    offset: Option<Duration>,
+) -> Result<OpenedTrack, StreamError> {
+    let stream = HttpStream::open(url, ByteOffset::START, BufferCapacity::default())?;
+    let starts_at = stream_start(offset, stream.seekability());
+    tracing::debug!(?starts_at, "track stream opened");
+
+    Ok(OpenedTrack {
+        reader: Box::new(stream),
+        starts_at,
+    })
 }
 
 fn transcode_offset(

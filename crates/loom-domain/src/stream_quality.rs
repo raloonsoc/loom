@@ -3,6 +3,7 @@ use std::str::FromStr;
 
 use thiserror::Error;
 
+use crate::audio_codec::AudioCodec;
 use crate::settings::UnknownSetting;
 
 const ORIGINAL_NAME: &str = "original";
@@ -22,6 +23,14 @@ impl StreamFormat {
         match self {
             Self::Mp3 => "mp3",
             Self::Opus => "opus",
+        }
+    }
+
+    #[must_use]
+    pub const fn codec(self) -> AudioCodec {
+        match self {
+            Self::Mp3 => AudioCodec::Mp3,
+            Self::Opus => AudioCodec::Opus,
         }
     }
 }
