@@ -72,7 +72,7 @@ mod tests {
 
     use loom_domain::{
         AlbumId, ArtistCredits, ArtistId, Bitrate, CoverArtId, CreditedArtist, Favorite, Rating,
-        ReplayGain, Track, TrackFormat, TrackId,
+        ReplayGain, Track, TrackFormat, TrackId, TrackOrigin,
     };
 
     use super::{
@@ -128,6 +128,7 @@ mod tests {
                     ..TrackFormat::default()
                 },
                 last_played: None,
+                origin: TrackOrigin::Library,
             }
         );
 

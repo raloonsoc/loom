@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use gpui_kit::{Context, Window};
 use loom_audio::Command;
-use loom_domain::{MediaControlRequest, PlaybackState, TrackId, Volume};
+use loom_domain::{MediaControlRequest, PlaybackState, Track, TrackId, Volume};
 
 use super::{MediaChanged, PlayerBar};
 use crate::app_shell::media_bridge::MediaUpdate;
@@ -50,7 +50,7 @@ impl PlayerBar {
     }
 
     fn seek_from_system(&mut self, target: Duration, window: &mut Window, cx: &mut Context<Self>) {
-        if self.now.is_none() {
+        if self.current().is_none_or(Track::is_live) {
             return;
         }
         self.send(Command::Seek(target));

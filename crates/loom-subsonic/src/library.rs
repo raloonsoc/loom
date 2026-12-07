@@ -10,6 +10,7 @@ mod lyrics;
 mod music_folders;
 mod play_queue;
 mod playlists;
+mod radio;
 mod scan_status;
 mod search;
 mod song_lists;
@@ -25,6 +26,7 @@ pub(crate) use lyrics::{ClassicLyricsPayload, LyricsListPayload};
 pub(crate) use music_folders::MusicFoldersPayload;
 pub(crate) use play_queue::{PlayQueueByIndexPayload, PlayQueuePayload};
 pub(crate) use playlists::{CreatedPlaylistPayload, PlaylistDetailPayload, PlaylistsPayload};
+pub(crate) use radio::RadioStationsPayload;
 pub(crate) use scan_status::ScanStatusPayload;
 pub(crate) use search::SearchPayload;
 pub(crate) use song_lists::{

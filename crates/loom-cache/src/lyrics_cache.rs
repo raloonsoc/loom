@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use loom_domain::{
     AlbumId, ArtistCredits, CoverArtId, Favorite, Lyrics, Rating, ReplayGain, SearchQuery,
-    ServerId, Track, TrackFormat, TrackId,
+    ServerId, Track, TrackFormat, TrackId, TrackOrigin,
 };
 use rusqlite::OptionalExtension;
 
@@ -104,6 +104,7 @@ impl TrackRow {
             replay_gain: ReplayGain::default(),
             format: TrackFormat::default(),
             last_played: None,
+            origin: TrackOrigin::Library,
         })
     }
 }

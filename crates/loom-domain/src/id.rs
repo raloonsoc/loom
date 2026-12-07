@@ -65,6 +65,7 @@ define_id!(CoverArtId);
 define_id!(OutputDeviceId);
 define_id!(MusicFolderId);
 define_id!(DirectoryId);
+define_id!(RadioStationId);
 
 #[cfg(test)]
 mod tests {

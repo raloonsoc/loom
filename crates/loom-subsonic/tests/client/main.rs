@@ -11,6 +11,7 @@ mod music_folders;
 mod play_queue;
 mod playlist_edits;
 mod playlists;
+mod radio;
 mod scrobble;
 mod search;
 mod support;

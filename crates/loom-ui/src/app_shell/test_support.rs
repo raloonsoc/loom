@@ -19,9 +19,10 @@ use loom_domain::{
     ArtistInfo, CoverArtId, CredentialKind, Credentials, CreditedArtist, DirectoryId, DiscTitle,
     ExplicitStatus, Favorite, FolderContents, Genre, LibraryItems, Lyrics, MusicFolder,
     MusicFolderId, NowPlaying, OutputConnection, OutputDevice, OutputDeviceId, OutputDevices,
-    OutputKind, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility, Rating,
-    ReleaseDate, ReleaseType, ReplayGain, SavedQueue, SearchQuery, Server, ServerId, ServerUrl,
-    Settings, StartView, Submission, Track, TrackCount, TrackFormat, TrackId,
+    OutputKind, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility,
+    RadioStation, Rating, ReleaseDate, ReleaseType, ReplayGain, SavedQueue, SearchQuery, Server,
+    ServerId, ServerUrl, Settings, StartView, Submission, Track, TrackCount, TrackFormat, TrackId,
+    TrackOrigin,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -30,7 +31,8 @@ use loom_subsonic::{
 };
 
 pub(super) use self::extras::{
-    ALBUM_DIRECTORY, ARTIST_DIRECTORY, AUDIOBOOKS_FOLDER, FakeExtras, LOOSE_TRACKS,
+    ALBUM_DIRECTORY, ARTIST_DIRECTORY, AUDIOBOOKS_FOLDER, FakeExtras, LOOSE_TRACKS, PLS_STATION,
+    PLS_STATION_URL,
 };
 use super::album_detail::AlbumPage;
 use super::album_grid::card_id;
@@ -172,6 +174,12 @@ impl FakeLibrary {
         library
     }
 
+    pub(super) fn without_radio() -> Self {
+        let mut library = Self::default();
+        library.extras.without_radio = true;
+        library
+    }
+
     pub(super) fn with_music_folders() -> Self {
         Self {
             extras: FakeExtras::with_folders().unwrap_or_default(),
@@ -222,6 +230,7 @@ impl FakeLibrary {
             replay_gain: ReplayGain::default(),
             format: TrackFormat::default(),
             last_played: None,
+            origin: TrackOrigin::Library,
         })
     }
 
@@ -614,6 +623,7 @@ impl FakeLibrary {
                     replay_gain: ReplayGain::default(),
                     format: TrackFormat::default(),
                     last_played: None,
+                    origin: TrackOrigin::Library,
                 })
             })
             .collect()
@@ -746,6 +756,10 @@ impl MusicLibrary for FakeLibrary {
 
     fn music_directory(&self, id: &DirectoryId) -> Result<FolderContents, SubsonicError> {
         self.extras.directory(Some(id))
+    }
+
+    fn radio_stations(&self) -> Result<Vec<RadioStation>, SubsonicError> {
+        self.extras.radio_stations()
     }
 
     fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {

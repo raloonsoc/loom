@@ -1,6 +1,6 @@
 use loom_domain::{
     ArtistCredits, CreditedArtist, Favorite, Lyrics, Rating, ReplayGain, Track, TrackFormat,
-    TrackId,
+    TrackId, TrackOrigin,
 };
 use loom_subsonic::SubsonicClient;
 use mockito::Matcher;
@@ -45,6 +45,7 @@ fn track() -> Result<Track, loom_domain::IdError> {
         replay_gain: ReplayGain::default(),
         format: TrackFormat::default(),
         last_played: None,
+        origin: TrackOrigin::Library,
     })
 }
 

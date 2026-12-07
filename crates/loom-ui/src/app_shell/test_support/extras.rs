@@ -2,6 +2,7 @@ use std::sync::{Mutex, PoisonError};
 
 use loom_domain::{
     AlbumId, DirectoryId, Folder, FolderContents, IdError, MusicFolder, MusicFolderId,
+    RadioStation, RadioStationId, StationUrl,
 };
 use loom_subsonic::{ErrorCode, SubsonicError};
 
@@ -19,12 +20,19 @@ const ARTIST_DIRECTORY_ID: &str = "dir-joni";
 const ALBUM_DIRECTORY_ID: &str = "dir-blue";
 const LOOSE_TRACKS_ALBUM: &str = "album-1";
 const DIRECTORY_ALBUM: &str = "album-0";
+pub(in crate::app_shell) const PLS_STATION: &str = "Jazz FM";
+pub(in crate::app_shell) const PLS_STATION_URL: &str = "https://ice.example.com/jazz.pls";
+const PLS_STATION_ID: &str = "st-jazz";
+const DIRECT_STATION: &str = "News Radio";
+const DIRECT_STATION_ID: &str = "st-news";
+const DIRECT_STATION_URL: &str = "http://news.example.com:8000/live.mp3";
 
 #[derive(Default)]
 pub(in crate::app_shell) struct FakeExtras {
     pub(super) folders: Vec<MusicFolder>,
     chosen_folder: Mutex<Option<MusicFolderId>>,
     pub(super) without_folder_browsing: bool,
+    pub(super) without_radio: bool,
 }
 
 impl FakeExtras {
@@ -89,6 +97,32 @@ impl FakeExtras {
                 message: None,
             }),
         }
+    }
+
+    pub(super) fn radio_stations(&self) -> Result<Vec<RadioStation>, SubsonicError> {
+        if self.without_radio {
+            return Err(SubsonicError::Server {
+                code: ErrorCode::NotAuthorized,
+                message: None,
+            });
+        }
+        [
+            (PLS_STATION_ID, PLS_STATION, PLS_STATION_URL),
+            (DIRECT_STATION_ID, DIRECT_STATION, DIRECT_STATION_URL),
+        ]
+        .into_iter()
+        .map(|(id, name, url)| {
+            Ok(RadioStation {
+                id: RadioStationId::try_from(id)?,
+                name: name.to_owned(),
+                stream_url: StationUrl::try_from(url).map_err(|_| SubsonicError::Server {
+                    code: ErrorCode::Generic,
+                    message: None,
+                })?,
+                homepage: None,
+            })
+        })
+        .collect()
     }
 
     pub(super) fn holds_album(&self, index: usize) -> bool {

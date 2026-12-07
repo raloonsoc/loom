@@ -1,7 +1,7 @@
 use std::time::{Duration, SystemTime};
 
 use gpui_kit::Context;
-use loom_domain::{PlaybackState, Scrobble, ScrobbleTracker, Submission, TrackId};
+use loom_domain::{PlaybackState, Scrobble, ScrobbleTracker, Submission, Track, TrackId};
 
 use super::PlayerBar;
 
@@ -20,6 +20,10 @@ pub(super) struct Listening {
 
 impl PlayerBar {
     pub(super) fn begin_listening(&mut self, track: &TrackId, cx: &mut Context<Self>) {
+        if self.tracks.get(track).is_some_and(Track::is_live) {
+            self.listening = None;
+            return;
+        }
         let duration = self.tracks.get(track).and_then(|known| known.duration);
         self.listening = Some(Listening {
             track: track.clone(),

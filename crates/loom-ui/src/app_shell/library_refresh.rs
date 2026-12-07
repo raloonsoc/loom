@@ -13,6 +13,7 @@ use super::home::HomePage;
 use super::library::LibraryContent;
 use super::playlist_page::PlaylistPage;
 use super::playlists::Playlists;
+use super::radio_view::RadioView;
 use super::sidebar::LibraryView;
 use super::{AppShell, Page, Screen};
 
@@ -47,6 +48,7 @@ impl AppShell {
             LibraryView::Genres => browser.genres.update(cx, BrowseList::reload),
             LibraryView::Favorites => browser.favorites.update(cx, FavoritesView::reload),
             LibraryView::Folders => browser.extras.folder_view.update(cx, FolderView::reload),
+            LibraryView::Radio => browser.extras.radio.update(cx, RadioView::reload),
             LibraryView::Playlists => {
                 if let Some((playlist, _)) = &browser.playlist {
                     playlist.update(cx, PlaylistPage::reload);

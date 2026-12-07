@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use loom_domain::{
     Album, AlbumDetail, AlbumId, BitDepth, Bitrate, ChannelCount, CoverArtId, Hertz, Track,
-    TrackFormat, TrackId,
+    TrackFormat, TrackId, TrackOrigin,
 };
 use serde::Deserialize;
 use serde::de::IgnoredAny;
@@ -133,6 +133,7 @@ impl TryFrom<SongPayload> for Track {
             replay_gain: payload.replay_gain.unwrap_or_default().into(),
             format,
             last_played: last_played(payload.played.as_deref()),
+            origin: TrackOrigin::Library,
         })
     }
 }
@@ -146,7 +147,7 @@ mod tests {
     use loom_domain::{
         Album, AlbumDetail, AlbumId, AlbumMetadata, ArtistCredits, ArtistId, BitDepth, Bitrate,
         ChannelCount, CoverArtId, CreditedArtist, Decibels, Favorite, Hertz, Peak, Rating,
-        ReplayGain, Track, TrackFormat, TrackId,
+        ReplayGain, Track, TrackFormat, TrackId, TrackOrigin,
     };
 
     use super::AlbumDetailPayload;
@@ -226,6 +227,7 @@ mod tests {
                         channels: Some(ChannelCount::try_from(2)?),
                     },
                     last_played: Some("2026-12-04T20:10:41Z".parse()?),
+                    origin: TrackOrigin::Library,
                 },
                 Track {
                     id: TrackId::try_from("tr-a-case-of-you")?,
@@ -253,6 +255,7 @@ mod tests {
                         ..TrackFormat::default()
                     },
                     last_played: None,
+                    origin: TrackOrigin::Library,
                 },
             ]
         );

@@ -14,6 +14,7 @@ mod output_device;
 mod playback;
 mod playlist;
 mod queue;
+mod radio;
 mod rating;
 mod replay_gain;
 mod scrobble;
@@ -38,11 +39,11 @@ pub use credits::{ArtistCredits, Contributor, ContributorRole, CreditSegment, Cr
 pub use home_shelf::HomeShelf;
 pub use id::{
     AlbumId, ArtistId, CoverArtId, DirectoryId, IdError, MusicFolderId, OutputDeviceId, PlaylistId,
-    ServerId, TrackId,
+    RadioStationId, ServerId, TrackId,
 };
 pub use library::{
     Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Folder, FolderContents, Genre,
-    LibraryItems, MusicFolder, Track, TrackCount,
+    LibraryItems, MusicFolder, Track, TrackCount, TrackOrigin,
 };
 pub use lyrics::{EmptyLyrics, LyricLine, Lyrics, LyricsOffset, SyncedLyrics};
 pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffset};
@@ -53,6 +54,7 @@ pub use queue::{
     Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, QueuePlacement,
     RepeatMode, SavedQueue, ShuffleMode, ShuffleSeed,
 };
+pub use radio::{RadioStation, StationPlaylist, StationUrl, StationUrlError};
 pub use rating::{InvalidRating, Rating};
 pub use replay_gain::{
     Decibels, InvalidLoudness, Normalization, NormalizationMode, Peak, PlayContext, ReplayGain,

@@ -36,6 +36,7 @@ mod playing_mark;
 mod playlist_page;
 mod playlist_shelf;
 mod playlists;
+mod radio_view;
 mod rating_stars;
 mod scrobble_sync;
 mod settings;

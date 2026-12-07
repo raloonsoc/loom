@@ -24,6 +24,8 @@ pub enum StreamError {
     ReaderThread,
     #[error("stream reader thread stopped unexpectedly")]
     ReaderStopped,
+    #[error("station playlist names no playable stream")]
+    EmptyPlaylist,
 }
 
 impl From<ureq::Error> for StreamError {
