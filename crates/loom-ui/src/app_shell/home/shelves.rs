@@ -12,7 +12,7 @@ use crate::app_shell::cover_cache::CoverCache;
 use crate::theme::palette;
 
 const SEE_ALL_LABEL: &str = "See all";
-const TILE_WIDTH: f32 = 168.0;
+pub(super) const TILE_WIDTH: f32 = 168.0;
 const HEADING_SIZE: f32 = 18.0;
 const SEE_ALL_SIZE: f32 = 13.0;
 const HEADING_GAP: f32 = 12.0;
@@ -110,16 +110,27 @@ pub(super) fn render_shelf(
         px(TILE_WIDTH),
         cx,
     );
+    let see_all = shelf.see_all().map(|target| (shelf.see_all_id(), target));
+    render_row(shelf.heading(), see_all, shelf.row_id(), tiles, cx)
+}
+
+pub(super) fn render_row(
+    heading: &'static str,
+    see_all: Option<(&'static str, SeeAll)>,
+    row_id: &'static str,
+    tiles: Vec<AnyElement>,
+    cx: &mut Context<HomePage>,
+) -> AnyElement {
     let header = div().flex().items_center().justify_between().child(
         div()
             .text_size(px(HEADING_SIZE))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(shelf.heading()),
+            .child(heading),
     );
-    let header = match shelf.see_all() {
-        Some(target) => header.child(
+    let header = match see_all {
+        Some((see_all_id, target)) => header.child(
             div()
-                .id(shelf.see_all_id())
+                .id(see_all_id)
                 .test_support()
                 .cursor_pointer()
                 .text_size(px(SEE_ALL_SIZE))
@@ -137,7 +148,7 @@ pub(super) fn render_shelf(
         .child(header)
         .child(
             div()
-                .id(shelf.row_id())
+                .id(row_id)
                 .overflow_x_scroll()
                 .flex()
                 .gap(px(COLUMN_GAP))

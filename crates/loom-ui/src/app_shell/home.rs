@@ -1,5 +1,6 @@
 mod featured;
 mod greeting;
+mod on_this_day;
 mod recent;
 mod shelves;
 
@@ -28,6 +29,7 @@ use crate::music_library::MusicLibrary;
 use crate::theme::palette;
 use featured::{FeaturedDay, featured_album, forgotten_favorites, render_featured};
 use greeting::{DayPart, date_caption};
+use on_this_day::{Anniversary, anniversaries, fetch_catalog, render_on_this_day};
 pub(super) use shelves::SeeAll;
 use shelves::{DiscoveryShelf, render_shelf};
 
@@ -75,10 +77,13 @@ pub(super) struct HomePage {
     settled: HashSet<HomeShelf>,
     featured: Option<Album>,
     rediscover: Vec<Album>,
+    catalog: Option<Vec<Album>>,
+    on_this_day: Vec<Anniversary>,
     today: Today,
     played_labels: Vec<Option<SharedString>>,
     loading: Vec<Task<()>>,
     playing: Option<Task<()>>,
+    catalog_loading: Option<Task<()>>,
     _covers_changed: Subscription,
 }
 
@@ -97,10 +102,13 @@ impl HomePage {
             settled: HashSet::new(),
             featured: None,
             rediscover: Vec::new(),
+            catalog: None,
+            on_this_day: Vec::new(),
             today: Today::now(),
             played_labels: Vec::new(),
             loading: Vec::new(),
             playing: None,
+            catalog_loading: None,
             _covers_changed: covers_changed,
         }
     }
@@ -111,10 +119,56 @@ impl HomePage {
         };
         self.today = Today::now();
         self.settled.clear();
+        self.load_on_this_day(cx);
         self.loading = HomeShelf::ALL
             .into_iter()
             .map(|kind| self.load_shelf(kind, page, cx))
             .collect();
+    }
+
+    fn load_on_this_day(&mut self, cx: &mut Context<Self>) {
+        if let Some(catalog) = &self.catalog {
+            self.on_this_day = anniversaries(catalog, self.today.now.date());
+            return;
+        }
+        if self.catalog_loading.is_some() {
+            return;
+        }
+        let library = Arc::clone(&self.services.library);
+        self.catalog_loading = Some(cx.spawn(async move |home, cx| {
+            let result = cx
+                .background_spawn(async move { fetch_catalog(library.as_ref()) })
+                .await;
+            if home
+                .update(cx, |home, cx| home.finish_catalog(result, cx))
+                .is_err()
+            {
+                tracing::debug!("the home page closed before the album catalog loaded");
+            }
+        }));
+    }
+
+    fn finish_catalog(
+        &mut self,
+        result: Result<Vec<Album>, SubsonicError>,
+        cx: &mut Context<Self>,
+    ) {
+        self.catalog_loading = None;
+        match result {
+            Ok(catalog) => {
+                self.on_this_day = anniversaries(&catalog, self.today.now.date());
+                self.catalog = Some(catalog);
+                cx.notify();
+            }
+            Err(error) => tracing::warn!(%error, "could not load the album catalog"),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn on_this_day(&self) -> impl Iterator<Item = &Album> {
+        self.on_this_day
+            .iter()
+            .map(|anniversary| &anniversary.album)
     }
 
     pub(super) fn date_caption(&self) -> SharedString {
@@ -267,9 +321,18 @@ impl HomePage {
             .featured
             .as_ref()
             .map(|album| render_featured(album, &self.services.covers, cx));
+        let on_this_day = (!self.on_this_day.is_empty()).then(|| {
+            render_on_this_day(
+                &self.on_this_day,
+                &self.services.covers,
+                &self.services.menu,
+                cx,
+            )
+        });
         featured
             .into_iter()
             .chain(recently_played)
+            .chain(on_this_day)
             .chain(shelves)
             .collect()
     }
