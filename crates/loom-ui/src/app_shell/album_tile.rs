@@ -12,6 +12,7 @@ use loom_domain::{Album, Artist, ArtistId};
 use super::action_menu::{ActionMenu, MenuTarget};
 use super::album_grid::{COLUMN_GAP, OpenAlbum, grid_layout};
 use super::cover_cache::CoverCache;
+use super::hover_ease::HoverEase;
 use crate::assets::IconName;
 use crate::theme::palette;
 
@@ -90,8 +91,8 @@ pub(super) fn render_tile(
     menu: Option<TileMenu>,
     cx: &App,
 ) -> AnyElement {
-    div()
-        .id(tile.id)
+    let root = div()
+        .id(tile.id.clone())
         .test_support()
         .cursor_pointer()
         .on_click(on_click)
@@ -121,8 +122,8 @@ pub(super) fn render_tile(
                 .text_color(palette(cx).muted_text)
                 .truncate()
                 .child(tile.subtitle),
-        )
-        .into_any_element()
+        );
+    HoverEase::lift(tile.id, root).into_any_element()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
