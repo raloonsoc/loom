@@ -13,14 +13,15 @@ use std::time::{Duration, SystemTime};
 use loom_audio::{Command, EngineError};
 use loom_cache::{CacheError, CoverArtStore, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, AlbumSort, Artist, ArtistDetail, ArtistId, CoverArtId,
-    Credentials, Favorite, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist,
-    PlaylistDetail, PlaylistId, PlaylistVisibility, SavedQueue, SearchQuery, Server, ServerId,
-    ServerUrl, Settings, Submission, Track, TrackId,
+    Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, CoverArtId, Credentials, Favorite,
+    Genre, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId,
+    PlaylistVisibility, SavedQueue, SearchQuery, Server, ServerId, ServerUrl, Settings, Submission,
+    Track, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
-    ErrorCode, Page, PlaylistChanges, RequestError, SearchPages, StarTarget, SubsonicError,
+    AlbumListType, ErrorCode, Page, PlaylistChanges, RequestError, SearchPages, StarTarget,
+    SubsonicError,
 };
 
 use super::album_detail::AlbumPage;
@@ -42,6 +43,9 @@ pub(super) const PASSWORD: &str = "correct horse";
 pub(super) const WRONG_PASSWORD: &str = "wrong horse";
 pub(super) const SERVER_ID: &str = "server-1";
 const DEFAULT_ALBUM_COUNT: usize = 3;
+pub(super) const ALBUM_GENRES: [&str; 3] = ["Folk", "Jazz", "Rock"];
+const FIRST_ALBUM_YEAR: u16 = 1960;
+const ALBUM_YEAR_SPAN: usize = 50;
 pub(super) const TRACKS_PER_ALBUM: usize = 5;
 pub(super) const FIRST_ALBUM_TITLE: &str = "Album 00000";
 pub(super) const FEATURING_TRACK: usize = 1;
@@ -84,7 +88,8 @@ pub(super) struct FakeLibrary {
     lyrics: Option<Lyrics>,
     lyrics_requests: Mutex<Vec<TrackId>>,
     search_requests: Mutex<Vec<SearchQuery>>,
-    album_requests: Mutex<Vec<AlbumSort>>,
+    album_requests: Mutex<Vec<AlbumListType>>,
+    genres_available: bool,
     playlists: Mutex<Vec<PlaylistDetail>>,
     scrobbles: Mutex<Vec<(TrackId, Submission)>>,
     offline: AtomicBool,
@@ -104,6 +109,7 @@ impl FakeLibrary {
             lyrics_requests: Mutex::default(),
             search_requests: Mutex::default(),
             album_requests: Mutex::default(),
+            genres_available: true,
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
             scrobbles: Mutex::default(),
             offline: AtomicBool::new(false),
@@ -225,7 +231,32 @@ impl FakeLibrary {
             .clone()
     }
 
-    pub(super) fn album_requests(&self) -> Vec<AlbumSort> {
+    pub(super) fn without_genres() -> Self {
+        Self {
+            genres_available: false,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn album_genre(index: usize) -> &'static str {
+        ALBUM_GENRES[index % ALBUM_GENRES.len()]
+    }
+
+    pub(super) fn album_year(index: usize) -> u16 {
+        FIRST_ALBUM_YEAR + u16::try_from(index % ALBUM_YEAR_SPAN).unwrap_or_default()
+    }
+
+    fn lists(index: usize, list: &AlbumListType) -> bool {
+        match list {
+            AlbumListType::ByGenre(genre) => Self::album_genre(index) == genre,
+            AlbumListType::ByYear(years) => {
+                (years.from()..=years.to()).contains(&Self::album_year(index))
+            }
+            _ => true,
+        }
+    }
+
+    pub(super) fn album_requests(&self) -> Vec<AlbumListType> {
         self.album_requests
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -408,8 +439,8 @@ impl FakeLibrary {
             name: format!("Album {index:05}"),
             artist: Some(format!("Artist {index}")),
             artist_id: Some(ArtistId::try_from(format!("{ARTIST_ID_PREFIX}{index}"))?),
-            year: None,
-            genre: None,
+            year: Some(Self::album_year(index)),
+            genre: Some(Self::album_genre(index).to_owned()),
             track_count: None,
             duration: None,
             cover_art: Some(CoverArtId::try_from(format!("cover-{index}"))?),
@@ -429,19 +460,38 @@ impl Default for FakeLibrary {
 }
 
 impl MusicLibrary for FakeLibrary {
-    fn albums(&self, sort: AlbumSort, page: Page) -> Result<Vec<Album>, SubsonicError> {
+    fn albums(&self, list: &AlbumListType, page: Page) -> Result<Vec<Album>, SubsonicError> {
         self.album_requests
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push(sort);
-        let start = usize::try_from(page.offset())
-            .unwrap_or(usize::MAX)
-            .min(self.album_count());
-        let end = start
-            .saturating_add(usize::from(page.size()))
-            .min(self.album_count());
+            .push(list.clone());
 
-        (start..end).map(Self::album).collect()
+        (0..self.album_count())
+            .filter(|index| Self::lists(*index, list))
+            .skip(usize::try_from(page.offset()).unwrap_or(usize::MAX))
+            .take(usize::from(page.size()))
+            .map(Self::album)
+            .collect()
+    }
+
+    fn genres(&self) -> Result<Vec<Genre>, SubsonicError> {
+        if !self.genres_available {
+            return Ok(Vec::new());
+        }
+
+        Ok(ALBUM_GENRES
+            .iter()
+            .map(|name| Genre {
+                name: (*name).to_owned(),
+                album_count: u32::try_from(
+                    (0..self.album_count())
+                        .filter(|index| Self::album_genre(*index) == *name)
+                        .count(),
+                )
+                .ok(),
+                track_count: None,
+            })
+            .collect())
     }
 
     fn album(&self, id: &AlbumId) -> Result<AlbumDetail, SubsonicError> {

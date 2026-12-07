@@ -5,6 +5,7 @@ use gpui_kit::{Context, Task};
 use super::album_detail::AlbumPage;
 use super::album_grid::AlbumGrid;
 use super::artist_page::ArtistPage;
+use super::browse_list::BrowseList;
 use super::favorites::FavoritesView;
 use super::library::LibraryContent;
 use super::playlist_page::PlaylistPage;
@@ -34,8 +35,13 @@ impl AppShell {
             artist.update(cx, ArtistPage::reload);
             return;
         }
+        if let Some((grid, _)) = &browser.filtered {
+            grid.update(cx, AlbumGrid::refresh);
+            return;
+        }
         match view {
-            LibraryView::Albums => browser.grid.update(cx, AlbumGrid::refresh),
+            LibraryView::Albums | LibraryView::Years => browser.grid.update(cx, AlbumGrid::refresh),
+            LibraryView::Genres => browser.genres.update(cx, BrowseList::reload),
             LibraryView::Favorites => browser.favorites.update(cx, FavoritesView::reload),
             LibraryView::Search => browser.search.update(cx, SearchView::refresh),
             LibraryView::Playlists => {

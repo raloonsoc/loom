@@ -10,9 +10,11 @@ use loom_domain::{MediaControlRequest, Server, Settings};
 
 use super::action_menu::{ActionMenu, MenuRequest, MenuServices};
 use super::album_detail::AlbumPage;
+use super::album_filter::OpenAlbumFilter;
 use super::album_grid::{AlbumGrid, AlbumSortChanged, OpenAlbum};
 use super::album_tile::OpenArtist;
 use super::artist_page::ArtistPage;
+use super::browse_list::BrowseList;
 use super::cover_cache::CoverCache;
 use super::favorite_sync::FavoriteSync;
 use super::favorites::FavoritesView;
@@ -48,6 +50,9 @@ pub(super) struct Browser {
     pub(super) grid: Entity<AlbumGrid>,
     pub(super) album: Option<(Entity<AlbumPage>, Subscription)>,
     pub(super) artist: Option<(Entity<ArtistPage>, [Subscription; 2])>,
+    pub(super) filtered: Option<(Entity<AlbumGrid>, [Subscription; 2])>,
+    pub(super) genres: Entity<BrowseList>,
+    pub(super) decades: Entity<BrowseList>,
     pub(super) search: Entity<SearchView>,
     pub(super) favorites: Entity<FavoritesView>,
     pub(super) shelf: Entity<PlaylistShelf>,
@@ -57,13 +62,11 @@ pub(super) struct Browser {
     pub(super) action_menu: Entity<ActionMenu>,
     _menu_requests: Subscription,
     _album_events: [Subscription; 2],
+    _browse_events: [Subscription; 2],
     _search_events: [Subscription; 3],
     _favorites_events: [Subscription; 2],
     _playlist_events: [Subscription; 2],
-    _modes_changed: Option<Subscription>,
-    _sheet_changed: Option<Subscription>,
-    _media_requests: Option<Subscription>,
-    _media_changed: Option<Subscription>,
+    _player_events: [Option<Subscription>; 4],
     _auto_refresh: Task<()>,
 }
 
@@ -72,9 +75,12 @@ impl Browser {
         if let Some((page, _)) = &self.album {
             return Some(page.clone().into_any_element());
         }
-        self.artist
+        if let Some((page, _)) = &self.artist {
+            return Some(page.clone().into_any_element());
+        }
+        self.filtered
             .as_ref()
-            .map(|(page, _)| page.clone().into_any_element())
+            .map(|(grid, _)| grid.clone().into_any_element())
     }
 
     pub(super) fn sheet(&self, cx: &App) -> Sheet {
@@ -129,29 +135,7 @@ impl LibraryContent {
             bridge.connect(server.id.clone(), Arc::clone(&library));
         });
         let (covers, player_bar) = Self::player(&library, playback, backlog, settings, window, cx);
-        let modes_changed = player_bar.as_ref().map(|bar| {
-            cx.subscribe(bar, |shell, _, modes: &ModesChanged, cx| {
-                shell.remember_modes(*modes, cx);
-            })
-        });
-        let sheet_changed = player_bar
-            .as_ref()
-            .map(|bar| cx.subscribe(bar, |_, _, _: &SheetChanged, cx| cx.notify()));
-        let media_requests = player_bar.clone().map(|bar| {
-            cx.subscribe_in(
-                media,
-                window,
-                move |_, _, request: &MediaControlRequest, window, cx| {
-                    bar.update(cx, |bar, cx| bar.handle_media_request(*request, window, cx));
-                },
-            )
-        });
-        let media_changed = player_bar.as_ref().map(|bar| {
-            let media = media.clone();
-            cx.subscribe(bar, move |_, _, MediaChanged(update): &MediaChanged, cx| {
-                media.update(cx, |bridge, cx| bridge.show(update.clone(), cx));
-            })
-        });
+        let player_events = Self::player_events(player_bar.as_ref(), media, window, cx);
         let (playlists, shelf, playlist_events) = Self::playlists(&library, &covers, window, cx);
         let favorite_sync = cx.new(|_| FavoriteSync::new(Arc::clone(&library)));
         let (action_menu, menu_requests) = Self::action_menu(
@@ -174,6 +158,7 @@ impl LibraryContent {
             window,
             cx,
         );
+        let (genres, decades, browse_events) = Self::browse_lists(&library, &grid, window, cx);
         let (favorites, favorites_events) = Self::favorites(
             &library,
             &covers,
@@ -199,6 +184,9 @@ impl LibraryContent {
             grid,
             album: None,
             artist: None,
+            filtered: None,
+            genres,
+            decades,
             search,
             favorites,
             shelf,
@@ -208,13 +196,11 @@ impl LibraryContent {
             action_menu,
             _menu_requests: menu_requests,
             _album_events: album_events,
+            _browse_events: browse_events,
             _search_events: search_events,
             _favorites_events: favorites_events,
             _playlist_events: playlist_events,
-            _modes_changed: modes_changed,
-            _sheet_changed: sheet_changed,
-            _media_requests: media_requests,
-            _media_changed: media_changed,
+            _player_events: player_events,
             _auto_refresh: AppShell::schedule_library_refresh(cx),
         }))
     }
@@ -248,6 +234,57 @@ impl LibraryContent {
             }),
         ];
         (grid, events)
+    }
+
+    fn player_events(
+        player_bar: Option<&Entity<PlayerBar>>,
+        media: &Entity<MediaBridge>,
+        window: &Window,
+        cx: &mut Context<AppShell>,
+    ) -> [Option<Subscription>; 4] {
+        let modes_changed = player_bar.map(|bar| {
+            cx.subscribe(bar, |shell, _, modes: &ModesChanged, cx| {
+                shell.remember_modes(*modes, cx);
+            })
+        });
+        let sheet_changed =
+            player_bar.map(|bar| cx.subscribe(bar, |_, _, _: &SheetChanged, cx| cx.notify()));
+        let media_requests = player_bar.cloned().map(|bar| {
+            cx.subscribe_in(
+                media,
+                window,
+                move |_, _, request: &MediaControlRequest, window, cx| {
+                    bar.update(cx, |bar, cx| bar.handle_media_request(*request, window, cx));
+                },
+            )
+        });
+        let media_changed = player_bar.map(|bar| {
+            let media = media.clone();
+            cx.subscribe(bar, move |_, _, MediaChanged(update): &MediaChanged, cx| {
+                media.update(cx, |bridge, cx| bridge.show(update.clone(), cx));
+            })
+        });
+        [modes_changed, sheet_changed, media_requests, media_changed]
+    }
+
+    fn browse_lists(
+        library: &Arc<dyn MusicLibrary>,
+        grid: &Entity<AlbumGrid>,
+        window: &Window,
+        cx: &mut Context<AppShell>,
+    ) -> (Entity<BrowseList>, Entity<BrowseList>, [Subscription; 2]) {
+        let genres = cx.new(|cx| BrowseList::genres(Arc::clone(library), cx));
+        let decades = cx.new(|cx| BrowseList::decades(grid.clone(), cx));
+        let events = [&genres, &decades].map(|list| {
+            cx.subscribe_in(
+                list,
+                window,
+                |shell, _, OpenAlbumFilter(filter), window, cx| {
+                    shell.open_album_filter(filter.clone(), window, cx);
+                },
+            )
+        });
+        (genres, decades, events)
     }
 
     fn action_menu(
@@ -465,6 +502,12 @@ impl AppShell {
             (LibraryView::Search, LibraryContent::Ready(browser)) => {
                 browser.search.clone().into_any_element()
             }
+            (LibraryView::Genres, LibraryContent::Ready(browser)) => {
+                browser.genres.clone().into_any_element()
+            }
+            (LibraryView::Years, LibraryContent::Ready(browser)) => {
+                browser.decades.clone().into_any_element()
+            }
             (LibraryView::Favorites, LibraryContent::Ready(browser)) => {
                 browser.favorites.clone().into_any_element()
             }
@@ -476,6 +519,8 @@ impl AppShell {
             }
             (
                 LibraryView::Albums
+                | LibraryView::Genres
+                | LibraryView::Years
                 | LibraryView::Search
                 | LibraryView::Favorites
                 | LibraryView::Playlists,

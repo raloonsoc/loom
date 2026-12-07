@@ -1,3 +1,5 @@
+use std::fmt;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct YearRange {
     from: u16,
@@ -31,9 +33,57 @@ impl YearRange {
     }
 }
 
+const YEARS_PER_DECADE: u16 = 10;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Decade {
+    first_year: u16,
+}
+
+impl Decade {
+    #[must_use]
+    pub const fn containing(year: u16) -> Self {
+        Self {
+            first_year: year - year % YEARS_PER_DECADE,
+        }
+    }
+
+    #[must_use]
+    pub const fn years(self) -> YearRange {
+        YearRange::new(
+            self.first_year,
+            self.first_year.saturating_add(YEARS_PER_DECADE - 1),
+        )
+    }
+}
+
+impl fmt::Display for Decade {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}s", self.first_year)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::YearRange;
+    use super::{Decade, YearRange};
+
+    #[test]
+    fn a_decade_spans_its_ten_years() {
+        let years = Decade::containing(1974).years();
+
+        assert_eq!((years.from(), years.to()), (1970, 1979));
+    }
+
+    #[test]
+    fn years_of_the_same_decade_share_it() {
+        assert_eq!(Decade::containing(1970), Decade::containing(1979));
+        assert_ne!(Decade::containing(1969), Decade::containing(1970));
+    }
+
+    #[test]
+    fn a_decade_reads_as_its_first_year_in_plural() {
+        assert_eq!(Decade::containing(2004).to_string(), "2000s");
+    }
 
     #[test]
     fn keeps_an_ascending_range_unchanged() {
