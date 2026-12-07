@@ -23,6 +23,8 @@
           "album": "Mezzanine",
           "artist": "Massive Attack",
           "duration": 382,
+          "suffix": "flac",
+          "bitRate": 1011,
           "path": "Massive Attack/Mezzanine/01 Angel.flac",
           "playCount": 0,
           "albumId": "album-10",

@@ -1,6 +1,9 @@
 use std::time::Duration;
 
-use loom_domain::{Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Track, TrackId};
+use loom_domain::{
+    Album, AlbumDetail, AlbumId, ArtistId, BitDepth, Bitrate, ChannelCount, CoverArtId, Hertz,
+    Track, TrackFormat, TrackId,
+};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
@@ -40,6 +43,31 @@ pub(crate) struct SongPayload {
     user_rating: Option<u8>,
     #[serde(default)]
     replay_gain: Option<ReplayGainPayload>,
+    suffix: Option<String>,
+    bit_rate: Option<u32>,
+    bit_depth: Option<u32>,
+    sampling_rate: Option<u32>,
+    channel_count: Option<u32>,
+}
+
+impl SongPayload {
+    fn format(&self) -> TrackFormat {
+        TrackFormat {
+            suffix: self.suffix.clone().filter(|suffix| !suffix.is_empty()),
+            bit_rate: self.bit_rate.and_then(|kbps| Bitrate::try_from(kbps).ok()),
+            bit_depth: known(self.bit_depth, BitDepth::try_from),
+            sample_rate: self
+                .sampling_rate
+                .and_then(|hertz| Hertz::try_from(hertz).ok()),
+            channels: known(self.channel_count, ChannelCount::try_from),
+        }
+    }
+}
+
+fn known<T, E>(value: Option<u32>, parse: impl FnOnce(u8) -> Result<T, E>) -> Option<T> {
+    value
+        .and_then(|value| u8::try_from(value).ok())
+        .and_then(|value| parse(value).ok())
 }
 
 impl AlbumDetailPayload {
@@ -59,6 +87,7 @@ impl TryFrom<SongPayload> for Track {
     type Error = SubsonicError;
 
     fn try_from(payload: SongPayload) -> Result<Self, Self::Error> {
+        let format = payload.format();
         Ok(Self {
             id: TrackId::try_from(payload.id)?,
             title: payload.title,
@@ -75,6 +104,7 @@ impl TryFrom<SongPayload> for Track {
             rating: rating(payload.user_rating),
             favorite: favorite(payload.starred.as_ref()),
             replay_gain: payload.replay_gain.unwrap_or_default().into(),
+            format,
         })
     }
 }
@@ -86,8 +116,8 @@ mod tests {
     use std::error::Error;
 
     use loom_domain::{
-        Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Decibels, Favorite, Peak, Rating,
-        ReplayGain, Track, TrackId,
+        Album, AlbumDetail, AlbumId, ArtistId, BitDepth, Bitrate, ChannelCount, CoverArtId,
+        Decibels, Favorite, Hertz, Peak, Rating, ReplayGain, Track, TrackFormat, TrackId,
     };
 
     use super::AlbumDetailPayload;
@@ -98,6 +128,8 @@ mod tests {
     const OUT_OF_RANGE_RATING: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"One","song":[{"id":"tr-1","title":"Loud","userRating":9}]}}}"#;
 
     const INVALID_PEAK: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"One","song":[{"id":"tr-1","title":"Loud","replayGain":{"albumGain":-3.5,"trackPeak":-1}}]}}}"#;
+
+    const ZERO_FORMAT: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"One","song":[{"id":"tr-1","title":"Loud","suffix":"mp3","bitRate":0,"bitDepth":0,"samplingRate":0,"channelCount":0}]}}}"#;
 
     fn parse(fixture: &str) -> Result<AlbumDetail, SubsonicError> {
         parse_response::<AlbumDetailPayload>(fixture)?.into_detail()
@@ -147,6 +179,13 @@ mod tests {
                         track_peak: Some(Peak::try_from(0.988)?),
                         album_peak: Some(Peak::try_from(1.0)?),
                     },
+                    format: TrackFormat {
+                        suffix: Some("flac".to_owned()),
+                        bit_rate: Some(Bitrate::try_from(900)?),
+                        bit_depth: Some(BitDepth::try_from(24)?),
+                        sample_rate: Some(Hertz::try_from(96_000)?),
+                        channels: Some(ChannelCount::try_from(2)?),
+                    },
                 },
                 Track {
                     id: TrackId::try_from("tr-a-case-of-you")?,
@@ -164,6 +203,11 @@ mod tests {
                     rating: Rating::Unrated,
                     favorite: Favorite::Unstarred,
                     replay_gain: ReplayGain::default(),
+                    format: TrackFormat {
+                        suffix: Some("flac".to_owned()),
+                        bit_rate: Some(Bitrate::try_from(915)?),
+                        ..TrackFormat::default()
+                    },
                 },
             ]
         );
@@ -192,6 +236,15 @@ mod tests {
             Some(AlbumId::try_from("album-10")?)
         );
         assert_eq!(detail.tracks[0].duration, Some(Duration::from_secs(382)));
+        assert_eq!(
+            detail.tracks[0].format,
+            TrackFormat {
+                suffix: Some("flac".to_owned()),
+                bit_rate: Bitrate::try_from(1011).ok(),
+                ..TrackFormat::default()
+            }
+        );
+        assert_eq!(detail.tracks[1].format, TrackFormat::default());
 
         Ok(())
     }
@@ -202,6 +255,18 @@ mod tests {
 
         assert_eq!(replay_gain.album_gain, Some(Decibels::try_from(-3.5)?));
         assert_eq!(replay_gain.track_peak, None);
+
+        Ok(())
+    }
+
+    #[test]
+    fn reads_a_zero_sample_rate_or_bit_depth_as_unknown() -> Result<(), Box<dyn Error>> {
+        let format = parse(ZERO_FORMAT)?.tracks.remove(0).format;
+
+        assert_eq!(format.sample_rate, None);
+        assert_eq!(format.bit_depth, None);
+        assert_eq!(format.bit_rate, None);
+        assert_eq!(format.suffix.as_deref(), Some("mp3"));
 
         Ok(())
     }

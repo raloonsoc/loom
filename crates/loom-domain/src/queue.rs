@@ -202,6 +202,7 @@ pub(crate) mod tests {
     use crate::library::Favorite;
     use crate::rating::Rating;
     use crate::replay_gain::ReplayGain;
+    use crate::track_format::TrackFormat;
 
     pub(crate) const SEED: ShuffleSeed = ShuffleSeed(42);
     const TRACK_COUNT: usize = 10;
@@ -223,6 +224,7 @@ pub(crate) mod tests {
             rating: Rating::Unrated,
             favorite: Favorite::Unstarred,
             replay_gain: ReplayGain::default(),
+            format: TrackFormat::default(),
         })
     }
 

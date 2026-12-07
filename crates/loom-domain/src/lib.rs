@@ -18,6 +18,7 @@ mod server;
 mod server_url;
 mod settings;
 mod stream_quality;
+mod track_format;
 mod volume;
 mod year_range;
 
@@ -51,5 +52,6 @@ pub use settings::{
     UnknownSetting, WindowMaterial,
 };
 pub use stream_quality::{Bitrate, InvalidBitrate, StreamFormat, StreamQuality};
+pub use track_format::{BitDepth, ChannelCount, Hertz, InvalidTrackFormat, TrackFormat};
 pub use volume::{Volume, VolumeError};
 pub use year_range::{Decade, YearRange};
