@@ -142,12 +142,17 @@ impl AppShell {
         else {
             return;
         };
-        let (library, covers, menu) = (
+        let (library, covers, menu, mix) = (
             Arc::clone(&browser.library),
             browser.covers.clone(),
             browser.action_menu.clone(),
+            browser.mix.clone(),
         );
-        let page = cx.new(|cx| ArtistPage::new(id, library, covers, cx).with_menu(menu));
+        let page = cx.new(|cx| {
+            ArtistPage::new(id, library, covers, cx)
+                .with_menu(menu)
+                .with_mix(mix)
+        });
         let subscriptions = [
             cx.observe(&page, |_, _, cx| cx.notify()),
             cx.subscribe_in(&page, window, |shell, _, OpenAlbum(id), window, cx| {

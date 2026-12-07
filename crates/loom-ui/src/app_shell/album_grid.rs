@@ -23,6 +23,8 @@ use sort::SortMenu;
 use super::action_menu::{ActionMenu, MenuTarget};
 use super::album_filter::AlbumFilter;
 use super::cover_cache::CoverCache;
+use super::header_button::render_header_button;
+use super::instant_mix::{InstantMix, MixSeed};
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use super::playing_mark::render_playing_mark;
 use super::sidebar::SIDEBAR_WIDTH;
@@ -35,6 +37,9 @@ const TITLE: &str = "Albums";
 const LOADING_LABEL: &str = "Loading albums…";
 const FAILED_LABEL: &str = "Couldn't load the albums from the server.";
 const ALBUM_COUNT_SUFFIX: &str = "albums";
+pub(super) const SHUFFLE_LIBRARY_ID: &str = "shuffle-library";
+const SHUFFLE_LIBRARY_LABEL: &str = "Shuffle library";
+const HEADER_ACTIONS_GAP: f32 = 8.0;
 
 const CARD_ID_PREFIX: &str = "album-card";
 const PAGE_PADDING: f32 = 40.0;
@@ -96,6 +101,7 @@ pub(super) struct AlbumGrid {
     pub(super) scroll: UniformListScrollHandle,
     player: Option<Entity<PlayerBar>>,
     menu: Entity<ActionMenu>,
+    mix: Option<Entity<InstantMix>>,
     now_playing: Option<NowPlaying>,
     sort: AlbumSort,
     filter: Option<AlbumFilter>,
@@ -170,6 +176,7 @@ impl AlbumGrid {
             scroll: UniformListScrollHandle::new(),
             player,
             menu,
+            mix: None,
             now_playing: None,
             sort,
             filter,
@@ -181,6 +188,12 @@ impl AlbumGrid {
             _covers_changed: covers_changed,
             _now_playing_changed: now_playing_changed,
         }
+    }
+
+    #[must_use]
+    pub(super) fn with_mix(mut self, mix: Entity<InstantMix>) -> Self {
+        self.mix = Some(mix);
+        self
     }
 
     #[cfg(test)]
@@ -492,8 +505,28 @@ impl AlbumGrid {
                     ),
             )
             .when(self.filter.is_none(), |header| {
-                header.child(self.render_sort_button(cx))
+                header.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(HEADER_ACTIONS_GAP))
+                        .children(self.render_shuffle_button(cx))
+                        .child(self.render_sort_button(cx)),
+                )
             })
+    }
+}
+
+impl AlbumGrid {
+    fn render_shuffle_button(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let mix = self.mix.clone()?;
+        Some(render_header_button(
+            SHUFFLE_LIBRARY_ID,
+            IconName::Shuffle,
+            SHUFFLE_LIBRARY_LABEL,
+            move |_, _, cx| mix.update(cx, |mix, cx| mix.start(MixSeed::Library, cx)),
+            cx,
+        ))
     }
 }
 

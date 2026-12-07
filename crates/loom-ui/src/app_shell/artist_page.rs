@@ -12,6 +12,8 @@ use super::action_menu::ActionMenu;
 use super::album_grid::OpenAlbum;
 use super::album_tile::{AlbumSubtitle, TileShape, render_album_tiles, render_cover};
 use super::cover_cache::CoverCache;
+use super::header_button::render_header_button;
+use super::instant_mix::{InstantMix, MixSeed};
 use crate::assets::IconName;
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
@@ -22,6 +24,9 @@ const LOADING_LABEL: &str = "Loading artist…";
 const FAILED_LABEL: &str = "Couldn't load this artist from the server.";
 const ALBUM_SINGULAR: &str = "album";
 const ALBUM_PLURAL: &str = "albums";
+pub(super) const START_MIX_ID: &str = "artist-start-mix";
+const START_MIX_LABEL: &str = "Start mix";
+const ACTIONS_TOP: f32 = 12.0;
 
 const PAGE_PADDING: f32 = 40.0;
 const PAGE_BOTTOM_PADDING: f32 = 120.0;
@@ -44,6 +49,7 @@ pub(super) struct ArtistPage {
     state: ArtistState,
     covers: Entity<CoverCache>,
     menu: Option<Entity<ActionMenu>>,
+    mix: Option<Entity<InstantMix>>,
     loading: Task<()>,
     _covers_changed: Subscription,
 }
@@ -66,6 +72,7 @@ impl ArtistPage {
             state: ArtistState::Loading,
             covers,
             menu: None,
+            mix: None,
             loading,
             _covers_changed: covers_changed,
         }
@@ -75,6 +82,26 @@ impl ArtistPage {
     pub(super) fn with_menu(mut self, menu: Entity<ActionMenu>) -> Self {
         self.menu = Some(menu);
         self
+    }
+
+    #[must_use]
+    pub(super) fn with_mix(mut self, mix: Entity<InstantMix>) -> Self {
+        self.mix = Some(mix);
+        self
+    }
+
+    fn render_mix_button(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let (mix, artist) = (self.mix.clone()?, self.id.clone());
+        Some(div().pt(px(ACTIONS_TOP)).child(render_header_button(
+            START_MIX_ID,
+            IconName::Shuffle,
+            START_MIX_LABEL,
+            move |_, _, cx| {
+                let seed = MixSeed::Artist(artist.clone());
+                mix.update(cx, |mix, cx| mix.start(seed, cx));
+            },
+            cx,
+        )))
     }
 
     fn load(id: ArtistId, library: Arc<dyn MusicLibrary>, cx: &mut Context<Self>) -> Task<()> {
@@ -180,7 +207,8 @@ impl ArtistPage {
                                     .text_size(px(SUMMARY_SIZE))
                                     .text_color(palette(cx).muted_text)
                                     .child(format!("{count} {noun}")),
-                            ),
+                            )
+                            .children(self.render_mix_button(cx)),
                     ),
             )
             .child(tiles)

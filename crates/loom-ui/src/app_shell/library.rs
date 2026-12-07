@@ -18,6 +18,7 @@ use super::browse_list::BrowseList;
 use super::cover_cache::CoverCache;
 use super::favorite_sync::FavoriteSync;
 use super::favorites::FavoritesView;
+use super::instant_mix::{InstantMix, MixUnavailable};
 use super::media_bridge::MediaBridge;
 use super::player_bar::{
     MediaChanged, ModesChanged, PlayerBar, PlayerPreferences, PlayerServices, Sheet, SheetChanged,
@@ -60,7 +61,9 @@ pub(super) struct Browser {
     pub(super) playlist: Option<(Entity<PlaylistPage>, Subscription)>,
     pub(super) favorite_sync: Entity<FavoriteSync>,
     pub(super) action_menu: Entity<ActionMenu>,
+    pub(super) mix: Entity<InstantMix>,
     _menu_requests: Subscription,
+    _mix_unavailable: Subscription,
     _album_events: [Subscription; 2],
     _browse_events: [Subscription; 2],
     _search_events: [Subscription; 3],
@@ -138,6 +141,10 @@ impl LibraryContent {
         let player_events = Self::player_events(player_bar.as_ref(), media, window, cx);
         let (playlists, shelf, playlist_events) = Self::playlists(&library, &covers, window, cx);
         let favorite_sync = cx.new(|_| FavoriteSync::new(Arc::clone(&library)));
+        let mix = cx.new(|_| InstantMix::new(Arc::clone(&library), player_bar.clone()));
+        let mix_unavailable = cx.subscribe(&mix, |shell, _, MixUnavailable(message), cx| {
+            shell.show_notice(*message, cx);
+        });
         let (action_menu, menu_requests) = Self::action_menu(
             MenuServices {
                 library: Arc::clone(&library),
@@ -145,6 +152,7 @@ impl LibraryContent {
                 favorites: favorite_sync.clone(),
                 player: player_bar.clone(),
                 covers: covers.clone(),
+                mix: mix.clone(),
             },
             window,
             cx,
@@ -153,7 +161,7 @@ impl LibraryContent {
             &library,
             &covers,
             player_bar.as_ref(),
-            &action_menu,
+            (&action_menu, &mix),
             settings,
             window,
             cx,
@@ -194,7 +202,9 @@ impl LibraryContent {
             playlist: None,
             favorite_sync,
             action_menu,
+            mix,
             _menu_requests: menu_requests,
+            _mix_unavailable: mix_unavailable,
             _album_events: album_events,
             _browse_events: browse_events,
             _search_events: search_events,
@@ -209,7 +219,7 @@ impl LibraryContent {
         library: &Arc<dyn MusicLibrary>,
         covers: &Entity<CoverCache>,
         player_bar: Option<&Entity<PlayerBar>>,
-        menu: &Entity<ActionMenu>,
+        (menu, mix): (&Entity<ActionMenu>, &Entity<InstantMix>),
         settings: Settings,
         window: &mut Window,
         cx: &mut Context<AppShell>,
@@ -223,6 +233,7 @@ impl LibraryContent {
                 settings,
                 cx,
             )
+            .with_mix(mix.clone())
         });
         let events = [
             cx.subscribe_in(&grid, window, |shell, _, OpenAlbum(id), window, cx| {

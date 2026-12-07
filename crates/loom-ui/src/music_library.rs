@@ -6,7 +6,8 @@ use loom_domain::{
     TrackId,
 };
 use loom_subsonic::{
-    AlbumListType, Page, PlaylistChanges, SearchPages, StarTarget, SubsonicClient, SubsonicError,
+    AlbumListType, Page, PlaylistChanges, RandomSongFilter, SearchPages, SongCount, StarTarget,
+    SubsonicClient, SubsonicError,
 };
 
 pub trait MusicLibrary: Send + Sync {
@@ -29,6 +30,30 @@ pub trait MusicLibrary: Send + Sync {
     ///
     /// Returns [`SubsonicError`] when the artist cannot be fetched.
     fn artist(&self, id: &ArtistId) -> Result<ArtistDetail, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the similar songs cannot be fetched.
+    fn similar_songs(&self, track: &TrackId, count: SongCount)
+    -> Result<Vec<Track>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the similar songs cannot be fetched.
+    fn artist_similar_songs(
+        &self,
+        artist: &ArtistId,
+        count: SongCount,
+    ) -> Result<Vec<Track>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the random songs cannot be fetched.
+    fn random_songs(
+        &self,
+        filter: &RandomSongFilter,
+        count: SongCount,
+    ) -> Result<Vec<Track>, SubsonicError>;
 
     /// # Errors
     ///
@@ -132,6 +157,30 @@ impl MusicLibrary for SubsonicClient {
 
     fn artist(&self, id: &ArtistId) -> Result<ArtistDetail, SubsonicError> {
         SubsonicClient::artist(self, id)
+    }
+
+    fn similar_songs(
+        &self,
+        track: &TrackId,
+        count: SongCount,
+    ) -> Result<Vec<Track>, SubsonicError> {
+        SubsonicClient::similar_songs(self, track, count)
+    }
+
+    fn artist_similar_songs(
+        &self,
+        artist: &ArtistId,
+        count: SongCount,
+    ) -> Result<Vec<Track>, SubsonicError> {
+        SubsonicClient::artist_similar_songs(self, artist, count)
+    }
+
+    fn random_songs(
+        &self,
+        filter: &RandomSongFilter,
+        count: SongCount,
+    ) -> Result<Vec<Track>, SubsonicError> {
+        SubsonicClient::random_songs(self, filter, count)
     }
 
     fn search(

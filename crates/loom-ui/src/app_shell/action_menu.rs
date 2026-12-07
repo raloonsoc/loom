@@ -13,6 +13,7 @@ use loom_subsonic::StarTarget;
 
 use super::cover_cache::CoverCache;
 use super::favorite_sync::{FavoriteChanged, FavoriteSync};
+use super::instant_mix::{InstantMix, MixSeed};
 use super::player_bar::PlayerBar;
 use super::playlists::{Playlists, TrackSource};
 use crate::music_library::MusicLibrary;
@@ -112,6 +113,7 @@ pub(super) struct ActionMenu {
     favorites: Entity<FavoriteSync>,
     player: Option<Entity<PlayerBar>>,
     covers: Entity<CoverCache>,
+    mix: Entity<InstantMix>,
     focus_handle: FocusHandle,
     open: Option<OpenMenu>,
     known_favorites: HashMap<StarTarget, Favorite>,
@@ -127,6 +129,7 @@ pub(super) struct MenuServices {
     pub(super) favorites: Entity<FavoriteSync>,
     pub(super) player: Option<Entity<PlayerBar>>,
     pub(super) covers: Entity<CoverCache>,
+    pub(super) mix: Entity<InstantMix>,
 }
 
 impl ActionMenu {
@@ -137,6 +140,7 @@ impl ActionMenu {
             favorites,
             player,
             covers,
+            mix,
         } = services;
         let subscriptions = [
             cx.observe(&covers, |_, _, cx| cx.notify()),
@@ -153,6 +157,7 @@ impl ActionMenu {
             favorites,
             player,
             covers,
+            mix,
             focus_handle: cx.focus_handle(),
             open: None,
             known_favorites: HashMap::new(),
@@ -320,6 +325,12 @@ impl ActionMenu {
             MenuCommand::GoToArtist => {
                 if let Some(artist) = target.artist() {
                     cx.emit(MenuRequest::OpenArtist(artist.clone()));
+                }
+            }
+            MenuCommand::StartMix => {
+                if let MenuTarget::Track { track, .. } = target {
+                    self.mix
+                        .update(cx, |mix, cx| mix.start(MixSeed::Track(Box::new(track)), cx));
                 }
             }
             MenuCommand::RemoveFromPlaylist => {

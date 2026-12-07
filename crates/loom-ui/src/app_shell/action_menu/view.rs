@@ -14,7 +14,7 @@ use crate::assets::IconName;
 use crate::keymap::{
     ACTION_MENU_CONTEXT, MenuAddToPlaylist, MenuAddToQueue, MenuBack, MenuConfirm, MenuDown,
     MenuFavorite, MenuGoToAlbum, MenuGoToArtist, MenuKey, MenuPlay, MenuPlayNext, MenuRemove,
-    MenuUp,
+    MenuStartMix, MenuUp,
 };
 use crate::theme::palette;
 
@@ -145,6 +145,9 @@ impl ActionMenu {
             }))
             .on_action(cx.listener(|menu, _: &MenuGoToArtist, window, cx| {
                 menu.run(MenuCommand::GoToArtist, window, cx);
+            }))
+            .on_action(cx.listener(|menu, _: &MenuStartMix, window, cx| {
+                menu.run(MenuCommand::StartMix, window, cx);
             }))
             .on_action(cx.listener(|menu, _: &MenuRemove, window, cx| {
                 menu.run(MenuCommand::RemoveFromPlaylist, window, cx);
