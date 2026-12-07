@@ -20,7 +20,7 @@ use super::browse_list::BrowseList;
 use super::cover_cache::CoverCache;
 use super::custom_covers::{CoverRejected, CustomCovers};
 use super::favorites::FavoritesView;
-use super::home::HomePage;
+use super::home::{HomePage, HomeServices};
 use super::instant_mix::{InstantMix, MixUnavailable};
 use super::media_bridge::MediaBridge;
 use super::player_bar::{
@@ -35,6 +35,7 @@ use super::sidebar::LibraryView;
 use super::{AppShell, Page, Screen};
 use crate::music_library::MusicLibrary;
 use crate::playback::Playback;
+use crate::playlist_covers::PlaylistCovers;
 use crate::scrobble_backlog::ScrobbleBacklog;
 use crate::server_connector::{ConnectError, ServerConnector, Session};
 use crate::theme::palette;
@@ -149,18 +150,11 @@ impl LibraryContent {
         });
         let (covers, player_bar) = Self::player(&library, playback, backlog, settings, window, cx);
         let player_events = Self::player_events(player_bar.as_ref(), media, window, cx);
-        let custom_covers = cx.new(|_| CustomCovers::new(playlist_covers));
-        let cover_rejected =
-            cx.subscribe(&custom_covers, |shell, _, CoverRejected(message), cx| {
-                shell.show_notice(*message, cx);
-            });
+        let (custom_covers, cover_rejected) = Self::custom_covers(playlist_covers, cx);
         let (playlists, shelf, playlist_events) =
             Self::playlists(&library, (&covers, &custom_covers), window, cx);
         let annotations = cx.new(|_| AnnotationSync::new(Arc::clone(&library)));
-        let mix = cx.new(|_| InstantMix::new(Arc::clone(&library), player_bar.clone()));
-        let mix_unavailable = cx.subscribe(&mix, |shell, _, MixUnavailable(message), cx| {
-            shell.show_notice(*message, cx);
-        });
+        let (mix, mix_unavailable) = Self::instant_mix(&library, player_bar.as_ref(), cx);
         let (action_menu, menu_requests) = Self::action_menu(
             MenuServices {
                 library: Arc::clone(&library),
@@ -193,7 +187,13 @@ impl LibraryContent {
             window,
             cx,
         );
-        let (home, home_events) = Self::home(&library, &covers, &action_menu, window, cx);
+        let (home, home_events) = Self::home(
+            (&library, &covers, &action_menu),
+            player_bar.as_ref(),
+            &server,
+            window,
+            cx,
+        );
         let (search, search_events) = Self::search(
             &library,
             &covers,
@@ -272,6 +272,29 @@ impl LibraryContent {
             }),
         ];
         (grid, events)
+    }
+
+    fn custom_covers(
+        playlist_covers: Arc<dyn PlaylistCovers>,
+        cx: &mut Context<AppShell>,
+    ) -> (Entity<CustomCovers>, Subscription) {
+        let custom_covers = cx.new(|_| CustomCovers::new(playlist_covers));
+        let rejected = cx.subscribe(&custom_covers, |shell, _, CoverRejected(message), cx| {
+            shell.show_notice(*message, cx);
+        });
+        (custom_covers, rejected)
+    }
+
+    fn instant_mix(
+        library: &Arc<dyn MusicLibrary>,
+        player_bar: Option<&Entity<PlayerBar>>,
+        cx: &mut Context<AppShell>,
+    ) -> (Entity<InstantMix>, Subscription) {
+        let mix = cx.new(|_| InstantMix::new(Arc::clone(library), player_bar.cloned()));
+        let unavailable = cx.subscribe(&mix, |shell, _, MixUnavailable(message), cx| {
+            shell.show_notice(*message, cx);
+        });
+        (mix, unavailable)
     }
 
     fn artist_grid(
@@ -427,14 +450,24 @@ impl LibraryContent {
     }
 
     fn home(
-        library: &Arc<dyn MusicLibrary>,
-        covers: &Entity<CoverCache>,
-        menu: &Entity<ActionMenu>,
+        (library, covers, menu): (
+            &Arc<dyn MusicLibrary>,
+            &Entity<CoverCache>,
+            &Entity<ActionMenu>,
+        ),
+        player: Option<&Entity<PlayerBar>>,
+        server: &Server,
         window: &Window,
         cx: &mut Context<AppShell>,
     ) -> (Entity<HomePage>, [Subscription; 2]) {
-        let home =
-            cx.new(|cx| HomePage::new(Arc::clone(library), covers.clone(), menu.clone(), cx));
+        let services = HomeServices {
+            library: Arc::clone(library),
+            covers: covers.clone(),
+            menu: menu.clone(),
+            player: player.cloned(),
+            server: server.id.clone(),
+        };
+        let home = cx.new(|cx| HomePage::new(services, cx));
         let events = [
             cx.subscribe_in(&home, window, |shell, _, OpenAlbum(id), window, cx| {
                 shell.open_album(id.clone(), window, cx);
