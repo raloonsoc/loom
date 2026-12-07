@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, AppContext, Context, Div, Entity, FontWeight, IntoElement, ParentElement,
-    SharedString, Styled, Subscription, Task, Window, div, px,
+    AnyElement, AnyView, App, AppContext, Context, Div, ElementId, Entity, FontWeight, IntoElement,
+    ParentElement, SharedString, Styled, Subscription, Task, Window, div, px,
 };
 use loom_domain::{MediaControlRequest, Server, Settings};
 
@@ -46,6 +46,9 @@ use crate::theme::palette;
 type Wired<T, const N: usize> = (Entity<T>, [Subscription; N]);
 
 const CONNECTING_LABEL: &str = "Connecting to";
+const EMPTY_PAGE: &str = "page-empty";
+const CONNECTING_PAGE: &str = "page-connecting";
+const FAILED_PAGE: &str = "page-failed";
 
 const PAGE_PADDING: f32 = 40.0;
 const SECTION_GAP: f32 = 8.0;
@@ -90,16 +93,28 @@ pub(super) struct Browser {
 }
 
 impl Browser {
-    fn detail(&self) -> Option<AnyElement> {
+    fn shown_view(&self, view: LibraryView) -> Option<AnyView> {
         if let Some((page, _)) = &self.album {
-            return Some(page.clone().into_any_element());
+            return Some(page.clone().into());
         }
         if let Some((page, _)) = &self.artist {
-            return Some(page.clone().into_any_element());
+            return Some(page.clone().into());
         }
-        self.filtered
-            .as_ref()
-            .map(|(grid, _)| grid.clone().into_any_element())
+        if let Some((grid, _)) = &self.filtered {
+            return Some(grid.clone().into());
+        }
+        Some(match view {
+            LibraryView::Home => self.home.clone().into(),
+            LibraryView::Albums => self.grid.clone().into(),
+            LibraryView::Artists => self.artists.clone().into(),
+            LibraryView::Genres => self.genres.clone().into(),
+            LibraryView::Years => self.decades.clone().into(),
+            LibraryView::Favorites => self.favorites.clone().into(),
+            LibraryView::Folders => self.extras.folder_view.clone().into(),
+            LibraryView::Radio => self.extras.radio.clone().into(),
+            LibraryView::Podcasts => self.extras.podcasts.clone().into(),
+            LibraryView::Playlists => self.playlist.as_ref()?.0.clone().into(),
+        })
     }
 
     pub(super) fn sheet(&self, cx: &App) -> Sheet {
@@ -607,10 +622,14 @@ impl AppShell {
         content: &LibraryContent,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        let main = match page {
+        let (key, main) = match page {
             Page::Library(view) => Self::render_library_view(server, view, content, cx),
-            Page::Settings(section) => self.render_settings(section, server, content, cx),
+            Page::Settings(section) => (
+                ElementId::Name(section.label().into()),
+                self.render_settings(section, server, content, cx),
+            ),
         };
+        let main = Self::render_page_transition(key, main, cx);
 
         let (player_bar, sheet) = match content {
             LibraryContent::Ready(browser) => (browser.player_bar.clone(), browser.sheet(cx)),
@@ -653,67 +672,25 @@ impl AppShell {
         view: LibraryView,
         content: &LibraryContent,
         cx: &Context<Self>,
-    ) -> AnyElement {
-        if let LibraryContent::Ready(browser) = content
-            && let Some(detail) = browser.detail()
-        {
-            return detail;
-        }
-        match (view, content) {
-            (LibraryView::Home, LibraryContent::Ready(browser)) => {
-                browser.home.clone().into_any_element()
-            }
-            (LibraryView::Albums, LibraryContent::Ready(browser)) => {
-                browser.grid.clone().into_any_element()
-            }
-            (LibraryView::Artists, LibraryContent::Ready(browser)) => {
-                browser.artists.clone().into_any_element()
-            }
-            (LibraryView::Genres, LibraryContent::Ready(browser)) => {
-                browser.genres.clone().into_any_element()
-            }
-            (LibraryView::Years, LibraryContent::Ready(browser)) => {
-                browser.decades.clone().into_any_element()
-            }
-            (LibraryView::Favorites, LibraryContent::Ready(browser)) => {
-                browser.favorites.clone().into_any_element()
-            }
-            (LibraryView::Folders, LibraryContent::Ready(browser)) => {
-                browser.extras.folder_view.clone().into_any_element()
-            }
-            (LibraryView::Radio, LibraryContent::Ready(browser)) => {
-                browser.extras.radio.clone().into_any_element()
-            }
-            (LibraryView::Podcasts, LibraryContent::Ready(browser)) => {
-                browser.extras.podcasts.clone().into_any_element()
-            }
-            (LibraryView::Playlists, LibraryContent::Ready(browser)) => {
-                browser.playlist.as_ref().map_or_else(
-                    || div().into_any_element(),
-                    |(page, _)| page.clone().into_any_element(),
-                )
-            }
-            (
-                LibraryView::Home
-                | LibraryView::Albums
-                | LibraryView::Artists
-                | LibraryView::Genres
-                | LibraryView::Years
-                | LibraryView::Favorites
-                | LibraryView::Folders
-                | LibraryView::Radio
-                | LibraryView::Podcasts
-                | LibraryView::Playlists,
-                LibraryContent::Connecting,
-            ) => Self::render_placeholder(
-                view,
-                format!("{CONNECTING_LABEL} {}…", server.url.as_str()).into(),
-                false,
-                cx,
+    ) -> (ElementId, AnyElement) {
+        match content {
+            LibraryContent::Ready(browser) => browser.shown_view(view).map_or_else(
+                || (ElementId::Name(EMPTY_PAGE.into()), div().into_any_element()),
+                |shown| (ElementId::View(shown.entity_id()), shown.into_any_element()),
             ),
-            (_, LibraryContent::Failed(error)) => {
-                Self::render_placeholder(view, error.to_string().into(), true, cx)
-            }
+            LibraryContent::Connecting => (
+                ElementId::Name(CONNECTING_PAGE.into()),
+                Self::render_placeholder(
+                    view,
+                    format!("{CONNECTING_LABEL} {}…", server.url.as_str()).into(),
+                    false,
+                    cx,
+                ),
+            ),
+            LibraryContent::Failed(error) => (
+                ElementId::Name(FAILED_PAGE.into()),
+                Self::render_placeholder(view, error.to_string().into(), true, cx),
+            ),
         }
     }
 

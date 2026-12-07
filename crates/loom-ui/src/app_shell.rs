@@ -31,6 +31,7 @@ mod navigation;
 mod notice;
 mod output_device;
 mod page_section;
+mod page_transition;
 mod playback_keys;
 mod player_bar;
 mod playing_mark;
