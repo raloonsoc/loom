@@ -10,15 +10,11 @@ const PRESS_SHADE: f32 = 0.1;
 
 const PANE: f32 = 0.28;
 const BLURRED_SHELL: f32 = 0.85;
-const MICA_DARK_SHELL: f32 = 0.0;
-const MICA_LIGHT_SHELL: f32 = 0.8;
 const GLASS_DARK_SHELL: f32 = 0.65;
 const GLASS_LIGHT_SHELL: f32 = 0.8;
 
 const LIGHT_BLURRED: Palette = LIGHT.translucent(BLURRED_SHELL, PANE);
 const DARK_BLURRED: Palette = DARK.translucent(BLURRED_SHELL, PANE);
-const LIGHT_MICA: Palette = LIGHT.translucent(MICA_LIGHT_SHELL, PANE);
-const DARK_MICA: Palette = DARK.translucent(MICA_DARK_SHELL, PANE);
 const LIGHT_GLASS: Palette = LIGHT.translucent(GLASS_LIGHT_SHELL, PANE);
 const DARK_GLASS: Palette = DARK.translucent(GLASS_DARK_SHELL, PANE);
 
@@ -112,8 +108,6 @@ const fn material_palette(material: WindowMaterial, appearance: Appearance) -> &
         (WindowMaterial::Opaque, Appearance::Dark) => &DARK,
         (WindowMaterial::Blurred, Appearance::Light) => &LIGHT_BLURRED,
         (WindowMaterial::Blurred, Appearance::Dark) => &DARK_BLURRED,
-        (WindowMaterial::Mica, Appearance::Light) => &LIGHT_MICA,
-        (WindowMaterial::Mica, Appearance::Dark) => &DARK_MICA,
         (WindowMaterial::Glass, Appearance::Light) => &LIGHT_GLASS,
         (WindowMaterial::Glass, Appearance::Dark) => &DARK_GLASS,
     }

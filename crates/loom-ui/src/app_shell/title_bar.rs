@@ -19,7 +19,7 @@ use super::{AppShell, Page, Screen};
 use crate::assets::{IconName, LOGO_PATH};
 use crate::theme::palette;
 use crate::window_material::window_background;
-use loom_domain::{Settings, Theme};
+use loom_domain::Settings;
 use window_frame::{LEADING_INSET, drag_region, window_controls};
 
 const APP_NAME: &str = "Loom";
@@ -53,10 +53,7 @@ const REFRESH_MARGIN_RIGHT: f32 = 8.0;
 #[must_use]
 pub fn shell_window_options(settings: &Settings) -> WindowOptions {
     WindowOptions {
-        window_background: window_background(
-            settings.window_material,
-            settings.theme == Theme::Dark,
-        ),
+        window_background: window_background(settings.window_material),
         titlebar: Some(TitlebarOptions {
             title: Some(APP_NAME.into()),
             appears_transparent: true,
