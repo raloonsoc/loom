@@ -92,6 +92,10 @@ impl PlayerBar {
     }
 
     pub(super) fn render_sheet(&self, cx: &mut Context<Self>) -> AnyElement {
+        let backdrop = self
+            .backdrop(cx)
+            .map(|(cover, colors)| Self::render_backdrop(&cover, &colors, cx));
+        let over_backdrop = backdrop.is_some();
         let sheet = div()
             .id(SHEET_ID)
             .test_support()
@@ -100,8 +104,9 @@ impl PlayerBar {
             .size_full()
             .flex()
             .bg(palette(cx).sheet_surface)
+            .children(backdrop)
             .child(self.render_playing_column(cx))
-            .child(self.render_side_panel(cx));
+            .child(self.render_side_panel(over_backdrop, cx));
         let closing = self.sheet == Sheet::Closing;
         sheet
             .with_animation(

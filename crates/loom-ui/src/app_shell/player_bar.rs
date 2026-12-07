@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
+mod backdrop;
 mod bookmarks;
 mod format_badge;
 mod lyrics;
