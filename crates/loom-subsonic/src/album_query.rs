@@ -5,7 +5,7 @@ use thiserror::Error;
 
 pub const MAX_PAGE_SIZE: u16 = 500;
 
-const GENRE_PARAM: &str = "genre";
+pub(crate) const GENRE_PARAM: &str = "genre";
 const FROM_YEAR_PARAM: &str = "fromYear";
 const TO_YEAR_PARAM: &str = "toYear";
 
@@ -42,10 +42,7 @@ impl AlbumListType {
     pub(crate) fn filter_parameters(&self) -> Vec<(&'static str, Cow<'_, str>)> {
         match self {
             Self::ByGenre(genre) => vec![(GENRE_PARAM, Cow::Borrowed(genre.as_str()))],
-            Self::ByYear(range) => vec![
-                (FROM_YEAR_PARAM, Cow::Owned(range.from().to_string())),
-                (TO_YEAR_PARAM, Cow::Owned(range.to().to_string())),
-            ],
+            Self::ByYear(range) => year_range_parameters(*range).into(),
             Self::Random
             | Self::Newest
             | Self::Highest
@@ -56,6 +53,13 @@ impl AlbumListType {
             | Self::Starred => Vec::new(),
         }
     }
+}
+
+pub(crate) fn year_range_parameters<'a>(range: YearRange) -> [(&'static str, Cow<'a, str>); 2] {
+    [
+        (FROM_YEAR_PARAM, Cow::Owned(range.from().to_string())),
+        (TO_YEAR_PARAM, Cow::Owned(range.to().to_string())),
+    ]
 }
 
 impl From<AlbumSort> for AlbumListType {

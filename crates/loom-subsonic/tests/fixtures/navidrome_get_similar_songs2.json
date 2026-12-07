@@ -1,0 +1,34 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.53.3",
+    "openSubsonic": true,
+    "similarSongs2": {
+      "song": [
+        {
+          "id": "tr-wake-up",
+          "parent": "al-funeral",
+          "isDir": false,
+          "title": "Wake Up",
+          "album": "Funeral",
+          "artist": "Arcade Fire",
+          "track": 7,
+          "year": 2004,
+          "genre": "Indie Rock",
+          "coverArt": "al-funeral",
+          "size": 7000000,
+          "contentType": "audio/flac",
+          "suffix": "flac",
+          "duration": 335,
+          "bitRate": 900,
+          "discNumber": 1,
+          "albumId": "al-funeral",
+          "artistId": "ar-arcade-fire",
+          "type": "music"
+        }
+      ]
+    }
+  }
+}

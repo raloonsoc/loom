@@ -1,0 +1,55 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.53.3",
+    "openSubsonic": true,
+    "similarSongs": {
+      "song": [
+        {
+          "id": "tr-wake-up",
+          "parent": "al-funeral",
+          "isDir": false,
+          "title": "Wake Up",
+          "album": "Funeral",
+          "artist": "Arcade Fire",
+          "track": 7,
+          "year": 2004,
+          "genre": "Indie Rock",
+          "coverArt": "al-funeral",
+          "size": 7000000,
+          "contentType": "audio/flac",
+          "suffix": "flac",
+          "duration": 335,
+          "bitRate": 900,
+          "discNumber": 1,
+          "albumId": "al-funeral",
+          "artistId": "ar-arcade-fire",
+          "type": "music"
+        },
+        {
+          "id": "tr-a-case-of-you",
+          "parent": "al-blue",
+          "isDir": false,
+          "title": "A Case of You",
+          "album": "Blue",
+          "artist": "Joni Mitchell",
+          "track": 2,
+          "year": 1971,
+          "genre": "Folk",
+          "coverArt": "al-blue",
+          "size": 7000000,
+          "contentType": "audio/flac",
+          "suffix": "flac",
+          "duration": 183,
+          "bitRate": 900,
+          "discNumber": 1,
+          "albumId": "al-blue",
+          "artistId": "ar-joni-mitchell",
+          "type": "music"
+        }
+      ]
+    }
+  }
+}

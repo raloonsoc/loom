@@ -1,5 +1,6 @@
 mod annotation;
 mod browse;
+mod discovery;
 mod lyrics;
 mod media;
 mod play_queue;
