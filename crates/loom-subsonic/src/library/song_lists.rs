@@ -71,8 +71,8 @@ mod tests {
     use std::time::Duration;
 
     use loom_domain::{
-        AlbumId, ArtistId, Bitrate, CoverArtId, Favorite, Rating, ReplayGain, Track, TrackFormat,
-        TrackId,
+        AlbumId, ArtistCredits, ArtistId, Bitrate, CoverArtId, CreditedArtist, Favorite, Rating,
+        ReplayGain, Track, TrackFormat, TrackId,
     };
 
     use super::{
@@ -107,8 +107,12 @@ mod tests {
                 title: "Wake Up".to_owned(),
                 album: Some("Funeral".to_owned()),
                 album_id: Some(AlbumId::try_from("al-funeral")?),
-                artist: Some("Arcade Fire".to_owned()),
-                artist_id: Some(ArtistId::try_from("ar-arcade-fire")?),
+                artists: ArtistCredits::from(CreditedArtist {
+                    id: Some(ArtistId::try_from("ar-arcade-fire")?),
+                    name: "Arcade Fire".to_owned()
+                }),
+                album_artists: ArtistCredits::default(),
+                contributors: Vec::new(),
                 track_number: Some(7),
                 disc_number: Some(1),
                 year: Some(2004),

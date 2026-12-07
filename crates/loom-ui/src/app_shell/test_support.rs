@@ -13,10 +13,11 @@ use std::time::{Duration, SystemTime};
 use loom_audio::{Command, EngineError};
 use loom_cache::{CacheError, CoverArtStore, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, CoverArtId,
-    CredentialKind, Credentials, Favorite, Genre, LibraryItems, Lyrics, NowPlaying, PlaybackEvent,
-    Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility, Rating, ReplayGain, SavedQueue,
-    SearchQuery, Server, ServerId, ServerUrl, Settings, Submission, Track, TrackFormat, TrackId,
+    Album, AlbumDetail, AlbumId, Artist, ArtistCredits, ArtistDetail, ArtistId, ArtistInfo,
+    CoverArtId, CredentialKind, Credentials, CreditedArtist, Favorite, Genre, LibraryItems, Lyrics,
+    NowPlaying, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility, Rating,
+    ReplayGain, SavedQueue, SearchQuery, Server, ServerId, ServerUrl, Settings, Submission, Track,
+    TrackFormat, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -157,8 +158,12 @@ impl FakeLibrary {
             title: format!("Song {number}"),
             album: Some(format!("Album {number}")),
             album_id: Some(AlbumId::try_from(format!("album-{number}"))?),
-            artist: Some(format!("Artist {number}")),
-            artist_id: None,
+            artists: ArtistCredits::from(CreditedArtist {
+                id: None,
+                name: format!("Artist {number}"),
+            }),
+            album_artists: ArtistCredits::default(),
+            contributors: Vec::new(),
             track_number: None,
             disc_number: None,
             year: None,
@@ -269,7 +274,10 @@ impl FakeLibrary {
             .map(|number| {
                 Ok(Track {
                     id: TrackId::try_from(format!("{MIX_TRACK_PREFIX}{number}"))?,
-                    artist: Some(format!("{MIX_ARTIST_PREFIX}{number}")),
+                    artists: ArtistCredits::from(CreditedArtist {
+                        id: None,
+                        name: format!("{MIX_ARTIST_PREFIX}{number}"),
+                    }),
                     ..Self::playlist_track(0, number)?
                 })
             })
@@ -461,8 +469,9 @@ impl FakeLibrary {
                     },
                     album: None,
                     album_id: Some(album.clone()),
-                    artist: None,
-                    artist_id: None,
+                    artists: ArtistCredits::default(),
+                    album_artists: ArtistCredits::default(),
+                    contributors: Vec::new(),
                     track_number: u32::try_from(number + 1).ok(),
                     disc_number: None,
                     year: None,
@@ -486,8 +495,10 @@ impl FakeLibrary {
         Ok(Album {
             id: AlbumId::try_from(format!("album-{index}"))?,
             name: format!("Album {index:05}"),
-            artist: Some(format!("Artist {index}")),
-            artist_id: Some(ArtistId::try_from(format!("{ARTIST_ID_PREFIX}{index}"))?),
+            artists: ArtistCredits::from(CreditedArtist {
+                id: Some(ArtistId::try_from(format!("{ARTIST_ID_PREFIX}{index}"))?),
+                name: format!("Artist {index}"),
+            }),
             year: Some(Self::album_year(index)),
             genre: Some(Self::album_genre(index).to_owned()),
             track_count: None,

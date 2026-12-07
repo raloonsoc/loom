@@ -44,7 +44,8 @@ fn from_mix_artists(tracks: &[Track]) -> bool {
     !tracks.is_empty()
         && tracks.iter().all(|track| {
             track
-                .artist
+                .artists
+                .display
                 .as_deref()
                 .is_some_and(|artist| artist.starts_with(MIX_ARTIST_PREFIX))
         })

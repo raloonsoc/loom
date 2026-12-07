@@ -192,7 +192,7 @@ impl PlayerBar {
                             .truncate()
                             .child(SharedString::from(track.title.clone())),
                     )
-                    .when_some(track.artist.clone(), |info, artist| {
+                    .when_some(track.artists.display.clone(), |info, artist| {
                         info.child(
                             div()
                                 .text_size(px(ARTIST_SIZE))

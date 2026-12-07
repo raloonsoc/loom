@@ -111,7 +111,7 @@ impl MediaBridge {
         } = update;
         self.session.publish(&NowPlaying {
             title: track.title,
-            artist: track.artist,
+            artist: track.artists.display,
             album: track.album,
             duration: track.duration,
             position,

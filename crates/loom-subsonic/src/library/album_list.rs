@@ -1,9 +1,10 @@
 use std::time::Duration;
 
-use loom_domain::{Album, AlbumId, ArtistId, CoverArtId};
+use loom_domain::{Album, AlbumId, CoverArtId};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
+use super::credits::{ClassicArtist, CreditedArtistPayload, artist_credits};
 use super::{favorite, rating};
 use crate::SubsonicError;
 
@@ -26,6 +27,9 @@ pub(crate) struct AlbumHeader {
     name: String,
     artist: Option<String>,
     artist_id: Option<String>,
+    #[serde(default)]
+    artists: Vec<CreditedArtistPayload>,
+    display_artist: Option<String>,
     year: Option<u16>,
     genre: Option<String>,
     song_count: Option<u32>,
@@ -52,8 +56,14 @@ impl TryFrom<AlbumHeader> for Album {
         Ok(Self {
             id: AlbumId::try_from(header.id)?,
             name: header.name,
-            artist: header.artist,
-            artist_id: header.artist_id.map(ArtistId::try_from).transpose()?,
+            artists: artist_credits(
+                header.display_artist,
+                header.artists,
+                ClassicArtist {
+                    name: header.artist,
+                    id: header.artist_id,
+                },
+            )?,
             year: header.year,
             genre: header.genre,
             track_count: header.song_count,
@@ -69,7 +79,9 @@ impl TryFrom<AlbumHeader> for Album {
 mod tests {
     use std::time::Duration;
 
-    use loom_domain::{Album, AlbumId, ArtistId, CoverArtId, Favorite, Rating};
+    use loom_domain::{
+        Album, AlbumId, ArtistCredits, ArtistId, CoverArtId, CreditedArtist, Favorite, Rating,
+    };
 
     use super::AlbumListPayload;
     use crate::{SubsonicError, parse_response};
@@ -92,8 +104,10 @@ mod tests {
                 Album {
                     id: AlbumId::try_from("al-blue")?,
                     name: "Blue".to_owned(),
-                    artist: Some("Joni Mitchell".to_owned()),
-                    artist_id: Some(ArtistId::try_from("ar-joni-mitchell")?),
+                    artists: ArtistCredits::from(CreditedArtist {
+                        id: Some(ArtistId::try_from("ar-joni-mitchell")?),
+                        name: "Joni Mitchell".to_owned()
+                    }),
                     year: Some(1971),
                     genre: Some("Folk".to_owned()),
                     track_count: Some(10),
@@ -105,8 +119,10 @@ mod tests {
                 Album {
                     id: AlbumId::try_from("al-funeral")?,
                     name: "Funeral".to_owned(),
-                    artist: Some("Arcade Fire".to_owned()),
-                    artist_id: Some(ArtistId::try_from("ar-arcade-fire")?),
+                    artists: ArtistCredits::from(CreditedArtist {
+                        id: Some(ArtistId::try_from("ar-arcade-fire")?),
+                        name: "Arcade Fire".to_owned()
+                    }),
                     year: Some(2004),
                     genre: Some("Indie Rock".to_owned()),
                     track_count: Some(13),
@@ -129,8 +145,11 @@ mod tests {
         assert_eq!(albums[0].year, None);
         assert_eq!(albums[0].genre, None);
         assert_eq!(albums[0].cover_art, None);
-        assert_eq!(albums[0].artist_id, Some(ArtistId::try_from("artist-1")?));
-        assert_eq!(albums[1].artist_id, None);
+        assert_eq!(
+            albums[0].artists.primary_id().cloned(),
+            Some(ArtistId::try_from("artist-1")?)
+        );
+        assert_eq!(albums[1].artists.primary_id(), None);
         assert_eq!(albums[1].track_count, Some(2));
         assert_eq!(albums[1].duration, Some(Duration::from_secs(420)));
 

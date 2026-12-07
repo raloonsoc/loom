@@ -19,7 +19,8 @@ use loom_audio::{
     StreamError, TrackSource,
 };
 use loom_domain::{
-    Favorite, IdError, Rating, ReplayGain, StreamQuality, Track, TrackFormat, TrackId,
+    ArtistCredits, Favorite, IdError, Rating, ReplayGain, StreamQuality, Track, TrackFormat,
+    TrackId,
 };
 
 pub const RAMP_SAMPLE_RATE: u32 = 8_000;
@@ -280,8 +281,9 @@ pub fn track(id: &str) -> Result<Track, IdError> {
         title: id.to_owned(),
         album: None,
         album_id: None,
-        artist: None,
-        artist_id: None,
+        artists: ArtistCredits::default(),
+        album_artists: ArtistCredits::default(),
+        contributors: Vec::new(),
         track_number: None,
         disc_number: None,
         year: None,

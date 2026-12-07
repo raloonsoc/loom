@@ -124,8 +124,8 @@ impl PlayerBar {
                             .truncate()
                             .child(SharedString::from(track.title.clone())),
                     )
-                    .when_some(track.artist.clone(), |info, artist| {
-                        let artist_id = track.artist_id.clone();
+                    .when_some(track.artists.display.clone(), |info, artist| {
+                        let artist_id = track.artists.primary_id().cloned();
                         info.child(
                             div()
                                 .id(ARTIST_LINK_ID)

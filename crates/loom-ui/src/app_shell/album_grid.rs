@@ -78,7 +78,7 @@ impl From<Album> for AlbumCard {
         Self {
             id: album.id.clone(),
             name: album.name.clone().into(),
-            artist: album.artist.clone().unwrap_or_default().into(),
+            artist: album.artists.display.clone().unwrap_or_default().into(),
             cover_art: album.cover_art.clone(),
             album,
         }
@@ -370,7 +370,7 @@ impl AlbumGrid {
             return div().into_any_element();
         };
         let (album, name, artist) = (card.id.clone(), card.name.clone(), card.artist.clone());
-        let artist_id = card.album.artist_id.clone();
+        let artist_id = card.album.artists.primary_id().cloned();
         let (menu, target) = (self.menu.clone(), MenuTarget::Album(card.album.clone()));
         let playing = self
             .now_playing

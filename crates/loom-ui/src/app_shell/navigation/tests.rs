@@ -1,6 +1,8 @@
 use gpui_kit as gpui;
 use gpui_kit::{Entity, TestAppContext};
-use loom_domain::{ArtistId, PlaybackEvent, PlaybackState, Track, TrackId};
+use loom_domain::{
+    ArtistCredits, ArtistId, CreditedArtist, PlaybackEvent, PlaybackState, Track, TrackId,
+};
 
 use crate::app_shell::album_detail::ARTIST_LINK_ID as ALBUM_ARTIST_LINK_ID;
 use crate::app_shell::album_grid::card_artist_id;
@@ -73,7 +75,10 @@ fn the_artist_of_the_playing_song_opens_the_artist(cx: &mut TestAppContext) {
     let track = FakeLibrary::playlist_track(0, 0).ok().and_then(|track| {
         Some(Track {
             id: TrackId::try_from(LINKED_TRACK).ok()?,
-            artist_id: artist(),
+            artists: ArtistCredits::from(CreditedArtist {
+                id: artist(),
+                name: track.artists.display.clone()?,
+            }),
             ..track
         })
     });

@@ -134,7 +134,7 @@ pub(super) enum AlbumSubtitle {
 impl AlbumSubtitle {
     fn of(self, album: &Album) -> SharedString {
         match self {
-            Self::Artist => album.artist.clone().unwrap_or_default().into(),
+            Self::Artist => album.artists.display.clone().unwrap_or_default().into(),
             Self::Year => album
                 .year
                 .map_or_else(String::new, |year| year.to_string())

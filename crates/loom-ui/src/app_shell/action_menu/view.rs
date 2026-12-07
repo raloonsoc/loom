@@ -84,12 +84,12 @@ fn header_text(target: &MenuTarget) -> (SharedString, SharedString) {
     let (title, parts) = match target {
         MenuTarget::Track { track, .. } => (
             track.title.clone(),
-            vec![track.artist.clone(), track.album.clone()],
+            vec![track.artists.display.clone(), track.album.clone()],
         ),
         MenuTarget::Album(album) => (
             album.name.clone(),
             vec![
-                album.artist.clone(),
+                album.artists.display.clone(),
                 album.year.map(|year| year.to_string()),
             ],
         ),

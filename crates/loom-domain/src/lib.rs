@@ -3,6 +3,7 @@ mod audio_codec;
 mod authenticated_url;
 mod capabilities;
 mod credentials;
+mod credits;
 mod id;
 mod library;
 mod lyrics;
@@ -27,6 +28,7 @@ pub use audio_codec::AudioCodec;
 pub use authenticated_url::AuthenticatedUrl;
 pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtension};
 pub use credentials::{Credentials, Secret};
+pub use credits::{ArtistCredits, Contributor, ContributorRole, CreditedArtist};
 pub use id::{AlbumId, ArtistId, CoverArtId, IdError, PlaylistId, ServerId, TrackId};
 pub use library::{
     Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Genre, LibraryItems, Track,

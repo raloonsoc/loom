@@ -94,7 +94,7 @@ impl TableRow {
             cover_art: track.cover_art.clone(),
             number: (position + 1).to_string().into(),
             title: track.title.clone().into(),
-            artist: track.artist.clone().unwrap_or_default().into(),
+            artist: track.artists.display.clone().unwrap_or_default().into(),
             album: track.album.clone().unwrap_or_default().into(),
             duration: track
                 .duration
@@ -256,7 +256,7 @@ impl TrackTable {
             RowEditing::Locked => None,
         };
         let target = MenuTarget::Track {
-            track: track.clone(),
+            track: Box::new(track.clone()),
             entry,
         };
         menu.update(cx, |menu, cx| menu.open(target, position, window, cx));

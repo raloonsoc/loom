@@ -1,4 +1,7 @@
-use loom_domain::{Favorite, Lyrics, Rating, ReplayGain, Track, TrackFormat, TrackId};
+use loom_domain::{
+    ArtistCredits, CreditedArtist, Favorite, Lyrics, Rating, ReplayGain, Track, TrackFormat,
+    TrackId,
+};
 use loom_subsonic::SubsonicClient;
 use mockito::Matcher;
 
@@ -25,8 +28,12 @@ fn track() -> Result<Track, loom_domain::IdError> {
         title: TITLE.to_owned(),
         album: None,
         album_id: None,
-        artist: Some(ARTIST.to_owned()),
-        artist_id: None,
+        artists: ArtistCredits::from(CreditedArtist {
+            id: None,
+            name: ARTIST.to_owned(),
+        }),
+        album_artists: ArtistCredits::default(),
+        contributors: Vec::new(),
         track_number: None,
         disc_number: None,
         year: None,

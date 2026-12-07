@@ -30,7 +30,7 @@ pub(super) struct PlaylistEntry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum MenuTarget {
     Track {
-        track: Track,
+        track: Box<Track>,
         entry: Option<PlaylistEntry>,
     },
     Album(Album),
@@ -67,8 +67,8 @@ impl MenuTarget {
 
     fn artist(&self) -> Option<&ArtistId> {
         match self {
-            Self::Track { track, .. } => track.artist_id.as_ref(),
-            Self::Album(album) => album.artist_id.as_ref(),
+            Self::Track { track, .. } => track.artists.primary_id(),
+            Self::Album(album) => album.artists.primary_id(),
         }
     }
 
@@ -330,7 +330,7 @@ impl ActionMenu {
             MenuCommand::StartMix => {
                 if let MenuTarget::Track { track, .. } = target {
                     self.mix
-                        .update(cx, |mix, cx| mix.start(MixSeed::Track(Box::new(track)), cx));
+                        .update(cx, |mix, cx| mix.start(MixSeed::Track(track), cx));
                 }
             }
             MenuCommand::RemoveFromPlaylist => {
@@ -362,7 +362,7 @@ impl ActionMenu {
         };
         match target {
             MenuTarget::Track { track, .. } => {
-                let tracks = vec![track.clone()];
+                let tracks = vec![track.as_ref().clone()];
                 player.update(cx, |player, _| apply(player, tracks));
             }
             MenuTarget::Album(album) => {
@@ -522,7 +522,10 @@ mod tests {
         assert!(shows(&opened, cx, ACTION_MENU_ID));
         assert_eq!(
             target(&opened, cx),
-            album_track(THIRD_TRACK).map(|track| MenuTarget::Track { track, entry: None })
+            album_track(THIRD_TRACK).map(|track| MenuTarget::Track {
+                track: Box::new(track),
+                entry: None,
+            })
         );
     }
 
@@ -693,7 +696,10 @@ mod tests {
 
         assert_eq!(
             target(&opened, cx),
-            album_track(0).map(|track| MenuTarget::Track { track, entry: None })
+            album_track(0).map(|track| MenuTarget::Track {
+                track: Box::new(track),
+                entry: None,
+            })
         );
     }
 }
