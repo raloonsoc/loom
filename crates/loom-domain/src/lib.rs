@@ -9,6 +9,7 @@ mod media_session;
 mod playback;
 mod playlist;
 mod queue;
+mod rating;
 mod scrobble;
 mod search;
 mod server;
@@ -31,6 +32,7 @@ pub use queue::{
     Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, QueuePlacement,
     RepeatMode, SavedQueue, ShuffleMode, ShuffleSeed,
 };
+pub use rating::{InvalidRating, Rating};
 pub use scrobble::{Scrobble, ScrobbleTracker, Submission};
 pub use search::{EmptySearchQuery, SearchQuery};
 pub use server::Server;

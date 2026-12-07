@@ -2,6 +2,7 @@ use std::ops::Not;
 use std::time::Duration;
 
 use crate::id::{AlbumId, ArtistId, CoverArtId, TrackId};
+use crate::rating::Rating;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Favorite {
@@ -27,6 +28,7 @@ pub struct Artist {
     pub name: String,
     pub album_count: Option<u32>,
     pub cover_art: Option<CoverArtId>,
+    pub favorite: Favorite,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,6 +86,7 @@ pub struct Track {
     pub duration: Option<Duration>,
     pub cover_art: Option<CoverArtId>,
     pub favorite: Favorite,
+    pub rating: Rating,
 }
 
 #[cfg(test)]

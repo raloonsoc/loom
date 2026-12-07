@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use loom_domain::{Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Track, TrackId};
+use loom_domain::{Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Rating, Track, TrackId};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
@@ -37,6 +37,7 @@ pub(crate) struct SongPayload {
     duration: Option<u64>,
     cover_art: Option<String>,
     starred: Option<IgnoredAny>,
+    user_rating: Option<u8>,
 }
 
 impl AlbumDetailPayload {
@@ -50,6 +51,16 @@ impl AlbumDetailPayload {
 
         Ok(AlbumDetail { album, tracks })
     }
+}
+
+fn rating(stars: Option<u8>) -> Rating {
+    let Some(stars) = stars else {
+        return Rating::Unrated;
+    };
+    Rating::try_from(stars).unwrap_or_else(|error| {
+        tracing::warn!(%error, "ignoring an invalid rating from the server");
+        Rating::Unrated
+    })
 }
 
 impl TryFrom<SongPayload> for Track {
@@ -69,6 +80,7 @@ impl TryFrom<SongPayload> for Track {
             genre: payload.genre,
             duration: payload.duration.map(Duration::from_secs),
             cover_art: payload.cover_art.map(CoverArtId::try_from).transpose()?,
+            rating: rating(payload.user_rating),
             favorite: favorite(payload.starred.as_ref()),
         })
     }
@@ -79,7 +91,7 @@ mod tests {
     use std::time::Duration;
 
     use loom_domain::{
-        Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Favorite, Track, TrackId,
+        Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Favorite, Rating, Track, TrackId,
     };
 
     use super::AlbumDetailPayload;
@@ -87,6 +99,7 @@ mod tests {
 
     const NAVIDROME: &str = include_str!("../../tests/fixtures/navidrome_get_album.json");
     const GONIC: &str = include_str!("../../tests/fixtures/gonic_get_album.json");
+    const OUT_OF_RANGE_RATING: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"One","song":[{"id":"tr-1","title":"Loud","userRating":9}]}}}"#;
 
     fn parse(fixture: &str) -> Result<AlbumDetail, SubsonicError> {
         parse_response::<AlbumDetailPayload>(fixture)?.into_detail()
@@ -127,6 +140,7 @@ mod tests {
                     genre: Some("Folk".to_owned()),
                     duration: Some(Duration::from_secs(203)),
                     cover_art: Some(CoverArtId::try_from("al-blue")?),
+                    rating: Rating::Four,
                     favorite: Favorite::Starred,
                 },
                 Track {
@@ -142,6 +156,7 @@ mod tests {
                     genre: Some("Folk".to_owned()),
                     duration: Some(Duration::from_secs(183)),
                     cover_art: Some(CoverArtId::try_from("al-blue")?),
+                    rating: Rating::Unrated,
                     favorite: Favorite::Unstarred,
                 },
             ]
@@ -171,6 +186,16 @@ mod tests {
             Some(AlbumId::try_from("album-10")?)
         );
         assert_eq!(detail.tracks[0].duration, Some(Duration::from_secs(382)));
+
+        Ok(())
+    }
+
+    #[test]
+    fn reads_a_rating_outside_one_to_five_as_unrated() -> Result<(), SubsonicError> {
+        assert_eq!(
+            parse(OUT_OF_RANGE_RATING)?.tracks[0].rating,
+            Rating::Unrated
+        );
 
         Ok(())
     }
