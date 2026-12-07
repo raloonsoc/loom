@@ -38,6 +38,7 @@ pub use home_shelf::HomeShelf;
 pub use id::{AlbumId, ArtistId, CoverArtId, IdError, PlaylistId, ServerId, TrackId};
 pub use library::{
     Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Genre, LibraryItems, Track,
+    TrackCount,
 };
 pub use lyrics::{EmptyLyrics, LyricLine, Lyrics, LyricsOffset, SyncedLyrics};
 pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffset};

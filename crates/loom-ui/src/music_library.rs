@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 use loom_domain::{
     Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, CoverArtId, Favorite,
     Genre, LibraryItems, Lyrics, Playlist, PlaylistDetail, PlaylistId, Rating, SavedQueue,
-    SearchQuery, Submission, Track, TrackId,
+    SearchQuery, Submission, Track, TrackCount, TrackId,
 };
 use loom_subsonic::{
     AlbumListType, Page, PlaylistChanges, RandomSongFilter, SearchPages, SongCount, StarTarget,
@@ -20,6 +20,11 @@ pub trait MusicLibrary: Send + Sync {
     ///
     /// Returns [`SubsonicError`] when the genres cannot be fetched.
     fn genres(&self) -> Result<Vec<Genre>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not report its scan status.
+    fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError>;
 
     /// # Errors
     ///
@@ -169,6 +174,10 @@ impl MusicLibrary for SubsonicClient {
 
     fn genres(&self) -> Result<Vec<Genre>, SubsonicError> {
         SubsonicClient::genres(self)
+    }
+
+    fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {
+        SubsonicClient::track_count(self)
     }
 
     fn album(&self, id: &AlbumId) -> Result<AlbumDetail, SubsonicError> {

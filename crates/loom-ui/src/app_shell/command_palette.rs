@@ -1,5 +1,8 @@
 mod chips;
 mod entries;
+mod footer;
+mod rows;
+mod search;
 mod view;
 
 use std::sync::Arc;
@@ -7,12 +10,12 @@ use std::time::Duration;
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    App, AppContext, Context, Entity, EventEmitter, FocusHandle, Subscription, Task, Window,
+    App, AppContext, Context, Entity, EventEmitter, FocusHandle, ScrollHandle, Subscription, Task,
+    Window,
 };
-use loom_domain::{AlbumId, ArtistId, LibraryItems, RankedResults, SearchQuery};
-use loom_subsonic::{Page, PageError, SearchPages, SubsonicError};
+use loom_domain::{AlbumId, ArtistId, RankedResults, SearchQuery, TrackCount};
 
-use entries::{Entry, Filter};
+use entries::{Entry, Filter, Line, lines};
 
 use super::album_grid::OpenAlbum;
 use super::album_tile::OpenArtist;
@@ -22,12 +25,7 @@ use super::player_bar::PlayerBar;
 use super::{AppShell, Screen};
 use crate::music_library::MusicLibrary;
 
-pub(super) const SEARCH_DEBOUNCE: Duration = Duration::from_millis(250);
 const PLACEHOLDER: &str = "Search songs, albums, and artists";
-
-const ARTIST_RESULTS: u16 = 12;
-const ALBUM_RESULTS: u16 = 24;
-const TRACK_RESULTS: u16 = 50;
 
 enum Results {
     Idle,
@@ -52,8 +50,14 @@ pub(super) struct CommandPalette {
     return_focus: Option<FocusHandle>,
     results: Results,
     filter: Filter,
+    selected: usize,
+    scroll: ScrollHandle,
     generation: u64,
+    latency: Option<Duration>,
+    track_count: Option<TrackCount>,
+    track_count_requested: bool,
     pending: Option<Task<()>>,
+    counting: Option<Task<()>>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -69,11 +73,15 @@ impl CommandPalette {
     ) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(PLACEHOLDER));
         let subscriptions = [
-            cx.subscribe(&input, |palette, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    palette.schedule_search(cx);
-                }
-            }),
+            cx.subscribe_in(
+                &input,
+                window,
+                |palette, _, event: &InputEvent, window, cx| match event {
+                    InputEvent::Change => palette.schedule_search(cx),
+                    InputEvent::PressEnter { .. } => palette.activate_selected(window, cx),
+                    InputEvent::Focus | InputEvent::Blur => {}
+                },
+            ),
             cx.observe(&services.covers, |_, _, cx| cx.notify()),
         ];
         Self {
@@ -83,8 +91,14 @@ impl CommandPalette {
             return_focus: None,
             results: Results::Idle,
             filter: Filter::All,
+            selected: 0,
+            scroll: ScrollHandle::new(),
             generation: 0,
+            latency: None,
+            track_count: None,
+            track_count_requested: false,
             pending: None,
+            counting: None,
             _subscriptions: subscriptions,
         }
     }
@@ -94,6 +108,7 @@ impl CommandPalette {
             self.return_focus = window.focused(cx);
             self.open = true;
         }
+        self.load_track_count(cx);
         cx.defer_in(window, |palette, window, cx| {
             palette
                 .input
@@ -113,103 +128,58 @@ impl CommandPalette {
         cx.notify();
     }
 
-    fn set_filter(&mut self, filter: Filter, cx: &mut Context<Self>) {
-        if self.filter != filter {
-            self.filter = filter;
-            cx.notify();
-        }
-    }
-
-    #[cfg(test)]
-    pub(super) fn is_open(&self) -> bool {
-        self.open
-    }
-
-    #[cfg(test)]
-    pub(super) fn input_focus(&self, cx: &App) -> FocusHandle {
-        use gpui_kit::Focusable;
-        self.input.focus_handle(cx)
-    }
-
     fn current_query(&self, cx: &App) -> Option<SearchQuery> {
         SearchQuery::try_from(self.input.read(cx).value().as_ref()).ok()
     }
 
-    fn schedule_search(&mut self, cx: &mut Context<Self>) {
-        self.generation = self.generation.wrapping_add(1);
-        let generation = self.generation;
-        let Some(query) = self.current_query(cx) else {
-            self.pending = None;
-            self.results = Results::Idle;
-            cx.notify();
-            return;
-        };
-        let pages = match search_pages() {
-            Ok(pages) => pages,
-            Err(error) => {
-                tracing::error!(%error, "the search page sizes are invalid");
-                return;
-            }
-        };
-        let library = Arc::clone(&self.services.library);
-        self.pending = Some(cx.spawn(async move |palette, cx| {
-            cx.background_executor().timer(SEARCH_DEBOUNCE).await;
-            if palette.update(cx, Self::show_searching).is_err() {
-                return;
-            }
-            let requested = query.clone();
-            let result = cx
-                .background_spawn(async move { library.search(&requested, pages) })
-                .await;
-            if palette
-                .update(cx, |palette, cx| {
-                    palette.finish_search(generation, query, result, cx);
-                })
-                .is_err()
-            {
-                tracing::debug!("the command palette closed before the results arrived");
-            }
-        }));
-    }
-
-    fn show_searching(&mut self, cx: &mut Context<Self>) {
-        if matches!(self.results, Results::Idle | Results::Failed) {
-            self.results = Results::Searching;
+    fn set_filter(&mut self, filter: Filter, cx: &mut Context<Self>) {
+        if self.filter != filter {
+            self.filter = filter;
+            self.clamp_selection();
+            self.reveal_selection();
             cx.notify();
         }
     }
 
-    pub(super) fn finish_search(
-        &mut self,
-        generation: u64,
-        query: SearchQuery,
-        result: Result<LibraryItems, SubsonicError>,
-        cx: &mut Context<Self>,
-    ) {
-        if generation != self.generation {
-            tracing::debug!("dropped results for a query the palette no longer shows");
+    fn entries(&self) -> Vec<Entry> {
+        match &self.results {
+            Results::Ready { ranked, .. } => entries::entries(ranked, self.filter),
+            Results::Idle | Results::Searching | Results::Failed => Vec::new(),
+        }
+    }
+
+    fn lines(&self) -> Vec<Line> {
+        match &self.results {
+            Results::Ready { ranked, .. } => lines(ranked, self.filter),
+            Results::Idle | Results::Searching | Results::Failed => Vec::new(),
+        }
+    }
+
+    fn clamp_selection(&mut self) {
+        self.selected = self.selected.min(self.entries().len().saturating_sub(1));
+    }
+
+    fn move_selection(&mut self, step: isize, cx: &mut Context<Self>) {
+        let Some(last) = self.entries().len().checked_sub(1) else {
             return;
-        }
-        match result {
-            Ok(items) => {
-                let ranked = RankedResults::new(items, &query);
-                self.results = Results::Ready { query, ranked };
-            }
-            Err(error) => {
-                tracing::warn!(%error, "the search failed");
-                if !matches!(self.results, Results::Ready { .. }) {
-                    self.results = Results::Failed;
-                }
-            }
-        }
+        };
+        self.selected = self.selected.saturating_add_signed(step).min(last);
+        self.reveal_selection();
         cx.notify();
     }
 
-    #[cfg(test)]
-    pub(super) fn shown_query(&self) -> Option<&SearchQuery> {
-        match &self.results {
-            Results::Ready { query, .. } => Some(query),
-            Results::Idle | Results::Searching | Results::Failed => None,
+    fn reveal_selection(&self) {
+        let child = self.lines().iter().position(
+            |line| matches!(line, Line::Row { position, .. } if *position == self.selected),
+        );
+        if let Some(child) = child {
+            self.scroll.scroll_to_item(child);
+        }
+    }
+
+    fn activate_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(entry) = self.entries().get(self.selected).copied() {
+            self.activate(entry, window, cx);
         }
     }
 
@@ -258,14 +228,25 @@ impl CommandPalette {
         self.close(window, cx);
         cx.emit(OpenArtist(id));
     }
-}
 
-fn search_pages() -> Result<SearchPages, PageError> {
-    Ok(SearchPages {
-        artists: Page::new(ARTIST_RESULTS, 0)?,
-        albums: Page::new(ALBUM_RESULTS, 0)?,
-        tracks: Page::new(TRACK_RESULTS, 0)?,
-    })
+    #[cfg(test)]
+    pub(super) fn is_open(&self) -> bool {
+        self.open
+    }
+
+    #[cfg(test)]
+    pub(super) fn input_focus(&self, cx: &App) -> FocusHandle {
+        use gpui_kit::Focusable;
+        self.input.focus_handle(cx)
+    }
+
+    #[cfg(test)]
+    pub(super) fn shown_query(&self) -> Option<&SearchQuery> {
+        match &self.results {
+            Results::Ready { query, .. } => Some(query),
+            Results::Idle | Results::Searching | Results::Failed => None,
+        }
+    }
 }
 
 impl AppShell {

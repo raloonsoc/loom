@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit as gpui;
 use gpui_kit::test::TestWindowExt;
@@ -6,18 +7,23 @@ use gpui_kit::{AnyWindowHandle, AppContext, ElementId, Entity, Focusable, TestAp
 use loom_audio::Command;
 use loom_domain::{LibraryItems, PlaybackQueue, SearchQuery};
 
+use super::CommandPalette;
+use super::entries::Entry;
 use super::entries::Filter;
-use super::view::{ALBUM_ROW_PREFIX, ARTIST_ROW_PREFIX, INPUT_ID, SONG_ROW_PREFIX, TOP_RESULT_ID};
-use super::{CommandPalette, SEARCH_DEBOUNCE};
+use super::footer::stats_label;
+use super::rows::{ALBUM_ROW_PREFIX, ARTIST_ROW_PREFIX, SONG_ROW_PREFIX, TOP_RESULT_ID};
+use super::search::{SEARCH_DEBOUNCE, Searched};
+use super::view::INPUT_ID;
 use crate::app_shell::album_detail::FILTER_ID;
 use crate::app_shell::library::LibraryContent;
 use crate::app_shell::sidebar::{LibraryView, SEARCH_BUTTON_ID};
 use crate::app_shell::test_support::{
-    FakeConnector, FakeLibrary, OpenedAlbum, click, open_first_album, open_shell, saved_server,
+    FakeConnector, FakeLibrary, LIBRARY_TRACKS, OpenedAlbum, click, open_first_album, open_shell,
+    saved_server,
 };
 use crate::app_shell::{AppShell, Screen};
 use crate::keymap::{
-    CLOSE_PALETTE_KEYS, FOCUS_SEARCH_KEYS, NEXT_FILTER_KEYS, PREVIOUS_FILTER_KEYS,
+    CLOSE_PALETTE_KEYS, FOCUS_SEARCH_KEYS, NEXT_FILTER_KEYS, NEXT_RESULT_KEYS, PREVIOUS_FILTER_KEYS,
 };
 
 const FINAL_QUERY: &str = "joni";
@@ -84,7 +90,11 @@ impl From<OpenedAlbum> for Opened {
 }
 
 fn open_library(cx: &mut TestAppContext) -> Option<Opened> {
-    let connector = Arc::new(FakeConnector::default());
+    open_library_with(cx, FakeConnector::default())
+}
+
+fn open_library_with(cx: &mut TestAppContext, connector: FakeConnector) -> Option<Opened> {
+    let connector = Arc::new(connector);
     let server = saved_server().ok()?;
     let (window, shell) = open_shell(cx, Arc::clone(&connector), Some(server)).ok()?;
     cx.run_until_parked();
@@ -216,7 +226,11 @@ fn a_slow_response_for_an_older_query_does_not_replace_newer_results(cx: &mut Te
 
     cx.update(|cx| {
         palette.update(cx, |palette, cx| {
-            palette.finish_search(slow_generation, slow, Ok(LibraryItems::default()), cx);
+            let searched = Searched {
+                result: Ok(LibraryItems::default()),
+                latency: Duration::ZERO,
+            };
+            palette.finish_search(slow_generation, slow, searched, cx);
         });
     });
 
@@ -341,4 +355,91 @@ fn clicking_a_chip_selects_its_filter(cx: &mut TestAppContext) {
 
     assert!(shows(&opened, cx, (ARTIST_ROW_PREFIX, 0_usize)));
     assert!(!shows(&opened, cx, (SONG_ROW_PREFIX, 0_usize)));
+}
+
+fn selected_entry(opened: &Opened, cx: &TestAppContext) -> Option<Entry> {
+    let palette = opened.palette(cx)?;
+    cx.read(|cx| {
+        let palette = palette.read(cx);
+        palette.entries().get(palette.selected).copied()
+    })
+}
+
+fn footer_stats(opened: &Opened, cx: &TestAppContext) -> Option<String> {
+    let palette = opened.palette(cx)?;
+    cx.read(|cx| {
+        let palette = palette.read(cx);
+        stats_label(palette.track_count, palette.latency)
+    })
+}
+
+#[gpui::test]
+fn down_from_the_last_song_moves_to_the_first_album_and_enter_opens_it(cx: &mut TestAppContext) {
+    let opened = open_library(cx);
+    assert!(opened.is_some(), "the library opens");
+    let Some(opened) = opened else { return };
+    assert!(search(&opened, cx).is_some());
+    let palette = opened.palette(cx);
+    let songs = palette.map_or(0, |palette| {
+        cx.read(|cx| {
+            palette
+                .read(cx)
+                .entries()
+                .iter()
+                .filter(|entry| matches!(entry, Entry::Song(_)))
+                .count()
+        })
+    });
+    assert!(songs > 1, "the results list several songs");
+    for _ in 1..songs {
+        assert!(opened.press(cx, NEXT_RESULT_KEYS).is_some());
+    }
+    assert_eq!(selected_entry(&opened, cx), Some(Entry::Song(songs - 1)));
+
+    assert!(opened.press(cx, NEXT_RESULT_KEYS).is_some());
+    assert_eq!(selected_entry(&opened, cx), Some(Entry::Album(0)));
+
+    assert!(opened.press(cx, "enter").is_some());
+    assert_eq!(
+        opened.browser_shows(cx, |browser| browser.album.is_some()),
+        Some(true)
+    );
+    assert!(!opened.is_open(cx), "opening the album closes the palette");
+}
+
+#[gpui::test]
+fn the_footer_shows_the_library_size_and_the_search_time(cx: &mut TestAppContext) {
+    let opened = open_library(cx);
+    assert!(opened.is_some(), "the library opens");
+    let Some(opened) = opened else { return };
+    assert!(search(&opened, cx).is_some());
+
+    let stats = footer_stats(&opened, cx);
+
+    assert!(
+        stats
+            .as_deref()
+            .is_some_and(|stats| stats.starts_with("12,482 TRACKS · ") && stats.ends_with(" MS")),
+        "{stats:?} shows {LIBRARY_TRACKS} tracks and the search time"
+    );
+}
+
+#[gpui::test]
+fn a_server_without_scan_status_shows_no_track_count(cx: &mut TestAppContext) {
+    let opened = open_library_with(
+        cx,
+        FakeConnector::with_library(FakeLibrary::without_scan_status()),
+    );
+    assert!(opened.is_some(), "the library opens");
+    let Some(opened) = opened else { return };
+    assert!(search(&opened, cx).is_some());
+
+    let stats = footer_stats(&opened, cx);
+
+    assert!(
+        stats
+            .as_deref()
+            .is_some_and(|stats| !stats.contains("TRACKS")),
+        "{stats:?} hides the track count"
+    );
 }

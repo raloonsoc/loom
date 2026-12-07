@@ -18,6 +18,10 @@ const HTTP_SERVER_ERROR: usize = 500;
 const SHELF_SIZE: u16 = 12;
 const GENRES_PATH: &str = "/rest/getGenres";
 const NAVIDROME_GENRES: &str = include_str!("../fixtures/navidrome_get_genres.json");
+const SCAN_STATUS_PATH: &str = "/rest/getScanStatus";
+const NAVIDROME_SCAN_STATUS: &str = include_str!("../fixtures/navidrome_get_scan_status.json");
+const HTTP_NOT_FOUND: usize = 404;
+const LIBRARY_TRACKS: u64 = 12_482;
 
 fn connect(server: &mut ServerGuard) -> Result<SubsonicClient, Box<dyn std::error::Error>> {
     server
@@ -308,6 +312,41 @@ fn a_failing_home_shelf_does_not_hold_back_the_others() -> Result<(), Box<dyn st
             (HomeShelf::RecentlyAdded, 2)
         ]
     );
+
+    Ok(())
+}
+
+#[test]
+fn track_count_reads_the_scan_status() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connect(&mut server)?;
+    let scan_mock = server
+        .mock("GET", SCAN_STATUS_PATH)
+        .match_query(common_query_matchers())
+        .match_request(|request| token_is_valid(request.path_and_query()))
+        .with_body(NAVIDROME_SCAN_STATUS)
+        .expect(1)
+        .create();
+
+    let count = client.track_count()?;
+
+    assert_eq!(count.map(|count| count.0.get()), Some(LIBRARY_TRACKS));
+    scan_mock.assert();
+
+    Ok(())
+}
+
+#[test]
+fn track_count_fails_on_a_server_without_scan_status() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connect(&mut server)?;
+    server
+        .mock("GET", SCAN_STATUS_PATH)
+        .match_query(common_query_matchers())
+        .with_status(HTTP_NOT_FOUND)
+        .create();
+
+    assert!(client.track_count().is_err());
 
     Ok(())
 }
