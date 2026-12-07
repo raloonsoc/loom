@@ -1,6 +1,8 @@
 use std::ops::Not;
 use std::time::Duration;
 
+use jiff::Timestamp;
+
 use crate::album_metadata::AlbumMetadata;
 use crate::credits::{ArtistCredits, Contributor};
 use crate::id::{AlbumId, ArtistId, CoverArtId, TrackId};
@@ -62,6 +64,7 @@ pub struct Album {
     pub cover_art: Option<CoverArtId>,
     pub rating: Rating,
     pub favorite: Favorite,
+    pub last_played: Option<Timestamp>,
     pub metadata: AlbumMetadata,
 }
 
@@ -103,6 +106,7 @@ pub struct Track {
     pub rating: Rating,
     pub replay_gain: ReplayGain,
     pub format: TrackFormat,
+    pub last_played: Option<Timestamp>,
 }
 
 #[cfg(test)]

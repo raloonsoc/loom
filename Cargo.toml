@@ -14,6 +14,7 @@ cpal = "0.18"
 dirs = "7.0"
 getrandom = "0.4"
 gpui-kit = "=0.11.0"
+jiff = "1.1"
 keyring = "4.2"
 loom-audio = { path = "crates/loom-audio" }
 loom-cache = { path = "crates/loom-cache" }

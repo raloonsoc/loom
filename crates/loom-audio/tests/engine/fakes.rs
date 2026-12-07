@@ -294,6 +294,7 @@ pub fn track(id: &str) -> Result<Track, IdError> {
         favorite: Favorite::Unstarred,
         replay_gain: ReplayGain::default(),
         format: TrackFormat::default(),
+        last_played: None,
     })
 }
 

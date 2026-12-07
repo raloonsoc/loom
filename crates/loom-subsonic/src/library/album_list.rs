@@ -6,7 +6,7 @@ use serde::de::IgnoredAny;
 
 use super::album_metadata::{AlbumMetadataPayload, NamePayload, genres};
 use super::credits::{ClassicArtist, CreditedArtistPayload, artist_credits};
-use super::{favorite, rating};
+use super::{favorite, last_played, rating};
 use crate::SubsonicError;
 
 #[derive(Debug, Deserialize)]
@@ -40,6 +40,7 @@ pub(crate) struct AlbumHeader {
     cover_art: Option<String>,
     starred: Option<IgnoredAny>,
     user_rating: Option<u8>,
+    played: Option<String>,
     #[serde(flatten)]
     metadata: AlbumMetadataPayload,
 }
@@ -76,6 +77,7 @@ impl TryFrom<AlbumHeader> for Album {
             cover_art: header.cover_art.map(CoverArtId::try_from).transpose()?,
             rating: rating(header.user_rating),
             favorite: favorite(header.starred.as_ref()),
+            last_played: last_played(header.played.as_deref()),
             metadata: AlbumMetadata::from(header.metadata),
         })
     }
@@ -83,6 +85,7 @@ impl TryFrom<AlbumHeader> for Album {
 
 #[cfg(test)]
 mod tests {
+    use std::error::Error;
     use std::time::Duration;
 
     use loom_domain::{
@@ -104,7 +107,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_every_field_from_a_navidrome_album_list() -> Result<(), SubsonicError> {
+    fn parses_every_field_from_a_navidrome_album_list() -> Result<(), Box<dyn Error>> {
         assert_eq!(
             parse(NAVIDROME)?,
             vec![
@@ -123,6 +126,7 @@ mod tests {
                     rating: Rating::Unrated,
                     favorite: Favorite::Unstarred,
                     metadata: AlbumMetadata::default(),
+                    last_played: Some("2026-12-04T21:14:03.123456789Z".parse()?),
                 },
                 Album {
                     id: AlbumId::try_from("al-funeral")?,
@@ -139,6 +143,7 @@ mod tests {
                     rating: Rating::Unrated,
                     favorite: Favorite::Unstarred,
                     metadata: AlbumMetadata::default(),
+                    last_played: None,
                 },
             ]
         );
@@ -154,6 +159,7 @@ mod tests {
         assert_eq!(albums[0].year, None);
         assert_eq!(albums[0].genres, Vec::<String>::new());
         assert_eq!(albums[0].cover_art, None);
+        assert_eq!(albums[0].last_played, None);
         assert_eq!(
             albums[0].artists.primary_id().cloned(),
             Some(ArtistId::try_from("artist-1")?)

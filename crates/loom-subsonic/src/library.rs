@@ -26,6 +26,7 @@ pub(crate) use song_lists::{
 };
 pub(crate) use starred::StarredPayload;
 
+use jiff::Timestamp;
 use loom_domain::{Decibels, Favorite, InvalidLoudness, Peak, Rating, ReplayGain};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
@@ -64,6 +65,13 @@ fn favorite(starred: Option<&IgnoredAny>) -> Favorite {
         Some(_) => Favorite::Starred,
         None => Favorite::Unstarred,
     }
+}
+
+fn last_played(played: Option<&str>) -> Option<Timestamp> {
+    played?
+        .parse()
+        .inspect_err(|error| tracing::warn!(%error, "ignoring an invalid last played date"))
+        .ok()
 }
 
 fn rating(stars: Option<u8>) -> Rating {
