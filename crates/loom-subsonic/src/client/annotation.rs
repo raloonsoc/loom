@@ -38,7 +38,7 @@ impl SubsonicClient {
             StarTarget::Album(id) => (ALBUM_ID_PARAM, id.as_ref()),
             StarTarget::Artist(id) => (ARTIST_ID_PARAM, id.as_ref()),
         };
-        self.get::<IgnoredAny>(endpoint, &[parameter]).map(|_| ())
+        self.call::<IgnoredAny>(endpoint, &[parameter]).map(|_| ())
     }
 
     /// # Errors
@@ -54,7 +54,7 @@ impl SubsonicClient {
         };
         let parameters = [(ID_PARAM, id), (RATING_PARAM, stars.as_str())];
 
-        self.get::<IgnoredAny>(SET_RATING_ENDPOINT, &parameters)
+        self.call::<IgnoredAny>(SET_RATING_ENDPOINT, &parameters)
             .map(|_| ())
     }
 }

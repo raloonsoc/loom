@@ -14,7 +14,9 @@ pub use annotation::StarTarget;
 pub use playlists::PlaylistChanges;
 pub use transcoding::{TranscodePlan, TranscodeRequest};
 
-use loom_domain::{AuthenticatedUrl, Credentials, ServerCapabilities, ServerUrl};
+use loom_domain::{
+    AuthenticatedUrl, Credentials, OpenSubsonicExtension, ServerCapabilities, ServerUrl,
+};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -104,11 +106,11 @@ impl SubsonicClient {
     }
 
     fn ping_payload(&self) -> Result<PingPayload, SubsonicError> {
-        self.get(PING_ENDPOINT, &[])
+        self.call(PING_ENDPOINT, &[])
     }
 
     fn fetch_capabilities(&self) -> ServerCapabilities {
-        match self.get::<ExtensionsPayload>(EXTENSIONS_ENDPOINT, &[]) {
+        match self.call::<ExtensionsPayload>(EXTENSIONS_ENDPOINT, &[]) {
             Ok(payload) => payload.into_capabilities(),
             Err(error) => {
                 tracing::warn!(%error, "failed to fetch OpenSubsonic extensions");
@@ -137,20 +139,12 @@ impl SubsonicClient {
     }
 
     #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.auth_method))]
-    fn get_bytes(
+    fn call_bytes(
         &self,
         endpoint: &str,
         parameters: &[(&str, &str)],
     ) -> Result<Vec<u8>, SubsonicError> {
-        let mut request_parameters = parameters.to_vec();
-        request_parameters.push((FORMAT_PARAM, RESPONSE_FORMAT));
-        let url = self.authenticated_url(endpoint, &request_parameters)?;
-
-        let mut response = self
-            .agent
-            .get(&url.expose())
-            .call()
-            .map_err(RequestError::from)?;
+        let mut response = self.send(endpoint, parameters)?;
         let is_json = response
             .headers()
             .get(CONTENT_TYPE_HEADER)
@@ -195,25 +189,37 @@ impl SubsonicClient {
     }
 
     #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.auth_method))]
-    fn get<T: DeserializeOwned>(
+    fn call<T: DeserializeOwned>(
         &self,
         endpoint: &str,
         parameters: &[(&str, &str)],
     ) -> Result<T, SubsonicError> {
-        let mut request_parameters = parameters.to_vec();
-        request_parameters.push((FORMAT_PARAM, RESPONSE_FORMAT));
-        let url = self.authenticated_url(endpoint, &request_parameters)?;
-
-        let mut response = self
-            .agent
-            .get(&url.expose())
-            .call()
-            .map_err(RequestError::from)?;
-        let body = response
+        let body = self
+            .send(endpoint, parameters)?
             .body_mut()
             .read_to_string()
             .map_err(RequestError::from)?;
 
         parse_response(&body)
+    }
+
+    fn send(
+        &self,
+        endpoint: &str,
+        parameters: &[(&str, &str)],
+    ) -> Result<ureq::http::Response<ureq::Body>, SubsonicError> {
+        let mut request_parameters = parameters.to_vec();
+        request_parameters.push((FORMAT_PARAM, RESPONSE_FORMAT));
+        let url = self.authenticated_url(endpoint, &request_parameters)?;
+
+        let response = if self.capabilities.supports(OpenSubsonicExtension::FormPost) {
+            self.agent
+                .post(url.base())
+                .send_form(url.expose_parameters())
+        } else {
+            self.agent.get(&url.expose()).call()
+        };
+
+        Ok(response.map_err(RequestError::from)?)
     }
 }

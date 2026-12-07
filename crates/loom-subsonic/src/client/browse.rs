@@ -23,7 +23,7 @@ impl SubsonicClient {
     /// Returns [`SubsonicError`] when the request fails or the server sends an
     /// invalid identifier.
     pub fn artists(&self) -> Result<Vec<Artist>, SubsonicError> {
-        self.get::<ArtistsPayload>(ARTISTS_ENDPOINT, &[])?
+        self.call::<ArtistsPayload>(ARTISTS_ENDPOINT, &[])?
             .into_artists()
     }
 
@@ -34,7 +34,7 @@ impl SubsonicClient {
     pub fn artist(&self, id: &ArtistId) -> Result<ArtistDetail, SubsonicError> {
         let parameters = [(ID_PARAM, id.as_ref())];
 
-        self.get::<ArtistDetailPayload>(ARTIST_ENDPOINT, &parameters)?
+        self.call::<ArtistDetailPayload>(ARTIST_ENDPOINT, &parameters)?
             .into_detail()
     }
 
@@ -59,7 +59,7 @@ impl SubsonicClient {
         .chain(filters.iter().map(|(name, value)| (*name, value.as_ref())))
         .collect::<Vec<_>>();
 
-        self.get::<AlbumListPayload>(ALBUM_LIST_ENDPOINT, &parameters)?
+        self.call::<AlbumListPayload>(ALBUM_LIST_ENDPOINT, &parameters)?
             .into_albums()
     }
 
@@ -70,7 +70,7 @@ impl SubsonicClient {
     pub fn album(&self, id: &AlbumId) -> Result<AlbumDetail, SubsonicError> {
         let parameters = [(ID_PARAM, id.as_ref())];
 
-        self.get::<AlbumDetailPayload>(ALBUM_ENDPOINT, &parameters)?
+        self.call::<AlbumDetailPayload>(ALBUM_ENDPOINT, &parameters)?
             .into_detail()
     }
 
@@ -79,7 +79,7 @@ impl SubsonicClient {
     /// Returns [`SubsonicError`] when the request fails.
     pub fn genres(&self) -> Result<Vec<Genre>, SubsonicError> {
         Ok(self
-            .get::<GenresPayload>(GENRES_ENDPOINT, &[])?
+            .call::<GenresPayload>(GENRES_ENDPOINT, &[])?
             .into_genres())
     }
 }

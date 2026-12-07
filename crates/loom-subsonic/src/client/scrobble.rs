@@ -22,11 +22,11 @@ impl SubsonicClient {
         let id = (ID_PARAM, track.as_ref());
         match submission {
             Submission::NowPlaying => {
-                self.get::<IgnoredAny>(SCROBBLE_ENDPOINT, &[id, (SUBMISSION_PARAM, NOT_SUBMITTED)])
+                self.call::<IgnoredAny>(SCROBBLE_ENDPOINT, &[id, (SUBMISSION_PARAM, NOT_SUBMITTED)])
             }
             Submission::Played { started_at } => {
                 let time = epoch_millis(*started_at).to_string();
-                self.get::<IgnoredAny>(
+                self.call::<IgnoredAny>(
                     SCROBBLE_ENDPOINT,
                     &[id, (SUBMISSION_PARAM, SUBMITTED), (TIME_PARAM, &time)],
                 )

@@ -12,7 +12,7 @@ impl SubsonicClient {
     /// Returns [`SubsonicError`] when the request fails or the server sends an
     /// invalid identifier.
     pub fn starred(&self) -> Result<LibraryItems, SubsonicError> {
-        self.get::<StarredPayload>(STARRED_ENDPOINT, &[])?
+        self.call::<StarredPayload>(STARRED_ENDPOINT, &[])?
             .into_items()
     }
 }
