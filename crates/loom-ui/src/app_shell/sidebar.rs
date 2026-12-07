@@ -49,17 +49,19 @@ pub(super) enum LibraryView {
     Genres,
     Years,
     Favorites,
+    Folders,
     Playlists,
 }
 
 impl LibraryView {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Home,
         Self::Albums,
         Self::Artists,
         Self::Genres,
         Self::Years,
         Self::Favorites,
+        Self::Folders,
     ];
 
     pub(super) const fn label(self) -> &'static str {
@@ -70,6 +72,7 @@ impl LibraryView {
             Self::Genres => "Genres",
             Self::Years => "Years",
             Self::Favorites => "Favorites",
+            Self::Folders => "Folders",
             Self::Playlists => "Playlists",
         }
     }
@@ -82,6 +85,7 @@ impl LibraryView {
             Self::Genres => IconName::MusicNote,
             Self::Years => IconName::Clock,
             Self::Favorites => IconName::Heart,
+            Self::Folders => IconName::Folder,
             Self::Playlists => IconName::Playlist,
         }
     }
@@ -94,6 +98,7 @@ impl LibraryView {
             Self::Genres => "sidebar-genres",
             Self::Years => "sidebar-years",
             Self::Favorites => "sidebar-favorites",
+            Self::Folders => "sidebar-folders",
             Self::Playlists => "sidebar-playlists",
         }
     }
@@ -124,6 +129,16 @@ impl AppShell {
             self.refresh_library(cx);
         }
         cx.notify();
+    }
+
+    fn offers_view(view: LibraryView, content: &LibraryContent, cx: &Context<Self>) -> bool {
+        match (view, content) {
+            (LibraryView::Folders, LibraryContent::Ready(browser)) => {
+                browser.extras.folder_view.read(cx).available()
+            }
+            (LibraryView::Folders, LibraryContent::Connecting | LibraryContent::Failed(_)) => false,
+            _ => true,
+        }
     }
 
     fn playlist_shelf(content: &LibraryContent) -> Option<Entity<PlaylistShelf>> {
@@ -210,18 +225,23 @@ impl AppShell {
                             .text_color(palette(cx).muted_text)
                             .child(LIBRARY_SECTION),
                     )
-                    .children(LibraryView::ALL.into_iter().map(|view| {
-                        Self::render_sidebar_entry(
-                            SidebarEntry {
-                                id: view.entry_id(),
-                                icon: view.icon(),
-                                label: view.label(),
-                                selected: page == Page::Library(view),
-                            },
-                            move |shell, cx| shell.show_view(view, cx),
-                            cx,
-                        )
-                    })),
+                    .children(
+                        LibraryView::ALL
+                            .into_iter()
+                            .filter(|view| Self::offers_view(*view, content, cx))
+                            .map(|view| {
+                                Self::render_sidebar_entry(
+                                    SidebarEntry {
+                                        id: view.entry_id(),
+                                        icon: view.icon(),
+                                        label: view.label(),
+                                        selected: page == Page::Library(view),
+                                    },
+                                    move |shell, cx| shell.show_view(view, cx),
+                                    cx,
+                                )
+                            }),
+                    ),
             )
             .child(
                 div()

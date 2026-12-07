@@ -8,6 +8,7 @@ use super::Screen;
 use super::album_grid::AlbumGrid;
 use super::artist_grid::ArtistGrid;
 use super::browse_list::BrowseList;
+use super::folder_view::FolderView;
 use super::home::HomePage;
 use super::library::LibraryContent;
 use crate::music_library::MusicLibrary;
@@ -122,6 +123,7 @@ impl AppShell {
         browser.genres.update(cx, BrowseList::reload);
         browser.decades.update(cx, BrowseList::reload);
         browser.home.update(cx, HomePage::reload);
+        browser.extras.folder_view.update(cx, FolderView::show_root);
         if let Some((grid, _)) = &browser.filtered {
             grid.update(cx, AlbumGrid::refresh);
         }

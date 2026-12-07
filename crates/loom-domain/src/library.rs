@@ -6,7 +6,7 @@ use jiff::Timestamp;
 
 use crate::album_metadata::AlbumMetadata;
 use crate::credits::{ArtistCredits, Contributor};
-use crate::id::{AlbumId, ArtistId, CoverArtId, MusicFolderId, TrackId};
+use crate::id::{AlbumId, ArtistId, CoverArtId, DirectoryId, MusicFolderId, TrackId};
 use crate::rating::Rating;
 use crate::replay_gain::ReplayGain;
 use crate::track_format::TrackFormat;
@@ -50,6 +50,18 @@ pub struct ArtistInfo {
 pub struct MusicFolder {
     pub id: MusicFolderId,
     pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Folder {
+    pub id: DirectoryId,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FolderContents {
+    pub folders: Vec<Folder>,
+    pub tracks: Vec<Track>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

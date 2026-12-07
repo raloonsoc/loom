@@ -42,7 +42,7 @@ impl AppShell {
         div()
             .flex()
             .flex_col()
-            .child(folders_card(&browser.folders, cx))
+            .child(folders_card(&browser.extras.folders, cx))
             .into_any_element()
     }
 }

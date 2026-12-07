@@ -1,9 +1,10 @@
 use std::num::NonZeroU32;
 
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, CoverArtId, Favorite,
-    Genre, LibraryItems, Lyrics, MusicFolder, MusicFolderId, Playlist, PlaylistDetail, PlaylistId,
-    Rating, SavedQueue, SearchQuery, Submission, Track, TrackCount, TrackId,
+    Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, CoverArtId,
+    DirectoryId, Favorite, FolderContents, Genre, LibraryItems, Lyrics, MusicFolder, MusicFolderId,
+    Playlist, PlaylistDetail, PlaylistId, Rating, SavedQueue, SearchQuery, Submission, Track,
+    TrackCount, TrackId,
 };
 use loom_subsonic::{
     AlbumListType, Page, PlaylistChanges, RandomSongFilter, SearchPages, SongCount, StarTarget,
@@ -27,6 +28,16 @@ pub trait MusicLibrary: Send + Sync {
     fn music_folders(&self) -> Result<Vec<MusicFolder>, SubsonicError>;
 
     fn set_music_folder(&self, folder: Option<MusicFolderId>);
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not browse by folder.
+    fn folder_index(&self) -> Result<FolderContents, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the directory cannot be fetched.
+    fn music_directory(&self, id: &DirectoryId) -> Result<FolderContents, SubsonicError>;
 
     /// # Errors
     ///
@@ -189,6 +200,14 @@ impl MusicLibrary for SubsonicClient {
 
     fn set_music_folder(&self, folder: Option<MusicFolderId>) {
         SubsonicClient::set_music_folder(self, folder);
+    }
+
+    fn folder_index(&self) -> Result<FolderContents, SubsonicError> {
+        SubsonicClient::folder_index(self)
+    }
+
+    fn music_directory(&self, id: &DirectoryId) -> Result<FolderContents, SubsonicError> {
+        SubsonicClient::music_directory(self, id)
     }
 
     fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {
