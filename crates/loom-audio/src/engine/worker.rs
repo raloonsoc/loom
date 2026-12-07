@@ -7,8 +7,8 @@ use std::{
 };
 
 use loom_domain::{
-    Advance, PlaybackEvent, PlaybackQueue, PlaybackState, Previous, StreamQuality, TrackFailure,
-    TrackId, Volume,
+    Advance, Normalization, PlayContext, PlaybackEvent, PlaybackQueue, PlaybackState, Previous,
+    StreamQuality, Track, TrackFailure, TrackId, Volume,
 };
 
 use super::{
@@ -25,6 +25,7 @@ use crate::{
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 const RING_DURATION: Duration = Duration::from_millis(500);
 const MAX_CONSECUTIVE_FAILURES: usize = 3;
+const NEUTRAL_AMPLITUDE: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Opening {
@@ -61,6 +62,7 @@ pub(super) struct Worker<O> {
     failures: usize,
     volume: Volume,
     quality: StreamQuality,
+    normalization: Normalization,
 }
 
 impl<O: AudioOutput> Worker<O> {
@@ -85,6 +87,7 @@ impl<O: AudioOutput> Worker<O> {
             generation: Generation::default(),
             volume: Volume::default(),
             quality: StreamQuality::default(),
+            normalization: Normalization::default(),
             failures: 0,
         }
     }
@@ -152,6 +155,7 @@ impl<O: AudioOutput> Worker<O> {
             }
             Command::SetVolume(volume) => self.set_volume(volume),
             Command::SetStreamQuality(quality) => self.quality = quality,
+            Command::SetNormalization(normalization) => self.set_normalization(normalization),
             Command::Insert { tracks, placement } => {
                 let was_empty = self.queue.current().is_none();
                 self.queue.insert(tracks, placement);
@@ -185,6 +189,32 @@ impl<O: AudioOutput> Worker<O> {
         if let Some(current) = &self.current {
             current.transport.set_volume(volume);
         }
+    }
+
+    fn set_normalization(&mut self, normalization: Normalization) {
+        self.normalization = normalization;
+        if let Some(current) = &self.current {
+            current
+                .transport
+                .set_normalization(self.normalized_amplitude());
+        }
+    }
+
+    fn normalized_amplitude(&self) -> f32 {
+        let Some(track) = self.queue.current() else {
+            return NEUTRAL_AMPLITUDE;
+        };
+        let same_album = |neighbour: Option<&Track>| {
+            track.album_id.is_some()
+                && neighbour.is_some_and(|neighbour| neighbour.album_id == track.album_id)
+        };
+        let context =
+            if same_album(self.queue.played().last()) || same_album(self.queue.upcoming().next()) {
+                PlayContext::AlbumRun
+            } else {
+                PlayContext::Mixed
+            };
+        self.normalization.amplitude(track.replay_gain, context)
     }
 
     fn on_report(&mut self, generation: Generation, report: Report) {
@@ -271,6 +301,7 @@ impl<O: AudioOutput> Worker<O> {
         let (producer, consumer, transport) = sample_ring(format, RING_DURATION);
         transport.set_gate(self.state.gate());
         transport.set_volume(self.volume);
+        transport.set_normalization(self.normalized_amplitude());
         self.current = Some(Current {
             track: track.id.clone(),
             generation: self.generation,

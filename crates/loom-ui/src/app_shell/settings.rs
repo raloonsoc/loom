@@ -13,7 +13,7 @@ use gpui_kit::base::{ReduceMotionPreference, set_reduce_motion_preference};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task, Window, WindowAppearance};
-use loom_domain::{ModeMemory, MotionPreference, Settings, StreamQuality};
+use loom_domain::{Decibels, ModeMemory, MotionPreference, Normalization, Settings, StreamQuality};
 
 use self::accent::custom_accent_field;
 use super::connect_server::ConnectForm;
@@ -25,6 +25,8 @@ use crate::theme::{Appearance, apply_theme};
 use crate::window_material::{apply_material, usable_material};
 
 const MAX_VOLUME_PERCENT: f32 = 100.0;
+const MAX_PREAMP_DECIBELS: f32 = 12.0;
+const PREAMP_STEP_DECIBELS: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum SettingsSection {
@@ -88,9 +90,11 @@ impl SettingsSection {
 
 pub(super) struct SettingsControls {
     startup_volume: Entity<SliderState>,
+    preamp: Entity<SliderState>,
     custom_accent: Entity<InputState>,
     saving: Option<Task<()>>,
     _startup_volume_changed: Subscription,
+    _preamp_changed: Subscription,
     _custom_accent_typed: Subscription,
 }
 
@@ -112,12 +116,34 @@ impl SettingsControls {
                     shell.change_settings(|settings| settings.volume = volume, cx);
                 }
             });
+        let preamp = cx.new(|_| {
+            SliderState::new()
+                .min(-MAX_PREAMP_DECIBELS)
+                .max(MAX_PREAMP_DECIBELS)
+                .step(PREAMP_STEP_DECIBELS)
+                .default_value(settings.normalization.preamp.value())
+        });
+        let preamp_changed = cx.subscribe(&preamp, |shell, _, event: &SliderEvent, cx| {
+            let SliderEvent::Release(value) = event else {
+                return;
+            };
+            let Ok(preamp) = Decibels::try_from(value.end()) else {
+                return;
+            };
+            let normalization = Normalization {
+                preamp,
+                ..shell.settings.normalization
+            };
+            shell.set_normalization(normalization, cx);
+        });
         let (custom_accent, custom_accent_typed) = custom_accent_field(settings, window, cx);
         Self {
             startup_volume,
+            preamp,
             custom_accent,
             saving: None,
             _startup_volume_changed: startup_volume_changed,
+            _preamp_changed: preamp_changed,
             _custom_accent_typed: custom_accent_typed,
         }
     }
@@ -237,6 +263,13 @@ impl AppShell {
         }
     }
 
+    fn set_normalization(&mut self, normalization: Normalization, cx: &mut Context<Self>) {
+        self.change_settings(|settings| settings.normalization = normalization, cx);
+        if let Some(bar) = self.player_bar() {
+            bar.read(cx).set_normalization(normalization);
+        }
+    }
+
     fn player_bar(&self) -> Option<&Entity<PlayerBar>> {
         match &self.screen {
             Screen::Library {
@@ -285,8 +318,8 @@ mod tests {
     use gpui_kit::{AnyWindowHandle, Hsla, MouseButton, TestAppContext, WindowAppearance, point};
     use loom_audio::Command;
     use loom_domain::{
-        AccentColor, Bitrate, Hue, MotionPreference, PlaybackEvent, RepeatMode, ShuffleMode,
-        StartView, StreamFormat, Theme, TrackId, Volume, WindowMaterial,
+        AccentColor, Bitrate, Hue, MotionPreference, NormalizationMode, PlaybackEvent, RepeatMode,
+        ShuffleMode, StartView, StreamFormat, Theme, TrackId, Volume, WindowMaterial,
     };
 
     use super::accent::{ACCENT_THEME_ID, CUSTOM_ACCENT_INPUT_ID, swatch_id};
@@ -296,7 +329,8 @@ mod tests {
     };
     use super::general::START_ON_ARTISTS_ID;
     use super::playback::{
-        CAP_128_ID, OPUS_FORMAT_ID, ORIGINAL_QUALITY_ID, REMEMBER_MODES_ID, STARTUP_VOLUME_ID,
+        CAP_128_ID, NORMALIZATION_OFF_ID, OPUS_FORMAT_ID, ORIGINAL_QUALITY_ID, PREAMP_ID,
+        REMEMBER_MODES_ID, STARTUP_VOLUME_ID, TRACK_NORMALIZATION_ID,
     };
     use super::servers::SIGN_OUT_ID;
     use super::*;
@@ -315,6 +349,8 @@ mod tests {
     const FIRST_TRACK: &str = "album-0-track-0";
     const HALFWAY: f32 = 0.5;
     const HALF_VOLUME: u8 = 50;
+    const THREE_QUARTERS: f32 = 0.75;
+    const PREAMP_AT_THREE_QUARTERS: f32 = 6.0;
     const READABLE_CONTRAST: f32 = 4.5;
     const PARTIAL_HEX: &str = "#ff00";
     const HEX_REST: &str = "aa";
@@ -566,6 +602,60 @@ mod tests {
         assert_eq!(
             restarted.connector.player.commands().first(),
             half.map(Command::SetVolume).as_ref()
+        );
+    }
+
+    #[gpui::test]
+    fn volume_normalization_is_saved_sent_to_the_engine_and_restored(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = open(cx, &settings);
+        assert!(opened.is_some(), "the library opens");
+        let Some(opened) = opened else { return };
+        open_section(cx, &opened, SettingsSection::Playback);
+
+        assert!(click(cx, opened.window, TRACK_NORMALIZATION_ID).is_some());
+        let dragged = cx.update_window(opened.window, |_, window, cx| {
+            window.render_frame(cx);
+            let track = window.within(PREAMP_ID).find(SLIDER_TRACK_ID).bounds();
+            let target = point(
+                track.left() + track.size.width * THREE_QUARTERS,
+                track.center().y,
+            );
+            window.pointer_down(target, MouseButton::Left, cx);
+            window.pointer_up(target, MouseButton::Left, cx);
+        });
+        assert!(dragged.is_ok(), "the preamp slider can be dragged");
+        cx.run_until_parked();
+
+        let chosen = saved(&settings).normalization;
+        assert_eq!(chosen.mode, NormalizationMode::Track);
+        assert!((chosen.preamp.value() - PREAMP_AT_THREE_QUARTERS).abs() < f32::EPSILON);
+        assert_eq!(
+            opened.connector.player.commands().last(),
+            Some(&Command::SetNormalization(chosen))
+        );
+
+        let restarted = open(cx, &settings);
+        assert!(restarted.is_some(), "the library opens again");
+        let Some(restarted) = restarted else { return };
+        assert!(
+            restarted
+                .connector
+                .player
+                .commands()
+                .contains(&Command::SetNormalization(chosen))
+        );
+
+        open_section(cx, &restarted, SettingsSection::Playback);
+        assert!(click(cx, restarted.window, NORMALIZATION_OFF_ID).is_some());
+
+        assert_eq!(saved(&settings).normalization.mode, NormalizationMode::Off);
+        assert_eq!(
+            restarted.connector.player.commands().last(),
+            Some(&Command::SetNormalization(Normalization {
+                mode: NormalizationMode::Off,
+                ..chosen
+            }))
         );
     }
 

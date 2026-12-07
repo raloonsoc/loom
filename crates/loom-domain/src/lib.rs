@@ -37,7 +37,9 @@ pub use queue::{
     RepeatMode, SavedQueue, ShuffleMode, ShuffleSeed,
 };
 pub use rating::{InvalidRating, Rating};
-pub use replay_gain::{Decibels, InvalidLoudness, Peak, ReplayGain};
+pub use replay_gain::{
+    Decibels, InvalidLoudness, Normalization, NormalizationMode, Peak, PlayContext, ReplayGain,
+};
 pub use scrobble::{Scrobble, ScrobbleTracker, Submission};
 pub use search::{EmptySearchQuery, SearchQuery};
 pub use server::Server;

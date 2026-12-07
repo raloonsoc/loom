@@ -15,8 +15,8 @@ use std::{
 
 use events::Events;
 use loom_domain::{
-    PlaybackEvent, PlaybackQueue, QueuePlacement, RepeatMode, ShuffleSeed, StreamQuality, Track,
-    TrackFailure, TrackId, Volume,
+    Normalization, PlaybackEvent, PlaybackQueue, QueuePlacement, RepeatMode, ShuffleSeed,
+    StreamQuality, Track, TrackFailure, TrackId, Volume,
 };
 pub use source::{OpenedTrack, TrackSource};
 use thiserror::Error;
@@ -46,6 +46,7 @@ pub enum Command {
     DisableShuffle,
     SetVolume(Volume),
     SetStreamQuality(StreamQuality),
+    SetNormalization(Normalization),
     Insert {
         tracks: Vec<Track>,
         placement: QueuePlacement,

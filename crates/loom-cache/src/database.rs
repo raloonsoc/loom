@@ -50,7 +50,7 @@ mod tests {
     use crate::test_support::TemporaryDatabase;
 
     const CREATE_SENTINEL: &str = "CREATE TABLE sentinel (value TEXT NOT NULL); INSERT INTO sentinel (value) VALUES ('intact')";
-    const NEWER_VERSION: u32 = 9;
+    const NEWER_VERSION: u32 = 99;
 
     #[test]
     fn enables_foreign_keys_and_migrates_a_fresh_database() -> Result<(), Box<dyn Error>> {
