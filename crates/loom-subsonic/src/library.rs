@@ -6,6 +6,7 @@ mod artists;
 mod credits;
 mod genres;
 mod lyrics;
+mod music_folders;
 mod play_queue;
 mod playlists;
 mod scan_status;
@@ -19,6 +20,7 @@ pub(crate) use artist_info::ArtistInfoPayload;
 pub(crate) use artists::{ArtistDetailPayload, ArtistPayload, ArtistsPayload};
 pub(crate) use genres::GenresPayload;
 pub(crate) use lyrics::{ClassicLyricsPayload, LyricsListPayload};
+pub(crate) use music_folders::MusicFoldersPayload;
 pub(crate) use play_queue::{PlayQueueByIndexPayload, PlayQueuePayload};
 pub(crate) use playlists::{CreatedPlaylistPayload, PlaylistDetailPayload, PlaylistsPayload};
 pub(crate) use scan_status::ScanStatusPayload;
@@ -32,6 +34,22 @@ use jiff::Timestamp;
 use loom_domain::{Decibels, Favorite, InvalidLoudness, Peak, Rating, ReplayGain};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum WireId {
+    Number(u64),
+    Text(String),
+}
+
+impl From<WireId> for String {
+    fn from(id: WireId) -> Self {
+        match id {
+            WireId::Number(number) => number.to_string(),
+            WireId::Text(text) => text,
+        }
+    }
+}
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]

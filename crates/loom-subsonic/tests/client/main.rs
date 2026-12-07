@@ -7,6 +7,7 @@ mod discovery;
 mod form_post;
 mod lyrics;
 mod media;
+mod music_folders;
 mod play_queue;
 mod playlist_edits;
 mod playlists;

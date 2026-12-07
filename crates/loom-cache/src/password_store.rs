@@ -157,6 +157,7 @@ mod tests {
             url: ServerUrl::try_from(URL)?,
             username: USERNAME.to_owned(),
             credential_kind: CredentialKind::Password,
+            music_folder: None,
         })
     }
 

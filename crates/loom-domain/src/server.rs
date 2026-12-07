@@ -4,7 +4,7 @@ use std::str::FromStr;
 use thiserror::Error;
 
 use crate::credentials::Credentials;
-use crate::id::ServerId;
+use crate::id::{MusicFolderId, ServerId};
 use crate::server_url::ServerUrl;
 
 const PASSWORD_NAME: &str = "password";
@@ -16,6 +16,7 @@ pub struct Server {
     pub url: ServerUrl,
     pub username: String,
     pub credential_kind: CredentialKind,
+    pub music_folder: Option<MusicFolderId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

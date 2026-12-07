@@ -40,10 +40,12 @@ impl SubsonicClient {
             SONG_COUNT_PARAM,
             SONG_OFFSET_PARAM,
         ];
-        let parameters = [(QUERY_PARAM, query.as_ref())]
+        let folder = self.folder_scope();
+        let mut parameters = [(QUERY_PARAM, query.as_ref())]
             .into_iter()
             .chain(names.into_iter().zip(numbers.iter().map(String::as_str)))
             .collect::<Vec<_>>();
+        Self::with_folder_scope(&mut parameters, folder.as_ref());
 
         self.call::<SearchPayload>(SEARCH_ENDPOINT, &parameters)?
             .into_items()

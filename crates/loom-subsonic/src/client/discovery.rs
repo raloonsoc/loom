@@ -41,10 +41,12 @@ impl SubsonicClient {
     ) -> Result<Vec<Track>, SubsonicError> {
         let size = count.get().to_string();
         let filters = filter.parameters();
-        let parameters = [(SIZE_PARAM, size.as_str())]
+        let folder = self.folder_scope();
+        let mut parameters = [(SIZE_PARAM, size.as_str())]
             .into_iter()
             .chain(filters.iter().map(|(name, value)| (*name, value.as_ref())))
             .collect::<Vec<_>>();
+        Self::with_folder_scope(&mut parameters, folder.as_ref());
 
         self.call::<RandomSongsPayload>(RANDOM_SONGS_ENDPOINT, &parameters)?
             .into_tracks()

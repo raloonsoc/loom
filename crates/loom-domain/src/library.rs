@@ -6,7 +6,7 @@ use jiff::Timestamp;
 
 use crate::album_metadata::AlbumMetadata;
 use crate::credits::{ArtistCredits, Contributor};
-use crate::id::{AlbumId, ArtistId, CoverArtId, TrackId};
+use crate::id::{AlbumId, ArtistId, CoverArtId, MusicFolderId, TrackId};
 use crate::rating::Rating;
 use crate::replay_gain::ReplayGain;
 use crate::track_format::TrackFormat;
@@ -44,6 +44,12 @@ pub struct ArtistInfo {
     pub similar_artists: Vec<Artist>,
     pub last_fm_url: Option<String>,
     pub music_brainz_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MusicFolder {
+    pub id: MusicFolderId,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -23,6 +23,7 @@ use super::favorites::FavoritesView;
 use super::home::{HomePage, HomeServices, SeeAll};
 use super::instant_mix::{InstantMix, MixUnavailable};
 use super::media_bridge::MediaBridge;
+use super::music_folders::MusicFolders;
 use super::player_bar::{
     MediaChanged, ModesChanged, OutputChosen, PlayerBar, PlayerPreferences, PlayerServices, Sheet,
     SheetChanged,
@@ -39,6 +40,7 @@ use crate::playback::Playback;
 use crate::playlist_covers::PlaylistCovers;
 use crate::scrobble_backlog::ScrobbleBacklog;
 use crate::server_connector::{ConnectError, ServerConnector, Session};
+use crate::settings_store::SettingsStore;
 use crate::theme::palette;
 
 type Wired<T, const N: usize> = (Entity<T>, [Subscription; N]);
@@ -72,6 +74,7 @@ pub(super) struct Browser {
     pub(super) annotations: Entity<AnnotationSync>,
     pub(super) action_menu: Entity<ActionMenu>,
     pub(super) mix: Entity<InstantMix>,
+    pub(super) folders: Entity<MusicFolders>,
     _menu_requests: Subscription,
     _mix_unavailable: Subscription,
     _cover_rejected: Subscription,
@@ -83,6 +86,7 @@ pub(super) struct Browser {
     _favorites_events: [Subscription; 2],
     _playlist_events: [Subscription; 2],
     _player_events: [Option<Subscription>; 6],
+    _scope_changed: Subscription,
     _auto_refresh: Task<()>,
 }
 
@@ -140,7 +144,7 @@ impl LibraryContent {
 
     pub(super) fn ready(
         session: Session,
-        settings: Settings,
+        (settings, store): (Settings, Arc<dyn SettingsStore>),
         media: &Entity<MediaBridge>,
         window: &mut Window,
         cx: &mut Context<AppShell>,
@@ -209,6 +213,8 @@ impl LibraryContent {
             cx,
         );
 
+        let (folders, scope_changed) = Self::music_folders(&library, store, &server, cx);
+
         Self::Ready(Box::new(Browser {
             library,
             covers,
@@ -230,6 +236,7 @@ impl LibraryContent {
             annotations,
             action_menu,
             mix,
+            folders,
             _menu_requests: menu_requests,
             _mix_unavailable: mix_unavailable,
             _cover_rejected: cover_rejected,
@@ -241,6 +248,7 @@ impl LibraryContent {
             _favorites_events: favorites_events,
             _playlist_events: playlist_events,
             _player_events: player_events,
+            _scope_changed: scope_changed,
             _auto_refresh: AppShell::schedule_library_refresh(cx),
         }))
     }
@@ -278,6 +286,20 @@ impl LibraryContent {
             }),
         ];
         (grid, events)
+    }
+
+    fn music_folders(
+        library: &Arc<dyn MusicLibrary>,
+        store: Arc<dyn SettingsStore>,
+        server: &Server,
+        cx: &mut Context<AppShell>,
+    ) -> (Entity<MusicFolders>, Subscription) {
+        let scope = (server.id.clone(), server.music_folder.clone());
+        let folders = cx.new(|cx| MusicFolders::new(Arc::clone(library), store, scope, cx));
+        let changed = cx.subscribe(&folders, |shell, _, change, cx| {
+            shell.change_library_scope(change, cx);
+        });
+        (folders, changed)
     }
 
     fn custom_covers(
@@ -572,9 +594,13 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let content = match result {
-            Ok(session) => {
-                LibraryContent::ready(session, self.settings, &self.media.clone(), window, cx)
-            }
+            Ok(session) => LibraryContent::ready(
+                session,
+                (self.settings, Arc::clone(&self.settings_store)),
+                &self.media.clone(),
+                window,
+                cx,
+            ),
             Err(error) => LibraryContent::Failed(error),
         };
         if let Screen::Library {

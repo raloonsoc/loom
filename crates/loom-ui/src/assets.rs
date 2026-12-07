@@ -72,6 +72,7 @@ icons! {
     Laptop => "laptop.svg",
     Headphones => "headphones.svg",
     Monitor => "monitor.svg",
+    Folder => "folder-01.svg",
 }
 
 pub(crate) const LOGO_PATH: &str = "loom-brand/loom-logo.svg";

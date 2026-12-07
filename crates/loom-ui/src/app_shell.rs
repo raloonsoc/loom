@@ -23,6 +23,7 @@ mod library_refresh;
 mod line_slider;
 mod media_bridge;
 mod menu_requests;
+mod music_folders;
 mod navigation;
 mod notice;
 mod output_device;
@@ -172,8 +173,13 @@ impl AppShell {
 
     fn open_session(&mut self, session: Session, window: &mut Window, cx: &mut Context<Self>) {
         let server = session.server.clone();
-        let content =
-            LibraryContent::ready(session, self.settings, &self.media.clone(), window, cx);
+        let content = LibraryContent::ready(
+            session,
+            (self.settings, Arc::clone(&self.settings_store)),
+            &self.media.clone(),
+            window,
+            cx,
+        );
         self.screen = Screen::Library {
             server,
             page: self.settings.start_view.into(),

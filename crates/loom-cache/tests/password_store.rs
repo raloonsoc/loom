@@ -38,6 +38,7 @@ fn round_trips_through_the_real_os_keyring() -> Result<(), Box<dyn Error>> {
         url: ServerUrl::try_from(URL)?,
         username: USERNAME.to_owned(),
         credential_kind: CredentialKind::Password,
+        music_folder: None,
     };
     let directory = TemporaryDirectory::new(&name);
     let store = PasswordStore::new(directory.path.clone());
