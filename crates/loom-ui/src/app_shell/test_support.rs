@@ -14,10 +14,10 @@ use loom_audio::{Command, EngineError};
 use loom_cache::{CacheError, CoverArtStore, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumMetadata, Artist, ArtistCredits, ArtistDetail, ArtistId,
-    ArtistInfo, CoverArtId, CredentialKind, Credentials, CreditedArtist, Favorite, Genre,
-    LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId,
-    PlaylistVisibility, Rating, ReplayGain, SavedQueue, SearchQuery, Server, ServerId, ServerUrl,
-    Settings, Submission, Track, TrackFormat, TrackId,
+    ArtistInfo, CoverArtId, CredentialKind, Credentials, CreditedArtist, DiscTitle, ExplicitStatus,
+    Favorite, Genre, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist, PlaylistDetail,
+    PlaylistId, PlaylistVisibility, Rating, ReleaseDate, ReleaseType, ReplayGain, SavedQueue,
+    SearchQuery, Server, ServerId, ServerUrl, Settings, Submission, Track, TrackFormat, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -48,6 +48,10 @@ pub(super) const WRONG_API_KEY: &str = "nd-revoked";
 pub(super) const SERVER_ID: &str = "server-1";
 const DEFAULT_ALBUM_COUNT: usize = 3;
 pub(super) const DUET_PARTNER: &str = "Duet Partner";
+pub(super) const REISSUE_DISC_TITLES: [&str; 2] = ["The Album", "Demos"];
+pub(super) const REISSUE_ORIGINAL_YEAR: u16 = 1950;
+pub(super) const REISSUE_LABEL: &str = "Reprise";
+const FIRST_DISC_TRACKS: u32 = 3;
 pub(super) const DUET_PARTNER_ID: &str = "artist-duet-partner";
 pub(super) const ALBUM_GENRES: [&str; 3] = ["Folk", "Jazz", "Rock"];
 const FIRST_ALBUM_YEAR: u16 = 1960;
@@ -92,9 +96,10 @@ pub(super) enum FavoriteReplies {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AlbumCredits {
+enum AlbumKind {
     Solo,
     Duet,
+    Reissue,
 }
 
 pub(super) struct FakeLibrary {
@@ -104,7 +109,7 @@ pub(super) struct FakeLibrary {
     favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
     rating_changes: Mutex<Vec<(StarTarget, Rating)>>,
     track_covers: bool,
-    credits: AlbumCredits,
+    kind: AlbumKind,
     lyrics: Option<Lyrics>,
     lyrics_requests: Mutex<Vec<TrackId>>,
     search_requests: Mutex<Vec<SearchQuery>>,
@@ -127,7 +132,7 @@ impl FakeLibrary {
             favorite_changes: Mutex::default(),
             rating_changes: Mutex::default(),
             track_covers: false,
-            credits: AlbumCredits::Solo,
+            kind: AlbumKind::Solo,
             lyrics: None,
             lyrics_requests: Mutex::default(),
             search_requests: Mutex::default(),
@@ -403,7 +408,7 @@ impl FakeLibrary {
 
     pub(super) fn with_duets() -> Self {
         Self {
-            credits: AlbumCredits::Duet,
+            kind: AlbumKind::Duet,
             ..Self::default()
         }
     }
@@ -421,6 +426,42 @@ impl FakeLibrary {
             artists: ArtistCredits::new(Some(format!("{lead} & {DUET_PARTNER}")), artists),
             ..album
         })
+    }
+
+    pub(super) fn with_reissues() -> Self {
+        Self {
+            kind: AlbumKind::Reissue,
+            ..Self::default()
+        }
+    }
+
+    fn reissue(album: Album) -> Album {
+        Album {
+            metadata: AlbumMetadata {
+                disc_titles: REISSUE_DISC_TITLES
+                    .iter()
+                    .zip(1..)
+                    .map(|(title, disc)| DiscTitle {
+                        disc,
+                        title: (*title).to_owned(),
+                    })
+                    .collect(),
+                release_types: vec![ReleaseType::Album, ReleaseType::Compilation],
+                original_release_date: Some(ReleaseDate::Year(REISSUE_ORIGINAL_YEAR)),
+                record_labels: vec![REISSUE_LABEL.to_owned()],
+                explicit_status: ExplicitStatus::Explicit,
+                ..AlbumMetadata::default()
+            },
+            ..album
+        }
+    }
+
+    fn reissue_disc(track_number: Option<u32>) -> u32 {
+        if track_number.unwrap_or_default() <= FIRST_DISC_TRACKS {
+            1
+        } else {
+            2
+        }
     }
 
     pub(super) fn with_track_covers() -> Self {
@@ -646,6 +687,11 @@ impl MusicLibrary for FakeLibrary {
             .unwrap_or_default();
 
         let mut tracks = Self::tracks(id)?;
+        if self.kind == AlbumKind::Reissue {
+            for track in &mut tracks {
+                track.disc_number = Some(Self::reissue_disc(track.track_number));
+            }
+        }
         if self.track_covers {
             for track in &mut tracks {
                 track.cover_art = Some(Self::track_cover(&track.id)?);
@@ -653,9 +699,10 @@ impl MusicLibrary for FakeLibrary {
         }
         let album = Self::album(index)?;
         Ok(AlbumDetail {
-            album: match self.credits {
-                AlbumCredits::Solo => album,
-                AlbumCredits::Duet => Self::duet(album)?,
+            album: match self.kind {
+                AlbumKind::Solo => album,
+                AlbumKind::Duet => Self::duet(album)?,
+                AlbumKind::Reissue => Self::reissue(album),
             },
             tracks,
         })
