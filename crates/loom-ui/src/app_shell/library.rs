@@ -32,12 +32,15 @@ use super::playlists::{PlaylistEvent, Playlists};
 use super::scrobble_sync::ScrobbleSync;
 use super::sidebar::LibraryView;
 use super::{AppShell, Page, Screen};
+use crate::lyrics_index::LyricsIndex;
 use crate::music_library::MusicLibrary;
 use crate::playback::Playback;
 use crate::playlist_covers::PlaylistCovers;
 use crate::scrobble_backlog::ScrobbleBacklog;
 use crate::server_connector::{ConnectError, ServerConnector, Session};
 use crate::theme::palette;
+
+type Wired<T, const N: usize> = (Entity<T>, [Subscription; N]);
 
 const CONNECTING_LABEL: &str = "Connecting to";
 
@@ -111,8 +114,11 @@ pub(super) enum LibraryContent {
 impl LibraryContent {
     fn player(
         library: &Arc<dyn MusicLibrary>,
-        playback: Option<Playback>,
-        backlog: Arc<dyn ScrobbleBacklog>,
+        (playback, backlog, lyrics): (
+            Option<Playback>,
+            Arc<dyn ScrobbleBacklog>,
+            Arc<dyn LyricsIndex>,
+        ),
         settings: Settings,
         window: &mut Window,
         cx: &mut Context<AppShell>,
@@ -121,6 +127,7 @@ impl LibraryContent {
         let services = PlayerServices {
             covers: covers.clone(),
             library: Arc::clone(library),
+            lyrics,
             scrobbles: cx.new(|cx| ScrobbleSync::new(Arc::clone(library), backlog, cx)),
         };
         let preferences = PlayerPreferences::from(settings);
@@ -142,12 +149,19 @@ impl LibraryContent {
             library,
             playback,
             backlog,
+            lyrics,
             playlist_covers,
         } = session;
         media.update(cx, |bridge, _| {
             bridge.connect(server.id.clone(), Arc::clone(&library));
         });
-        let (covers, player_bar) = Self::player(&library, playback, backlog, settings, window, cx);
+        let (covers, player_bar) = Self::player(
+            &library,
+            (playback, backlog, Arc::clone(&lyrics)),
+            settings,
+            window,
+            cx,
+        );
         let player_events = Self::player_events(player_bar.as_ref(), media, window, cx);
         let (custom_covers, cover_rejected) = Self::custom_covers(playlist_covers, cx);
         let (playlists, shelf, playlist_events) =
@@ -186,17 +200,10 @@ impl LibraryContent {
             window,
             cx,
         );
-        let (home, home_events) = Self::home(
-            (&library, &covers, &action_menu),
-            player_bar.as_ref(),
-            &server,
-            window,
-            cx,
-        );
-        let (palette, palette_events) = Self::palette(
-            (&library, &covers),
+        let ((home, home_events), (palette, palette_events)) = Self::finders(
+            (&library, &covers, lyrics),
             (&action_menu, &mix),
-            player_bar.as_ref(),
+            (player_bar.as_ref(), &server),
             window,
             cx,
         );
@@ -480,8 +487,28 @@ impl LibraryContent {
         (home, events)
     }
 
+    fn finders(
+        (library, covers, lyrics): (
+            &Arc<dyn MusicLibrary>,
+            &Entity<CoverCache>,
+            Arc<dyn LyricsIndex>,
+        ),
+        (menu, mix): (&Entity<ActionMenu>, &Entity<InstantMix>),
+        (player, server): (Option<&Entity<PlayerBar>>, &Server),
+        window: &mut Window,
+        cx: &mut Context<AppShell>,
+    ) -> (Wired<HomePage, 3>, Wired<CommandPalette, 2>) {
+        let home = Self::home((library, covers, menu), player, server, window, cx);
+        let palette = Self::palette((library, covers, lyrics), (menu, mix), player, window, cx);
+        (home, palette)
+    }
+
     fn palette(
-        (library, covers): (&Arc<dyn MusicLibrary>, &Entity<CoverCache>),
+        (library, covers, lyrics): (
+            &Arc<dyn MusicLibrary>,
+            &Entity<CoverCache>,
+            Arc<dyn LyricsIndex>,
+        ),
         (menu, mix): (&Entity<ActionMenu>, &Entity<InstantMix>),
         player: Option<&Entity<PlayerBar>>,
         window: &mut Window,
@@ -493,6 +520,7 @@ impl LibraryContent {
             player: player.cloned(),
             menu: menu.clone(),
             mix: mix.clone(),
+            lyrics,
         };
         let palette = cx.new(|cx| CommandPalette::new(services, window, cx));
         let events = [

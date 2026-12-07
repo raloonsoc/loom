@@ -31,6 +31,7 @@ const TOP_RESULT_HEADING: &str = "Top result";
 const SONGS_HEADING: &str = "Songs";
 const ALBUMS_HEADING: &str = "Albums";
 const ARTISTS_HEADING: &str = "Artists";
+const LYRICS_HEADING: &str = "In lyrics";
 
 const PALETTE_PRIORITY: usize = 2;
 const PALETTE_WIDTH: f32 = 640.0;
@@ -52,6 +53,7 @@ const fn section_heading(section: Section) -> &'static str {
         Section::Kind(ResultKind::Song) => SONGS_HEADING,
         Section::Kind(ResultKind::Album) => ALBUMS_HEADING,
         Section::Kind(ResultKind::Artist) => ARTISTS_HEADING,
+        Section::Lyrics => LYRICS_HEADING,
     }
 }
 
@@ -78,16 +80,16 @@ fn render_heading(heading: &'static str, cx: &App) -> AnyElement {
 
 impl CommandPalette {
     fn render_results(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let (query, ranked) = match &self.results {
+        let (query, found) = match &self.results {
             Results::Idle => return vec![render_status(HINT, cx)],
             Results::Searching => return vec![render_status(SEARCHING_LABEL, cx)],
             Results::Failed => return vec![render_status(FAILED_LABEL, cx)],
-            Results::Ready { query, ranked } => (query, ranked),
+            Results::Ready { query, found } => (query, found),
         };
-        if ranked.is_empty() {
+        if found.is_empty() {
             return vec![render_status(format!("{NO_RESULTS_PREFIX} “{query}”."), cx)];
         }
-        lines(ranked, self.filter)
+        lines(found, self.filter)
             .into_iter()
             .filter_map(|line| match line {
                 Line::Heading(section) => Some(render_heading(section_heading(section), cx)),
@@ -95,7 +97,7 @@ impl CommandPalette {
                     entry,
                     top,
                     position,
-                } => row(ranked, entry, top).map(|row| {
+                } => row(found, entry, top).map(|row| {
                     let place = RowPlace {
                         entry,
                         top,
@@ -129,10 +131,10 @@ impl Render for CommandPalette {
                     palette.close(window, cx);
                 }))
                 .on_action(cx.listener(|palette, _: &NextPaletteFilter, _, cx| {
-                    palette.set_filter(palette.filter.next(), cx);
+                    palette.set_filter(palette.filter.next(palette.found()), cx);
                 }))
                 .on_action(cx.listener(|palette, _: &PreviousPaletteFilter, _, cx| {
-                    palette.set_filter(palette.filter.previous(), cx);
+                    palette.set_filter(palette.filter.previous(palette.found()), cx);
                 }))
                 .on_action(cx.listener(|palette, _: &SelectNextResult, _, cx| {
                     palette.move_selection(1, cx);

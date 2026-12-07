@@ -3,10 +3,14 @@ use gpui_kit::{
     AnyElement, App, Context, ElementId, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, TestSupportExt, div, px,
 };
-use loom_domain::{CoverArtId, MatchField, Ranked, RankedResults};
+use std::time::Duration;
+
+use loom_cache::LyricsMatch;
+use loom_domain::{CoverArtId, MatchField, Ranked};
 
 use super::CommandPalette;
-use super::entries::Entry;
+use super::entries::{Entry, Found};
+use crate::app_shell::album_detail::format_duration;
 use crate::app_shell::album_tile::{TileShape, render_cover};
 use crate::app_shell::cover_cache::CoverCache;
 use crate::assets::IconName;
@@ -16,6 +20,9 @@ pub(in crate::app_shell) const SONG_ROW_PREFIX: &str = "palette-song";
 pub(in crate::app_shell) const ALBUM_ROW_PREFIX: &str = "palette-album";
 pub(in crate::app_shell) const ARTIST_ROW_PREFIX: &str = "palette-artist";
 pub(in crate::app_shell) const TOP_RESULT_ID: &str = "palette-top-result";
+pub(in crate::app_shell) const LYRICS_ROW_PREFIX: &str = "palette-lyrics";
+const LYRICS_TAG: &str = "LYRICS";
+const LINE_NOUN: (&str, &str) = ("matching line", "matching lines");
 
 const SONG_KIND: &str = "Song";
 const ALBUM_KIND: &str = "Album";
@@ -71,17 +78,27 @@ fn subtitle(kind: &'static str, credit: Option<&str>) -> SharedString {
     }
 }
 
+fn lyrics_subtitle(lines: usize, first: Option<Duration>) -> SharedString {
+    let noun = if lines == 1 { LINE_NOUN.0 } else { LINE_NOUN.1 };
+    match first {
+        Some(first) => format!("{lines} {noun}{KIND_SEPARATOR}{}", format_duration(first)).into(),
+        None => format!("{lines} {noun}").into(),
+    }
+}
+
 fn row_id(entry: Entry, top: bool) -> ElementId {
     match (top, entry) {
         (true, _) => TOP_RESULT_ID.into(),
+        (false, Entry::Lyrics(index)) => (LYRICS_ROW_PREFIX, index).into(),
         (false, Entry::Song(index)) => (SONG_ROW_PREFIX, index).into(),
         (false, Entry::Album(index)) => (ALBUM_ROW_PREFIX, index).into(),
         (false, Entry::Artist(index)) => (ARTIST_ROW_PREFIX, index).into(),
     }
 }
 
-pub(super) fn row(ranked: &RankedResults, entry: Entry, top: bool) -> Option<Row> {
+pub(super) fn row(found: &Found, entry: Entry, top: bool) -> Option<Row> {
     let id = row_id(entry, top);
+    let ranked = &found.ranked;
     Some(match entry {
         Entry::Song(index) => {
             let Ranked { item, matched, .. } = ranked.tracks.get(index)?;
@@ -106,6 +123,23 @@ pub(super) fn row(ranked: &RankedResults, entry: Entry, top: bool) -> Option<Row
                 hint: OPEN_HINT,
                 cover: item.cover_art.clone(),
                 placeholder: IconName::Album,
+                shape: TileShape::Square,
+            }
+        }
+        Entry::Lyrics(index) => {
+            let LyricsMatch {
+                track,
+                lines,
+                first,
+            } = found.lyrics.get(index)?;
+            Row {
+                id,
+                title: track.title.clone().into(),
+                subtitle: lyrics_subtitle(*lines, *first),
+                tag: Some(LYRICS_TAG),
+                hint: PLAY_HINT,
+                cover: track.cover_art.clone(),
+                placeholder: IconName::MusicNote,
                 shape: TileShape::Square,
             }
         }

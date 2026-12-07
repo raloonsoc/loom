@@ -11,7 +11,7 @@ use gpui_kit::{AnyWindowHandle, AppContext, ElementId, Entity, TestAppContext, W
 use std::time::{Duration, SystemTime};
 
 use loom_audio::{Command, EngineError};
-use loom_cache::{CacheError, CoverArtStore, PendingScrobble, PendingScrobbleId};
+use loom_cache::{CacheError, CoverArtStore, LyricsMatch, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumMetadata, Artist, ArtistCredits, ArtistDetail, ArtistId,
     ArtistInfo, CoverArtId, CredentialKind, Credentials, CreditedArtist, DiscTitle, ExplicitStatus,
@@ -31,6 +31,7 @@ use super::album_grid::card_id;
 use super::library::LibraryContent;
 use super::{AppShell, Screen, Startup};
 use crate::keymap::bind_keys;
+use crate::lyrics_index::LyricsIndex;
 use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
 use crate::playlist_covers::PlaylistCovers;
@@ -988,6 +989,56 @@ impl MusicLibrary for FakeLibrary {
 }
 
 #[derive(Default)]
+pub(super) struct MemoryLyricsIndex {
+    kept: Mutex<Vec<(Track, Lyrics)>>,
+}
+
+impl MemoryLyricsIndex {
+    pub(super) fn kept(&self) -> Vec<TrackId> {
+        self.kept
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|(track, _)| track.id.clone())
+            .collect()
+    }
+}
+
+impl LyricsIndex for MemoryLyricsIndex {
+    fn keep(&self, track: &Track, lyrics: &Lyrics) -> Result<(), CacheError> {
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.retain(|(kept, _)| kept.id != track.id);
+        kept.push((track.clone(), lyrics.clone()));
+        Ok(())
+    }
+
+    fn search(&self, query: &SearchQuery, limit: usize) -> Result<Vec<LyricsMatch>, CacheError> {
+        let needle = query.as_ref().to_lowercase();
+        let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(kept
+            .iter()
+            .filter_map(|(track, lyrics)| {
+                let Lyrics::Synced(synced) = lyrics else {
+                    return None;
+                };
+                let hits = synced
+                    .lines()
+                    .iter()
+                    .filter(|line| line.text.to_lowercase().contains(&needle))
+                    .collect::<Vec<_>>();
+                let first = hits.first()?.start;
+                Some(LyricsMatch {
+                    track: track.clone(),
+                    lines: hits.len(),
+                    first: Some(first),
+                })
+            })
+            .take(limit)
+            .collect())
+    }
+}
+
+#[derive(Default)]
 pub(super) struct MemoryBacklog {
     next_id: AtomicI64,
     plays: Mutex<Vec<PendingScrobble>>,
@@ -1096,6 +1147,7 @@ pub(super) struct FakeConnector {
     pub(super) library: Arc<FakeLibrary>,
     pub(super) player: Arc<FakePlayer>,
     pub(super) backlog: Arc<MemoryBacklog>,
+    pub(super) lyrics: Arc<MemoryLyricsIndex>,
     pub(super) playlist_covers: Arc<MemoryPlaylistCovers>,
     engine_events: Mutex<Option<Sender<PlaybackEvent>>>,
     forgotten: Mutex<Vec<Server>>,
@@ -1108,6 +1160,7 @@ impl FakeConnector {
             library: Arc::new(library),
             player: Arc::default(),
             backlog: Arc::default(),
+            lyrics: Arc::default(),
             playlist_covers: Arc::default(),
             engine_events: Mutex::default(),
             forgotten: Mutex::default(),
@@ -1145,6 +1198,7 @@ impl FakeConnector {
                 events,
             }),
             backlog: Arc::clone(&self.backlog) as Arc<dyn ScrobbleBacklog>,
+            lyrics: Arc::clone(&self.lyrics) as Arc<dyn LyricsIndex>,
             playlist_covers: Arc::clone(&self.playlist_covers) as Arc<dyn PlaylistCovers>,
         }
     }

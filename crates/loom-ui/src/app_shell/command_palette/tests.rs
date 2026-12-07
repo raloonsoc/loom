@@ -1,4 +1,5 @@
 mod actions;
+mod lyrics;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -230,6 +231,7 @@ fn a_slow_response_for_an_older_query_does_not_replace_newer_results(cx: &mut Te
         palette.update(cx, |palette, cx| {
             let searched = Searched {
                 result: Ok(LibraryItems::default()),
+                lyrics: Vec::new(),
                 latency: Duration::ZERO,
             };
             palette.finish_search(slow_generation, slow, searched, cx);
@@ -306,7 +308,7 @@ fn album_and_artist_results_open_their_pages(cx: &mut TestAppContext) {
     );
 }
 
-fn shows(opened: &Opened, cx: &mut TestAppContext, id: impl Into<ElementId>) -> bool {
+pub(super) fn shows(opened: &Opened, cx: &mut TestAppContext, id: impl Into<ElementId>) -> bool {
     let id = id.into();
     cx.update_window(opened.window, |_, window, cx| {
         window.render_frame(cx);

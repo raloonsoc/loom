@@ -9,7 +9,7 @@ use gpui_kit::{
 use loom_domain::{Lyrics, SyncedLyrics, Track, TrackId};
 
 use super::PlayerBar;
-use super::side_panel::PanelTab;
+use crate::lyrics_index::LyricsIndex;
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
 
@@ -82,9 +82,6 @@ impl LyricsView {
 
 impl PlayerBar {
     pub(super) fn load_lyrics(&mut self, cx: &mut Context<Self>) {
-        if self.panel != PanelTab::Lyrics {
-            return;
-        }
         let Some(track) = self.current().cloned() else {
             return;
         };
@@ -101,10 +98,17 @@ impl PlayerBar {
         });
         self.lyrics_view.reset();
         let library = Arc::clone(&self.library);
+        let index = Arc::clone(&self.lyrics_index);
         self.lyrics_fetch = Some(cx.spawn(async move |bar, cx| {
             let id = track.id.clone();
             let state = cx
-                .background_spawn(async move { fetch(library.as_ref(), &track) })
+                .background_spawn(async move {
+                    let state = fetch(library.as_ref(), &track);
+                    if let LyricsState::Found(lyrics) = &state {
+                        keep(index.as_ref(), &track, lyrics);
+                    }
+                    state
+                })
                 .await;
             let shown = bar.update(cx, |bar, cx| bar.show_lyrics(id, state, cx));
             if shown.is_err() {
@@ -298,6 +302,12 @@ fn fetch(library: &dyn MusicLibrary, track: &Track) -> LyricsState {
     }
 }
 
+fn keep(index: &dyn LyricsIndex, track: &Track, lyrics: &Lyrics) {
+    if let Err(error) = index.keep(track, lyrics) {
+        tracing::warn!(%error, track_id = %track.id, "could not keep the lyrics for search");
+    }
+}
+
 fn line_opacity(index: usize, current: Option<usize>) -> f32 {
     let Some(current) = current else {
         return NEAR_OPACITY;
@@ -445,6 +455,23 @@ mod tests {
 
     fn requests(opened: &OpenedAlbum) -> Vec<TrackId> {
         opened.connector.library.lyrics_requests()
+    }
+
+    #[gpui::test]
+    fn a_started_track_keeps_its_lyrics_for_search_with_the_tab_closed(cx: &mut TestAppContext) {
+        let connector = Arc::new(FakeConnector::with_library(FakeLibrary::with_lyrics(
+            synced(),
+        )));
+        let started = start_first_track_from(cx, Arc::clone(&connector));
+        assert!(started.is_some(), "a track plays");
+        let Some((opened, _bar)) = started else {
+            return;
+        };
+
+        let fetched = requests(&opened);
+
+        assert_eq!(fetched.len(), 1, "the started track's lyrics are fetched");
+        assert_eq!(connector.lyrics.kept(), fetched);
     }
 
     #[gpui::test]

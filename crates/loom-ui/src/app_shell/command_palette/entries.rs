@@ -1,18 +1,41 @@
+use loom_cache::LyricsMatch;
 use loom_domain::{RankedResults, ResultKind};
+
+const ALL_SECTION_LIMIT: usize = 3;
+
+pub(super) struct Found {
+    pub(super) ranked: RankedResults,
+    pub(super) lyrics: Vec<LyricsMatch>,
+}
+
+impl Found {
+    pub(super) fn is_empty(&self) -> bool {
+        self.ranked.is_empty() && self.lyrics.is_empty()
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Entry {
     Song(usize),
     Album(usize),
     Artist(usize),
+    Lyrics(usize),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Section {
+    Top,
+    Kind(ResultKind),
+    Lyrics,
 }
 
 impl Entry {
-    pub(super) const fn kind(self) -> ResultKind {
+    pub(super) const fn section(self) -> Section {
         match self {
-            Self::Song(_) => ResultKind::Song,
-            Self::Album(_) => ResultKind::Album,
-            Self::Artist(_) => ResultKind::Artist,
+            Self::Song(_) => Section::Kind(ResultKind::Song),
+            Self::Album(_) => Section::Kind(ResultKind::Album),
+            Self::Artist(_) => Section::Kind(ResultKind::Artist),
+            Self::Lyrics(_) => Section::Lyrics,
         }
     }
 }
@@ -24,10 +47,17 @@ pub(super) enum Filter {
     Songs,
     Albums,
     Artists,
+    Lyrics,
 }
 
 impl Filter {
-    pub(super) const ALL: [Self; 4] = [Self::All, Self::Songs, Self::Albums, Self::Artists];
+    pub(super) const ALL: [Self; 5] = [
+        Self::All,
+        Self::Songs,
+        Self::Albums,
+        Self::Artists,
+        Self::Lyrics,
+    ];
 
     pub(super) const fn label(self) -> &'static str {
         match self {
@@ -35,6 +65,7 @@ impl Filter {
             Self::Songs => "Songs",
             Self::Albums => "Albums",
             Self::Artists => "Artists",
+            Self::Lyrics => "Lyrics",
         }
     }
 
@@ -44,29 +75,52 @@ impl Filter {
             Self::Songs => "palette-filter-songs",
             Self::Albums => "palette-filter-albums",
             Self::Artists => "palette-filter-artists",
+            Self::Lyrics => "palette-filter-lyrics",
         }
     }
 
-    pub(super) const fn next(self) -> Self {
+    pub(super) fn offered(self, found: Option<&Found>) -> bool {
+        self != Self::Lyrics || found.is_some_and(|found| !found.lyrics.is_empty())
+    }
+
+    const fn after(self) -> Self {
         match self {
             Self::All => Self::Songs,
             Self::Songs => Self::Albums,
             Self::Albums => Self::Artists,
-            Self::Artists => Self::All,
+            Self::Artists => Self::Lyrics,
+            Self::Lyrics => Self::All,
         }
     }
 
-    pub(super) const fn previous(self) -> Self {
+    const fn before(self) -> Self {
         match self {
-            Self::All => Self::Artists,
+            Self::All => Self::Lyrics,
             Self::Songs => Self::All,
             Self::Albums => Self::Songs,
             Self::Artists => Self::Albums,
+            Self::Lyrics => Self::Artists,
+        }
+    }
+
+    pub(super) fn next(self, found: Option<&Found>) -> Self {
+        let next = self.after();
+        if next.offered(found) {
+            next
+        } else {
+            next.after()
+        }
+    }
+
+    pub(super) fn previous(self, found: Option<&Found>) -> Self {
+        let previous = self.before();
+        if previous.offered(found) {
+            previous
+        } else {
+            previous.before()
         }
     }
 }
-
-const ALL_SECTION_LIMIT: usize = 3;
 
 fn section(
     kind: ResultKind,
@@ -78,17 +132,20 @@ fn section(
     (first..len.min(first + ALL_SECTION_LIMIT)).map(entry)
 }
 
-pub(super) fn entries(ranked: &RankedResults, filter: Filter) -> Vec<Entry> {
+pub(super) fn entries(found: &Found, filter: Filter) -> Vec<Entry> {
+    let ranked = &found.ranked;
     match filter {
         Filter::Songs => (0..ranked.tracks.len()).map(Entry::Song).collect(),
         Filter::Albums => (0..ranked.albums.len()).map(Entry::Album).collect(),
         Filter::Artists => (0..ranked.artists.len()).map(Entry::Artist).collect(),
+        Filter::Lyrics => (0..found.lyrics.len()).map(Entry::Lyrics).collect(),
         Filter::All => {
             let top = ranked.top.map(|kind| match kind {
                 ResultKind::Song => Entry::Song(0),
                 ResultKind::Album => Entry::Album(0),
                 ResultKind::Artist => Entry::Artist(0),
             });
+            let lyrics = (0..found.lyrics.len().min(ALL_SECTION_LIMIT)).map(Entry::Lyrics);
             top.into_iter()
                 .chain(section(
                     ResultKind::Song,
@@ -108,15 +165,10 @@ pub(super) fn entries(ranked: &RankedResults, filter: Filter) -> Vec<Entry> {
                     ranked,
                     Entry::Artist,
                 ))
+                .chain(lyrics)
                 .collect()
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Section {
-    Top,
-    Kind(ResultKind),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,16 +181,16 @@ pub(super) enum Line {
     },
 }
 
-pub(super) fn lines(ranked: &RankedResults, filter: Filter) -> Vec<Line> {
+pub(super) fn lines(found: &Found, filter: Filter) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut section = None;
-    for (position, entry) in entries(ranked, filter).into_iter().enumerate() {
-        let top = position == 0 && filter == Filter::All && ranked.top.is_some();
+    for (position, entry) in entries(found, filter).into_iter().enumerate() {
+        let top = position == 0 && filter == Filter::All && found.ranked.top.is_some();
         if top {
             lines.push(Line::Heading(Section::Top));
-        } else if section != Some(entry.kind()) {
-            section = Some(entry.kind());
-            lines.push(Line::Heading(Section::Kind(entry.kind())));
+        } else if section != Some(entry.section()) {
+            section = Some(entry.section());
+            lines.push(Line::Heading(entry.section()));
         }
         lines.push(Line::Row {
             entry,
@@ -156,18 +208,24 @@ mod tests {
     use super::*;
     use crate::app_shell::test_support::FakeLibrary;
 
+    fn found(query: &str) -> Option<Found> {
+        let items = FakeLibrary::search_results().ok()?;
+        let query = SearchQuery::try_from(query).ok()?;
+        Some(Found {
+            ranked: RankedResults::new(items, &query),
+            lyrics: Vec::new(),
+        })
+    }
+
     #[test]
     fn the_top_result_comes_first_and_is_not_repeated_in_its_section() {
-        let items = FakeLibrary::search_results();
-        let query = SearchQuery::try_from("track 1");
-        assert!(items.is_ok() && query.is_ok(), "the fixtures are valid");
-        let (Ok(items), Ok(query)) = (items, query) else {
-            return;
-        };
-        let ranked = RankedResults::new(items, &query);
-        let listed = entries(&ranked, Filter::All);
+        let found = found("track 1");
+        assert!(found.is_some(), "the fixtures are valid");
+        let Some(found) = found else { return };
 
-        assert_eq!(ranked.top, Some(ResultKind::Song));
+        let listed = entries(&found, Filter::All);
+
+        assert_eq!(found.ranked.top, Some(ResultKind::Song));
         assert_eq!(listed.first(), Some(&Entry::Song(0)));
         assert_eq!(
             listed
@@ -180,51 +238,48 @@ mod tests {
 
     #[test]
     fn all_shows_a_few_rows_per_kind_and_a_kind_filter_shows_them_all() {
-        let items = FakeLibrary::search_results();
-        let query = SearchQuery::try_from("track");
-        assert!(items.is_ok() && query.is_ok(), "the fixtures are valid");
-        let (Ok(items), Ok(query)) = (items, query) else {
-            return;
-        };
-        let songs = items.tracks.len();
-        let ranked = RankedResults::new(items, &query);
+        let found = found("track");
+        assert!(found.is_some(), "the fixtures are valid");
+        let Some(found) = found else { return };
+        let songs = found.ranked.tracks.len();
+        let is_song = |entry: &Entry| entry.section() == Section::Kind(ResultKind::Song);
 
-        let all_songs = entries(&ranked, Filter::All)
-            .into_iter()
-            .filter(|entry| entry.kind() == ResultKind::Song)
+        let all_songs = entries(&found, Filter::All)
+            .iter()
+            .filter(|entry| is_song(entry))
             .count();
-        let filtered = entries(&ranked, Filter::Songs);
+        let filtered = entries(&found, Filter::Songs);
 
         assert!(songs > ALL_SECTION_LIMIT + 1, "the fixture has many songs");
         assert_eq!(all_songs, ALL_SECTION_LIMIT + 1);
         assert_eq!(filtered.len(), songs);
-        assert!(
-            filtered
-                .iter()
-                .all(|entry| entry.kind() == ResultKind::Song)
-        );
+        assert!(filtered.iter().all(is_song));
     }
 
     #[test]
-    fn tab_order_cycles_through_every_filter_both_ways() {
-        for filter in Filter::ALL {
-            assert_eq!(filter.next().previous(), filter);
+    fn tab_skips_the_lyrics_chip_until_lyrics_match() {
+        let found = found("track");
+        assert!(found.is_some(), "the fixtures are valid");
+        let Some(found) = found else { return };
+
+        assert_eq!(Filter::All.next(Some(&found)), Filter::Songs);
+        assert_eq!(Filter::Artists.next(Some(&found)), Filter::All);
+        assert_eq!(Filter::All.previous(Some(&found)), Filter::Artists);
+        for filter in Filter::ALL
+            .into_iter()
+            .filter(|filter| *filter != Filter::Lyrics)
+        {
+            assert_eq!(filter.next(None).previous(None), filter);
         }
-        assert_eq!(Filter::All.next(), Filter::Songs);
-        assert_eq!(Filter::All.previous(), Filter::Artists);
     }
 
     #[test]
     fn the_top_result_gets_its_own_heading_before_the_sections() {
-        let items = FakeLibrary::search_results();
-        let query = SearchQuery::try_from("track 2");
-        assert!(items.is_ok() && query.is_ok(), "the fixtures are valid");
-        let (Ok(items), Ok(query)) = (items, query) else {
-            return;
-        };
-        let ranked = RankedResults::new(items, &query);
+        let found = found("track 2");
+        assert!(found.is_some(), "the fixtures are valid");
+        let Some(found) = found else { return };
 
-        let listed = lines(&ranked, Filter::All);
+        let listed = lines(&found, Filter::All);
 
         assert_eq!(
             listed.get(..3),
