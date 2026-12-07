@@ -1,6 +1,6 @@
 use std::num::NonZeroU32;
 
-use loom_domain::{AuthenticatedUrl, CoverArtId, TrackId};
+use loom_domain::{AuthenticatedUrl, CoverArtId, StreamQuality, TrackId};
 
 use super::SubsonicClient;
 use crate::SubsonicError;
@@ -9,14 +9,30 @@ const STREAM_ENDPOINT: &str = "stream";
 const COVER_ART_ENDPOINT: &str = "getCoverArt";
 const ID_PARAM: &str = "id";
 const SIZE_PARAM: &str = "size";
+const MAX_BIT_RATE_PARAM: &str = "maxBitRate";
+const FORMAT_PARAM: &str = "format";
+const RAW_FORMAT: &str = "raw";
 
 impl SubsonicClient {
     /// # Errors
     ///
     /// Returns [`SubsonicError::Salt`] when a fresh authentication salt cannot
     /// be generated.
-    pub fn stream_url(&self, id: &TrackId) -> Result<AuthenticatedUrl, SubsonicError> {
-        self.authenticated_url(STREAM_ENDPOINT, &[(ID_PARAM, id.as_ref())])
+    pub fn stream_url(
+        &self,
+        id: &TrackId,
+        quality: StreamQuality,
+    ) -> Result<AuthenticatedUrl, SubsonicError> {
+        let mut parameters = vec![(ID_PARAM, id.as_ref())];
+        let bitrate = quality.bitrate().map(|bitrate| bitrate.kbps().to_string());
+        if let Some(bitrate) = bitrate.as_deref() {
+            parameters.push((MAX_BIT_RATE_PARAM, bitrate));
+        }
+        parameters.push((
+            FORMAT_PARAM,
+            quality.format().map_or(RAW_FORMAT, |format| format.name()),
+        ));
+        self.authenticated_url(STREAM_ENDPOINT, &parameters)
     }
 
     /// # Errors

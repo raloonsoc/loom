@@ -7,7 +7,8 @@ use std::{
 };
 
 use loom_domain::{
-    Advance, PlaybackEvent, PlaybackQueue, PlaybackState, Previous, TrackFailure, TrackId, Volume,
+    Advance, PlaybackEvent, PlaybackQueue, PlaybackState, Previous, StreamQuality, TrackFailure,
+    TrackId, Volume,
 };
 
 use super::{
@@ -59,6 +60,7 @@ pub(super) struct Worker<O> {
     generation: Generation,
     failures: usize,
     volume: Volume,
+    quality: StreamQuality,
 }
 
 impl<O: AudioOutput> Worker<O> {
@@ -82,6 +84,7 @@ impl<O: AudioOutput> Worker<O> {
             current: None,
             generation: Generation::default(),
             volume: Volume::default(),
+            quality: StreamQuality::default(),
             failures: 0,
         }
     }
@@ -148,6 +151,7 @@ impl<O: AudioOutput> Worker<O> {
                 self.publish_queue();
             }
             Command::SetVolume(volume) => self.set_volume(volume),
+            Command::SetStreamQuality(quality) => self.quality = quality,
             Command::Insert { tracks, placement } => {
                 let was_empty = self.queue.current().is_none();
                 self.queue.insert(tracks, placement);
@@ -284,6 +288,7 @@ impl<O: AudioOutput> Worker<O> {
         let job = DecodeJob {
             track,
             position,
+            quality: self.quality,
             generation: self.generation,
             format,
             source: Arc::clone(&self.source),

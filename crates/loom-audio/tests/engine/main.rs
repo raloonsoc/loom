@@ -16,8 +16,8 @@ use loom_audio::{
     AudioOutput, Codecs, Command, DeviceOutput, Engine, EngineError, OutputError, TrackSource,
 };
 use loom_domain::{
-    Advance, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, ShuffleSeed, Track,
-    TrackFailure, TrackId, Volume,
+    Advance, Bitrate, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, ShuffleSeed,
+    StreamFormat, StreamQuality, Track, TrackFailure, TrackId, Volume,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -371,7 +371,10 @@ fn seek_while_playing(offsets: Offsets) -> TestResult {
         "first sample after seeking was {resumed}"
     );
     assert_eq!(
-        opens.try_iter().collect::<Vec<_>>(),
+        opens
+            .try_iter()
+            .map(|opened| opened.position)
+            .collect::<Vec<_>>(),
         [Duration::ZERO, SEEK_TARGET]
     );
     Ok(())
@@ -385,6 +388,33 @@ fn seeking_a_source_without_offsets_discards_audio_up_to_the_position() -> TestR
 #[test]
 fn seeking_a_source_with_offsets_starts_the_stream_at_the_position() -> TestResult {
     seek_while_playing(Offsets::Honored)
+}
+
+#[test]
+fn every_stream_opened_after_a_quality_change_uses_the_new_quality() -> TestResult {
+    let song = track("song")?;
+    let (output, _device) = FakeOutput::ramp(Pace::Realtime)?;
+    let (source, opens) = FakeSource::new(&[(&song, Clip::Ramp(LONG_CLIP))], Offsets::Honored);
+    let (engine, events) = spawn(output, source)?;
+    let capped = StreamQuality::Capped {
+        bitrate: Bitrate::KBPS_128,
+        format: StreamFormat::Mp3,
+    };
+
+    engine.send(Command::Play(queue(&[&song])?))?;
+    wait_for(&events, &PLAYING)?;
+    engine.send(Command::SetStreamQuality(capped))?;
+    engine.send(Command::Seek(SEEK_TARGET))?;
+    wait_for(&events, &PLAYING)?;
+
+    assert_eq!(
+        opens
+            .try_iter()
+            .map(|opened| opened.quality)
+            .collect::<Vec<_>>(),
+        [StreamQuality::Original, capped]
+    );
+    Ok(())
 }
 
 #[test]

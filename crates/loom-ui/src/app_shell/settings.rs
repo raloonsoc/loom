@@ -13,7 +13,7 @@ use gpui_kit::base::{ReduceMotionPreference, set_reduce_motion_preference};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task, Window, WindowAppearance};
-use loom_domain::{ModeMemory, MotionPreference, Settings};
+use loom_domain::{ModeMemory, MotionPreference, Settings, StreamQuality};
 
 use self::accent::custom_accent_field;
 use super::connect_server::ConnectForm;
@@ -230,6 +230,13 @@ impl AppShell {
         );
     }
 
+    fn set_stream_quality(&mut self, quality: StreamQuality, cx: &mut Context<Self>) {
+        self.change_settings(|settings| settings.stream_quality = quality, cx);
+        if let Some(bar) = self.player_bar() {
+            bar.read(cx).set_stream_quality(quality);
+        }
+    }
+
     fn player_bar(&self) -> Option<&Entity<PlayerBar>> {
         match &self.screen {
             Screen::Library {
@@ -278,8 +285,8 @@ mod tests {
     use gpui_kit::{AnyWindowHandle, Hsla, MouseButton, TestAppContext, WindowAppearance, point};
     use loom_audio::Command;
     use loom_domain::{
-        AccentColor, Hue, MotionPreference, PlaybackEvent, RepeatMode, ShuffleMode, StartView,
-        Theme, TrackId, Volume, WindowMaterial,
+        AccentColor, Bitrate, Hue, MotionPreference, PlaybackEvent, RepeatMode, ShuffleMode,
+        StartView, StreamFormat, Theme, TrackId, Volume, WindowMaterial,
     };
 
     use super::accent::{ACCENT_THEME_ID, CUSTOM_ACCENT_INPUT_ID, swatch_id};
@@ -288,7 +295,9 @@ mod tests {
         REDUCED_MOTION_ID,
     };
     use super::general::START_ON_ARTISTS_ID;
-    use super::playback::{REMEMBER_MODES_ID, STARTUP_VOLUME_ID};
+    use super::playback::{
+        CAP_128_ID, OPUS_FORMAT_ID, ORIGINAL_QUALITY_ID, REMEMBER_MODES_ID, STARTUP_VOLUME_ID,
+    };
     use super::servers::SIGN_OUT_ID;
     use super::*;
     use crate::app_shell::album_detail::track_id;
@@ -557,6 +566,52 @@ mod tests {
         assert_eq!(
             restarted.connector.player.commands().first(),
             half.map(Command::SetVolume).as_ref()
+        );
+    }
+
+    #[gpui::test]
+    fn the_streaming_quality_is_saved_sent_to_the_engine_and_restored(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = open(cx, &settings);
+        assert!(opened.is_some(), "the library opens");
+        let Some(opened) = opened else { return };
+        let mp3 = StreamQuality::Capped {
+            bitrate: Bitrate::KBPS_128,
+            format: StreamFormat::Mp3,
+        };
+        let opus = StreamQuality::Capped {
+            bitrate: Bitrate::KBPS_128,
+            format: StreamFormat::Opus,
+        };
+        open_section(cx, &opened, SettingsSection::Playback);
+
+        assert!(click(cx, opened.window, CAP_128_ID).is_some());
+        assert_eq!(saved(&settings).stream_quality, mp3);
+        assert!(click(cx, opened.window, OPUS_FORMAT_ID).is_some());
+        assert_eq!(saved(&settings).stream_quality, opus);
+
+        let restarted = open(cx, &settings);
+        assert!(restarted.is_some(), "the library opens again");
+        let Some(restarted) = restarted else { return };
+        assert!(
+            restarted
+                .connector
+                .player
+                .commands()
+                .contains(&Command::SetStreamQuality(opus))
+        );
+
+        open_section(cx, &restarted, SettingsSection::Playback);
+        assert!(click(cx, restarted.window, ORIGINAL_QUALITY_ID).is_some());
+
+        assert_eq!(saved(&settings).stream_quality, StreamQuality::Original);
+        assert_eq!(
+            restarted.connector.player.commands().last(),
+            Some(&Command::SetStreamQuality(StreamQuality::Original))
+        );
+        assert_eq!(
+            opened.connector.player.commands().last(),
+            Some(&Command::SetStreamQuality(opus))
         );
     }
 

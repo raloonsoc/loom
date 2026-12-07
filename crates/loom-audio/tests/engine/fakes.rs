@@ -18,7 +18,7 @@ use loom_audio::{
     AudioFormat, AudioOutput, ChannelCount, OpenedTrack, OutputError, SampleConsumer, SampleRate,
     StreamError, TrackSource,
 };
-use loom_domain::{Favorite, IdError, Rating, ReplayGain, Track, TrackId};
+use loom_domain::{Favorite, IdError, Rating, ReplayGain, StreamQuality, Track, TrackId};
 
 pub const RAMP_SAMPLE_RATE: u32 = 8_000;
 pub const RAMP_STEP: i16 = 1_000;
@@ -179,11 +179,17 @@ pub enum Offsets {
 pub struct FakeSource {
     clips: HashMap<TrackId, Clip>,
     offsets: Offsets,
-    opened: Sender<Duration>,
+    opened: Sender<Opened>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Opened {
+    pub position: Duration,
+    pub quality: StreamQuality,
 }
 
 impl FakeSource {
-    pub fn new(clips: &[(&Track, Clip)], offsets: Offsets) -> (Self, Receiver<Duration>) {
+    pub fn new(clips: &[(&Track, Clip)], offsets: Offsets) -> (Self, Receiver<Opened>) {
         let (opened, opens) = mpsc::channel();
         let clips = clips
             .iter()
@@ -201,8 +207,15 @@ impl FakeSource {
 }
 
 impl TrackSource for FakeSource {
-    fn open(&self, track: &Track, position: Duration) -> Result<OpenedTrack, StreamError> {
-        self.opened.send(position).unwrap_or_default();
+    fn open(
+        &self,
+        track: &Track,
+        position: Duration,
+        quality: StreamQuality,
+    ) -> Result<OpenedTrack, StreamError> {
+        self.opened
+            .send(Opened { position, quality })
+            .unwrap_or_default();
         let starts_at = match self.offsets {
             Offsets::Honored => position,
             Offsets::Ignored => Duration::ZERO,
