@@ -43,7 +43,13 @@
           "created": "2024-01-15T10:30:00Z",
           "albumId": "al-blue",
           "artistId": "ar-joni-mitchell",
-          "type": "music"
+          "type": "music",
+          "replayGain": {
+            "trackGain": 2.35,
+            "albumGain": -6.12,
+            "trackPeak": 0.988,
+            "albumPeak": 1
+          }
         },
         {
           "id": "tr-a-case-of-you",

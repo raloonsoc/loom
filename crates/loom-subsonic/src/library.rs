@@ -24,8 +24,38 @@ pub(crate) use song_lists::{
 };
 pub(crate) use starred::StarredPayload;
 
-use loom_domain::{Favorite, Rating};
+use loom_domain::{Decibels, Favorite, InvalidLoudness, Peak, Rating, ReplayGain};
+use serde::Deserialize;
 use serde::de::IgnoredAny;
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReplayGainPayload {
+    track_gain: Option<f32>,
+    album_gain: Option<f32>,
+    track_peak: Option<f32>,
+    album_peak: Option<f32>,
+}
+
+impl From<ReplayGainPayload> for ReplayGain {
+    fn from(payload: ReplayGainPayload) -> Self {
+        Self {
+            track_gain: loudness(payload.track_gain, Decibels::try_from),
+            album_gain: loudness(payload.album_gain, Decibels::try_from),
+            track_peak: loudness(payload.track_peak, Peak::try_from),
+            album_peak: loudness(payload.album_peak, Peak::try_from),
+        }
+    }
+}
+
+fn loudness<T>(
+    value: Option<f32>,
+    parse: impl FnOnce(f32) -> Result<T, InvalidLoudness>,
+) -> Option<T> {
+    parse(value?)
+        .inspect_err(|error| tracing::warn!(%error, "ignoring invalid ReplayGain data"))
+        .ok()
+}
 
 fn favorite(starred: Option<&IgnoredAny>) -> Favorite {
     match starred {

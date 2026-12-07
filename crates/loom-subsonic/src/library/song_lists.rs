@@ -70,7 +70,9 @@ impl TopSongsPayload {
 mod tests {
     use std::time::Duration;
 
-    use loom_domain::{AlbumId, ArtistId, CoverArtId, Favorite, Rating, Track, TrackId};
+    use loom_domain::{
+        AlbumId, ArtistId, CoverArtId, Favorite, Rating, ReplayGain, Track, TrackId,
+    };
 
     use super::{
         ArtistSimilarSongsPayload, RandomSongsPayload, SimilarSongsPayload, TopSongsPayload,
@@ -114,6 +116,7 @@ mod tests {
                 cover_art: Some(CoverArtId::try_from("al-funeral")?),
                 rating: Rating::Unrated,
                 favorite: Favorite::Unstarred,
+                replay_gain: ReplayGain::default(),
             }
         );
 

@@ -4,7 +4,7 @@ use loom_domain::{Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Track, Trac
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
-use super::{AlbumHeader, favorite, rating};
+use super::{AlbumHeader, ReplayGainPayload, favorite, rating};
 use crate::SubsonicError;
 
 #[derive(Debug, Deserialize)]
@@ -38,6 +38,8 @@ pub(crate) struct SongPayload {
     cover_art: Option<String>,
     starred: Option<IgnoredAny>,
     user_rating: Option<u8>,
+    #[serde(default)]
+    replay_gain: Option<ReplayGainPayload>,
 }
 
 impl AlbumDetailPayload {
@@ -72,6 +74,7 @@ impl TryFrom<SongPayload> for Track {
             cover_art: payload.cover_art.map(CoverArtId::try_from).transpose()?,
             rating: rating(payload.user_rating),
             favorite: favorite(payload.starred.as_ref()),
+            replay_gain: payload.replay_gain.unwrap_or_default().into(),
         })
     }
 }
@@ -80,8 +83,11 @@ impl TryFrom<SongPayload> for Track {
 mod tests {
     use std::time::Duration;
 
+    use std::error::Error;
+
     use loom_domain::{
-        Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Favorite, Rating, Track, TrackId,
+        Album, AlbumDetail, AlbumId, ArtistId, CoverArtId, Decibels, Favorite, Peak, Rating,
+        ReplayGain, Track, TrackId,
     };
 
     use super::AlbumDetailPayload;
@@ -91,12 +97,14 @@ mod tests {
     const GONIC: &str = include_str!("../../tests/fixtures/gonic_get_album.json");
     const OUT_OF_RANGE_RATING: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"One","song":[{"id":"tr-1","title":"Loud","userRating":9}]}}}"#;
 
+    const INVALID_PEAK: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"One","song":[{"id":"tr-1","title":"Loud","replayGain":{"albumGain":-3.5,"trackPeak":-1}}]}}}"#;
+
     fn parse(fixture: &str) -> Result<AlbumDetail, SubsonicError> {
         parse_response::<AlbumDetailPayload>(fixture)?.into_detail()
     }
 
     #[test]
-    fn parses_album_and_tracks_from_navidrome() -> Result<(), SubsonicError> {
+    fn parses_album_and_tracks_from_navidrome() -> Result<(), Box<dyn Error>> {
         let detail = parse(NAVIDROME)?;
 
         assert_eq!(
@@ -133,6 +141,12 @@ mod tests {
                     cover_art: Some(CoverArtId::try_from("al-blue")?),
                     rating: Rating::Four,
                     favorite: Favorite::Starred,
+                    replay_gain: ReplayGain {
+                        track_gain: Some(Decibels::try_from(2.35)?),
+                        album_gain: Some(Decibels::try_from(-6.12)?),
+                        track_peak: Some(Peak::try_from(0.988)?),
+                        album_peak: Some(Peak::try_from(1.0)?),
+                    },
                 },
                 Track {
                     id: TrackId::try_from("tr-a-case-of-you")?,
@@ -149,6 +163,7 @@ mod tests {
                     cover_art: Some(CoverArtId::try_from("al-blue")?),
                     rating: Rating::Unrated,
                     favorite: Favorite::Unstarred,
+                    replay_gain: ReplayGain::default(),
                 },
             ]
         );
@@ -177,6 +192,16 @@ mod tests {
             Some(AlbumId::try_from("album-10")?)
         );
         assert_eq!(detail.tracks[0].duration, Some(Duration::from_secs(382)));
+
+        Ok(())
+    }
+
+    #[test]
+    fn drops_an_invalid_peak_but_keeps_the_rest_of_the_replay_gain() -> Result<(), Box<dyn Error>> {
+        let replay_gain = parse(INVALID_PEAK)?.tracks[0].replay_gain;
+
+        assert_eq!(replay_gain.album_gain, Some(Decibels::try_from(-3.5)?));
+        assert_eq!(replay_gain.track_peak, None);
 
         Ok(())
     }
