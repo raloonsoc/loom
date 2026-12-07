@@ -2,6 +2,7 @@ mod annotation;
 mod auth;
 mod browse;
 mod capabilities;
+mod discovery;
 mod lyrics;
 mod media;
 mod play_queue;

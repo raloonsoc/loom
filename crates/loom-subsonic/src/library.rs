@@ -6,6 +6,7 @@ mod lyrics;
 mod play_queue;
 mod playlists;
 mod search;
+mod song_lists;
 mod starred;
 
 pub(crate) use album::{AlbumDetailPayload, SongPayload};
@@ -16,6 +17,9 @@ pub(crate) use lyrics::{ClassicLyricsPayload, LyricsListPayload};
 pub(crate) use play_queue::{PlayQueueByIndexPayload, PlayQueuePayload};
 pub(crate) use playlists::{CreatedPlaylistPayload, PlaylistDetailPayload, PlaylistsPayload};
 pub(crate) use search::SearchPayload;
+pub(crate) use song_lists::{
+    ArtistSimilarSongsPayload, RandomSongsPayload, SimilarSongsPayload, TopSongsPayload,
+};
 pub(crate) use starred::StarredPayload;
 
 use loom_domain::Favorite;
