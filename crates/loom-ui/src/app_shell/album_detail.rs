@@ -13,6 +13,7 @@ mod favorites;
 mod header;
 mod menus;
 mod ratings;
+mod release;
 mod title;
 mod tracks;
 
@@ -61,6 +62,7 @@ struct LoadedAlbum {
     id: AlbumId,
     favorite: Favorite,
     title: SharedString,
+    eyebrow: SharedString,
     artist_cover: Option<CoverArtId>,
     details: SharedString,
     cover_art: Option<CoverArtId>,
@@ -97,6 +99,7 @@ impl From<AlbumDetail> for LoadedAlbum {
             id: detail.album.id.clone(),
             favorite: detail.album.favorite,
             title: detail.album.name.clone().into(),
+            eyebrow: release::eyebrow(&detail.album.metadata).into(),
             artist_cover: None,
             details: details(&detail).into(),
             cover_art: detail.album.cover_art.clone(),
@@ -383,12 +386,14 @@ fn details(detail: &AlbumDetail) -> String {
         .div_ceil(SECONDS_PER_MINUTE);
     let counts = format!("{songs} {noun}, {minutes} {MINUTES_SUFFIX}");
 
-    detail
-        .album
+    let album = &detail.album;
+    album
         .year
         .map(|year| year.to_string())
         .into_iter()
+        .chain(release::original_release(album))
         .chain([counts])
+        .chain(release::record_labels(&album.metadata))
         .collect::<Vec<_>>()
         .join(SUMMARY_SEPARATOR)
 }

@@ -6,6 +6,8 @@ use gpui_kit::{
     Styled, StyledImage, TestSupportExt, div, img, px, svg,
 };
 
+use loom_domain::ExplicitStatus;
+
 use super::{AlbumPage, LoadedAlbum, SUMMARY_SEPARATOR, heart_icon};
 use crate::app_shell::artist_links::render_artist_links;
 use crate::app_shell::rating_stars::render_rating_stars;
@@ -18,7 +20,8 @@ pub(in crate::app_shell) const ALBUM_HEART_ID: &str = "album-heart";
 const ALBUM_RATING_ID: &str = "album-rating";
 pub(super) const ARTIST_AVATAR_ID: &str = "album-artist-avatar";
 pub(in crate::app_shell) const ARTIST_LINK_ID: &str = "album-artist-link";
-const EYEBROW: &str = "ALBUM";
+const EXPLICIT_BADGE: &str = "E";
+pub(super) const EXPLICIT_BADGE_ID: &str = "album-explicit";
 const PLAY_LABEL: &str = "Play";
 const SHUFFLE_LABEL: &str = "Shuffle";
 
@@ -28,6 +31,9 @@ const COVER_SIZE: f32 = 196.0;
 const COVER_RADIUS: f32 = 10.0;
 const PLACEHOLDER_ICON_SIZE: f32 = 40.0;
 const EYEBROW_SIZE: f32 = 11.0;
+const BADGE_GAP: f32 = 6.0;
+const BADGE_PADDING_X: f32 = 4.0;
+const BADGE_RADIUS: f32 = 3.0;
 const TITLE_SIZE: f32 = 40.0;
 const SUMMARY_SIZE: f32 = 15.0;
 const INFO_GAP: f32 = 8.0;
@@ -92,10 +98,17 @@ impl AlbumPage {
                     .min_w_0()
                     .child(
                         div()
+                            .flex()
+                            .items_center()
+                            .gap(px(BADGE_GAP))
                             .text_size(px(EYEBROW_SIZE))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(palette(cx).muted_text)
-                            .child(EYEBROW),
+                            .child(album.eyebrow.clone())
+                            .when(
+                                album.album.metadata.explicit_status == ExplicitStatus::Explicit,
+                                |eyebrow| eyebrow.child(Self::render_explicit_badge(cx)),
+                            ),
                     )
                     .child(
                         div()
@@ -108,6 +121,18 @@ impl AlbumPage {
                     .child(self.render_info(album, cx))
                     .child(self.render_actions(album, cx)),
             )
+    }
+
+    fn render_explicit_badge(cx: &Context<Self>) -> impl IntoElement {
+        div()
+            .id(EXPLICIT_BADGE_ID)
+            .test_support()
+            .px(px(BADGE_PADDING_X))
+            .rounded(px(BADGE_RADIUS))
+            .bg(palette(cx).icon_surface)
+            .text_color(palette(cx).text)
+            .font_weight(FontWeight::BOLD)
+            .child(EXPLICIT_BADGE)
     }
 
     fn render_info(&self, album: &LoadedAlbum, cx: &mut Context<Self>) -> impl IntoElement {
@@ -198,11 +223,39 @@ mod tests {
     use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext};
 
     use super::*;
+    use crate::app_shell::album_detail::AlbumState;
+    use crate::app_shell::album_detail::tracks::{disc_title_id, track_id};
     use crate::app_shell::album_grid::card_id;
     use crate::app_shell::test_support::{
         ALBUM_WITH_ARTIST_ART, ALBUM_WITH_MISSING_ARTIST, ALBUM_WITHOUT_ARTIST_ART, FakeConnector,
-        click, open_shell, saved_server,
+        FakeLibrary, OpenedAlbum, REISSUE_LABEL, REISSUE_ORIGINAL_YEAR, click,
+        open_first_album_from, open_shell, saved_server,
     };
+
+    fn open_reissue(cx: &mut TestAppContext, library: FakeLibrary) -> Option<OpenedAlbum> {
+        let opened = open_first_album_from(cx, Arc::new(FakeConnector::with_library(library)));
+        cx.run_until_parked();
+        opened
+    }
+
+    fn top(opened: &OpenedAlbum, cx: &mut TestAppContext, id: gpui::ElementId) -> Option<f32> {
+        cx.update_window(opened.window, |_, window, cx| {
+            window.render_frame(cx);
+            window
+                .try_find(id)
+                .map(|element| f32::from(element.bounds().origin.y))
+        })
+        .ok()
+        .flatten()
+    }
+
+    fn texts(opened: &OpenedAlbum, cx: &TestAppContext) -> Option<(SharedString, SharedString)> {
+        let page = opened.album_page(cx)?;
+        cx.read(|cx| match &page.read(cx).state {
+            AlbumState::Ready(album) => Some((album.eyebrow.clone(), album.details.clone())),
+            AlbumState::Loading | AlbumState::Failed => None,
+        })
+    }
 
     fn open_album(cx: &mut TestAppContext, index: usize) -> Option<AnyWindowHandle> {
         let server = saved_server().ok()?;
@@ -248,5 +301,70 @@ mod tests {
 
         assert!(shows(cx, window, PLAY_ID), "the album loaded");
         assert!(!shows(cx, window, ARTIST_AVATAR_ID));
+    }
+
+    #[gpui::test]
+    fn a_multi_disc_album_shows_each_disc_title_above_its_tracks(cx: &mut TestAppContext) {
+        let opened = open_reissue(cx, FakeLibrary::with_reissues());
+        assert!(opened.is_some(), "the album opens");
+        let Some(opened) = opened else { return };
+
+        let first_disc = top(&opened, cx, disc_title_id(1));
+        let second_disc = top(&opened, cx, disc_title_id(2));
+        let last_of_first = top(&opened, cx, track_id(2).into());
+        let first_of_second = top(&opened, cx, track_id(3).into());
+        let first_track = top(&opened, cx, track_id(0).into());
+
+        assert!(
+            first_disc
+                .zip(first_track)
+                .is_some_and(|(disc, track)| disc < track)
+        );
+        assert!(
+            second_disc
+                .zip(last_of_first)
+                .is_some_and(|(disc, track)| disc > track)
+        );
+        assert!(
+            second_disc
+                .zip(first_of_second)
+                .is_some_and(|(disc, track)| disc < track)
+        );
+    }
+
+    #[gpui::test]
+    fn a_reissue_shows_its_original_year_release_type_label_and_explicit_badge(
+        cx: &mut TestAppContext,
+    ) {
+        let opened = open_reissue(cx, FakeLibrary::with_reissues());
+        assert!(opened.is_some(), "the album opens");
+        let Some(opened) = opened else { return };
+
+        let shown = texts(&opened, cx);
+        assert!(shown.is_some(), "the album loaded");
+        let Some((eyebrow, details)) = shown else {
+            return;
+        };
+        assert_eq!(eyebrow.as_ref(), "ALBUM · COMPILATION");
+        assert!(details.contains(&format!("Originally released {REISSUE_ORIGINAL_YEAR}")));
+        assert!(details.contains(REISSUE_LABEL));
+        assert!(shows(cx, opened.window, EXPLICIT_BADGE_ID));
+    }
+
+    #[gpui::test]
+    fn an_album_without_extended_metadata_shows_no_empty_headers(cx: &mut TestAppContext) {
+        let opened = open_reissue(cx, FakeLibrary::default());
+        assert!(opened.is_some(), "the album opens");
+        let Some(opened) = opened else { return };
+
+        let shown = texts(&opened, cx);
+        assert!(shown.is_some(), "the album loaded");
+        let Some((eyebrow, details)) = shown else {
+            return;
+        };
+        assert_eq!(eyebrow.as_ref(), "ALBUM");
+        assert!(!details.contains("Originally"));
+        assert_eq!(top(&opened, cx, disc_title_id(1)), None);
+        assert!(!shows(cx, opened.window, EXPLICIT_BADGE_ID));
     }
 }

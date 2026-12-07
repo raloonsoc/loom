@@ -1,11 +1,12 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, TestSupportExt, div, px, svg,
+    AnyElement, Context, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, TestSupportExt, div, px, svg,
 };
 
 use loom_domain::{Favorite, Rating, Track};
 
+use super::release::disc_title;
 use super::{AlbumPage, LoadedAlbum, TrackRow, heart_icon};
 use crate::app_shell::playing_mark::render_playing_mark;
 use crate::app_shell::rating_stars::render_rating_stars;
@@ -14,6 +15,7 @@ use crate::theme::palette;
 
 const TRACK_ID_PREFIX: &str = "album-track";
 const HEART_ID_PREFIX: &str = "album-track-heart";
+const DISC_TITLE_ID_PREFIX: &str = "album-disc-title";
 const RATING_ID_PREFIX: &str = "album-track-rating";
 const ROW_GROUP: &str = "album-track-row";
 const NUMBER_HEADER: &str = "#";
@@ -31,8 +33,17 @@ const FEATURING_GAP: f32 = 6.0;
 const HEART_SIZE: f32 = 14.0;
 const HEART_GAP: f32 = 20.0;
 const RATING_STAR_SIZE: f32 = 12.0;
+const DISC_TITLE_TOP: f32 = 20.0;
+const DISC_TITLE_BOTTOM: f32 = 6.0;
+const DISC_TITLE_GAP: f32 = 8.0;
+const DISC_TITLE_SIZE: f32 = 13.0;
+const DISC_ICON_SIZE: f32 = 14.0;
 const HIDDEN: f32 = 0.0;
 const SHOWN: f32 = 1.0;
+
+pub(super) fn disc_title_id(disc: u32) -> ElementId {
+    (DISC_TITLE_ID_PREFIX, u64::from(disc)).into()
+}
 
 pub(in crate::app_shell) fn track_id(position: usize) -> (&'static str, usize) {
     (TRACK_ID_PREFIX, position)
@@ -79,16 +90,51 @@ impl AlbumPage {
                             .text_color(palette(cx).muted_text),
                     ),
             )
-            .children(
-                self.visible
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(position, &index)| {
-                        let row = album.rows.get(index)?;
-                        let track = album.tracks.get(index)?;
-                        Some(self.render_row(position, index, row, track, cx))
-                    }),
+            .children(self.render_rows(album, cx))
+    }
+
+    fn render_rows(&self, album: &LoadedAlbum, cx: &Context<Self>) -> Vec<AnyElement> {
+        let mut rows = Vec::with_capacity(self.visible.len());
+        let mut previous_disc = None;
+        for (position, &index) in self.visible.iter().enumerate() {
+            let (Some(row), Some(track)) = (album.rows.get(index), album.tracks.get(index)) else {
+                continue;
+            };
+            if track.disc_number != previous_disc {
+                previous_disc = track.disc_number;
+                if let (Some(disc), Some(title)) = (
+                    track.disc_number,
+                    disc_title(&album.album.metadata, track.disc_number),
+                ) {
+                    rows.push(Self::render_disc_title(disc, title, cx));
+                }
+            }
+            rows.push(self.render_row(position, index, row, track, cx));
+        }
+        rows
+    }
+
+    fn render_disc_title(disc: u32, title: &str, cx: &Context<Self>) -> AnyElement {
+        div()
+            .id(disc_title_id(disc))
+            .test_support()
+            .pt(px(DISC_TITLE_TOP))
+            .pb(px(DISC_TITLE_BOTTOM))
+            .px(px(ROW_PADDING_X))
+            .flex()
+            .items_center()
+            .gap(px(DISC_TITLE_GAP))
+            .text_size(px(DISC_TITLE_SIZE))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(palette(cx).muted_text)
+            .child(
+                svg()
+                    .path(IconName::Album.path())
+                    .size(px(DISC_ICON_SIZE))
+                    .text_color(palette(cx).muted_text),
             )
+            .child(SharedString::from(title.to_owned()))
+            .into_any_element()
     }
 
     fn render_row(
