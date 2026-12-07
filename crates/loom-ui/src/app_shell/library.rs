@@ -14,6 +14,7 @@ use super::album_filter::OpenAlbumFilter;
 use super::album_grid::{AlbumGrid, AlbumSortChanged, OpenAlbum};
 use super::album_tile::OpenArtist;
 use super::annotation_sync::AnnotationSync;
+use super::artist_grid::ArtistGrid;
 use super::artist_page::ArtistPage;
 use super::browse_list::BrowseList;
 use super::cover_cache::CoverCache;
@@ -53,6 +54,7 @@ pub(super) struct Browser {
     pub(super) album: Option<(Entity<AlbumPage>, [Subscription; 2])>,
     pub(super) artist: Option<(Entity<ArtistPage>, [Subscription; 3])>,
     pub(super) filtered: Option<(Entity<AlbumGrid>, [Subscription; 3])>,
+    pub(super) artists: Entity<ArtistGrid>,
     pub(super) genres: Entity<BrowseList>,
     pub(super) decades: Entity<BrowseList>,
     pub(super) search: Entity<SearchView>,
@@ -69,6 +71,7 @@ pub(super) struct Browser {
     _cover_rejected: Subscription,
     _album_events: [Subscription; 3],
     _browse_events: [Subscription; 2],
+    _artist_events: Subscription,
     _search_events: [Subscription; 3],
     _favorites_events: [Subscription; 2],
     _playlist_events: [Subscription; 2],
@@ -177,6 +180,11 @@ impl LibraryContent {
             cx,
         );
         let (genres, decades, browse_events) = Self::browse_lists(&library, &grid, window, cx);
+        let artists = cx.new(|cx| ArtistGrid::new(Arc::clone(&library), covers.clone(), cx));
+        let artist_events =
+            cx.subscribe_in(&artists, window, |shell, _, OpenArtist(id), window, cx| {
+                shell.open_artist(id.clone(), window, cx);
+            });
         let (favorites, favorites_events) = Self::favorites(
             &library,
             &covers,
@@ -203,6 +211,7 @@ impl LibraryContent {
             album: None,
             artist: None,
             filtered: None,
+            artists,
             genres,
             decades,
             search,
@@ -219,6 +228,7 @@ impl LibraryContent {
             _cover_rejected: cover_rejected,
             _album_events: album_events,
             _browse_events: browse_events,
+            _artist_events: artist_events,
             _search_events: search_events,
             _favorites_events: favorites_events,
             _playlist_events: playlist_events,
@@ -543,6 +553,9 @@ impl AppShell {
             (LibraryView::Search, LibraryContent::Ready(browser)) => {
                 browser.search.clone().into_any_element()
             }
+            (LibraryView::Artists, LibraryContent::Ready(browser)) => {
+                browser.artists.clone().into_any_element()
+            }
             (LibraryView::Genres, LibraryContent::Ready(browser)) => {
                 browser.genres.clone().into_any_element()
             }
@@ -560,6 +573,7 @@ impl AppShell {
             }
             (
                 LibraryView::Albums
+                | LibraryView::Artists
                 | LibraryView::Genres
                 | LibraryView::Years
                 | LibraryView::Search
@@ -574,9 +588,6 @@ impl AppShell {
             ),
             (_, LibraryContent::Failed(error)) => {
                 Self::render_placeholder(view, error.to_string().into(), true, cx)
-            }
-            (LibraryView::Artists, LibraryContent::Connecting | LibraryContent::Ready(_)) => {
-                Self::render_placeholder(view, server.url.as_str().to_owned().into(), false, cx)
             }
         }
     }

@@ -5,6 +5,7 @@ mod album_grid;
 mod album_layout;
 mod album_tile;
 mod annotation_sync;
+mod artist_grid;
 mod artist_page;
 mod browse_list;
 mod connect_server;
