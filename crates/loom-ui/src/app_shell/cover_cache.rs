@@ -1,16 +1,27 @@
+mod colors;
 mod format;
 
 use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use gpui_kit::{AppContext, Context, Image};
+use gpui_kit::{AppContext, Context, Image, Rgba, SvgRenderer};
 use loom_domain::CoverArtId;
 
 use crate::music_library::MusicLibrary;
+use colors::dominant_colors;
 pub(super) use format::image_from_bytes;
 
 const COVER_FETCH_SIZE: NonZeroU32 = NonZeroU32::new(400).unwrap();
+
+const FIRST_FRAME: usize = 0;
+
+pub(super) type CoverColors = Arc<[Rgba]>;
+
+enum Colors {
+    Extracting,
+    Ready(CoverColors),
+}
 
 enum Cover {
     Loading,
@@ -21,6 +32,7 @@ enum Cover {
 pub(super) struct CoverCache {
     library: Arc<dyn MusicLibrary>,
     covers: HashMap<CoverArtId, Cover>,
+    colors: HashMap<CoverArtId, Colors>,
 }
 
 impl CoverCache {
@@ -28,6 +40,7 @@ impl CoverCache {
         Self {
             library,
             covers: HashMap::new(),
+            colors: HashMap::new(),
         }
     }
 
@@ -60,6 +73,52 @@ impl CoverCache {
 
         None
     }
+
+    pub(super) fn colors(
+        &mut self,
+        id: &CoverArtId,
+        cx: &mut Context<Self>,
+    ) -> Option<CoverColors> {
+        match self.colors.get(id) {
+            Some(Colors::Ready(colors)) => return Some(Arc::clone(colors)),
+            Some(Colors::Extracting) => return None,
+            None => {}
+        }
+        let image = self.cover(id, cx)?;
+
+        self.colors.insert(id.clone(), Colors::Extracting);
+        let renderer = cx.svg_renderer();
+        let id = id.clone();
+        cx.spawn(async move |cache, cx| {
+            let colors = cx
+                .background_spawn(async move { extract_colors(&image, renderer) })
+                .await;
+            if cache
+                .update(cx, |cache, cx| {
+                    cache.colors.insert(id, Colors::Ready(colors));
+                    cx.notify();
+                })
+                .is_err()
+            {
+                tracing::debug!("the cover cache closed before a cover's colours arrived");
+            }
+        })
+        .detach();
+        None
+    }
+}
+
+fn extract_colors(image: &Image, renderer: SvgRenderer) -> CoverColors {
+    match image.to_image_data(renderer) {
+        Ok(decoded) => decoded
+            .as_bytes(FIRST_FRAME)
+            .map_or_else(Vec::new, dominant_colors)
+            .into(),
+        Err(error) => {
+            tracing::debug!(%error, "cover could not be decoded for its colours");
+            CoverColors::from([])
+        }
+    }
 }
 
 fn fetch(library: &dyn MusicLibrary, id: &CoverArtId) -> Cover {
@@ -70,5 +129,35 @@ fn fetch(library: &dyn MusicLibrary, id: &CoverArtId) -> Cover {
             tracing::debug!(%error, cover_art_id = %id, "cover art unavailable");
             Cover::Unavailable
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit as gpui;
+
+    use gpui_kit::{AppContext, Entity, TestAppContext};
+
+    use super::*;
+    use crate::app_shell::test_support::FakeLibrary;
+
+    const COVER: &str = "al-1";
+    const LOAD_STEPS: usize = 3;
+
+    fn colors_of(cache: &Entity<CoverCache>, cx: &mut TestAppContext) -> Option<CoverColors> {
+        let id = CoverArtId::try_from(COVER).ok()?;
+        let colors = cache.update(cx, |cache, cx| cache.colors(&id, cx));
+        cx.run_until_parked();
+        colors
+    }
+
+    #[gpui::test]
+    fn a_cover_s_colours_arrive_once_it_has_loaded(cx: &mut TestAppContext) {
+        let library: Arc<dyn MusicLibrary> = Arc::new(FakeLibrary::with_albums(1));
+        let cache = cx.new(|_| CoverCache::new(library));
+
+        let colors = (0..LOAD_STEPS).find_map(|_| colors_of(&cache, cx));
+
+        assert!(colors.is_some(), "the colours are extracted and cached");
     }
 }

@@ -19,6 +19,7 @@ const TAB_PADDING_Y: f32 = 6.0;
 const TAB_STRIP_PADDING: f32 = 3.0;
 const TAB_RADIUS: f32 = 8.0;
 const TAB_TEXT_SIZE: f32 = 14.0;
+const PANEL_OVER_BACKDROP: f32 = 0.35;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum PanelTab {
@@ -46,7 +47,15 @@ impl PanelTab {
 }
 
 impl PlayerBar {
-    pub(super) fn render_side_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_side_panel(
+        &self,
+        over_backdrop: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let mut background = palette(cx).sheet_panel;
+        if over_backdrop {
+            background.a = PANEL_OVER_BACKDROP;
+        }
         let panel = div()
             .w(px(PANEL_WIDTH))
             .flex_none()
@@ -56,7 +65,7 @@ impl PlayerBar {
             .flex_col()
             .border_l_1()
             .border_color(palette(cx).border)
-            .bg(palette(cx).sheet_panel)
+            .bg(background)
             .child(self.render_tabs(cx));
         match self.panel {
             PanelTab::UpNext => self.render_up_next(panel, cx),

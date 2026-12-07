@@ -1,0 +1,59 @@
+use gpui_kit::Rgba;
+
+use super::contrast::{contrast, mix};
+use super::palette::Palette;
+
+const READABLE: f32 = 4.5;
+const FADE_STEPS: u8 = 20;
+const FADE_STEP: f32 = 1.0 / FADE_STEPS as f32;
+
+pub(crate) fn backdrop_tone(color: Rgba, palette: &Palette) -> Rgba {
+    let surface = Rgba {
+        a: color.a,
+        ..palette.sheet_surface
+    };
+    (0..=FADE_STEPS)
+        .map(|step| mix(color, surface, f32::from(step) * FADE_STEP))
+        .find(|&tone| contrast(palette.muted_text, tone) >= READABLE)
+        .unwrap_or(surface)
+}
+
+#[cfg(test)]
+mod tests {
+    use loom_domain::Hue;
+
+    use super::*;
+    use crate::theme::hue_color;
+    use crate::theme::palette::{DARK, LIGHT, hex};
+
+    const WHITE: u32 = 0xffff_ffff;
+    const BLACK: u32 = 0x0000_00ff;
+
+    fn samples() -> impl Iterator<Item = Rgba> {
+        Hue::ALL
+            .into_iter()
+            .map(hue_color)
+            .chain([hex(WHITE), hex(BLACK)])
+    }
+
+    #[test]
+    fn text_stays_readable_over_any_cover_colour() {
+        for palette in [DARK, LIGHT] {
+            for color in samples() {
+                let tone = backdrop_tone(color, &palette);
+
+                assert!(contrast(palette.muted_text, tone) >= READABLE, "{color:?}");
+                assert!(contrast(palette.text, tone) >= READABLE, "{color:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_dark_cover_colour_survives_on_the_dark_theme() {
+        let deep_blue = hex(0x1030_60ff);
+
+        let tone = backdrop_tone(deep_blue, &DARK);
+
+        assert!(tone.b > tone.r && tone.b > tone.g, "{tone:?}");
+    }
+}

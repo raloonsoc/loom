@@ -47,7 +47,7 @@ pub(super) fn readable_on(background: Rgba) -> Rgba {
     }
 }
 
-fn mix(from: Rgba, to: Rgba, share: f32) -> Rgba {
+pub(super) fn mix(from: Rgba, to: Rgba, share: f32) -> Rgba {
     let blend = |from: f32, to: f32| from + (to - from) * share;
     Rgba {
         r: blend(from.r, to.r),
