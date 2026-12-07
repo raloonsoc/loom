@@ -18,6 +18,7 @@ mod folder_view;
 mod glass;
 mod header_button;
 mod home;
+mod hover_ease;
 mod instant_mix;
 mod library;
 mod library_extras;

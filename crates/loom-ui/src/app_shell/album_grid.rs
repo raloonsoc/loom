@@ -25,6 +25,7 @@ use super::album_filter::AlbumFilter;
 use super::album_tile::OpenArtist;
 use super::cover_cache::CoverCache;
 use super::header_button::render_header_button;
+use super::hover_ease::HoverEase;
 use super::instant_mix::{InstantMix, MixSeed};
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use super::playing_mark::render_playing_mark;
@@ -386,7 +387,7 @@ impl AlbumGrid {
             .filter(|now| now.album == album)
             .map(|now| now.state);
 
-        div()
+        let root = div()
             .id(card_id(index))
             .test_support()
             .cursor_pointer()
@@ -456,8 +457,8 @@ impl AlbumGrid {
                         menu.open(target.clone(), event.position, window, cx);
                     });
                 },
-            )
-            .into_any_element()
+            );
+        HoverEase::lift(card_id(index), root).into_any_element()
     }
 
     fn render_now_playing_toggle(
