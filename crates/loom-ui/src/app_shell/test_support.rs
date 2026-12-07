@@ -13,11 +13,11 @@ use std::time::{Duration, SystemTime};
 use loom_audio::{Command, EngineError};
 use loom_cache::{CacheError, CoverArtStore, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, Artist, ArtistCredits, ArtistDetail, ArtistId, ArtistInfo,
-    CoverArtId, CredentialKind, Credentials, CreditedArtist, Favorite, Genre, LibraryItems, Lyrics,
-    NowPlaying, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility, Rating,
-    ReplayGain, SavedQueue, SearchQuery, Server, ServerId, ServerUrl, Settings, Submission, Track,
-    TrackFormat, TrackId,
+    Album, AlbumDetail, AlbumId, AlbumMetadata, Artist, ArtistCredits, ArtistDetail, ArtistId,
+    ArtistInfo, CoverArtId, CredentialKind, Credentials, CreditedArtist, Favorite, Genre,
+    LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId,
+    PlaylistVisibility, Rating, ReplayGain, SavedQueue, SearchQuery, Server, ServerId, ServerUrl,
+    Settings, Submission, Track, TrackFormat, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -500,7 +500,7 @@ impl FakeLibrary {
                 name: format!("Artist {index}"),
             }),
             year: Some(Self::album_year(index)),
-            genre: Some(Self::album_genre(index).to_owned()),
+            genres: vec![Self::album_genre(index).to_owned()],
             track_count: None,
             duration: None,
             cover_art: Some(CoverArtId::try_from(format!("cover-{index}"))?),
@@ -510,6 +510,7 @@ impl FakeLibrary {
             } else {
                 Favorite::Unstarred
             },
+            metadata: AlbumMetadata::default(),
         })
     }
 }

@@ -142,9 +142,9 @@ mod tests {
     use std::error::Error;
 
     use loom_domain::{
-        Album, AlbumDetail, AlbumId, ArtistCredits, ArtistId, BitDepth, Bitrate, ChannelCount,
-        CoverArtId, CreditedArtist, Decibels, Favorite, Hertz, Peak, Rating, ReplayGain, Track,
-        TrackFormat, TrackId,
+        Album, AlbumDetail, AlbumId, AlbumMetadata, ArtistCredits, ArtistId, BitDepth, Bitrate,
+        ChannelCount, CoverArtId, CreditedArtist, Decibels, Favorite, Hertz, Peak, Rating,
+        ReplayGain, Track, TrackFormat, TrackId,
     };
 
     use super::AlbumDetailPayload;
@@ -176,12 +176,13 @@ mod tests {
                     name: "Joni Mitchell".to_owned()
                 }),
                 year: Some(1971),
-                genre: Some("Folk".to_owned()),
+                genres: vec!["Folk".to_owned()],
                 track_count: Some(2),
                 duration: Some(Duration::from_secs(386)),
                 cover_art: Some(CoverArtId::try_from("al-blue")?),
                 rating: Rating::Unrated,
                 favorite: Favorite::Starred,
+                metadata: AlbumMetadata::default(),
             }
         );
         assert_eq!(
@@ -258,7 +259,7 @@ mod tests {
         let detail = parse(GONIC)?;
 
         assert_eq!(detail.album.year, None);
-        assert_eq!(detail.album.genre, None);
+        assert_eq!(detail.album.genres, Vec::<String>::new());
         assert_eq!(detail.album.cover_art, None);
         assert_eq!(detail.album.favorite, Favorite::Unstarred);
         assert_eq!(detail.tracks[0].favorite, Favorite::Unstarred);

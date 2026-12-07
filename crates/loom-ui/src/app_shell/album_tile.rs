@@ -183,7 +183,7 @@ pub(super) fn render_album_tiles<V: EventEmitter<OpenAlbum>>(
                 },
                 menu.map(|menu| TileMenu {
                     menu: menu.clone(),
-                    target: MenuTarget::Album(album.clone()),
+                    target: MenuTarget::Album(Box::new(album.clone())),
                 }),
                 cx,
             )

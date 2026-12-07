@@ -75,7 +75,10 @@ impl AlbumGrid {
             return div().into_any_element();
         };
         let album = card.id.clone();
-        let (menu, target) = (self.menu.clone(), MenuTarget::Album(card.album.clone()));
+        let (menu, target) = (
+            self.menu.clone(),
+            MenuTarget::Album(Box::new(card.album.clone())),
+        );
         let playing = self
             .now_playing
             .as_ref()
