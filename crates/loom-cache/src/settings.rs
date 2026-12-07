@@ -138,6 +138,7 @@ mod tests {
 
     use super::Database;
     use crate::error::CacheError;
+    use crate::migration::MIGRATIONS;
     use crate::test_support::TemporaryDatabase;
 
     const HALF_VOLUME: u8 = 50;
@@ -155,6 +156,7 @@ mod tests {
     const CREATE_VERSION_SEVEN: &str = include_str!("migrations/0007_create_pending_scrobbles.sql");
     const CREATE_VERSION_EIGHT: &str = include_str!("migrations/0008_add_stream_quality.sql");
     const INSERT_ALBUMS_START_VIEW: &str = "INSERT INTO settings          (id, theme, volume, mode_memory, shuffle, repeat, start_view)          VALUES (1, 'system', 100, 'forget', 'off', 'off', 'albums')";
+    const MICA_SCHEMA: usize = 12;
     const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
@@ -167,7 +169,7 @@ mod tests {
             shuffle: ShuffleMode::On,
             repeat: RepeatMode::One,
             start_view: StartView::Artists,
-            window_material: WindowMaterial::Mica,
+            window_material: WindowMaterial::Glass,
             accent: AccentColor::Custom("#ff00aa".parse::<HexColor>()?),
             motion: MotionPreference::Always,
             album_sort: AlbumSort::RecentlyAdded,
@@ -236,6 +238,26 @@ mod tests {
             database.settings(),
             Err(CacheError::InvalidRow(_))
         ));
+
+        Ok(())
+    }
+
+    #[test]
+    fn upgrading_turns_a_stored_mica_material_into_blur() -> Result<(), Box<dyn Error>> {
+        let temporary = TemporaryDatabase::new();
+        {
+            let connection = Connection::open(&temporary.path)?;
+            for migration in MIGRATIONS.get(..MICA_SCHEMA).unwrap_or_default() {
+                connection.execute_batch(migration)?;
+            }
+            connection.execute(INSERT_ALBUMS_START_VIEW, [])?;
+            connection.execute("UPDATE settings SET window_material = 'mica'", [])?;
+            connection.pragma_update(None, "user_version", u32::try_from(MICA_SCHEMA)?)?;
+        }
+
+        let settings = Database::open(&temporary.path)?.settings()?;
+
+        assert_eq!(settings.window_material, WindowMaterial::Blurred);
 
         Ok(())
     }

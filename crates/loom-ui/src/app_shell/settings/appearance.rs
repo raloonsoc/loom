@@ -39,7 +39,7 @@ const MOTIONS: [Choice<MotionPreference>; 3] = [
     },
 ];
 
-const MATERIALS: [Choice<WindowMaterial>; 4] = [
+const MATERIALS: [Choice<WindowMaterial>; 3] = [
     Choice {
         value: WindowMaterial::Opaque,
         id: OPAQUE_MATERIAL_ID,
@@ -49,11 +49,6 @@ const MATERIALS: [Choice<WindowMaterial>; 4] = [
         value: WindowMaterial::Blurred,
         id: BLURRED_MATERIAL_ID,
         label: "Blurred",
-    },
-    Choice {
-        value: WindowMaterial::Mica,
-        id: "material-mica",
-        label: "Mica",
     },
     Choice {
         value: WindowMaterial::Glass,
@@ -86,9 +81,7 @@ impl AppShell {
         let material_description = match usable_material(chosen) {
             usable if usable == chosen => MATERIAL_DESCRIPTION,
             WindowMaterial::Opaque => FALLS_BACK_TO_OPAQUE,
-            WindowMaterial::Blurred | WindowMaterial::Mica | WindowMaterial::Glass => {
-                FALLS_BACK_TO_BLURRED
-            }
+            WindowMaterial::Blurred | WindowMaterial::Glass => FALLS_BACK_TO_BLURRED,
         };
         let looks = [
             row(

@@ -64,7 +64,6 @@ pub enum WindowMaterial {
     #[default]
     Opaque,
     Blurred,
-    Mica,
     Glass,
 }
 
@@ -141,7 +140,6 @@ impl StoredName for WindowMaterial {
     const NAMES: &'static [(Self, &'static str)] = &[
         (Self::Opaque, "opaque"),
         (Self::Blurred, "blurred"),
-        (Self::Mica, "mica"),
         (Self::Glass, "glass"),
     ];
 }
@@ -261,7 +259,6 @@ mod tests {
         round_trips(&[
             WindowMaterial::Opaque,
             WindowMaterial::Blurred,
-            WindowMaterial::Mica,
             WindowMaterial::Glass,
         ]);
         round_trips(&[

@@ -8,11 +8,7 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::SystemMaterials;
 
-pub(super) const OFFERED: &[WindowMaterial] = &[
-    WindowMaterial::Opaque,
-    WindowMaterial::Blurred,
-    WindowMaterial::Mica,
-];
+pub(super) const OFFERED: &[WindowMaterial] = &[WindowMaterial::Opaque, WindowMaterial::Blurred];
 
 type Hwnd = *mut c_void;
 type Hkey = isize;
@@ -24,7 +20,6 @@ const DWMSBT_NONE: u32 = 1;
 const DWMSBT_MAINWINDOW: u32 = 2;
 const DWMSBT_TRANSIENTWINDOW: u32 = 3;
 const DWMSBT_TABBEDWINDOW: u32 = 4;
-const FIRST_MICA_BUILD: u32 = 22_000;
 const FIRST_SYSTEM_BACKDROP_BUILD: u32 = 22_621;
 const SUCCESS: i32 = 0;
 const HKEY_CURRENT_USER: Hkey = 0x8000_0001_u32.cast_signed() as Hkey;
@@ -70,7 +65,7 @@ pub(super) fn system() -> SystemMaterials {
     SystemMaterials {
         transparency: transparency_enabled(),
         blur: true,
-        native: (windows_build() >= FIRST_MICA_BUILD).then_some(WindowMaterial::Mica),
+        native: None,
     }
 }
 
