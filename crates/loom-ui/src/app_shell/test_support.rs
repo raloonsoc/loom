@@ -16,8 +16,8 @@ use loom_audio::{Command, EngineError, OutputError};
 use loom_cache::{CacheError, CoverArtStore, LyricsMatch, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumMetadata, Artist, ArtistCredits, ArtistDetail, ArtistId,
-    ArtistInfo, CoverArtId, CredentialKind, Credentials, CreditedArtist, DirectoryId, DiscTitle,
-    ExplicitStatus, Favorite, FolderContents, Genre, LibraryItems, Lyrics, MusicFolder,
+    ArtistInfo, Bookmark, CoverArtId, CredentialKind, Credentials, CreditedArtist, DirectoryId,
+    DiscTitle, ExplicitStatus, Favorite, FolderContents, Genre, LibraryItems, Lyrics, MusicFolder,
     MusicFolderId, NowPlaying, OutputConnection, OutputDevice, OutputDeviceId, OutputDevices,
     OutputKind, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility,
     PodcastChannel, PodcastChannelId, PodcastEpisode, PodcastEpisodeId, RadioStation, Rating,
@@ -32,7 +32,7 @@ use loom_subsonic::{
 
 pub(super) use self::extras::{
     ALBUM_DIRECTORY, ARTIST_DIRECTORY, AUDIOBOOKS_FOLDER, FakeExtras, LOOSE_TRACKS, PLS_STATION,
-    PLS_STATION_URL, PODCAST_CHANNEL,
+    PLS_STATION_URL, PODCAST_CHANNEL, Refused,
 };
 use super::album_detail::AlbumPage;
 use super::album_grid::card_id;
@@ -170,19 +170,31 @@ impl FakeLibrary {
 
     pub(super) fn without_folder_browsing() -> Self {
         let mut library = Self::default();
-        library.extras.without_folder_browsing = true;
+        library.extras.refused.push(Refused::FolderBrowsing);
+        library
+    }
+
+    pub(super) fn with_bookmark(bookmark: Bookmark) -> Self {
+        let library = Self::default();
+        library.extras.keep_bookmark(bookmark);
+        library
+    }
+
+    pub(super) fn without_bookmarks() -> Self {
+        let mut library = Self::default();
+        library.extras.refused.push(Refused::Bookmarks);
         library
     }
 
     pub(super) fn without_podcasts() -> Self {
         let mut library = Self::default();
-        library.extras.without_podcasts = true;
+        library.extras.refused.push(Refused::Podcasts);
         library
     }
 
     pub(super) fn without_radio() -> Self {
         let mut library = Self::default();
-        library.extras.without_radio = true;
+        library.extras.refused.push(Refused::Radio);
         library
     }
 
@@ -785,6 +797,18 @@ impl MusicLibrary for FakeLibrary {
 
     fn podcast_episode(&self, id: &PodcastEpisodeId) -> Result<PodcastEpisode, SubsonicError> {
         self.extras.podcast_episode(id)
+    }
+
+    fn bookmarks(&self) -> Result<Vec<Bookmark>, SubsonicError> {
+        self.extras.bookmarks()
+    }
+
+    fn save_bookmark(&self, bookmark: &Bookmark) -> Result<(), SubsonicError> {
+        self.extras.save_bookmark(bookmark)
+    }
+
+    fn delete_bookmark(&self, track: &TrackId) -> Result<(), SubsonicError> {
+        self.extras.delete_bookmark(track)
     }
 
     fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {
