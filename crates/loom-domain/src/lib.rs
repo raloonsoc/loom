@@ -1,4 +1,5 @@
 mod accent;
+mod audio_codec;
 mod authenticated_url;
 mod capabilities;
 mod credentials;
@@ -21,6 +22,7 @@ mod volume;
 mod year_range;
 
 pub use accent::{AccentColor, HexColor, Hue, InvalidHexColor};
+pub use audio_codec::AudioCodec;
 pub use authenticated_url::AuthenticatedUrl;
 pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtension};
 pub use credentials::Credentials;

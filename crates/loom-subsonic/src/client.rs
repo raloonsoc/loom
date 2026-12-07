@@ -8,13 +8,15 @@ mod playlists;
 mod scrobble;
 mod search;
 mod starred;
+mod transcoding;
 
 pub use annotation::StarTarget;
 pub use playlists::PlaylistChanges;
+pub use transcoding::{TranscodePlan, TranscodeRequest};
 
 use loom_domain::{AuthenticatedUrl, Credentials, ServerCapabilities, ServerUrl};
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::auth::AuthMethod;
 use crate::error::RequestError;
@@ -166,6 +168,30 @@ impl SubsonicClient {
         }
 
         Ok(body)
+    }
+
+    #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.auth_method))]
+    fn post_json<T: DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        parameters: &[(&str, &str)],
+        body: &impl Serialize,
+    ) -> Result<T, SubsonicError> {
+        let mut request_parameters = parameters.to_vec();
+        request_parameters.push((FORMAT_PARAM, RESPONSE_FORMAT));
+        let url = self.authenticated_url(endpoint, &request_parameters)?;
+
+        let mut response = self
+            .agent
+            .post(&url.expose())
+            .send_json(body)
+            .map_err(RequestError::from)?;
+        let body = response
+            .body_mut()
+            .read_to_string()
+            .map_err(RequestError::from)?;
+
+        parse_response(&body)
     }
 
     #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.auth_method))]

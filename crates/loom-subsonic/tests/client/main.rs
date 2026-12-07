@@ -11,3 +11,4 @@ mod playlists;
 mod scrobble;
 mod search;
 mod support;
+mod transcoding;

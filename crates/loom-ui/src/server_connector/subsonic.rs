@@ -107,10 +107,12 @@ fn session(
     playlist_covers: ServerPlaylistCovers,
 ) -> Session {
     let client = Arc::new(client);
+    let codecs = Arc::new(Codecs::default());
+    let decodable = codecs.decodable();
     let playback = Engine::spawn(
         DeviceOutput::open_default,
-        SubsonicTrackSource::new(Arc::clone(&client)),
-        Arc::new(Codecs::default()),
+        SubsonicTrackSource::new(Arc::clone(&client), decodable),
+        codecs,
     )
     .map(|(engine, events)| Playback {
         control: Arc::new(engine),
