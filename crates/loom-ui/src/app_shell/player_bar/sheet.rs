@@ -3,13 +3,16 @@ use std::time::Duration;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Animation, AnimationExt, AnyElement, BoxShadow, Context, FontWeight, Image, InteractiveElement,
-    IntoElement, ObjectFit, ParentElement, SharedString, StatefulInteractiveElement, Styled,
-    StyledImage, TestSupportExt, div, ease_out_quint, img, point, px, relative, svg,
+    Animation, AnimationExt, AnyElement, BoxShadow, Context, Div, ElementId, FontWeight, Image,
+    InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage, TestSupportExt, div, ease_out_quint, img,
+    point, px, relative, svg,
 };
+use loom_domain::TrackId;
 
 use super::view::{ControlSizes, render_round_button};
 use super::{PlayerBar, Sheet, SheetChanged};
+
 use crate::app_shell::album_detail::format_duration;
 use crate::app_shell::line_slider::render_line;
 use crate::assets::IconName;
@@ -20,6 +23,9 @@ pub(in crate::app_shell) const COLLAPSE_ID: &str = "now-playing-collapse";
 pub(in crate::app_shell) const NOW_PLAYING_LABEL: &str = "Now playing";
 pub(in crate::app_shell) const SHEET_SLIDE: Duration = Duration::from_millis(320);
 const SHEET_ANIMATION_ID: &str = "now-playing-slide";
+pub(in crate::app_shell) const TRACK_REVEAL_ID: &str = "now-playing-track";
+pub(in crate::app_shell) const TRACK_REVEAL: Duration = Duration::from_millis(420);
+pub(in crate::app_shell) const TRACK_REVEAL_RISE: f32 = 12.0;
 const ARTIST_SEPARATOR: &str = " · ";
 const REMAINING_PREFIX: &str = "-";
 
@@ -157,23 +163,28 @@ impl PlayerBar {
                         .max_w_full()
                         .flex()
                         .flex_col()
-                        .child(Self::render_cover(cover, cx))
-                        .child(
+                        .child(Self::render_track_reveal(
+                            &track.id,
                             div()
-                                .pt(px(TITLE_TOP))
-                                .text_size(px(TITLE_SIZE))
-                                .font_weight(FontWeight::BOLD)
-                                .truncate()
-                                .child(SharedString::from(track.title)),
-                        )
-                        .child(
-                            div()
-                                .pt(px(SUBTITLE_TOP))
-                                .text_size(px(SUBTITLE_SIZE))
-                                .text_color(palette(cx).muted_text)
-                                .truncate()
-                                .child(subtitle),
-                        )
+                                .child(Self::render_cover(cover, cx))
+                                .child(
+                                    div()
+                                        .pt(px(TITLE_TOP))
+                                        .text_size(px(TITLE_SIZE))
+                                        .font_weight(FontWeight::BOLD)
+                                        .truncate()
+                                        .child(SharedString::from(track.title)),
+                                )
+                                .child(
+                                    div()
+                                        .pt(px(SUBTITLE_TOP))
+                                        .text_size(px(SUBTITLE_SIZE))
+                                        .text_color(palette(cx).muted_text)
+                                        .truncate()
+                                        .child(subtitle),
+                                ),
+                            cx,
+                        ))
                         .children(format_badge)
                         .child(self.render_sheet_progress(cx))
                         .child(
@@ -185,6 +196,29 @@ impl PlayerBar {
                         .child(self.render_sheet_volume(cx)),
                 ),
         )
+    }
+
+    fn render_track_reveal(track: &TrackId, content: Div, cx: &Context<Self>) -> AnyElement {
+        let content = content
+            .id(TRACK_REVEAL_ID)
+            .test_support()
+            .relative()
+            .flex()
+            .flex_col();
+        if cx.reduce_motion() {
+            return content.into_any_element();
+        }
+        content
+            .with_animation(
+                ElementId::Name(format!("{TRACK_REVEAL_ID}-{track}").into()),
+                Animation::new(TRACK_REVEAL).with_easing(ease_out_quint()),
+                |content, progress| {
+                    content
+                        .top(px(TRACK_REVEAL_RISE * (1.0 - progress)))
+                        .opacity(progress)
+                },
+            )
+            .into_any_element()
     }
 
     fn render_collapse(cx: &mut Context<Self>) -> impl IntoElement {
@@ -294,186 +328,4 @@ impl PlayerBar {
 }
 
 #[cfg(test)]
-mod tests {
-    use gpui_kit as gpui;
-
-    use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext};
-    use loom_audio::Command;
-    use loom_domain::{
-        AudioCodec, BitDepth, DecodedFormat, Hertz, PlaybackEvent, PlaybackState, TrackId,
-    };
-
-    use super::*;
-    use crate::app_shell::player_bar::format_badge::FORMAT_BADGE_ID;
-    use crate::app_shell::player_bar::tests::{
-        FIRST_TRACK, deliver, last_command, start_first_track,
-    };
-    use crate::app_shell::player_bar::up_next::up_next_row;
-    use crate::app_shell::player_bar::view::BAR_ID;
-    use crate::app_shell::player_bar::{EXPAND_ID, TOGGLE_ID};
-    use crate::app_shell::test_support::{FIRST_ALBUM_TITLE, OpenedAlbum, click};
-    use crate::app_shell::title_bar::{BREADCRUMB_ROOT_ID, Breadcrumb};
-
-    const SHUFFLED: [&str; 3] = ["album-0-track-3", "album-0-track-1", "album-0-track-4"];
-    const AFTER_THE_JUMP: [&str; 2] = ["album-0-track-1", "album-0-track-4"];
-
-    fn shows(cx: &mut TestAppContext, window: AnyWindowHandle, id: &'static str) -> bool {
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            window.try_find(id).is_some()
-        })
-        .unwrap_or(false)
-    }
-
-    fn queue_changed(ids: &[&str]) -> Option<PlaybackEvent> {
-        let upcoming = ids
-            .iter()
-            .map(|&id| TrackId::try_from(id).ok())
-            .collect::<Option<Vec<_>>>()?;
-        Some(PlaybackEvent::QueueChanged {
-            played: Vec::new(),
-            upcoming,
-        })
-    }
-
-    fn jump_to(id: &str) -> Option<Command> {
-        TrackId::try_from(id).ok().map(Command::JumpTo)
-    }
-
-    fn expanded(cx: &mut TestAppContext) -> Option<OpenedAlbum> {
-        let (opened, _bar) = start_first_track(cx)?;
-        click(cx, opened.window, EXPAND_ID)?;
-        cx.update_window(opened.window, |_, window, cx| window.render_frame(cx))
-            .ok()?;
-        cx.executor().advance_clock(SHEET_SLIDE);
-        cx.run_until_parked();
-        Some(opened)
-    }
-
-    fn breadcrumb(opened: &OpenedAlbum, cx: &mut TestAppContext) -> Option<Breadcrumb> {
-        cx.update(|cx| opened.shell.update(cx, |shell, cx| shell.breadcrumb(cx)))
-    }
-
-    #[gpui::test]
-    fn the_expand_button_opens_the_sheet_and_hides_the_bar(cx: &mut TestAppContext) {
-        let opened = expanded(cx);
-        assert!(opened.is_some(), "the sheet opens");
-        let Some(opened) = opened else { return };
-
-        assert!(shows(cx, opened.window, SHEET_ID));
-        assert!(!shows(cx, opened.window, BAR_ID));
-        assert_eq!(
-            breadcrumb(&opened, cx).and_then(|breadcrumb| breadcrumb.leaf),
-            Some(NOW_PLAYING_LABEL.into())
-        );
-    }
-
-    #[gpui::test]
-    fn the_sheet_shows_the_format_the_engine_decodes(cx: &mut TestAppContext) {
-        let opened = expanded(cx);
-        assert!(opened.is_some(), "the sheet opens");
-        let Some(opened) = opened else { return };
-        assert!(
-            !shows(cx, opened.window, FORMAT_BADGE_ID),
-            "nothing is known about the format yet"
-        );
-
-        let decoded = DecodedFormat {
-            codec: Some(AudioCodec::Flac),
-            sample_rate: Hertz::try_from(44_100).ok(),
-            bit_depth: BitDepth::try_from(16).ok(),
-        };
-        let reported = TrackId::try_from(FIRST_TRACK).map(|track| PlaybackEvent::StreamFormat {
-            track,
-            format: decoded,
-        });
-        deliver(&opened, cx, reported.into_iter().collect());
-
-        assert!(shows(cx, opened.window, FORMAT_BADGE_ID));
-    }
-
-    #[gpui::test]
-    fn up_next_follows_the_engine_queue_order(cx: &mut TestAppContext) {
-        let opened = expanded(cx);
-        assert!(opened.is_some(), "the sheet opens");
-        let Some(opened) = opened else { return };
-
-        deliver(&opened, cx, queue_changed(&SHUFFLED).into_iter().collect());
-        assert!(click(cx, opened.window, up_next_row(0)).is_some());
-        assert_eq!(last_command(&opened), jump_to(SHUFFLED[0]));
-
-        let started = TrackId::try_from(SHUFFLED[0]).map(PlaybackEvent::TrackStarted);
-        deliver(
-            &opened,
-            cx,
-            started
-                .into_iter()
-                .chain(queue_changed(&AFTER_THE_JUMP))
-                .collect(),
-        );
-        assert!(click(cx, opened.window, up_next_row(0)).is_some());
-
-        assert_eq!(last_command(&opened), jump_to(AFTER_THE_JUMP[0]));
-    }
-
-    #[gpui::test]
-    fn the_sheet_play_button_toggles_playback(cx: &mut TestAppContext) {
-        let opened = expanded(cx);
-        assert!(opened.is_some(), "the sheet opens");
-        let Some(opened) = opened else { return };
-
-        assert!(click(cx, opened.window, TOGGLE_ID).is_some());
-
-        assert_eq!(last_command(&opened), Some(Command::Pause));
-    }
-
-    #[gpui::test]
-    fn the_collapse_button_slides_the_sheet_away_and_shows_the_bar(cx: &mut TestAppContext) {
-        let opened = expanded(cx);
-        assert!(opened.is_some(), "the sheet opens");
-        let Some(opened) = opened else { return };
-
-        assert!(click(cx, opened.window, COLLAPSE_ID).is_some());
-        cx.executor().advance_clock(SHEET_SLIDE);
-        cx.run_until_parked();
-
-        assert!(!shows(cx, opened.window, SHEET_ID));
-        assert!(shows(cx, opened.window, BAR_ID));
-        assert_eq!(
-            breadcrumb(&opened, cx).and_then(|breadcrumb| breadcrumb.leaf),
-            Some(FIRST_ALBUM_TITLE.into())
-        );
-    }
-
-    #[gpui::test]
-    fn the_breadcrumb_root_collapses_the_sheet(cx: &mut TestAppContext) {
-        let opened = expanded(cx);
-        assert!(opened.is_some(), "the sheet opens");
-        let Some(opened) = opened else { return };
-
-        assert!(click(cx, opened.window, BREADCRUMB_ROOT_ID).is_some());
-        cx.executor().advance_clock(SHEET_SLIDE);
-        cx.run_until_parked();
-
-        assert!(!shows(cx, opened.window, SHEET_ID));
-    }
-
-    #[gpui::test]
-    fn finishing_the_queue_closes_the_sheet(cx: &mut TestAppContext) {
-        let opened = expanded(cx);
-        assert!(opened.is_some(), "the sheet opens");
-        let Some(opened) = opened else { return };
-
-        deliver(
-            &opened,
-            cx,
-            vec![
-                PlaybackEvent::QueueFinished,
-                PlaybackEvent::StateChanged(PlaybackState::Stopped),
-            ],
-        );
-
-        assert!(!shows(cx, opened.window, SHEET_ID));
-    }
-}
+mod tests;
