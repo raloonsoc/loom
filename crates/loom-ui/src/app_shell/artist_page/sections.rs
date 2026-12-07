@@ -1,4 +1,4 @@
-use gpui_kit::{AnyElement, App, Context, IntoElement, ParentElement, Styled, div, px};
+use gpui_kit::{AnyElement, App, Context, IntoElement, ParentElement, Pixels, Styled, div, px};
 use loom_domain::ArtistDetail;
 
 use super::{ALBUM_TILE_PREFIX, ArtistPage};
@@ -68,6 +68,7 @@ impl ArtistPage {
         &self,
         section: ArtistSection,
         detail: &ArtistDetail,
+        width: Pixels,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let body = match section {
@@ -84,12 +85,14 @@ impl ArtistPage {
                 AlbumSubtitle::Year,
                 &self.covers,
                 self.menu.as_ref(),
+                width,
                 cx,
             ),
             ArtistSection::SimilarArtists => render_artist_tiles(
                 SIMILAR_TILE_PREFIX,
                 &self.info.similar_artists,
                 &self.covers,
+                width,
                 cx,
             ),
         };

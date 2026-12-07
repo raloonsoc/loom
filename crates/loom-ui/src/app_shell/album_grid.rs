@@ -51,8 +51,8 @@ const TITLE_SIZE: f32 = 32.0;
 const SUBTITLE_SIZE: f32 = 14.0;
 const MIN_CARD_WIDTH: f32 = 160.0;
 const MAX_COLUMNS: u16 = 24;
-const COLUMN_GAP: f32 = 20.0;
-const ROW_GAP: f32 = 24.0;
+pub(super) const COLUMN_GAP: f32 = 20.0;
+pub(super) const ROW_GAP: f32 = 24.0;
 const CARD_TEXT_GAP: f32 = 2.0;
 const COVER_TEXT_GAP: f32 = 8.0;
 const COVER_RADIUS: f32 = 8.0;
@@ -126,6 +126,21 @@ pub(super) fn card_id(index: usize) -> (&'static str, usize) {
 
 pub(super) fn card_artist_id(index: usize) -> (&'static str, usize) {
     (CARD_ARTIST_PREFIX, index)
+}
+
+pub(super) fn grid_layout(window: &Window, min_card_width: f32) -> (u16, Pixels) {
+    let available = f32::from(window.viewport_size().width) - SIDEBAR_WIDTH - 2.0 * PAGE_PADDING;
+    let row_width = |columns: u16| {
+        f32::from(columns) * min_card_width + f32::from(columns.saturating_sub(1)) * COLUMN_GAP
+    };
+    let columns = (1..=MAX_COLUMNS)
+        .rev()
+        .find(|columns| row_width(*columns) <= available)
+        .unwrap_or(1);
+    let gaps = f32::from(columns - 1) * COLUMN_GAP;
+    let card_width = ((available - gaps) / f32::from(columns)).max(min_card_width);
+
+    (columns, px(card_width))
 }
 
 impl AlbumGrid {
@@ -319,22 +334,6 @@ impl AlbumGrid {
 
     fn cover(&self, id: &CoverArtId, cx: &mut Context<Self>) -> Option<Arc<gpui_kit::Image>> {
         self.covers.update(cx, |covers, cx| covers.cover(id, cx))
-    }
-
-    fn layout(window: &Window) -> (u16, Pixels) {
-        let available =
-            f32::from(window.viewport_size().width) - SIDEBAR_WIDTH - 2.0 * PAGE_PADDING;
-        let row_width = |columns: u16| {
-            f32::from(columns) * MIN_CARD_WIDTH + f32::from(columns.saturating_sub(1)) * COLUMN_GAP
-        };
-        let columns = (1..=MAX_COLUMNS)
-            .rev()
-            .find(|columns| row_width(*columns) <= available)
-            .unwrap_or(1);
-        let gaps = f32::from(columns - 1) * COLUMN_GAP;
-        let card_width = ((available - gaps) / f32::from(columns)).max(MIN_CARD_WIDTH);
-
-        (columns, px(card_width))
     }
 
     fn render_rows(
@@ -569,7 +568,7 @@ fn all_albums(
 
 impl Render for AlbumGrid {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (columns, card_width) = Self::layout(window);
+        let (columns, card_width) = grid_layout(window, MIN_CARD_WIDTH);
         let columns = usize::from(columns);
         let rows = self.cards.len().div_ceil(columns);
         let body = match self.layout {

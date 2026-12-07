@@ -99,6 +99,7 @@ impl PlaylistPage {
         let tracks = cx.new(|cx| {
             TrackTable::new(TRACKS_LIST_ID, TableHeight::Fill, player, cx)
                 .with_menu(menu, RowEditing::Playlist(id.clone()))
+                .with_covers(covers.clone(), cx)
         });
         let subscriptions = [
             cx.observe(&covers, |_, _, cx| cx.notify()),

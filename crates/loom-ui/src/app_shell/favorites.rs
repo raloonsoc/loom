@@ -2,15 +2,17 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, div, px,
+    IntoElement, ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Subscription,
+    Task, Window, div, px,
 };
 use loom_domain::{Album, Artist, Favorite, LibraryItems};
 use loom_subsonic::StarTarget;
 
 use super::action_menu::ActionMenu;
 use super::album_grid::OpenAlbum;
-use super::album_tile::{AlbumSubtitle, OpenArtist, render_album_tiles, render_artist_tiles};
+use super::album_tile::{
+    AlbumSubtitle, OpenArtist, render_album_tiles, render_artist_tiles, tile_width,
+};
 use super::annotation_sync::{AnnotationSync, FavoriteChanged};
 use super::cover_cache::CoverCache;
 use super::page_section::{render_section, render_status};
@@ -34,6 +36,12 @@ const SONGS_HEADING: &str = "Songs";
 const PAGE_PADDING: f32 = 40.0;
 const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const TITLE_SIZE: f32 = 32.0;
+const SUBTITLE_SIZE: f32 = 14.0;
+const HEADER_GAP: f32 = 4.0;
+const SUMMARY_SEPARATOR: &str = " · ";
+const ARTIST_NOUNS: (&str, &str) = ("artist", "artists");
+const ALBUM_NOUNS: (&str, &str) = ("album", "albums");
+const SONG_NOUNS: (&str, &str) = ("song", "songs");
 const SECTION_GAP: f32 = 32.0;
 
 enum FavoritesState {
@@ -71,6 +79,7 @@ impl FavoritesView {
         let tracks = cx.new(|cx| {
             TrackTable::new(TRACKS_LIST_ID, TableHeight::Content, player, cx)
                 .with_menu(menu.clone(), RowEditing::Locked)
+                .with_covers(covers.clone(), cx)
         });
         let subscriptions = [
             cx.observe(&covers, |_, _, cx| cx.notify()),
@@ -171,7 +180,7 @@ impl FavoritesView {
         }
     }
 
-    fn render_items(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_items(&self, width: Pixels, cx: &mut Context<Self>) -> AnyElement {
         let (artists, albums) = match &self.state {
             FavoritesState::Loading => return render_status(LOADING_LABEL, cx),
             FavoritesState::Failed => return render_status(FAILED_LABEL, cx),
@@ -183,7 +192,7 @@ impl FavoritesView {
         }
         let mut sections = Vec::new();
         if !artists.is_empty() {
-            let tiles = render_artist_tiles(ARTIST_TILE_PREFIX, artists, &self.covers, cx);
+            let tiles = render_artist_tiles(ARTIST_TILE_PREFIX, artists, &self.covers, width, cx);
             sections.push(render_section(ARTISTS_HEADING, tiles));
         }
         if !albums.is_empty() {
@@ -193,6 +202,7 @@ impl FavoritesView {
                 AlbumSubtitle::Artist,
                 &self.covers,
                 Some(&self.menu),
+                width,
                 cx,
             );
             sections.push(render_section(ALBUMS_HEADING, tiles));
@@ -209,8 +219,38 @@ impl FavoritesView {
     }
 }
 
+fn summary(artists: usize, albums: usize, songs: usize) -> String {
+    [
+        (artists, ARTIST_NOUNS),
+        (albums, ALBUM_NOUNS),
+        (songs, SONG_NOUNS),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, (singular, plural))| {
+        let noun = if count == 1 { singular } else { plural };
+        format!("{count} {noun}")
+    })
+    .collect::<Vec<_>>()
+    .join(SUMMARY_SEPARATOR)
+}
+
+impl FavoritesView {
+    fn subtitle(&self, cx: &gpui_kit::App) -> String {
+        match &self.state {
+            FavoritesState::Ready { artists, albums } => summary(
+                artists.len(),
+                albums.len(),
+                self.tracks.read(cx).tracks().len(),
+            ),
+            FavoritesState::Loading | FavoritesState::Failed => String::new(),
+        }
+    }
+}
+
 impl Render for FavoritesView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let width = tile_width(window);
         div()
             .id(PAGE_ID)
             .size_full()
@@ -223,17 +263,35 @@ impl Render for FavoritesView {
             .bg(palette(cx).surface)
             .child(
                 div()
-                    .text_size(px(TITLE_SIZE))
-                    .font_weight(FontWeight::BOLD)
-                    .child(TITLE),
+                    .flex()
+                    .flex_col()
+                    .gap(px(HEADER_GAP))
+                    .child(
+                        div()
+                            .text_size(px(TITLE_SIZE))
+                            .font_weight(FontWeight::BOLD)
+                            .child(TITLE),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(SUBTITLE_SIZE))
+                            .text_color(palette(cx).muted_text)
+                            .child(self.subtitle(cx)),
+                    ),
             )
-            .child(self.render_items(cx))
+            .child(self.render_items(width, cx))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+
+    #[test]
+    fn summarizes_only_the_kinds_that_have_favorites() {
+        assert_eq!(super::summary(1, 2, 0), "1 artist · 2 albums");
+        assert_eq!(super::summary(0, 0, 1), "1 song");
+    }
 
     use gpui_kit as gpui;
     use gpui_kit::{AnyWindowHandle, TestAppContext};

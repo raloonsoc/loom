@@ -6,6 +6,18 @@ use super::palette::{Palette, hex};
 
 const OPAQUE: u32 = 0xff;
 const CHANNEL_BITS: u32 = 8;
+const HIGHLIGHT_TINT: f32 = 0.2;
+const OPAQUE_ALPHA: f32 = 1.0;
+
+fn tint(color: Rgba, base: Rgba, amount: f32) -> Rgba {
+    let mix = |accent: f32, under: f32| under + (accent - under) * amount;
+    Rgba {
+        r: mix(color.r, base.r),
+        g: mix(color.g, base.g),
+        b: mix(color.b, base.b),
+        a: OPAQUE_ALPHA,
+    }
+}
 
 pub(crate) const fn hue_color(hue: Hue) -> Rgba {
     hex(match hue {
@@ -37,6 +49,7 @@ pub(super) fn with_accent(palette: &Palette, accent: AccentColor) -> Palette {
         on_accent: readable_on(color),
         switch_on: color,
         playing_accent: color,
+        positive_surface: tint(color, palette.surface, HIGHLIGHT_TINT),
         ..*palette
     }
 }
@@ -76,6 +89,22 @@ mod tests {
                 "{hue}"
             );
         }
+    }
+
+    #[test]
+    fn the_playing_highlight_follows_the_accent() {
+        let palette = with_accent(&DARK, AccentColor::Swatch(Hue::Blue));
+        let highlight = palette.positive_surface;
+
+        assert_ne!(highlight, DARK.positive_surface);
+        assert!(
+            highlight.b > highlight.g && highlight.b > highlight.r,
+            "{highlight:?}"
+        );
+        assert!(
+            highlight.b < hue_color(Hue::Blue).b,
+            "the highlight stays subtle"
+        );
     }
 
     #[test]

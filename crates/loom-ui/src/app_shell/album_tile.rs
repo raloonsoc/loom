@@ -10,14 +10,13 @@ use gpui_kit::{
 use loom_domain::{Album, Artist, ArtistId};
 
 use super::action_menu::{ActionMenu, MenuTarget};
-use super::album_grid::OpenAlbum;
+use super::album_grid::{COLUMN_GAP, OpenAlbum, grid_layout};
 use super::cover_cache::CoverCache;
 use crate::assets::IconName;
 use crate::theme::palette;
 
-const ALBUM_COUNT_SUFFIX: &str = "albums";
-const TILE_WIDTH: f32 = 160.0;
-const TILE_GAP: f32 = 20.0;
+const ALBUM_NOUNS: (&str, &str) = ("album", "albums");
+const MIN_TILE_WIDTH: f32 = 160.0;
 
 pub(super) struct OpenArtist(pub(super) ArtistId);
 
@@ -59,12 +58,15 @@ pub(super) fn render_cover(
         .relative()
         .overflow_hidden()
         .bg(palette(cx).icon_surface);
-    let frame = match shape {
-        TileShape::Square => frame.rounded(px(COVER_RADIUS)),
-        TileShape::Round => frame.rounded_full(),
+    let (frame, image) = match (shape, cover.map(img)) {
+        (TileShape::Square, image) => (
+            frame.rounded(px(COVER_RADIUS)),
+            image.map(|image| image.rounded(px(COVER_RADIUS))),
+        ),
+        (TileShape::Round, image) => (frame.rounded_full(), image.map(Styled::rounded_full)),
     };
-    frame.child(match cover {
-        Some(image) => img(image)
+    frame.child(match image {
+        Some(image) => image
             .size_full()
             .object_fit(ObjectFit::Cover)
             .into_any_element(),
@@ -141,12 +143,17 @@ impl AlbumSubtitle {
     }
 }
 
+pub(super) fn tile_width(window: &Window) -> Pixels {
+    grid_layout(window, MIN_TILE_WIDTH).1
+}
+
 pub(super) fn render_album_tiles<V: EventEmitter<OpenAlbum>>(
     prefix: &'static str,
     albums: &[Album],
     subtitle: AlbumSubtitle,
     covers: &Entity<CoverCache>,
     menu: Option<&Entity<ActionMenu>>,
+    width: Pixels,
     cx: &mut Context<V>,
 ) -> AnyElement {
     let tiles = albums
@@ -168,7 +175,7 @@ pub(super) fn render_album_tiles<V: EventEmitter<OpenAlbum>>(
                     placeholder: IconName::Album,
                     shape: TileShape::Square,
                 },
-                px(TILE_WIDTH),
+                width,
                 move |_, _, cx| {
                     if let Some(view) = view.upgrade() {
                         view.update(cx, |_, cx| cx.emit(OpenAlbum(id.clone())));
@@ -185,15 +192,24 @@ pub(super) fn render_album_tiles<V: EventEmitter<OpenAlbum>>(
     div()
         .flex()
         .flex_wrap()
-        .gap(px(TILE_GAP))
+        .gap(px(COLUMN_GAP))
         .children(tiles)
         .into_any_element()
+}
+
+fn artist_subtitle(album_count: Option<u32>) -> SharedString {
+    match album_count {
+        None | Some(0) => SharedString::default(),
+        Some(1) => format!("1 {}", ALBUM_NOUNS.0).into(),
+        Some(count) => format!("{count} {}", ALBUM_NOUNS.1).into(),
+    }
 }
 
 pub(super) fn render_artist_tiles<V: EventEmitter<OpenArtist>>(
     prefix: &'static str,
     artists: &[Artist],
     covers: &Entity<CoverCache>,
+    width: Pixels,
     cx: &mut Context<V>,
 ) -> AnyElement {
     let tiles = artists
@@ -210,15 +226,12 @@ pub(super) fn render_artist_tiles<V: EventEmitter<OpenArtist>>(
                 Tile {
                     id: (prefix, position).into(),
                     name: artist.name.clone().into(),
-                    subtitle: artist
-                        .album_count
-                        .map_or_else(String::new, |count| format!("{count} {ALBUM_COUNT_SUFFIX}"))
-                        .into(),
+                    subtitle: artist_subtitle(artist.album_count),
                     cover,
                     placeholder: IconName::Artist,
                     shape: TileShape::Round,
                 },
-                px(TILE_WIDTH),
+                width,
                 move |_, _, cx| {
                     if let Some(view) = view.upgrade() {
                         view.update(cx, |_, cx| cx.emit(OpenArtist(id.clone())));
@@ -232,7 +245,24 @@ pub(super) fn render_artist_tiles<V: EventEmitter<OpenArtist>>(
     div()
         .flex()
         .flex_wrap()
-        .gap(px(TILE_GAP))
+        .gap(px(COLUMN_GAP))
         .children(tiles)
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::artist_subtitle;
+
+    #[test]
+    fn hides_the_album_count_when_the_server_reports_none() {
+        assert_eq!(artist_subtitle(Some(0)), "");
+        assert_eq!(artist_subtitle(None), "");
+    }
+
+    #[test]
+    fn counts_albums_with_the_right_noun() {
+        assert_eq!(artist_subtitle(Some(1)), "1 album");
+        assert_eq!(artist_subtitle(Some(3)), "3 albums");
+    }
 }

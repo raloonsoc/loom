@@ -8,10 +8,12 @@ use gpui_kit::{
     Render, SharedString, StatefulInteractiveElement, Styled, Subscription, TestSupportExt,
     UniformListScrollHandle, Window, div, px, svg, uniform_list,
 };
-use loom_domain::{PlaylistId, Track};
+use loom_domain::{CoverArtId, PlaylistId, Track};
 
 use super::action_menu::{ActionMenu, MenuTarget, PlaylistEntry};
 use super::album_detail::format_duration;
+use super::album_tile::{TileShape, render_cover};
+use super::cover_cache::CoverCache;
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use super::playing_mark::render_playing_mark;
 use crate::assets::IconName;
@@ -20,7 +22,7 @@ use crate::theme::palette;
 const TABULAR_FIGURES: &str = "tnum";
 const ROW_GROUP: &str = "track-table-row";
 
-pub(super) const ROW_HEIGHT: f32 = 42.0;
+pub(super) const ROW_HEIGHT: f32 = 56.0;
 const ROW_PADDING_X: f32 = 16.0;
 const ROW_RADIUS: f32 = 8.0;
 const NUMBER_WIDTH: f32 = 32.0;
@@ -34,6 +36,10 @@ const MORE_RADIUS: f32 = 6.0;
 const HIDDEN: f32 = 0.0;
 const SHOWN: f32 = 1.0;
 const DRAG_PREVIEW_PADDING: f32 = 8.0;
+const COVER_SIZE: f32 = 40.0;
+const TITLE_GAP: f32 = 12.0;
+const TEXT_LINE_GAP: f32 = 2.0;
+const DETAIL_TEXT_SIZE: f32 = 13.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum TableEdit {
@@ -74,6 +80,7 @@ pub(super) enum TableHeight {
 }
 
 struct TableRow {
+    cover_art: Option<CoverArtId>,
     number: SharedString,
     title: SharedString,
     artist: SharedString,
@@ -84,6 +91,7 @@ struct TableRow {
 impl TableRow {
     fn new(position: usize, track: &Track) -> Self {
         Self {
+            cover_art: track.cover_art.clone(),
             number: (position + 1).to_string().into(),
             title: track.title.clone().into(),
             artist: track.artist.clone().unwrap_or_default().into(),
@@ -103,6 +111,7 @@ pub(super) struct TrackTable {
     rows: Vec<TableRow>,
     player: Option<Entity<PlayerBar>>,
     menu: Option<Entity<ActionMenu>>,
+    covers: Option<(Entity<CoverCache>, Subscription)>,
     editing: RowEditing,
     now_playing: Option<NowPlaying>,
     pub(super) highlighted: Option<usize>,
@@ -141,6 +150,7 @@ impl TrackTable {
             rows: Vec::new(),
             player,
             menu: None,
+            covers: None,
             editing: RowEditing::Locked,
             now_playing,
             highlighted: None,
@@ -154,6 +164,17 @@ impl TrackTable {
     pub(super) fn with_menu(mut self, menu: Entity<ActionMenu>, editing: RowEditing) -> Self {
         self.menu = Some(menu);
         self.editing = editing;
+        self
+    }
+
+    #[must_use]
+    pub(super) fn with_covers(
+        mut self,
+        covers: Entity<CoverCache>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let changed = cx.observe(&covers, |_, _, cx| cx.notify());
+        self.covers = Some((covers, changed));
         self
     }
 
@@ -249,19 +270,68 @@ impl TrackTable {
         })
     }
 
-    fn render_rows(&self, range: Range<usize>, cx: &Context<Self>) -> Vec<AnyElement> {
+    fn render_rows(&self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
         range
             .filter_map(|index| Some(self.render_row(index, self.rows.get(index)?, cx)))
             .collect()
     }
 
-    fn render_row(&self, index: usize, row: &TableRow, cx: &Context<Self>) -> AnyElement {
+    fn render_title(&self, row: &TableRow, playing: bool, cx: &mut Context<Self>) -> AnyElement {
+        let cover = match (&self.covers, &row.cover_art) {
+            (Some((covers, _)), Some(id)) => covers.update(cx, |covers, cx| covers.cover(id, cx)),
+            _ => None,
+        };
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(TITLE_GAP))
+            .when(self.covers.is_some(), |cell| {
+                cell.child(render_cover(
+                    cover,
+                    IconName::MusicNote,
+                    px(COVER_SIZE),
+                    TileShape::Square,
+                    cx,
+                ))
+            })
+            .child(
+                div()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(TEXT_LINE_GAP))
+                    .child(
+                        div()
+                            .truncate()
+                            .when(playing, |title| {
+                                title.text_color(palette(cx).playing_accent)
+                            })
+                            .child(row.title.clone()),
+                    )
+                    .when(!row.artist.is_empty(), |cell| {
+                        cell.child(
+                            div()
+                                .truncate()
+                                .text_size(px(DETAIL_TEXT_SIZE))
+                                .text_color(palette(cx).muted_text)
+                                .child(row.artist.clone()),
+                        )
+                    }),
+            )
+            .into_any_element()
+    }
+
+    fn render_row(&self, index: usize, row: &TableRow, cx: &mut Context<Self>) -> AnyElement {
         let playing = self.is_playing(index);
+        let title = self.render_title(row, playing, cx);
         let highlighted = self.highlighted == Some(index);
         div()
             .id(row_id(self.list_id, index))
             .test_support()
             .group(ROW_GROUP)
+            .w_full()
             .h(px(ROW_HEIGHT))
             .px(px(ROW_PADDING_X))
             .flex()
@@ -281,29 +351,7 @@ impl TrackTable {
             })
             .on_click(cx.listener(move |table, _, _, cx| table.play_from(index, cx)))
             .child(self.render_number(row, playing, cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .truncate()
-                            .when(playing, |title| {
-                                title.text_color(palette(cx).playing_accent)
-                            })
-                            .child(row.title.clone()),
-                    )
-                    .when(!row.artist.is_empty(), |cell| {
-                        cell.child(
-                            div()
-                                .truncate()
-                                .text_color(palette(cx).muted_text)
-                                .child(row.artist.clone()),
-                        )
-                    }),
-            )
+            .child(title)
             .child(
                 div()
                     .w(gpui_kit::relative(ALBUM_WIDTH_FRACTION))
@@ -411,12 +459,14 @@ impl Render for TrackTable {
         .track_scroll(&self.scroll);
         match self.height {
             TableHeight::Fill => div()
+                .w_full()
                 .flex_1()
                 .min_h_0()
                 .flex()
                 .flex_col()
                 .child(list.flex_1()),
             TableHeight::Content => div()
+                .w_full()
                 .h(px(ROW_HEIGHT * row_count(self.rows.len())))
                 .flex()
                 .flex_col()
