@@ -7,7 +7,7 @@ use loom_subsonic::{RandomSongFilter, SongCount, SubsonicError};
 use super::player_bar::PlayerBar;
 use crate::music_library::MusicLibrary;
 
-const MIX_SIZE: u16 = 50;
+pub(super) const MIX_SIZE: u16 = 50;
 const NO_TRACK_MIX: &str = "No mix is available for this song.";
 const NO_ARTIST_MIX: &str = "No mix is available for this artist.";
 const NO_LIBRARY_SONGS: &str = "The server has no songs to shuffle.";
@@ -29,7 +29,7 @@ impl MixSeed {
         }
     }
 
-    fn fetch(
+    pub(super) fn fetch(
         &self,
         library: &dyn MusicLibrary,
         count: SongCount,
@@ -41,7 +41,7 @@ impl MixSeed {
         }
     }
 
-    fn queue(self, songs: Vec<Track>) -> Option<Vec<Track>> {
+    pub(super) fn queue(self, songs: Vec<Track>) -> Option<Vec<Track>> {
         let songs: Vec<Track> = match &self {
             Self::Track(seed) => songs
                 .into_iter()
