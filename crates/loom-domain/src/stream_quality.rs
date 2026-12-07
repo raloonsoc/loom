@@ -60,6 +60,7 @@ pub struct InvalidBitrate;
 pub struct Bitrate(u32);
 
 impl Bitrate {
+    pub const KBPS_64: Self = Self(64);
     pub const KBPS_96: Self = Self(96);
     pub const KBPS_128: Self = Self(128);
     pub const KBPS_192: Self = Self(192);

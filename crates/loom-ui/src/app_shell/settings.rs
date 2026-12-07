@@ -329,7 +329,7 @@ mod tests {
     };
     use super::general::START_ON_ARTISTS_ID;
     use super::playback::{
-        CAP_128_ID, NORMALIZATION_OFF_ID, OPUS_FORMAT_ID, ORIGINAL_QUALITY_ID, PREAMP_ID,
+        CAP_128_ID, MP3_FORMAT_ID, NORMALIZATION_OFF_ID, ORIGINAL_QUALITY_ID, PREAMP_ID,
         REMEMBER_MODES_ID, STARTUP_VOLUME_ID, TRACK_NORMALIZATION_ID,
     };
     use super::servers::SIGN_OUT_ID;
@@ -665,20 +665,20 @@ mod tests {
         let opened = open(cx, &settings);
         assert!(opened.is_some(), "the library opens");
         let Some(opened) = opened else { return };
-        let mp3 = StreamQuality::Capped {
-            bitrate: Bitrate::KBPS_128,
-            format: StreamFormat::Mp3,
-        };
         let opus = StreamQuality::Capped {
             bitrate: Bitrate::KBPS_128,
             format: StreamFormat::Opus,
         };
+        let mp3 = StreamQuality::Capped {
+            bitrate: Bitrate::KBPS_128,
+            format: StreamFormat::Mp3,
+        };
         open_section(cx, &opened, SettingsSection::Playback);
 
         assert!(click(cx, opened.window, CAP_128_ID).is_some());
-        assert_eq!(saved(&settings).stream_quality, mp3);
-        assert!(click(cx, opened.window, OPUS_FORMAT_ID).is_some());
         assert_eq!(saved(&settings).stream_quality, opus);
+        assert!(click(cx, opened.window, MP3_FORMAT_ID).is_some());
+        assert_eq!(saved(&settings).stream_quality, mp3);
 
         let restarted = open(cx, &settings);
         assert!(restarted.is_some(), "the library opens again");
@@ -688,7 +688,7 @@ mod tests {
                 .connector
                 .player
                 .commands()
-                .contains(&Command::SetStreamQuality(opus))
+                .contains(&Command::SetStreamQuality(mp3))
         );
 
         open_section(cx, &restarted, SettingsSection::Playback);
@@ -701,7 +701,7 @@ mod tests {
         );
         assert_eq!(
             opened.connector.player.commands().last(),
-            Some(&Command::SetStreamQuality(opus))
+            Some(&Command::SetStreamQuality(mp3))
         );
     }
 

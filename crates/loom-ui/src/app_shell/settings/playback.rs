@@ -22,16 +22,16 @@ pub(super) const STARTUP_VOLUME_ID: &str = "startup-volume";
 pub(super) const REMEMBER_MODES_ID: &str = "remember-modes";
 const PERCENT_SUFFIX: &str = "%";
 const QUALITY_LABEL: &str = "Streaming quality";
-const QUALITY_DESCRIPTION: &str = "Lower bitrates save data on slow or metered connections";
+const QUALITY_DESCRIPTION: &str = "Bitrate cap in kbps. Lower caps save data on slow connections";
 const FORMAT_LABEL: &str = "Transcoding format";
 const FORMAT_DESCRIPTION: &str = "The server converts tracks to this format";
 pub(super) const ORIGINAL_QUALITY_ID: &str = "quality-original";
 pub(super) const CAP_128_ID: &str = "quality-128";
-pub(super) const OPUS_FORMAT_ID: &str = "format-opus";
-const DEFAULT_FORMAT: StreamFormat = StreamFormat::Mp3;
+pub(super) const MP3_FORMAT_ID: &str = "format-mp3";
+const DEFAULT_FORMAT: StreamFormat = StreamFormat::Opus;
 const NORMALIZATION_LABEL: &str = "Volume normalization";
 const NORMALIZATION_DESCRIPTION: &str =
-    "Even out loudness with ReplayGain. Automatic uses album gain while an album plays in order";
+    "Even out loudness with ReplayGain. Auto uses album gain while an album plays in order";
 const PREAMP_LABEL: &str = "Preamp";
 const PREAMP_DESCRIPTION: &str = "Extra gain added on top of ReplayGain";
 const DECIBEL_SUFFIX: &str = " dB";
@@ -58,7 +58,7 @@ const NORMALIZATIONS: [Choice<NormalizationMode>; 4] = [
     Choice {
         value: NormalizationMode::Automatic,
         id: "normalization-automatic",
-        label: "Automatic",
+        label: "Auto",
     },
 ];
 
@@ -69,37 +69,37 @@ const BITRATES: [Choice<Option<Bitrate>>; 5] = [
         label: "Original",
     },
     Choice {
-        value: Some(Bitrate::KBPS_320),
-        id: "quality-320",
-        label: "320 kbps",
-    },
-    Choice {
         value: Some(Bitrate::KBPS_192),
         id: "quality-192",
-        label: "192 kbps",
+        label: "192",
     },
     Choice {
         value: Some(Bitrate::KBPS_128),
         id: CAP_128_ID,
-        label: "128 kbps",
+        label: "128",
     },
     Choice {
         value: Some(Bitrate::KBPS_96),
         id: "quality-96",
-        label: "96 kbps",
+        label: "96",
+    },
+    Choice {
+        value: Some(Bitrate::KBPS_64),
+        id: "quality-64",
+        label: "64",
     },
 ];
 
 const FORMATS: [Choice<StreamFormat>; 2] = [
     Choice {
-        value: StreamFormat::Mp3,
-        id: "format-mp3",
-        label: "MP3",
+        value: StreamFormat::Opus,
+        id: "format-opus",
+        label: "Opus",
     },
     Choice {
-        value: StreamFormat::Opus,
-        id: OPUS_FORMAT_ID,
-        label: "Opus",
+        value: StreamFormat::Mp3,
+        id: MP3_FORMAT_ID,
+        label: "MP3",
     },
 ];
 
