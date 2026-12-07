@@ -1,9 +1,11 @@
 mod action_menu;
 mod album_detail;
+mod album_filter;
 mod album_grid;
 mod album_layout;
 mod album_tile;
 mod artist_page;
+mod browse_list;
 mod connect_server;
 mod cover_cache;
 mod favorite_sync;

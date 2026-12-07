@@ -12,7 +12,7 @@ use gpui_kit::{
     TestSupportExt, UniformListScrollHandle, Window, div, img, px, svg, uniform_list,
 };
 use loom_domain::{Album, AlbumId, AlbumLayout, AlbumSort, CoverArtId, PlaybackState, Settings};
-use loom_subsonic::{MAX_PAGE_SIZE, Page, SubsonicError};
+use loom_subsonic::{AlbumListType, MAX_PAGE_SIZE, Page, SubsonicError};
 
 use list::LIST_ROWS_ID;
 #[cfg(test)]
@@ -21,6 +21,7 @@ pub(super) use sort::AlbumSortChanged;
 use sort::SortMenu;
 
 use super::action_menu::{ActionMenu, MenuTarget};
+use super::album_filter::AlbumFilter;
 use super::cover_cache::CoverCache;
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use super::playing_mark::render_playing_mark;
@@ -97,6 +98,8 @@ pub(super) struct AlbumGrid {
     menu: Entity<ActionMenu>,
     now_playing: Option<NowPlaying>,
     sort: AlbumSort,
+    filter: Option<AlbumFilter>,
+    pub(super) revision: u64,
     pub(super) layout: AlbumLayout,
     sort_menu: Option<SortMenu>,
     sort_focus: FocusHandle,
@@ -121,8 +124,35 @@ impl AlbumGrid {
         settings: Settings,
         cx: &mut Context<Self>,
     ) -> Self {
+        Self::listing(None, library, covers, player, menu, settings, cx)
+    }
+
+    pub(super) fn filtered(
+        filter: AlbumFilter,
+        library: Arc<dyn MusicLibrary>,
+        covers: Entity<CoverCache>,
+        player: Option<Entity<PlayerBar>>,
+        menu: Entity<ActionMenu>,
+        settings: Settings,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::listing(Some(filter), library, covers, player, menu, settings, cx)
+    }
+
+    fn listing(
+        filter: Option<AlbumFilter>,
+        library: Arc<dyn MusicLibrary>,
+        covers: Entity<CoverCache>,
+        player: Option<Entity<PlayerBar>>,
+        menu: Entity<ActionMenu>,
+        settings: Settings,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let sort = settings.album_sort;
-        let loading = Self::load_albums(Arc::clone(&library), sort, cx);
+        let list = filter
+            .as_ref()
+            .map_or_else(|| AlbumListType::from(sort), AlbumListType::from);
+        let loading = Self::load_albums(Arc::clone(&library), list, cx);
         let covers_changed = cx.observe(&covers, |_, _, cx| cx.notify());
         let now_playing_changed = player.as_ref().map(|player| {
             cx.subscribe(player, |grid, _, NowPlayingChanged(now), cx| {
@@ -142,6 +172,8 @@ impl AlbumGrid {
             menu,
             now_playing: None,
             sort,
+            filter,
+            revision: 0,
             layout: settings.album_layout,
             sort_menu: None,
             sort_focus: cx.focus_handle(),
@@ -156,9 +188,28 @@ impl AlbumGrid {
         self.cards.len()
     }
 
+    #[cfg(test)]
+    pub(super) fn albums(&self) -> impl Iterator<Item = &Album> {
+        self.cards.iter().map(|card| &card.album)
+    }
+
+    pub(super) fn album_years(&self) -> impl Iterator<Item = u16> + '_ {
+        self.cards.iter().filter_map(|card| card.album.year)
+    }
+
+    pub(super) fn title(&self) -> Option<SharedString> {
+        self.filter.as_ref().map(AlbumFilter::title)
+    }
+
+    fn list_type(&self) -> AlbumListType {
+        self.filter
+            .as_ref()
+            .map_or_else(|| AlbumListType::from(self.sort), AlbumListType::from)
+    }
+
     fn load_albums(
         library: Arc<dyn MusicLibrary>,
-        sort: AlbumSort,
+        list: AlbumListType,
         cx: &mut Context<Self>,
     ) -> Task<()> {
         cx.spawn(async move |grid, cx| {
@@ -167,11 +218,11 @@ impl AlbumGrid {
                 let Ok(page) = Page::new(MAX_PAGE_SIZE, offset) else {
                     return;
                 };
-                let library = Arc::clone(&library);
+                let (library, list) = (Arc::clone(&library), list.clone());
                 let result = cx
                     .background_spawn(async move {
                         library
-                            .albums(sort, page)
+                            .albums(&list, page)
                             .map(|albums| albums.into_iter().map(AlbumCard::from).collect())
                     })
                     .await;
@@ -208,10 +259,10 @@ impl AlbumGrid {
         if self.load == AlbumLoad::Loading {
             return;
         }
-        let (library, sort) = (Arc::clone(&self.library), self.sort);
+        let (library, list) = (Arc::clone(&self.library), self.list_type());
         self.loading = cx.spawn(async move |grid, cx| {
             let result = cx
-                .background_spawn(async move { all_albums(library.as_ref(), sort) })
+                .background_spawn(async move { all_albums(library.as_ref(), &list) })
                 .await;
             let cards = match result {
                 Ok(cards) => cards,
@@ -229,6 +280,7 @@ impl AlbumGrid {
     fn replace(&mut self, cards: Vec<AlbumCard>, cx: &mut Context<Self>) {
         self.cards = cards;
         self.count_label = format!("{} {ALBUM_COUNT_SUFFIX}", self.cards.len()).into();
+        self.revision += 1;
         self.load = AlbumLoad::Complete;
         cx.notify();
     }
@@ -236,6 +288,7 @@ impl AlbumGrid {
     fn append(&mut self, cards: Vec<AlbumCard>, cx: &mut Context<Self>) {
         self.cards.extend(cards);
         self.count_label = format!("{} {ALBUM_COUNT_SUFFIX}", self.cards.len()).into();
+        self.revision += 1;
         cx.notify();
     }
 
@@ -429,7 +482,7 @@ impl AlbumGrid {
                         div()
                             .text_size(px(TITLE_SIZE))
                             .font_weight(FontWeight::BOLD)
-                            .child(TITLE),
+                            .child(self.title().unwrap_or(SharedString::new_static(TITLE))),
                     )
                     .child(
                         div()
@@ -438,13 +491,15 @@ impl AlbumGrid {
                             .child(subtitle),
                     ),
             )
-            .child(self.render_sort_button(cx))
+            .when(self.filter.is_none(), |header| {
+                header.child(self.render_sort_button(cx))
+            })
     }
 }
 
 fn all_albums(
     library: &dyn MusicLibrary,
-    sort: AlbumSort,
+    list: &AlbumListType,
 ) -> Result<Vec<AlbumCard>, SubsonicError> {
     let mut cards = Vec::new();
     loop {
@@ -452,7 +507,7 @@ fn all_albums(
         let Ok(page) = Page::new(MAX_PAGE_SIZE, offset) else {
             return Ok(cards);
         };
-        let albums = library.albums(sort, page)?;
+        let albums = library.albums(list, page)?;
         let complete = albums.len() < usize::from(MAX_PAGE_SIZE);
         cards.extend(albums.into_iter().map(AlbumCard::from));
         if complete {

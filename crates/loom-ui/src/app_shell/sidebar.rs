@@ -40,18 +40,28 @@ pub(super) enum LibraryView {
     #[default]
     Albums,
     Artists,
+    Genres,
+    Years,
     Favorites,
     Search,
     Playlists,
 }
 
 impl LibraryView {
-    const ALL: [Self; 3] = [Self::Albums, Self::Artists, Self::Favorites];
+    const ALL: [Self; 5] = [
+        Self::Albums,
+        Self::Artists,
+        Self::Genres,
+        Self::Years,
+        Self::Favorites,
+    ];
 
     pub(super) const fn label(self) -> &'static str {
         match self {
             Self::Albums => "Albums",
             Self::Artists => "Artists",
+            Self::Genres => "Genres",
+            Self::Years => "Years",
             Self::Favorites => "Favorites",
             Self::Search => "Search",
             Self::Playlists => "Playlists",
@@ -62,6 +72,8 @@ impl LibraryView {
         match self {
             Self::Albums => IconName::Album,
             Self::Artists => IconName::Artist,
+            Self::Genres => IconName::MusicNote,
+            Self::Years => IconName::Clock,
             Self::Favorites => IconName::Heart,
             Self::Search => IconName::Search,
             Self::Playlists => IconName::Playlist,
@@ -72,6 +84,8 @@ impl LibraryView {
         match self {
             Self::Albums => "sidebar-albums",
             Self::Artists => "sidebar-artists",
+            Self::Genres => "sidebar-genres",
+            Self::Years => "sidebar-years",
             Self::Favorites => "sidebar-favorites",
             Self::Search => SEARCH_FIELD_ID,
             Self::Playlists => "sidebar-playlists",

@@ -7,6 +7,7 @@ use gpui_kit::{
     TestSupportExt, Window, anchored, deferred, div, px, svg,
 };
 use loom_domain::AlbumSort;
+use loom_subsonic::AlbumListType;
 
 use super::{AlbumGrid, AlbumLoad};
 use crate::app_shell::glass::glass_surface;
@@ -74,7 +75,7 @@ impl AlbumGrid {
         self.cards.clear();
         self.load = AlbumLoad::Loading;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
-        self.loading = Self::load_albums(Arc::clone(&self.library), sort, cx);
+        self.loading = Self::load_albums(Arc::clone(&self.library), AlbumListType::from(sort), cx);
         cx.emit(AlbumSortChanged(sort));
         cx.notify();
     }
@@ -252,6 +253,7 @@ mod tests {
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext};
     use loom_domain::{AlbumSort, Settings};
+    use loom_subsonic::AlbumListType;
 
     use super::{SORT_BUTTON_ID, SORT_MENU_ID, sort_option_id};
     use crate::app_shell::album_grid::AlbumGrid;
@@ -287,8 +289,8 @@ mod tests {
             Some(cx.read(|cx| grid.read(cx).sort))
         }
 
-        fn last_request(&self) -> Option<AlbumSort> {
-            self.connector.library.album_requests().last().copied()
+        fn last_request(&self) -> Option<AlbumListType> {
+            self.connector.library.album_requests().last().cloned()
         }
 
         fn saved_sort(&self) -> Option<AlbumSort> {
@@ -336,12 +338,18 @@ mod tests {
         let opened = open_library(cx, None);
         assert!(opened.is_some(), "the library opens");
         let Some(opened) = opened else { return };
-        assert_eq!(opened.last_request(), Some(AlbumSort::Title));
+        assert_eq!(
+            opened.last_request(),
+            Some(AlbumListType::from(AlbumSort::Title))
+        );
 
         assert!(click(cx, opened.window, SORT_BUTTON_ID).is_some());
         assert!(click(cx, opened.window, sort_option_id(ARTIST_OPTION)).is_some());
 
-        assert_eq!(opened.last_request(), Some(AlbumSort::Artist));
+        assert_eq!(
+            opened.last_request(),
+            Some(AlbumListType::from(AlbumSort::Artist))
+        );
         assert_eq!(opened.shown_sort(cx), Some(AlbumSort::Artist));
         assert_eq!(opened.saved_sort(), Some(AlbumSort::Artist));
         assert!(!opened.shows(cx, SORT_MENU_ID));
@@ -358,8 +366,8 @@ mod tests {
         let Some(opened) = opened else { return };
 
         assert_eq!(
-            opened.connector.library.album_requests().first().copied(),
-            Some(AlbumSort::RecentlyAdded)
+            opened.connector.library.album_requests().first().cloned(),
+            Some(AlbumListType::from(AlbumSort::RecentlyAdded))
         );
         assert_eq!(opened.shown_sort(cx), Some(AlbumSort::RecentlyAdded));
     }
@@ -374,7 +382,10 @@ mod tests {
         opened.press(cx, "down");
         opened.press(cx, "enter");
 
-        assert_eq!(opened.last_request(), Some(AlbumSort::Artist));
+        assert_eq!(
+            opened.last_request(),
+            Some(AlbumListType::from(AlbumSort::Artist))
+        );
     }
 
     #[gpui::test]
@@ -406,6 +417,9 @@ mod tests {
         grid.update(cx, AlbumGrid::refresh);
         cx.run_until_parked();
 
-        assert_eq!(opened.last_request(), Some(AlbumSort::MostPlayed));
+        assert_eq!(
+            opened.last_request(),
+            Some(AlbumListType::from(AlbumSort::MostPlayed))
+        );
     }
 }

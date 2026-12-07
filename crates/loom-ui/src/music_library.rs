@@ -1,9 +1,9 @@
 use std::num::NonZeroU32;
 
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, AlbumSort, ArtistDetail, ArtistId, CoverArtId, Favorite,
-    LibraryItems, Lyrics, Playlist, PlaylistDetail, PlaylistId, SavedQueue, SearchQuery,
-    Submission, Track, TrackId,
+    Album, AlbumDetail, AlbumId, ArtistDetail, ArtistId, CoverArtId, Favorite, Genre, LibraryItems,
+    Lyrics, Playlist, PlaylistDetail, PlaylistId, SavedQueue, SearchQuery, Submission, Track,
+    TrackId,
 };
 use loom_subsonic::{
     AlbumListType, Page, PlaylistChanges, SearchPages, StarTarget, SubsonicClient, SubsonicError,
@@ -13,7 +13,12 @@ pub trait MusicLibrary: Send + Sync {
     /// # Errors
     ///
     /// Returns [`SubsonicError`] when the page cannot be fetched.
-    fn albums(&self, sort: AlbumSort, page: Page) -> Result<Vec<Album>, SubsonicError>;
+    fn albums(&self, list: &AlbumListType, page: Page) -> Result<Vec<Album>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the genres cannot be fetched.
+    fn genres(&self) -> Result<Vec<Genre>, SubsonicError>;
 
     /// # Errors
     ///
@@ -113,8 +118,12 @@ pub trait MusicLibrary: Send + Sync {
 }
 
 impl MusicLibrary for SubsonicClient {
-    fn albums(&self, sort: AlbumSort, page: Page) -> Result<Vec<Album>, SubsonicError> {
-        self.album_list(&AlbumListType::from(sort), page)
+    fn albums(&self, list: &AlbumListType, page: Page) -> Result<Vec<Album>, SubsonicError> {
+        self.album_list(list, page)
+    }
+
+    fn genres(&self) -> Result<Vec<Genre>, SubsonicError> {
+        SubsonicClient::genres(self)
     }
 
     fn album(&self, id: &AlbumId) -> Result<AlbumDetail, SubsonicError> {

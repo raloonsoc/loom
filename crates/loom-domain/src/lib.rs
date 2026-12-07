@@ -40,4 +40,4 @@ pub use settings::{
     UnknownSetting, WindowMaterial,
 };
 pub use volume::{Volume, VolumeError};
-pub use year_range::YearRange;
+pub use year_range::{Decade, YearRange};

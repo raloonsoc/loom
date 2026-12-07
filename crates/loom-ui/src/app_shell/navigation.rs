@@ -4,7 +4,8 @@ use gpui_kit::{AppContext, Context, Window};
 use loom_domain::{AlbumId, ArtistId, PlaylistId};
 
 use super::album_detail::AlbumPage;
-use super::album_grid::OpenAlbum;
+use super::album_filter::AlbumFilter;
+use super::album_grid::{AlbumGrid, OpenAlbum};
 use super::artist_page::ArtistPage;
 use super::library::LibraryContent;
 use super::player_bar::PlayerBar;
@@ -165,6 +166,47 @@ impl AppShell {
         cx.notify();
     }
 
+    pub(super) fn open_album_filter(
+        &mut self,
+        filter: AlbumFilter,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        let (library, covers, player, menu, settings) = (
+            Arc::clone(&browser.library),
+            browser.covers.clone(),
+            browser.player_bar.clone(),
+            browser.action_menu.clone(),
+            self.settings,
+        );
+        let grid =
+            cx.new(|cx| AlbumGrid::filtered(filter, library, covers, player, menu, settings, cx));
+        let subscriptions = [
+            cx.observe(&grid, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&grid, window, |shell, _, OpenAlbum(id), window, cx| {
+                shell.open_album(id.clone(), window, cx);
+            }),
+        ];
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        browser.album = None;
+        browser.artist = None;
+        browser.filtered = Some((grid, subscriptions));
+        cx.notify();
+    }
+
     pub(super) fn collapse_now_playing(&self, cx: &mut Context<Self>) {
         let Screen::Library {
             content: LibraryContent::Ready(browser),
@@ -212,8 +254,8 @@ impl AppShell {
         else {
             return;
         };
-        if browser.album.take().is_none() {
-            browser.artist = None;
+        if browser.album.take().is_none() && browser.artist.take().is_none() {
+            browser.filtered = None;
         }
         cx.notify();
     }
@@ -228,6 +270,7 @@ impl AppShell {
         };
         browser.album = None;
         browser.artist = None;
+        browser.filtered = None;
         cx.notify();
     }
 }
