@@ -351,7 +351,7 @@ impl ActionMenu {
         self.close(cx);
     }
 
-    fn with_tracks(
+    pub(super) fn with_tracks(
         &mut self,
         target: &MenuTarget,
         cx: &mut Context<Self>,

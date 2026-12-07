@@ -194,11 +194,9 @@ impl LibraryContent {
             cx,
         );
         let (palette, palette_events) = Self::palette(
-            PaletteServices {
-                library: Arc::clone(&library),
-                covers: covers.clone(),
-                player: player_bar.clone(),
-            },
+            (&library, &covers),
+            (&action_menu, &mix),
+            player_bar.as_ref(),
             window,
             cx,
         );
@@ -483,10 +481,19 @@ impl LibraryContent {
     }
 
     fn palette(
-        services: PaletteServices,
+        (library, covers): (&Arc<dyn MusicLibrary>, &Entity<CoverCache>),
+        (menu, mix): (&Entity<ActionMenu>, &Entity<InstantMix>),
+        player: Option<&Entity<PlayerBar>>,
         window: &mut Window,
         cx: &mut Context<AppShell>,
     ) -> (Entity<CommandPalette>, [Subscription; 2]) {
+        let services = PaletteServices {
+            library: Arc::clone(library),
+            covers: covers.clone(),
+            player: player.cloned(),
+            menu: menu.clone(),
+            mix: mix.clone(),
+        };
         let palette = cx.new(|cx| CommandPalette::new(services, window, cx));
         let events = [
             cx.subscribe_in(&palette, window, |shell, _, OpenAlbum(id), window, cx| {

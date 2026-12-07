@@ -1,3 +1,4 @@
+mod actions;
 mod chips;
 mod entries;
 mod footer;
@@ -17,9 +18,11 @@ use loom_domain::{AlbumId, ArtistId, RankedResults, SearchQuery, TrackCount};
 
 use entries::{Entry, Filter, Line, lines};
 
+use super::action_menu::ActionMenu;
 use super::album_grid::OpenAlbum;
 use super::album_tile::OpenArtist;
 use super::cover_cache::CoverCache;
+use super::instant_mix::InstantMix;
 use super::library::LibraryContent;
 use super::player_bar::PlayerBar;
 use super::{AppShell, Screen};
@@ -41,6 +44,8 @@ pub(super) struct PaletteServices {
     pub(super) library: Arc<dyn MusicLibrary>,
     pub(super) covers: Entity<CoverCache>,
     pub(super) player: Option<Entity<PlayerBar>>,
+    pub(super) menu: Entity<ActionMenu>,
+    pub(super) mix: Entity<InstantMix>,
 }
 
 pub(super) struct CommandPalette {
@@ -177,8 +182,12 @@ impl CommandPalette {
         }
     }
 
+    fn selected_entry(&self) -> Option<Entry> {
+        self.entries().get(self.selected).copied()
+    }
+
     fn activate_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(entry) = self.entries().get(self.selected).copied() {
+        if let Some(entry) = self.selected_entry() {
             self.activate(entry, window, cx);
         }
     }

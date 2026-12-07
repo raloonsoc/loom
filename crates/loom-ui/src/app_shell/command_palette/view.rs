@@ -5,14 +5,16 @@ use gpui_kit::{
 };
 use loom_domain::ResultKind;
 
+use super::actions::PaletteAction;
 use super::entries::{Line, Section, lines};
 use super::rows::{RowPlace, row};
 use super::{CommandPalette, Results};
 use crate::app_shell::glass::glass_surface;
 use crate::assets::IconName;
 use crate::keymap::{
-    COMMAND_PALETTE_CONTEXT, CloseCommandPalette, NextPaletteFilter, PreviousPaletteFilter,
-    SelectNextResult, SelectPreviousResult,
+    COMMAND_PALETTE_CONTEXT, CloseCommandPalette, NextPaletteFilter, PaletteAddToQueue,
+    PalettePlayNext, PaletteStartRadio, PreviousPaletteFilter, SelectNextResult,
+    SelectPreviousResult,
 };
 use crate::theme::palette;
 
@@ -137,6 +139,15 @@ impl Render for CommandPalette {
                 }))
                 .on_action(cx.listener(|palette, _: &SelectPreviousResult, _, cx| {
                     palette.move_selection(-1, cx);
+                }))
+                .on_action(cx.listener(|palette, _: &PaletteStartRadio, window, cx| {
+                    palette.run_action(PaletteAction::StartRadio, window, cx);
+                }))
+                .on_action(cx.listener(|palette, _: &PalettePlayNext, window, cx| {
+                    palette.run_action(PaletteAction::PlayNext, window, cx);
+                }))
+                .on_action(cx.listener(|palette, _: &PaletteAddToQueue, window, cx| {
+                    palette.run_action(PaletteAction::AddToQueue, window, cx);
                 })),
             PALETTE_RADIUS,
             cx,
@@ -164,6 +175,7 @@ impl Render for CommandPalette {
                 .flex_col()
                 .children(self.render_results(cx)),
         )
+        .children(self.render_actions(cx))
         .child(self.render_footer(cx));
         deferred(
             div()

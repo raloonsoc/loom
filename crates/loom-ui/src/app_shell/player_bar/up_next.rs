@@ -11,6 +11,7 @@ use loom_domain::{Track, TrackId};
 use super::PlayerBar;
 use crate::app_shell::album_detail::format_duration;
 use crate::app_shell::playing_mark::render_playing_mark;
+use crate::keymap::{ADD_TO_QUEUE_KEYS, FOCUS_SEARCH_KEYS, shortcut_label};
 use crate::theme::palette;
 
 const ROW_ID_PREFIX: &str = "up-next-row";
@@ -19,6 +20,10 @@ const NOW_PLAYING_HEADING: &str = "NOW PLAYING";
 const NEXT_FROM_HEADING: &str = "NEXT FROM";
 const NEXT_UP_HEADING: &str = "NEXT UP";
 const EMPTY_LABEL: &str = "Nothing else is queued";
+const EMPTY_HINT_START: &str = "Queue songs from anywhere: press";
+const EMPTY_HINT_MIDDLE: &str = "to search, then";
+const EMPTY_HINT_END: &str = "to add the selected result.";
+const EMPTY_HINT_GAP: f32 = 4.0;
 
 const HEADING_TOP: f32 = 24.0;
 const HEADING_BOTTOM: f32 = 8.0;
@@ -39,6 +44,14 @@ pub(super) fn up_next_row(index: usize) -> (&'static str, usize) {
     (ROW_ID_PREFIX, index)
 }
 
+fn empty_hint(cx: &App) -> String {
+    format!(
+        "{EMPTY_HINT_START} {} {EMPTY_HINT_MIDDLE} {} {EMPTY_HINT_END}",
+        shortcut_label(FOCUS_SEARCH_KEYS, cx),
+        shortcut_label(ADD_TO_QUEUE_KEYS, cx),
+    )
+}
+
 impl PlayerBar {
     pub(super) fn render_up_next(&self, panel: Div, cx: &mut Context<Self>) -> Div {
         let count = self.upcoming.len();
@@ -53,9 +66,13 @@ impl PlayerBar {
                     return panel.child(
                         div()
                             .px(px(ROW_PADDING_X))
+                            .flex()
+                            .flex_col()
+                            .gap(px(EMPTY_HINT_GAP))
                             .text_size(px(ARTIST_SIZE))
                             .text_color(palette(cx).muted_text)
-                            .child(EMPTY_LABEL),
+                            .child(EMPTY_LABEL)
+                            .child(empty_hint(cx)),
                     );
                 }
                 panel.child(
