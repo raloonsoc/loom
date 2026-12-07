@@ -523,6 +523,7 @@ impl AppShell {
         {
             *current = content;
         }
+        self.load_home_if_shown(cx);
         cx.notify();
     }
 

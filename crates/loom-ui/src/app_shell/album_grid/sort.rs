@@ -252,7 +252,7 @@ mod tests {
     use gpui_kit as gpui;
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext};
-    use loom_domain::{AlbumSort, Settings};
+    use loom_domain::{AlbumSort, Settings, StartView};
     use loom_subsonic::AlbumListType;
 
     use super::{SORT_BUTTON_ID, SORT_MENU_ID, sort_option_id};
@@ -359,6 +359,7 @@ mod tests {
     fn the_library_opens_in_the_saved_order(cx: &mut TestAppContext) {
         let saved = Settings {
             album_sort: AlbumSort::RecentlyAdded,
+            start_view: StartView::Albums,
             ..Settings::default()
         };
         let opened = open_library(cx, Some(saved));

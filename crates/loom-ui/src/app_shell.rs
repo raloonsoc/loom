@@ -82,6 +82,7 @@ enum Page {
 impl From<StartView> for Page {
     fn from(view: StartView) -> Self {
         Self::Library(match view {
+            StartView::Home => LibraryView::Home,
             StartView::Albums => LibraryView::Albums,
             StartView::Artists => LibraryView::Artists,
         })
@@ -171,6 +172,7 @@ impl AppShell {
             page: self.settings.start_view.into(),
             content,
         };
+        self.load_home_if_shown(cx);
         self.focus_handle.focus(window, cx);
         cx.notify();
     }

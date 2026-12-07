@@ -276,8 +276,12 @@ mod tests {
     use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext};
 
     use super::*;
-    use crate::app_shell::test_support::{open_shell, saved_server};
+    use crate::app_shell::test_support::{
+        MemorySettings, open_shell, open_shell_with, saved_server,
+    };
     use crate::keymap::{SHOW_ALBUMS_KEYS, SHOW_ARTISTS_KEYS};
+    use crate::settings_store::SettingsStore;
+    use loom_domain::Settings;
 
     enum Navigation {
         Click(LibraryView),
@@ -310,8 +314,12 @@ mod tests {
     }
 
     #[gpui::test]
-    fn opens_the_albums_view_by_default(cx: &mut TestAppContext) {
-        let opened = open_library(cx);
+    fn opens_listen_now_by_default(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = saved_server().ok().and_then(|server| {
+            settings.save(&Settings::default()).ok()?;
+            open_shell_with(cx, Arc::default(), &settings, Some(server)).ok()
+        });
         assert!(opened.is_some(), "the library opens");
         let Some((_window, shell)) = opened else {
             return;
@@ -325,7 +333,7 @@ mod tests {
             Screen::Library { .. } | Screen::Connect(_) => None,
         });
 
-        assert_eq!(view, Some(LibraryView::Albums));
+        assert_eq!(view, Some(LibraryView::Home));
     }
 
     #[gpui::test]

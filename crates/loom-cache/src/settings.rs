@@ -154,6 +154,7 @@ mod tests {
     const CREATE_VERSION_SIX: &str = include_str!("migrations/0006_add_album_view.sql");
     const CREATE_VERSION_SEVEN: &str = include_str!("migrations/0007_create_pending_scrobbles.sql");
     const CREATE_VERSION_EIGHT: &str = include_str!("migrations/0008_add_stream_quality.sql");
+    const INSERT_ALBUMS_START_VIEW: &str = "INSERT INTO settings          (id, theme, volume, mode_memory, shuffle, repeat, start_view)          VALUES (1, 'system', 100, 'forget', 'off', 'off', 'albums')";
     const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
@@ -212,6 +213,16 @@ mod tests {
         database.save_settings(&Settings::default())?;
 
         assert_eq!(database.settings()?, Settings::default());
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_start_view_saved_before_the_home_page_existed_still_loads() -> Result<(), Box<dyn Error>> {
+        let database = Database::open_in_memory()?;
+        database.connection.execute(INSERT_ALBUMS_START_VIEW, [])?;
+
+        assert_eq!(database.settings()?.start_view, StartView::Albums);
 
         Ok(())
     }

@@ -559,6 +559,7 @@ mod tests {
             Some(Breadcrumb {
                 root: "Settings",
                 leaf: Some(SettingsSection::Playback.label().into()),
+                caption: None,
             })
         );
 
