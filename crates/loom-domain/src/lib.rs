@@ -45,7 +45,7 @@ pub use library::{
 };
 pub use lyrics::{EmptyLyrics, LyricLine, Lyrics, LyricsOffset, SyncedLyrics};
 pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffset};
-pub use output_device::OutputDevice;
+pub use output_device::{OutputConnection, OutputDevice, OutputDevices, OutputKind};
 pub use playback::{PlaybackEvent, PlaybackState, TrackFailure};
 pub use playlist::{Playlist, PlaylistDetail, PlaylistVisibility};
 pub use queue::{

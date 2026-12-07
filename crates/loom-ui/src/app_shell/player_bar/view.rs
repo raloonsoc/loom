@@ -9,7 +9,6 @@ use loom_domain::{PlaybackState, RepeatMode, ShuffleMode, Track};
 
 pub(in crate::app_shell) const ARTIST_LINK_ID: &str = "player-artist-link";
 
-use super::output_picker::OUTPUT_BUTTON_ID;
 use super::{
     EXPAND_ID, NEXT_ID, PREVIOUS_ID, PROGRESS_ID, PlayerBar, REPEAT_ID, SHUFFLE_ID, Sheet,
     TOGGLE_ID,
@@ -258,12 +257,6 @@ impl PlayerBar {
             .flex()
             .items_center()
             .gap(px(VOLUME_GAP))
-            .child(Self::render_output_button(
-                OUTPUT_BUTTON_ID,
-                CONTROL_ICON_SIZE,
-                palette(cx).text.into(),
-                cx,
-            ))
             .child(
                 svg()
                     .path(IconName::Volume.path())
