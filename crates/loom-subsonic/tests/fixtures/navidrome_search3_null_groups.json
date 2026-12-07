@@ -1,0 +1,39 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.53.3 (13af8ed4)",
+    "openSubsonic": true,
+    "searchResult3": {
+      "artist": null,
+      "album": null,
+      "song": [
+        {
+          "id": "tr-a-case-of-you",
+          "parent": "al-blue",
+          "isDir": false,
+          "title": "A Case of You",
+          "album": "Blue",
+          "artist": "Joni Mitchell",
+          "track": 8,
+          "year": 1971,
+          "genre": "Folk",
+          "coverArt": "al-blue",
+          "size": 9876543,
+          "contentType": "audio/flac",
+          "suffix": "flac",
+          "duration": 260,
+          "bitRate": 980,
+          "path": "Joni Mitchell/Blue/08 - A Case of You.flac",
+          "discNumber": 1,
+          "created": "2024-01-02T10:00:00Z",
+          "albumId": "al-blue",
+          "artistId": "ar-joni-mitchell",
+          "type": "music",
+          "isVideo": false
+        }
+      ]
+    }
+  }
+}
