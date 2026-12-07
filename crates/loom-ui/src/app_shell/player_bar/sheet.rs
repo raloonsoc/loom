@@ -127,6 +127,7 @@ impl PlayerBar {
             .cover_art
             .as_ref()
             .and_then(|id| self.covers.update(cx, |covers, cx| covers.cover(id, cx)));
+        let format_badge = self.render_format_badge(&track, cx);
         let subtitle = [track.artist.as_deref(), track.album.as_deref()]
             .into_iter()
             .flatten()
@@ -164,6 +165,7 @@ impl PlayerBar {
                                 .truncate()
                                 .child(subtitle),
                         )
+                        .children(format_badge)
                         .child(self.render_sheet_progress(cx))
                         .child(
                             div()
@@ -288,10 +290,15 @@ mod tests {
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext};
     use loom_audio::Command;
-    use loom_domain::{PlaybackEvent, PlaybackState, TrackId};
+    use loom_domain::{
+        AudioCodec, BitDepth, DecodedFormat, Hertz, PlaybackEvent, PlaybackState, TrackId,
+    };
 
     use super::*;
-    use crate::app_shell::player_bar::tests::{deliver, last_command, start_first_track};
+    use crate::app_shell::player_bar::format_badge::FORMAT_BADGE_ID;
+    use crate::app_shell::player_bar::tests::{
+        FIRST_TRACK, deliver, last_command, start_first_track,
+    };
     use crate::app_shell::player_bar::up_next::up_next_row;
     use crate::app_shell::player_bar::view::BAR_ID;
     use crate::app_shell::player_bar::{EXPAND_ID, TOGGLE_ID};
@@ -350,6 +357,30 @@ mod tests {
             breadcrumb(&opened, cx).and_then(|breadcrumb| breadcrumb.leaf),
             Some(NOW_PLAYING_LABEL.into())
         );
+    }
+
+    #[gpui::test]
+    fn the_sheet_shows_the_format_the_engine_decodes(cx: &mut TestAppContext) {
+        let opened = expanded(cx);
+        assert!(opened.is_some(), "the sheet opens");
+        let Some(opened) = opened else { return };
+        assert!(
+            !shows(cx, opened.window, FORMAT_BADGE_ID),
+            "nothing is known about the format yet"
+        );
+
+        let decoded = DecodedFormat {
+            codec: Some(AudioCodec::Flac),
+            sample_rate: Hertz::try_from(44_100).ok(),
+            bit_depth: BitDepth::try_from(16).ok(),
+        };
+        let reported = TrackId::try_from(FIRST_TRACK).map(|track| PlaybackEvent::StreamFormat {
+            track,
+            format: decoded,
+        });
+        deliver(&opened, cx, reported.into_iter().collect());
+
+        assert!(shows(cx, opened.window, FORMAT_BADGE_ID));
     }
 
     #[gpui::test]

@@ -227,13 +227,17 @@ impl<O: AudioOutput> Worker<O> {
             return;
         };
         match report {
-            Report::Ready { position } => {
+            Report::Ready { position, format } => {
                 current.base = position;
-                let started = (current.opening == Opening::Track).then(|| current.track.clone());
+                let track = current.track.clone();
+                let started = current.opening == Opening::Track;
                 self.failures = 0;
-                if let Some(track) = started {
-                    self.events.publish(PlaybackEvent::TrackStarted(track));
+                if started {
+                    self.events
+                        .publish(PlaybackEvent::TrackStarted(track.clone()));
                 }
+                self.events
+                    .publish(PlaybackEvent::StreamFormat { track, format });
                 self.events.publish(PlaybackEvent::Progress { position });
                 self.apply(Input::Ready);
             }

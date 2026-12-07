@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
+mod format_badge;
 mod lyrics;
 mod media_requests;
 mod queue_edits;
@@ -24,8 +25,8 @@ use gpui_kit::{
 };
 use loom_audio::Command;
 use loom_domain::{
-    AlbumId, ModeMemory, Normalization, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode,
-    Settings, ShuffleMode, ShuffleSeed, StreamQuality, Track, TrackId, Volume,
+    AlbumId, DecodedFormat, ModeMemory, Normalization, PlaybackEvent, PlaybackQueue, PlaybackState,
+    RepeatMode, Settings, ShuffleMode, ShuffleSeed, StreamQuality, Track, TrackId, Volume,
 };
 
 use super::cover_cache::CoverCache;
@@ -103,6 +104,13 @@ impl From<Settings> for PlayerPreferences {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PlayedStream {
+    track: TrackId,
+    format: DecodedFormat,
+    quality: StreamQuality,
+}
+
 pub(super) struct PlayerServices {
     pub(super) covers: Entity<CoverCache>,
     pub(super) library: Arc<dyn MusicLibrary>,
@@ -135,6 +143,8 @@ pub(super) struct PlayerBar {
     lyrics_fetch: Option<Task<()>>,
     listening: Option<Listening>,
     queue_sync: QueueSync,
+    stream_quality: StreamQuality,
+    stream_format: Option<PlayedStream>,
     _events: Task<()>,
     _queue_tasks: [Task<()>; 2],
     _subscriptions: [Subscription; 3],
@@ -220,6 +230,8 @@ impl PlayerBar {
             lyrics_fetch: None,
             listening: None,
             queue_sync: QueueSync::default(),
+            stream_quality,
+            stream_format: None,
             _events: Self::listen(events, window, cx),
             _queue_tasks: [
                 Self::restore_queue(window, cx),
@@ -231,7 +243,7 @@ impl PlayerBar {
             bar.send(Command::SetVolume(initial_volume));
         }
         if stream_quality != StreamQuality::default() {
-            bar.set_stream_quality(stream_quality);
+            bar.send(Command::SetStreamQuality(stream_quality));
         }
         if normalization != Normalization::default() {
             bar.set_normalization(normalization);
@@ -344,6 +356,13 @@ impl PlayerBar {
                 self.show_position(Duration::ZERO, window, cx);
                 self.load_lyrics(cx);
             }
+            PlaybackEvent::StreamFormat { track, format } => {
+                self.stream_format = Some(PlayedStream {
+                    track,
+                    format,
+                    quality: self.stream_quality,
+                });
+            }
             PlaybackEvent::StateChanged(state) => {
                 self.state = state;
                 self.queue_changed();
@@ -434,7 +453,8 @@ impl PlayerBar {
         self.send(Command::JumpTo(track));
     }
 
-    pub(super) fn set_stream_quality(&self, quality: StreamQuality) {
+    pub(super) fn set_stream_quality(&mut self, quality: StreamQuality) {
+        self.stream_quality = quality;
         self.send(Command::SetStreamQuality(quality));
     }
 
@@ -517,7 +537,7 @@ pub(super) mod tests {
     const ALBUMS_UNDER_THE_BAR: usize = 24;
     const EMPTY_SPOT_IN_THE_BAR: f32 = 30.0;
     const WHEEL_STEP: f32 = -100.0;
-    const FIRST_TRACK: &str = "album-0-track-0";
+    pub(in crate::app_shell) const FIRST_TRACK: &str = "album-0-track-0";
     const HALFWAY: f32 = 0.5;
     const HALF_OF_THE_TRACK: Duration = Duration::from_secs(90);
     const AFTER_THE_SEEK: Duration = Duration::from_secs(91);

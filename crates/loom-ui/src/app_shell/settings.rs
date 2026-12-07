@@ -259,7 +259,7 @@ impl AppShell {
     fn set_stream_quality(&mut self, quality: StreamQuality, cx: &mut Context<Self>) {
         self.change_settings(|settings| settings.stream_quality = quality, cx);
         if let Some(bar) = self.player_bar() {
-            bar.read(cx).set_stream_quality(quality);
+            bar.update(cx, |bar, _| bar.set_stream_quality(quality));
         }
     }
 
