@@ -1,3 +1,4 @@
+mod chips;
 mod entries;
 mod view;
 
@@ -11,7 +12,7 @@ use gpui_kit::{
 use loom_domain::{AlbumId, ArtistId, LibraryItems, RankedResults, SearchQuery};
 use loom_subsonic::{Page, PageError, SearchPages, SubsonicError};
 
-use entries::Entry;
+use entries::{Entry, Filter};
 
 use super::album_grid::OpenAlbum;
 use super::album_tile::OpenArtist;
@@ -50,6 +51,7 @@ pub(super) struct CommandPalette {
     open: bool,
     return_focus: Option<FocusHandle>,
     results: Results,
+    filter: Filter,
     generation: u64,
     pending: Option<Task<()>>,
     _subscriptions: [Subscription; 2],
@@ -80,6 +82,7 @@ impl CommandPalette {
             open: false,
             return_focus: None,
             results: Results::Idle,
+            filter: Filter::All,
             generation: 0,
             pending: None,
             _subscriptions: subscriptions,
@@ -108,6 +111,13 @@ impl CommandPalette {
             window.focus(&focus, cx);
         }
         cx.notify();
+    }
+
+    fn set_filter(&mut self, filter: Filter, cx: &mut Context<Self>) {
+        if self.filter != filter {
+            self.filter = filter;
+            cx.notify();
+        }
     }
 
     #[cfg(test)]

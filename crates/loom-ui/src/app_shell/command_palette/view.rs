@@ -6,13 +6,15 @@ use gpui_kit::{
 };
 use loom_domain::{CoverArtId, MatchField, Ranked, RankedResults, ResultKind};
 
-use super::entries::{Entry, entries};
+use super::entries::{Entry, Filter, entries};
 use super::{CommandPalette, Results};
 use crate::app_shell::album_tile::{TileShape, render_cover};
 use crate::app_shell::cover_cache::CoverCache;
 use crate::app_shell::glass::glass_surface;
 use crate::assets::IconName;
-use crate::keymap::{COMMAND_PALETTE_CONTEXT, CloseCommandPalette};
+use crate::keymap::{
+    COMMAND_PALETTE_CONTEXT, CloseCommandPalette, NextPaletteFilter, PreviousPaletteFilter,
+};
 use crate::theme::palette;
 
 pub(in crate::app_shell) const PALETTE_ID: &str = "command-palette";
@@ -245,8 +247,8 @@ impl CommandPalette {
         }
         let mut elements = Vec::new();
         let mut section = None;
-        for (position, entry) in entries(ranked).into_iter().enumerate() {
-            let top = position == 0 && ranked.top.is_some();
+        for (position, entry) in entries(ranked, self.filter).into_iter().enumerate() {
+            let top = position == 0 && self.filter == Filter::All && ranked.top.is_some();
             if top {
                 elements.push(render_heading(TOP_RESULT_HEADING, cx));
             } else if section != Some(entry.kind()) {
@@ -280,6 +282,12 @@ impl Render for CommandPalette {
                 .on_mouse_down_out(cx.listener(|palette, _, window, cx| palette.close(window, cx)))
                 .on_action(cx.listener(|palette, _: &CloseCommandPalette, window, cx| {
                     palette.close(window, cx);
+                }))
+                .on_action(cx.listener(|palette, _: &NextPaletteFilter, _, cx| {
+                    palette.set_filter(palette.filter.next(), cx);
+                }))
+                .on_action(cx.listener(|palette, _: &PreviousPaletteFilter, _, cx| {
+                    palette.set_filter(palette.filter.previous(), cx);
                 })),
             PALETTE_RADIUS,
             cx,
@@ -296,6 +304,7 @@ impl Render for CommandPalette {
                         .text_color(palette(cx).muted_text),
                 ),
         )
+        .child(self.render_chips(cx))
         .child(
             div()
                 .id(RESULTS_ID)
