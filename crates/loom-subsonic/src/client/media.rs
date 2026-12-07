@@ -1,4 +1,5 @@
 use std::num::NonZeroU32;
+use std::time::Duration;
 
 use loom_domain::{AuthenticatedUrl, CoverArtId, StreamQuality, TrackId};
 
@@ -12,6 +13,7 @@ const SIZE_PARAM: &str = "size";
 const MAX_BIT_RATE_PARAM: &str = "maxBitRate";
 const FORMAT_PARAM: &str = "format";
 const RAW_FORMAT: &str = "raw";
+const TIME_OFFSET_PARAM: &str = "timeOffset";
 
 impl SubsonicClient {
     /// # Errors
@@ -23,7 +25,33 @@ impl SubsonicClient {
         id: &TrackId,
         quality: StreamQuality,
     ) -> Result<AuthenticatedUrl, SubsonicError> {
+        self.build_stream_url(id, quality, None)
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError::Salt`] when a fresh authentication salt cannot
+    /// be generated.
+    pub fn stream_url_from(
+        &self,
+        id: &TrackId,
+        quality: StreamQuality,
+        offset: Duration,
+    ) -> Result<AuthenticatedUrl, SubsonicError> {
+        self.build_stream_url(id, quality, Some(offset))
+    }
+
+    fn build_stream_url(
+        &self,
+        id: &TrackId,
+        quality: StreamQuality,
+        offset: Option<Duration>,
+    ) -> Result<AuthenticatedUrl, SubsonicError> {
         let mut parameters = vec![(ID_PARAM, id.as_ref())];
+        let offset = offset.map(|offset| offset.as_secs().to_string());
+        if let Some(offset) = offset.as_deref() {
+            parameters.push((TIME_OFFSET_PARAM, offset));
+        }
         let bitrate = quality.bitrate().map(|bitrate| bitrate.kbps().to_string());
         if let Some(bitrate) = bitrate.as_deref() {
             parameters.push((MAX_BIT_RATE_PARAM, bitrate));
