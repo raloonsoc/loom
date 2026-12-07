@@ -1,4 +1,5 @@
 mod annotation;
+mod bookmarks;
 mod browse;
 mod discovery;
 mod folders;

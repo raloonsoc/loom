@@ -319,6 +319,7 @@ impl PlayerBar {
                     .child(self.render_track(&track, cx))
                     .child(self.render_controls(BAR_CONTROLS, cx))
                     .child(self.render_progress(cx))
+                    .children(self.render_resume_offer(cx))
                     .child(self.render_volume(cx))
                     .child(
                         render_round_button(

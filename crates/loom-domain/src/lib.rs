@@ -2,6 +2,7 @@ mod accent;
 mod album_metadata;
 mod audio_codec;
 mod authenticated_url;
+mod bookmark;
 mod capabilities;
 mod credentials;
 mod credits;
@@ -34,6 +35,7 @@ pub use album_metadata::{
 };
 pub use audio_codec::AudioCodec;
 pub use authenticated_url::AuthenticatedUrl;
+pub use bookmark::{BOOKMARK_MIN_LENGTH, Bookmark, BookmarkChange};
 pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtension};
 pub use credentials::{Credentials, Secret};
 pub use credits::{ArtistCredits, Contributor, ContributorRole, CreditSegment, CreditedArtist};

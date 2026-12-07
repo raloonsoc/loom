@@ -1,7 +1,7 @@
 use std::num::NonZeroU32;
 
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, CoverArtId,
+    Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, Bookmark, CoverArtId,
     DirectoryId, Favorite, FolderContents, Genre, LibraryItems, Lyrics, MusicFolder, MusicFolderId,
     Playlist, PlaylistDetail, PlaylistId, PodcastChannel, PodcastChannelId, PodcastEpisode,
     PodcastEpisodeId, RadioStation, Rating, SavedQueue, SearchQuery, Submission, Track, TrackCount,
@@ -65,6 +65,21 @@ pub trait MusicLibrary: Send + Sync {
     ///
     /// Returns [`SubsonicError`] when the episode cannot be fetched.
     fn podcast_episode(&self, id: &PodcastEpisodeId) -> Result<PodcastEpisode, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the server does not keep bookmarks.
+    fn bookmarks(&self) -> Result<Vec<Bookmark>, SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the bookmark cannot be saved.
+    fn save_bookmark(&self, bookmark: &Bookmark) -> Result<(), SubsonicError>;
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the bookmark cannot be deleted.
+    fn delete_bookmark(&self, track: &TrackId) -> Result<(), SubsonicError>;
 
     /// # Errors
     ///
@@ -258,6 +273,18 @@ impl MusicLibrary for SubsonicClient {
 
     fn podcast_episode(&self, id: &PodcastEpisodeId) -> Result<PodcastEpisode, SubsonicError> {
         SubsonicClient::podcast_episode(self, id)
+    }
+
+    fn bookmarks(&self) -> Result<Vec<Bookmark>, SubsonicError> {
+        SubsonicClient::bookmarks(self)
+    }
+
+    fn save_bookmark(&self, bookmark: &Bookmark) -> Result<(), SubsonicError> {
+        SubsonicClient::save_bookmark(self, bookmark)
+    }
+
+    fn delete_bookmark(&self, track: &TrackId) -> Result<(), SubsonicError> {
+        SubsonicClient::delete_bookmark(self, track)
     }
 
     fn track_count(&self) -> Result<Option<TrackCount>, SubsonicError> {

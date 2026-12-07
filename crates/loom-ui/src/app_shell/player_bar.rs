@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
+mod bookmarks;
 mod format_badge;
 mod lyrics;
 mod media_requests;
@@ -39,6 +40,7 @@ use super::scrobble_sync::ScrobbleSync;
 use crate::lyrics_index::LyricsIndex;
 use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
+use bookmarks::Bookmarks;
 use lyrics::{LyricsView, TrackLyrics};
 use output_picker::OutputPicker;
 use queue_sync::QueueSync;
@@ -152,6 +154,7 @@ pub(super) struct PlayerBar {
     lyrics_view: LyricsView,
     lyrics_fetch: Option<Task<()>>,
     listening: Option<Listening>,
+    bookmarks: Bookmarks,
     queue_sync: QueueSync,
     stream_quality: StreamQuality,
     stream_format: Option<PlayedStream>,
@@ -245,6 +248,7 @@ impl PlayerBar {
             lyrics_view: LyricsView::default(),
             lyrics_fetch: None,
             listening: None,
+            bookmarks: Bookmarks::default(),
             queue_sync: QueueSync::default(),
             stream_quality,
             stream_format: None,
@@ -374,10 +378,12 @@ impl PlayerBar {
     fn receive(&mut self, event: PlaybackEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             PlaybackEvent::TrackStarted(track) => {
+                self.leave_bookmarked_track(cx);
                 self.begin_listening(&track, cx);
                 self.now = Some(track);
                 self.show_position(Duration::ZERO, window, cx);
                 self.load_lyrics(cx);
+                self.offer_resume(cx);
             }
             PlaybackEvent::StreamFormat { track, format } => {
                 self.stream_format = Some(PlayedStream {
@@ -388,6 +394,9 @@ impl PlayerBar {
             }
             PlaybackEvent::StateChanged(state) => {
                 self.state = state;
+                if matches!(state, PlaybackState::Paused | PlaybackState::Stopped) {
+                    self.bookmark_position(cx);
+                }
                 self.queue_changed();
                 self.announce(cx);
             }
@@ -404,6 +413,7 @@ impl PlayerBar {
                 self.upcoming = upcoming;
             }
             PlaybackEvent::QueueFinished => {
+                self.leave_bookmarked_track(cx);
                 self.now = None;
                 self.played.clear();
                 self.upcoming.clear();

@@ -4,7 +4,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 
 use loom_domain::{
-    AlbumId, DirectoryId, Folder, FolderContents, IdError, MusicFolder, MusicFolderId,
+    AlbumId, Bookmark, DirectoryId, Folder, FolderContents, IdError, MusicFolder, MusicFolderId,
     PodcastChannel, PodcastChannelId, PodcastEpisode, PodcastEpisodeId, RadioStation,
     RadioStationId, StationUrl, TrackId,
 };
@@ -50,13 +50,20 @@ const PODCAST_EPISODES: [(&str, &str, i64, Option<&str>); 3] = [
     ("ep-pending", "Episode 2: Present", 1_769_904_000, None),
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::app_shell) enum Refused {
+    FolderBrowsing,
+    Radio,
+    Podcasts,
+    Bookmarks,
+}
+
 #[derive(Default)]
 pub(in crate::app_shell) struct FakeExtras {
     pub(super) folders: Vec<MusicFolder>,
     chosen_folder: Mutex<Option<MusicFolderId>>,
-    pub(super) without_folder_browsing: bool,
-    pub(super) without_radio: bool,
-    pub(super) without_podcasts: bool,
+    pub(super) refused: Vec<Refused>,
+    bookmarks: Mutex<Vec<Bookmark>>,
 }
 
 impl FakeExtras {
@@ -94,7 +101,7 @@ impl FakeExtras {
         &self,
         id: Option<&DirectoryId>,
     ) -> Result<FolderContents, SubsonicError> {
-        if self.without_folder_browsing {
+        if self.refused.contains(&Refused::FolderBrowsing) {
             return Err(SubsonicError::Server {
                 code: ErrorCode::Generic,
                 message: None,
@@ -124,7 +131,7 @@ impl FakeExtras {
     }
 
     pub(super) fn radio_stations(&self) -> Result<Vec<RadioStation>, SubsonicError> {
-        if self.without_radio {
+        if self.refused.contains(&Refused::Radio) {
             return Err(SubsonicError::Server {
                 code: ErrorCode::NotAuthorized,
                 message: None,
@@ -150,7 +157,7 @@ impl FakeExtras {
     }
 
     fn podcasts_refused(&self) -> Result<(), SubsonicError> {
-        if self.without_podcasts {
+        if self.refused.contains(&Refused::Podcasts) {
             return Err(SubsonicError::Server {
                 code: ErrorCode::Generic,
                 message: None,
@@ -212,6 +219,52 @@ impl FakeExtras {
                 code: ErrorCode::NotFound,
                 message: None,
             })
+    }
+
+    fn bookmarks_refused(&self) -> Result<(), SubsonicError> {
+        if self.refused.contains(&Refused::Bookmarks) {
+            return Err(SubsonicError::Server {
+                code: ErrorCode::NotAuthorized,
+                message: None,
+            });
+        }
+        Ok(())
+    }
+
+    pub(in crate::app_shell) fn saved_bookmarks(&self) -> Vec<Bookmark> {
+        self.bookmarks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn keep_bookmark(&self, bookmark: Bookmark) {
+        let mut bookmarks = self
+            .bookmarks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        bookmarks.retain(|kept| kept.track != bookmark.track);
+        bookmarks.push(bookmark);
+    }
+
+    pub(super) fn bookmarks(&self) -> Result<Vec<Bookmark>, SubsonicError> {
+        self.bookmarks_refused()?;
+        Ok(self.saved_bookmarks())
+    }
+
+    pub(super) fn save_bookmark(&self, bookmark: &Bookmark) -> Result<(), SubsonicError> {
+        self.bookmarks_refused()?;
+        self.keep_bookmark(bookmark.clone());
+        Ok(())
+    }
+
+    pub(super) fn delete_bookmark(&self, track: &TrackId) -> Result<(), SubsonicError> {
+        self.bookmarks_refused()?;
+        self.bookmarks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|kept| &kept.track != track);
+        Ok(())
     }
 
     pub(super) fn holds_album(&self, index: usize) -> bool {

@@ -1,6 +1,7 @@
 mod annotation;
 mod api_key;
 mod auth;
+mod bookmarks;
 mod browse;
 mod capabilities;
 mod discovery;
