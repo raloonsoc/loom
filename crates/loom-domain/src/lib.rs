@@ -15,6 +15,7 @@ mod search;
 mod server;
 mod server_url;
 mod settings;
+mod stream_quality;
 mod volume;
 mod year_range;
 
@@ -43,5 +44,6 @@ pub use settings::{
     AlbumLayout, AlbumSort, ModeMemory, MotionPreference, Settings, StartView, Theme,
     UnknownSetting, WindowMaterial,
 };
+pub use stream_quality::{Bitrate, InvalidBitrate, StreamFormat, StreamQuality};
 pub use volume::{Volume, VolumeError};
 pub use year_range::{Decade, YearRange};

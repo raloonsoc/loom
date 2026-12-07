@@ -5,17 +5,18 @@ use crate::database::Database;
 use crate::error::{CacheError, InvalidRow};
 
 const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view, \
-     window_material, accent, motion, album_sort, album_layout FROM settings WHERE id = 1";
+     window_material, accent, motion, album_sort, album_layout, stream_quality FROM settings \
+     WHERE id = 1";
 const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material, accent, \
-     motion, album_sort, album_layout) \
-     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
+     motion, album_sort, album_layout, stream_quality) \
+     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) \
      ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume, \
      mode_memory = excluded.mode_memory, shuffle = excluded.shuffle, \
      repeat = excluded.repeat, start_view = excluded.start_view, \
      window_material = excluded.window_material, accent = excluded.accent, \
      motion = excluded.motion, album_sort = excluded.album_sort, \
-     album_layout = excluded.album_layout";
+     album_layout = excluded.album_layout, stream_quality = excluded.stream_quality";
 
 struct SettingsRow {
     theme: String,
@@ -29,6 +30,7 @@ struct SettingsRow {
     motion: String,
     album_sort: String,
     album_layout: String,
+    stream_quality: String,
 }
 
 impl TryFrom<SettingsRow> for Settings {
@@ -47,6 +49,7 @@ impl TryFrom<SettingsRow> for Settings {
             motion: row.motion.parse()?,
             album_sort: row.album_sort.parse()?,
             album_layout: row.album_layout.parse()?,
+            stream_quality: row.stream_quality.parse()?,
         })
     }
 }
@@ -73,6 +76,7 @@ impl Database {
                     motion: row.get(8)?,
                     album_sort: row.get(9)?,
                     album_layout: row.get(10)?,
+                    stream_quality: row.get(11)?,
                 })
             })
             .optional()?;
@@ -102,6 +106,7 @@ impl Database {
                 settings.motion.to_string(),
                 settings.album_sort.to_string(),
                 settings.album_layout.to_string(),
+                settings.stream_quality.to_string(),
             ],
         )?;
 
@@ -114,8 +119,9 @@ mod tests {
     use std::error::Error;
 
     use loom_domain::{
-        AccentColor, AlbumLayout, AlbumSort, HexColor, ModeMemory, MotionPreference, RepeatMode,
-        Settings, ShuffleMode, StartView, Theme, Volume, WindowMaterial,
+        AccentColor, AlbumLayout, AlbumSort, Bitrate, HexColor, ModeMemory, MotionPreference,
+        RepeatMode, Settings, ShuffleMode, StartView, StreamFormat, StreamQuality, Theme, Volume,
+        WindowMaterial,
     };
     use rusqlite::Connection;
 
@@ -134,6 +140,8 @@ mod tests {
     const CREATE_VERSION_THREE: &str = include_str!("migrations/0003_add_window_material.sql");
     const CREATE_VERSION_FOUR: &str = include_str!("migrations/0004_add_accent.sql");
     const CREATE_VERSION_FIVE: &str = include_str!("migrations/0005_add_motion.sql");
+    const CREATE_VERSION_SIX: &str = include_str!("migrations/0006_add_album_view.sql");
+    const CREATE_VERSION_SEVEN: &str = include_str!("migrations/0007_create_pending_scrobbles.sql");
     const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
@@ -151,6 +159,10 @@ mod tests {
             motion: MotionPreference::Always,
             album_sort: AlbumSort::RecentlyAdded,
             album_layout: AlbumLayout::List,
+            stream_quality: StreamQuality::Capped {
+                bitrate: Bitrate::KBPS_128,
+                format: StreamFormat::Opus,
+            },
         })
     }
 
@@ -267,6 +279,35 @@ mod tests {
         assert_eq!(settings.theme, Theme::Dark);
         assert_eq!(settings.album_sort, AlbumSort::Title);
         assert_eq!(settings.album_layout, AlbumLayout::Grid);
+
+        Ok(())
+    }
+
+    #[test]
+    fn upgrading_from_the_scrobble_schema_keeps_it_and_streams_the_original_quality()
+    -> Result<(), Box<dyn Error>> {
+        let temporary = TemporaryDatabase::new();
+        {
+            let connection = Connection::open(&temporary.path)?;
+            for migration in [
+                CREATE_VERSION_ONE,
+                CREATE_VERSION_TWO,
+                CREATE_VERSION_THREE,
+                CREATE_VERSION_FOUR,
+                CREATE_VERSION_FIVE,
+                CREATE_VERSION_SIX,
+                CREATE_VERSION_SEVEN,
+            ] {
+                connection.execute_batch(migration)?;
+            }
+            connection.execute(INSERT_DARK_VERSION_TWO, [])?;
+            connection.pragma_update(None, "user_version", 7)?;
+        }
+
+        let settings = Database::open(&temporary.path)?.settings()?;
+
+        assert_eq!(settings.theme, Theme::Dark);
+        assert_eq!(settings.stream_quality, StreamQuality::Original);
 
         Ok(())
     }
