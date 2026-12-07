@@ -197,7 +197,7 @@ pub(super) fn render_album_tiles<V: EventEmitter<OpenAlbum>>(
         .into_any_element()
 }
 
-fn artist_subtitle(album_count: Option<u32>) -> SharedString {
+pub(super) fn artist_subtitle(album_count: Option<u32>) -> SharedString {
     match album_count {
         None | Some(0) => SharedString::default(),
         Some(1) => format!("1 {}", ALBUM_NOUNS.0).into(),

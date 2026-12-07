@@ -4,6 +4,7 @@ use gpui_kit::{Context, Task};
 
 use super::album_detail::AlbumPage;
 use super::album_grid::AlbumGrid;
+use super::artist_grid::ArtistGrid;
 use super::artist_page::ArtistPage;
 use super::browse_list::BrowseList;
 use super::favorites::FavoritesView;
@@ -49,7 +50,7 @@ impl AppShell {
                     playlist.update(cx, PlaylistPage::reload);
                 }
             }
-            LibraryView::Artists => {}
+            LibraryView::Artists => browser.artists.update(cx, ArtistGrid::reload),
         }
     }
 

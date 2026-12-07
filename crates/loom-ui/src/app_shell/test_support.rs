@@ -52,6 +52,7 @@ pub(super) const MIX_ARTIST_PREFIX: &str = "Mix Artist ";
 const MIX_TRACK_PREFIX: &str = "mix-track-";
 pub(super) const ARTIST_BIOGRAPHY: &str = "A songwriter from the prairies.";
 pub(super) const SIMILAR_ARTIST: usize = 1;
+pub(super) const FAKE_ARTISTS: usize = 12;
 pub(super) const TRACKS_PER_ALBUM: usize = 5;
 pub(super) const FIRST_ALBUM_TITLE: &str = "Album 00000";
 pub(super) const FEATURING_TRACK: usize = 1;
@@ -708,6 +709,13 @@ impl MusicLibrary for FakeLibrary {
                 code: ErrorCode::NotFound,
                 message: None,
             })
+    }
+
+    fn artists(&self) -> Result<Vec<Artist>, SubsonicError> {
+        if self.offline.load(Ordering::SeqCst) {
+            return Err(SubsonicError::Request(RequestError::Connection));
+        }
+        (0..FAKE_ARTISTS).map(Self::artist_named).collect()
     }
 
     fn artist(&self, id: &ArtistId) -> Result<ArtistDetail, SubsonicError> {
