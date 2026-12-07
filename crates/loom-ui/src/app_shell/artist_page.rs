@@ -6,7 +6,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::button::Button;
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
+    IntoElement, ParentElement, Pixels, Render, SharedString, StatefulInteractiveElement, Styled,
     Subscription, Task, Window, div, px,
 };
 use loom_domain::{ArtistDetail, ArtistId, ArtistInfo, Track};
@@ -14,7 +14,7 @@ use loom_subsonic::{SongCount, StarTarget, SubsonicError};
 
 use super::action_menu::ActionMenu;
 use super::album_grid::OpenAlbum;
-use super::album_tile::{OpenArtist, TileShape, render_cover};
+use super::album_tile::{OpenArtist, TileShape, render_cover, tile_width};
 use super::annotation_sync::{AnnotationSync, FavoriteChanged, heart_icon};
 use super::cover_cache::CoverCache;
 use super::header_button::render_header_button;
@@ -86,7 +86,8 @@ impl ArtistPage {
         cx: &mut Context<Self>,
     ) -> Self {
         let top_songs = cx.new(|cx| {
-            let table = TrackTable::new(TOP_SONGS_LIST_ID, TableHeight::Content, player, cx);
+            let table = TrackTable::new(TOP_SONGS_LIST_ID, TableHeight::Content, player, cx)
+                .with_covers(covers.clone(), cx);
             match &menu {
                 Some(menu) => table.with_menu(menu.clone(), RowEditing::Locked),
                 None => table,
@@ -333,11 +334,16 @@ impl ArtistPage {
             .into_any_element()
     }
 
-    fn render_detail(&self, detail: &ArtistDetail, cx: &mut Context<Self>) -> AnyElement {
+    fn render_detail(
+        &self,
+        detail: &ArtistDetail,
+        width: Pixels,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let sections = self
             .sections(detail, cx)
             .into_iter()
-            .map(|section| self.render_artist_section(section, detail, cx))
+            .map(|section| self.render_artist_section(section, detail, width, cx))
             .collect::<Vec<_>>();
 
         div()
@@ -356,11 +362,12 @@ impl ArtistPage {
 }
 
 impl Render for ArtistPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let width = tile_width(window);
         let body = match &self.state {
             ArtistState::Loading => Self::render_status(LOADING_LABEL, cx),
             ArtistState::Failed => Self::render_status(FAILED_LABEL, cx),
-            ArtistState::Ready(detail) => self.render_detail(detail, cx),
+            ArtistState::Ready(detail) => self.render_detail(detail, width, cx),
         };
 
         div()

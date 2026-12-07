@@ -3,16 +3,15 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use gpui_kit::{
-    AnyElement, AppContext, Context, ElementId, Entity, EventEmitter, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, TestSupportExt,
+    AnyElement, AppContext, Context, ElementId, Entity, EventEmitter, FontWeight, IntoElement,
+    ParentElement, Pixels, Render, SharedString, Styled, Subscription, Task,
     UniformListScrollHandle, Window, div, px, uniform_list,
 };
 use loom_domain::{Decade, Genre};
 use loom_subsonic::SubsonicError;
 
 use super::album_filter::{AlbumFilter, OpenAlbumFilter};
-use super::album_grid::{AlbumGrid, AlbumLoad};
+use super::album_grid::{AlbumGrid, AlbumLoad, COLUMN_GAP, ROW_GAP, grid_layout};
 use super::page_section::render_status;
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
@@ -38,11 +37,7 @@ const HEADER_GAP: f32 = 4.0;
 const HEADER_BOTTOM: f32 = 24.0;
 const TITLE_SIZE: f32 = 32.0;
 const SUBTITLE_SIZE: f32 = 14.0;
-const ROW_HEIGHT: f32 = 40.0;
-const ROW_PADDING_X: f32 = 12.0;
-const ROW_RADIUS: f32 = 8.0;
-const ROW_TEXT_SIZE: f32 = 14.0;
-const ROW_DETAIL_SIZE: f32 = 13.0;
+const MIN_TILE_WIDTH: f32 = 200.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum BrowseKind {
@@ -261,37 +256,26 @@ impl BrowseList {
         }
     }
 
-    fn render_rows(&self, range: Range<usize>, cx: &Context<Self>) -> Vec<AnyElement> {
+    fn render_rows(
+        &self,
+        range: Range<usize>,
+        columns: usize,
+        width: Pixels,
+        cx: &Context<Self>,
+    ) -> Vec<AnyElement> {
         range
-            .filter_map(|index| Some((index, self.rows.get(index)?)))
-            .map(|(index, row)| {
-                let filter = row.filter.clone();
+            .map(|line| {
+                let start = line * columns;
+                let end = (start + columns).min(self.rows.len());
+                let tiles = (start..end).filter_map(|index| {
+                    let row = self.rows.get(index)?;
+                    Some(Self::render_tile(row_id(self.kind, index), row, width, cx))
+                });
                 div()
-                    .id(row_id(self.kind, index))
-                    .test_support()
-                    .h(px(ROW_HEIGHT))
-                    .px(px(ROW_PADDING_X))
                     .flex()
-                    .items_center()
-                    .justify_between()
-                    .rounded(px(ROW_RADIUS))
-                    .cursor_pointer()
-                    .hover(|row| row.bg(palette(cx).hover_background))
-                    .on_click(
-                        cx.listener(move |_, _, _, cx| cx.emit(OpenAlbumFilter(filter.clone()))),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(ROW_TEXT_SIZE))
-                            .truncate()
-                            .child(row.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(ROW_DETAIL_SIZE))
-                            .text_color(palette(cx).muted_text)
-                            .child(row.detail.clone()),
-                    )
+                    .gap(px(COLUMN_GAP))
+                    .pb(px(ROW_GAP))
+                    .children(tiles)
                     .into_any_element()
             })
             .collect()
@@ -323,13 +307,17 @@ impl BrowseList {
 }
 
 impl Render for BrowseList {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (columns, width) = grid_layout(window, MIN_TILE_WIDTH);
+        let columns = usize::from(columns);
         let body = match self.status() {
             Some(message) => render_status(message, cx),
             None => uniform_list(
                 self.kind.list_id(),
-                self.rows.len(),
-                cx.processor(|list, range, _window, cx| list.render_rows(range, cx)),
+                self.rows.len().div_ceil(columns),
+                cx.processor(move |list, range, _window, cx| {
+                    list.render_rows(range, columns, width, cx)
+                }),
             )
             .track_scroll(&self.scroll)
             .flex_1()
@@ -350,3 +338,4 @@ impl Render for BrowseList {
 
 #[cfg(test)]
 mod tests;
+mod tile;

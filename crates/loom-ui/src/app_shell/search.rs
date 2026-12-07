@@ -4,15 +4,17 @@ use std::time::Duration;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, div, px,
+    IntoElement, ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Subscription,
+    Task, Window, div, px,
 };
 use loom_domain::{Album, Artist, LibraryItems, SearchQuery};
 use loom_subsonic::{Page, PageError, SearchPages, SubsonicError};
 
 use super::action_menu::ActionMenu;
 use super::album_grid::OpenAlbum;
-use super::album_tile::{AlbumSubtitle, OpenArtist, render_album_tiles, render_artist_tiles};
+use super::album_tile::{
+    AlbumSubtitle, OpenArtist, render_album_tiles, render_artist_tiles, tile_width,
+};
 use super::cover_cache::CoverCache;
 use super::page_section::{render_section, render_status};
 use super::player_bar::PlayerBar;
@@ -84,6 +86,7 @@ impl SearchView {
         let tracks = cx.new(|cx| {
             TrackTable::new(TRACKS_LIST_ID, TableHeight::Content, player, cx)
                 .with_menu(menu.clone(), RowEditing::Locked)
+                .with_covers(covers.clone(), cx)
         });
         let subscriptions = vec![
             cx.subscribe(&input, |view, _, event: &InputEvent, cx| match event {
@@ -211,7 +214,7 @@ impl SearchView {
             .update(cx, |tracks, cx| tracks.move_highlight(step, cx));
     }
 
-    fn render_results(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_results(&self, width: Pixels, cx: &mut Context<Self>) -> AnyElement {
         let (query, artists, albums) = match &self.state {
             SearchState::Idle => return render_status(HINT, cx),
             SearchState::Searching => return render_status(SEARCHING_LABEL, cx),
@@ -228,7 +231,7 @@ impl SearchView {
         }
         let mut sections = Vec::new();
         if !artists.is_empty() {
-            let tiles = render_artist_tiles(ARTIST_TILE_PREFIX, artists, &self.covers, cx);
+            let tiles = render_artist_tiles(ARTIST_TILE_PREFIX, artists, &self.covers, width, cx);
             sections.push(render_section(ARTISTS_HEADING, tiles));
         }
         if !albums.is_empty() {
@@ -238,6 +241,7 @@ impl SearchView {
                 AlbumSubtitle::Artist,
                 &self.covers,
                 Some(&self.menu),
+                width,
                 cx,
             );
             sections.push(render_section(ALBUMS_HEADING, tiles));
@@ -255,7 +259,8 @@ impl SearchView {
 }
 
 impl Render for SearchView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let width = tile_width(window);
         div()
             .id(PAGE_ID)
             .size_full()
@@ -272,7 +277,7 @@ impl Render for SearchView {
                     .font_weight(FontWeight::BOLD)
                     .child(TITLE),
             )
-            .child(self.render_results(cx))
+            .child(self.render_results(width, cx))
     }
 }
 
