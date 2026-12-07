@@ -20,7 +20,7 @@ use loom_domain::{
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::auth::AuthMethod;
+use crate::auth::Authentication;
 use crate::error::RequestError;
 use crate::extensions::ExtensionsPayload;
 use crate::response::parse_response;
@@ -34,6 +34,7 @@ const CLIENT_PARAM: &str = "c";
 const FORMAT_PARAM: &str = "f";
 const PING_ENDPOINT: &str = "ping";
 const EXTENSIONS_ENDPOINT: &str = "getOpenSubsonicExtensions";
+const TOKEN_INFO_ENDPOINT: &str = "tokenInfo";
 const REST_PATH: &str = "rest";
 const PATH_SEPARATOR: &str = "/";
 const CONTENT_TYPE_HEADER: &str = "content-type";
@@ -46,11 +47,21 @@ struct PingPayload {
     open_subsonic: bool,
 }
 
+#[derive(Deserialize)]
+struct TokenInfoPayload {
+    #[serde(rename = "tokenInfo")]
+    token_info: TokenInfo,
+}
+
+#[derive(Deserialize)]
+struct TokenInfo {
+    username: String,
+}
+
 pub struct SubsonicClient {
     agent: ureq::Agent,
     server: ServerUrl,
-    credentials: Credentials,
-    auth_method: AuthMethod,
+    authentication: Authentication,
     capabilities: ServerCapabilities,
 }
 
@@ -65,11 +76,13 @@ impl SubsonicClient {
 
         let open_subsonic = match client.ping_payload() {
             Ok(payload) => payload.open_subsonic,
-            Err(SubsonicError::Server {
-                code: ErrorCode::TokenAuthenticationNotSupported,
-                ..
-            }) => {
-                client.auth_method = AuthMethod::LegacyPassword;
+            Err(
+                error @ SubsonicError::Server {
+                    code: ErrorCode::TokenAuthenticationNotSupported,
+                    ..
+                },
+            ) => {
+                client.authentication = client.authentication.legacy_fallback().ok_or(error)?;
                 client.ping_payload()?.open_subsonic
             }
             Err(error) => return Err(error),
@@ -89,6 +102,19 @@ impl SubsonicClient {
 
     /// # Errors
     ///
+    /// Returns [`SubsonicError`] when the server cannot tell which user an API
+    /// key belongs to.
+    pub fn username(&self) -> Result<String, SubsonicError> {
+        match self.authentication.username() {
+            Some(username) => Ok(username.to_owned()),
+            None => self
+                .call::<TokenInfoPayload>(TOKEN_INFO_ENDPOINT, &[])
+                .map(|payload| payload.token_info.username),
+        }
+    }
+
+    /// # Errors
+    ///
     /// Returns [`SubsonicError`] when the ping request fails or the server
     /// reports an error response.
     pub fn ping(&self) -> Result<(), SubsonicError> {
@@ -99,8 +125,7 @@ impl SubsonicClient {
         Self {
             agent: ureq::Agent::new_with_defaults(),
             server,
-            credentials,
-            auth_method: AuthMethod::Token,
+            authentication: Authentication::from(credentials),
             capabilities: ServerCapabilities::default(),
         }
     }
@@ -135,10 +160,10 @@ impl SubsonicClient {
             |url, (name, value)| url.with_parameter(*name, *value),
         );
 
-        self.auth_method.authenticate(url, &self.credentials)
+        self.authentication.authenticate(url)
     }
 
-    #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.auth_method))]
+    #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.authentication.method()))]
     fn call_bytes(
         &self,
         endpoint: &str,
@@ -164,7 +189,7 @@ impl SubsonicClient {
         Ok(body)
     }
 
-    #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.auth_method))]
+    #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.authentication.method()))]
     fn post_json<T: DeserializeOwned>(
         &self,
         endpoint: &str,
@@ -188,7 +213,7 @@ impl SubsonicClient {
         parse_response(&body)
     }
 
-    #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.auth_method))]
+    #[tracing::instrument(skip_all, fields(endpoint = endpoint, method = ?self.authentication.method()))]
     fn call<T: DeserializeOwned>(
         &self,
         endpoint: &str,

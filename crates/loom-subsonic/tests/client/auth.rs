@@ -160,3 +160,25 @@ fn maps_http_failures_without_leaking_credentials() -> Result<(), Box<dyn std::e
 
     Ok(())
 }
+
+#[test]
+fn a_password_login_reports_its_own_username() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", PING_PATH)
+        .match_query(common_query_matchers())
+        .with_body(PING_OK)
+        .create();
+    let token_info = server
+        .mock("GET", "/rest/tokenInfo")
+        .match_query(Matcher::Any)
+        .expect(0)
+        .create();
+
+    let client = SubsonicClient::connect(server_url(&server)?, credentials())?;
+
+    assert_eq!(client.username()?, USERNAME);
+    token_info.assert();
+
+    Ok(())
+}

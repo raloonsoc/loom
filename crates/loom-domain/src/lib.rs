@@ -26,7 +26,7 @@ pub use accent::{AccentColor, HexColor, Hue, InvalidHexColor};
 pub use audio_codec::AudioCodec;
 pub use authenticated_url::AuthenticatedUrl;
 pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtension};
-pub use credentials::Credentials;
+pub use credentials::{Credentials, Secret};
 pub use id::{AlbumId, ArtistId, CoverArtId, IdError, PlaylistId, ServerId, TrackId};
 pub use library::{
     Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Genre, LibraryItems, Track,

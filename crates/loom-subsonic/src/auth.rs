@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use loom_domain::{AuthenticatedUrl, Credentials};
+use loom_domain::{AuthenticatedUrl, Credentials, Secret};
 use md5::{Digest, Md5};
 
 use crate::SubsonicError;
@@ -9,6 +9,7 @@ const USERNAME_PARAM: &str = "u";
 const TOKEN_PARAM: &str = "t";
 const SALT_PARAM: &str = "s";
 const PASSWORD_PARAM: &str = "p";
+const API_KEY_PARAM: &str = "apiKey";
 
 const SALT_BYTES: usize = 16;
 const PASSWORD_ENCODING_PREFIX: &str = "enc:";
@@ -17,34 +18,75 @@ const PASSWORD_ENCODING_PREFIX: &str = "enc:";
 pub(crate) enum AuthMethod {
     Token,
     LegacyPassword,
+    ApiKey,
 }
 
-impl AuthMethod {
-    pub(crate) fn authenticate(
-        self,
-        url: AuthenticatedUrl,
-        credentials: &Credentials,
-    ) -> Result<AuthenticatedUrl, SubsonicError> {
-        let url = url.with_secret(USERNAME_PARAM, credentials.username.clone());
+pub(crate) enum Authentication {
+    Token { username: String, password: Secret },
+    LegacyPassword { username: String, password: Secret },
+    ApiKey(Secret),
+}
 
+impl From<Credentials> for Authentication {
+    fn from(credentials: Credentials) -> Self {
+        match credentials {
+            Credentials::Password { username, password } => Self::Token { username, password },
+            Credentials::ApiKey(key) => Self::ApiKey(key),
+        }
+    }
+}
+
+impl Authentication {
+    pub(crate) const fn method(&self) -> AuthMethod {
         match self {
-            Self::Token => {
-                let salt = fresh_salt()?;
-                let salt_hex = hex_encode(&salt);
-                let token = token_hex(credentials.expose_password(), &salt_hex);
+            Self::Token { .. } => AuthMethod::Token,
+            Self::LegacyPassword { .. } => AuthMethod::LegacyPassword,
+            Self::ApiKey(_) => AuthMethod::ApiKey,
+        }
+    }
+
+    pub(crate) fn legacy_fallback(&self) -> Option<Self> {
+        match self {
+            Self::Token { username, password } => Some(Self::LegacyPassword {
+                username: username.clone(),
+                password: password.clone(),
+            }),
+            Self::LegacyPassword { .. } | Self::ApiKey(_) => None,
+        }
+    }
+
+    pub(crate) fn username(&self) -> Option<&str> {
+        match self {
+            Self::Token { username, .. } | Self::LegacyPassword { username, .. } => Some(username),
+            Self::ApiKey(_) => None,
+        }
+    }
+
+    pub(crate) fn authenticate(
+        &self,
+        url: AuthenticatedUrl,
+    ) -> Result<AuthenticatedUrl, SubsonicError> {
+        match self {
+            Self::Token { username, password } => {
+                let salt_hex = hex_encode(&fresh_salt()?);
+                let token = token_hex(password.expose(), &salt_hex);
 
                 Ok(url
+                    .with_secret(USERNAME_PARAM, username.as_str())
                     .with_secret(SALT_PARAM, salt_hex)
                     .with_secret(TOKEN_PARAM, token))
             }
-            Self::LegacyPassword => {
-                let encoded = hex_encode(credentials.expose_password().as_bytes());
+            Self::LegacyPassword { username, password } => {
+                let encoded = hex_encode(password.expose().as_bytes());
 
-                Ok(url.with_secret(
-                    PASSWORD_PARAM,
-                    format!("{PASSWORD_ENCODING_PREFIX}{encoded}"),
-                ))
+                Ok(url
+                    .with_secret(USERNAME_PARAM, username.as_str())
+                    .with_secret(
+                        PASSWORD_PARAM,
+                        format!("{PASSWORD_ENCODING_PREFIX}{encoded}"),
+                    ))
             }
+            Self::ApiKey(key) => Ok(url.with_secret(API_KEY_PARAM, key.expose())),
         }
     }
 }

@@ -56,11 +56,11 @@ impl PasswordStore {
     pub fn save(&self, server: &ServerId, credentials: &Credentials) -> Result<(), CacheError> {
         let account = server.as_ref();
 
-        match self.primary.set(account, credentials.expose_password()) {
+        match self.primary.set(account, credentials.expose_secret()) {
             Ok(()) => Ok(()),
             Err(CredentialStoreError::Unavailable) => {
                 warn_fallback(server);
-                self.fallback.set(account, credentials.expose_password())?;
+                self.fallback.set(account, credentials.expose_secret())?;
                 Ok(())
             }
             Err(error) => Err(error.into()),

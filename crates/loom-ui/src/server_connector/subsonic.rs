@@ -31,9 +31,14 @@ impl SubsonicConnector {
         }
     }
 
-    fn save(&self, url: &ServerUrl, credentials: &Credentials) -> Result<Server, CacheError> {
+    fn save(
+        &self,
+        url: &ServerUrl,
+        username: &str,
+        credentials: &Credentials,
+    ) -> Result<Server, CacheError> {
         let database = self.database.lock().unwrap_or_else(PoisonError::into_inner);
-        let server = database.add_server(url, &credentials.username)?;
+        let server = database.add_server(url, username)?;
 
         if let Err(error) = self.passwords.save(&server.id, credentials) {
             database.remove_server(&server.id)?;
@@ -55,8 +60,12 @@ impl ServerConnector for SubsonicConnector {
     #[tracing::instrument(skip_all)]
     fn connect(&self, url: ServerUrl, credentials: Credentials) -> Result<Session, ConnectError> {
         let client = open_client(url.clone(), credentials.clone())?;
+        let username = client.username().map_err(|error| {
+            tracing::warn!(%error, "could not identify the connected user");
+            ConnectError::from(error)
+        })?;
 
-        let server = self.save(&url, &credentials).map_err(|error| {
+        let server = self.save(&url, &username, &credentials).map_err(|error| {
             tracing::error!(%error, "could not save the connected server");
             ConnectError::NotSaved
         })?;
