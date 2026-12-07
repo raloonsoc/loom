@@ -2,6 +2,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use loom_domain::Volume;
 
+const UNITY: f32 = 1.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Gate {
     Open,
@@ -14,6 +16,7 @@ pub(crate) struct Transport {
     frames_played: AtomicU64,
     drained: AtomicBool,
     gain: AtomicU32,
+    normalization: AtomicU32,
 }
 
 impl Default for Transport {
@@ -23,6 +26,7 @@ impl Default for Transport {
             frames_played: AtomicU64::default(),
             drained: AtomicBool::default(),
             gain: AtomicU32::new(Volume::FULL.gain().to_bits()),
+            normalization: AtomicU32::new(UNITY.to_bits()),
         }
     }
 }
@@ -32,8 +36,14 @@ impl Transport {
         self.gain.store(volume.gain().to_bits(), Ordering::Relaxed);
     }
 
+    pub(crate) fn set_normalization(&self, amplitude: f32) {
+        self.normalization
+            .store(amplitude.to_bits(), Ordering::Relaxed);
+    }
+
     pub(super) fn gain(&self) -> f32 {
         f32::from_bits(self.gain.load(Ordering::Relaxed))
+            * f32::from_bits(self.normalization.load(Ordering::Relaxed))
     }
 
     pub(crate) fn set_gate(&self, gate: Gate) {

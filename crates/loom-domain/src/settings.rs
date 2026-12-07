@@ -5,6 +5,7 @@ use thiserror::Error;
 
 use crate::accent::AccentColor;
 use crate::queue::{RepeatMode, ShuffleMode};
+use crate::replay_gain::{Normalization, NormalizationMode};
 use crate::stream_quality::StreamQuality;
 use crate::volume::Volume;
 
@@ -95,6 +96,7 @@ pub struct Settings {
     pub album_sort: AlbumSort,
     pub album_layout: AlbumLayout,
     pub stream_quality: StreamQuality,
+    pub normalization: Normalization,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -170,6 +172,15 @@ impl StoredName for AlbumLayout {
     const NAMES: &'static [(Self, &'static str)] = &[(Self::Grid, "grid"), (Self::List, "list")];
 }
 
+impl StoredName for NormalizationMode {
+    const NAMES: &'static [(Self, &'static str)] = &[
+        (Self::Off, "off"),
+        (Self::Track, "track"),
+        (Self::Album, "album"),
+        (Self::Automatic, "automatic"),
+    ];
+}
+
 impl StoredName for ModeMemory {
     const NAMES: &'static [(Self, &'static str)] =
         &[(Self::Forget, "forget"), (Self::Remember, "remember")];
@@ -211,7 +222,8 @@ stored_name_conversions!(
     WindowMaterial,
     MotionPreference,
     AlbumSort,
-    AlbumLayout
+    AlbumLayout,
+    NormalizationMode
 );
 
 #[cfg(test)]
@@ -235,6 +247,12 @@ mod tests {
         round_trips(&AlbumSort::ALL);
         round_trips(&[AlbumLayout::Grid, AlbumLayout::List]);
         round_trips(&[ShuffleMode::Off, ShuffleMode::On]);
+        round_trips(&[
+            NormalizationMode::Off,
+            NormalizationMode::Track,
+            NormalizationMode::Album,
+            NormalizationMode::Automatic,
+        ]);
         round_trips(&[RepeatMode::Off, RepeatMode::All, RepeatMode::One]);
         round_trips(&[
             WindowMaterial::Opaque,
@@ -272,5 +290,6 @@ mod tests {
         assert_eq!(settings.album_sort, AlbumSort::Title);
         assert_eq!(settings.album_layout, AlbumLayout::Grid);
         assert_eq!(settings.stream_quality, StreamQuality::Original);
+        assert_eq!(settings.normalization.mode, NormalizationMode::Off);
     }
 }

@@ -7,7 +7,7 @@ use std::{
     path::Path,
     sync::{
         Arc,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicU32, AtomicUsize, Ordering},
         mpsc::{self, Receiver, Sender, TryRecvError},
     },
     thread,
@@ -38,6 +38,7 @@ const CALLBACK_AUDIO: Duration = Duration::from_millis(20);
 const FAST_FORWARD: u32 = 10;
 const NANOS_PER_SECOND: u128 = 1_000_000_000;
 const I16_SCALE: f32 = 32_768.0;
+const LEVEL_CLIP: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pace {
@@ -69,14 +70,43 @@ pub struct FakeOutput {
     control: Sender<Control>,
 }
 
+#[derive(Default)]
+struct Levels {
+    loudest: AtomicU32,
+    latest: AtomicU32,
+}
+
+impl Levels {
+    fn record(&self, samples: &[f32]) {
+        let Some(latest) = samples.last() else {
+            return;
+        };
+        let loudest = samples
+            .iter()
+            .map(|sample| sample.abs())
+            .fold(0.0, f32::max);
+        self.loudest.fetch_max(loudest.to_bits(), Ordering::SeqCst);
+        self.latest.store(latest.abs().to_bits(), Ordering::SeqCst);
+    }
+}
+
 pub struct FakeDevice {
     consumed: Arc<AtomicUsize>,
+    levels: Arc<Levels>,
     pub first_samples: Receiver<f32>,
 }
 
 impl FakeDevice {
     pub fn consumed_samples(&self) -> usize {
         self.consumed.load(Ordering::SeqCst)
+    }
+
+    pub fn loudest_sample(&self) -> f32 {
+        f32::from_bits(self.levels.loudest.load(Ordering::SeqCst))
+    }
+
+    pub fn latest_sample(&self) -> f32 {
+        f32::from_bits(self.levels.latest.load(Ordering::SeqCst))
     }
 }
 
@@ -93,14 +123,17 @@ impl FakeOutput {
         let (control, controls) = mpsc::channel();
         let (first_sample, first_samples) = mpsc::channel();
         let consumed = Arc::new(AtomicUsize::new(0));
+        let levels = Arc::new(Levels::default());
         let callback_samples = samples_for(format, CALLBACK_AUDIO);
         let device_consumed = Arc::clone(&consumed);
+        let device_levels = Arc::clone(&levels);
         thread::Builder::new()
             .name("fake-audio-device".into())
             .spawn(move || {
                 run_device(
                     &controls,
                     &device_consumed,
+                    &device_levels,
                     &first_sample,
                     callback_samples,
                     pace,
@@ -110,6 +143,7 @@ impl FakeOutput {
             Self { format, control },
             FakeDevice {
                 consumed,
+                levels,
                 first_samples,
             },
         ))
@@ -135,6 +169,7 @@ impl AudioOutput for FakeOutput {
 fn run_device(
     controls: &Receiver<Control>,
     played: &AtomicUsize,
+    levels: &Levels,
     first_sample: &Sender<f32>,
     callback_samples: usize,
     pace: Pace,
@@ -153,6 +188,7 @@ fn run_device(
         if let Some((consumer, first)) = current.as_mut() {
             let written = consumer.fill(&mut buffer);
             played.fetch_add(written, Ordering::SeqCst);
+            levels.record(&buffer[..written]);
             if written > 0 && matches!(first, FirstSample::Pending) {
                 *first = FirstSample::Reported;
                 first_sample.send(buffer[0]).unwrap_or_default();
@@ -166,6 +202,7 @@ fn run_device(
 pub enum Clip {
     Fixture,
     Ramp(Duration),
+    Level(i16),
     Garbage,
     Missing,
 }
@@ -224,6 +261,7 @@ impl TrackSource for FakeSource {
             Some(Clip::Fixture) => fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE))
                 .map_err(|_| StreamError::Connection)?,
             Some(Clip::Ramp(duration)) => ramp_wav(starts_at, *duration),
+            Some(Clip::Level(level)) => level_wav(*level),
             Some(Clip::Garbage) => vec![GARBAGE_BYTE; GARBAGE_LENGTH],
             Some(Clip::Missing) | None => return Err(StreamError::HttpStatus(404)),
         };
@@ -267,9 +305,23 @@ fn ramp_value(frame: u64) -> i16 {
 fn ramp_wav(from: Duration, to: Duration) -> Vec<u8> {
     let first = frames_at(RAMP_SAMPLE_RATE, from);
     let last = frames_at(RAMP_SAMPLE_RATE, to);
-    let samples: Vec<u8> = (first..last)
+    wav(&(first..last)
         .flat_map(|frame| ramp_value(frame).to_le_bytes())
-        .collect();
+        .collect::<Vec<u8>>())
+}
+
+pub fn level_sample(value: i16) -> f32 {
+    f32::from(value) / I16_SCALE
+}
+
+fn level_wav(value: i16) -> Vec<u8> {
+    let frames = frames_at(RAMP_SAMPLE_RATE, LEVEL_CLIP);
+    wav(&(0..frames)
+        .flat_map(|_| value.to_le_bytes())
+        .collect::<Vec<u8>>())
+}
+
+fn wav(samples: &[u8]) -> Vec<u8> {
     let data_size = u32::try_from(samples.len()).unwrap_or(u32::MAX);
     let mut wav = Vec::with_capacity(samples.len() + WAV_HEADER_LENGTH);
     wav.extend_from_slice(b"RIFF");
@@ -284,7 +336,7 @@ fn ramp_wav(from: Duration, to: Duration) -> Vec<u8> {
     wav.extend_from_slice(&BITS_PER_SAMPLE.to_le_bytes());
     wav.extend_from_slice(b"data");
     wav.extend_from_slice(&data_size.to_le_bytes());
-    wav.extend_from_slice(&samples);
+    wav.extend_from_slice(samples);
     wav
 }
 

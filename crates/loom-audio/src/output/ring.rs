@@ -11,6 +11,7 @@ use crate::AudioFormat;
 
 const FULL_RING_POLL_INTERVAL: Duration = Duration::from_millis(5);
 const MILLIS_PER_SECOND: u128 = 1_000;
+const FULL_SCALE: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Delivery {
@@ -93,10 +94,9 @@ impl SampleConsumer {
         let whole_samples = available - available % self.channels;
         let gain = self.transport.gain();
         for slot in output.iter_mut().take(whole_samples) {
-            *slot = self
-                .inner
-                .try_pop()
-                .map_or(T::EQUILIBRIUM, |sample| T::from_sample(sample * gain));
+            *slot = self.inner.try_pop().map_or(T::EQUILIBRIUM, |sample| {
+                T::from_sample((sample * gain).clamp(-FULL_SCALE, FULL_SCALE))
+            });
         }
         let frames = whole_samples / self.channels;
         self.transport

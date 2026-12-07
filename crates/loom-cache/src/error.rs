@@ -1,6 +1,6 @@
 use std::num::TryFromIntError;
 
-use loom_domain::{IdError, ServerUrlError, UnknownSetting, VolumeError};
+use loom_domain::{IdError, InvalidLoudness, ServerUrlError, UnknownSetting, VolumeError};
 use thiserror::Error;
 
 use crate::password_store::CredentialStoreError;
@@ -29,6 +29,8 @@ pub enum InvalidRow {
     Setting(#[from] UnknownSetting),
     #[error("stored volume is invalid")]
     Volume(#[from] VolumeError),
+    #[error("stored preamp is invalid")]
+    Loudness(#[from] InvalidLoudness),
     #[error("stored timestamp is invalid")]
     Timestamp(#[from] TryFromIntError),
 }

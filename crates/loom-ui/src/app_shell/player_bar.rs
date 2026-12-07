@@ -24,8 +24,8 @@ use gpui_kit::{
 };
 use loom_audio::Command;
 use loom_domain::{
-    AlbumId, ModeMemory, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, Settings,
-    ShuffleMode, ShuffleSeed, StreamQuality, Track, TrackId, Volume,
+    AlbumId, ModeMemory, Normalization, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode,
+    Settings, ShuffleMode, ShuffleSeed, StreamQuality, Track, TrackId, Volume,
 };
 
 use super::cover_cache::CoverCache;
@@ -84,6 +84,7 @@ pub(super) struct PlayerPreferences {
     pub(super) shuffle: ShuffleMode,
     pub(super) repeat: RepeatMode,
     pub(super) stream_quality: StreamQuality,
+    pub(super) normalization: Normalization,
 }
 
 impl From<Settings> for PlayerPreferences {
@@ -97,6 +98,7 @@ impl From<Settings> for PlayerPreferences {
             shuffle,
             repeat,
             stream_quality: settings.stream_quality,
+            normalization: settings.normalization,
         }
     }
 }
@@ -167,6 +169,7 @@ impl PlayerBar {
             shuffle,
             repeat,
             stream_quality,
+            normalization,
         } = preferences;
         let progress = cx.new(|_| {
             SliderState::new()
@@ -229,6 +232,9 @@ impl PlayerBar {
         }
         if stream_quality != StreamQuality::default() {
             bar.set_stream_quality(stream_quality);
+        }
+        if normalization != Normalization::default() {
+            bar.set_normalization(normalization);
         }
         bar
     }
@@ -430,6 +436,10 @@ impl PlayerBar {
 
     pub(super) fn set_stream_quality(&self, quality: StreamQuality) {
         self.send(Command::SetStreamQuality(quality));
+    }
+
+    pub(super) fn set_normalization(&self, normalization: Normalization) {
+        self.send(Command::SetNormalization(normalization));
     }
 
     fn send(&self, command: Command) {

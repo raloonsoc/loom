@@ -11,13 +11,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use fakes::{Clip, FakeDevice, FakeOutput, FakeSource, Offsets, Pace, ramp_sample_at, track};
+use fakes::{
+    Clip, FakeDevice, FakeOutput, FakeSource, Offsets, Pace, level_sample, ramp_sample_at, track,
+};
 use loom_audio::{
     AudioOutput, Codecs, Command, DeviceOutput, Engine, EngineError, OutputError, TrackSource,
 };
 use loom_domain::{
-    Advance, Bitrate, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, ShuffleSeed,
-    StreamFormat, StreamQuality, Track, TrackFailure, TrackId, Volume,
+    Advance, Bitrate, Decibels, Normalization, NormalizationMode, Peak, PlaybackEvent,
+    PlaybackQueue, PlaybackState, RepeatMode, ReplayGain, ShuffleSeed, StreamFormat, StreamQuality,
+    Track, TrackFailure, TrackId, Volume,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -34,6 +37,12 @@ const FIXTURE_SAMPLES: usize = 2 * 44_100 * 2;
 const SHUFFLE_SEED: ShuffleSeed = ShuffleSeed(7);
 const SHUFFLED_TRACKS: usize = 6;
 const HALF_VOLUME_PERCENT: u8 = 50;
+const NINETY_PERCENT_LEVEL: i16 = 29_491;
+const HALF_LEVEL: i16 = 16_384;
+const BOOST_DECIBELS: f32 = 6.0;
+const CUT_DECIBELS: f32 = -6.0;
+const LEVEL_TOLERANCE: f32 = 1.0e-3;
+const FULL_SCALE: f32 = 1.0;
 
 const LOADING: PlaybackEvent = PlaybackEvent::StateChanged(PlaybackState::Loading);
 const PLAYING: PlaybackEvent = PlaybackEvent::StateChanged(PlaybackState::Playing);
@@ -414,6 +423,80 @@ fn every_stream_opened_after_a_quality_change_uses_the_new_quality() -> TestResu
             .collect::<Vec<_>>(),
         [StreamQuality::Original, capped]
     );
+    Ok(())
+}
+
+fn normalized_track(gain: f32, peak: i16) -> Result<Track, Box<dyn Error>> {
+    Ok(Track {
+        replay_gain: ReplayGain {
+            track_gain: Some(Decibels::try_from(gain)?),
+            track_peak: Some(Peak::try_from(level_sample(peak))?),
+            ..ReplayGain::default()
+        },
+        ..track("song")?
+    })
+}
+
+fn normalize(mode: NormalizationMode) -> Command {
+    Command::SetNormalization(Normalization {
+        mode,
+        preamp: Decibels::ZERO,
+    })
+}
+
+fn level_settles_at(device: &FakeDevice, expected: f32) -> TestResult {
+    wait_until(|| (device.latest_sample() - expected).abs() <= LEVEL_TOLERANCE).map_err(|_| {
+        format!(
+            "level stayed at {}, expected {expected}",
+            device.latest_sample()
+        )
+        .into()
+    })
+}
+
+#[test]
+fn a_boosting_gain_never_pushes_a_sample_past_full_scale() -> TestResult {
+    let song = normalized_track(BOOST_DECIBELS, NINETY_PERCENT_LEVEL)?;
+    let (output, device) = FakeOutput::ramp(Pace::Fast)?;
+    let (source, _) = FakeSource::new(
+        &[(&song, Clip::Level(NINETY_PERCENT_LEVEL))],
+        Offsets::Honored,
+    );
+    let (engine, events) = spawn(output, source)?;
+
+    engine.send(normalize(NormalizationMode::Track))?;
+    engine.send(Command::Play(queue(&[&song])?))?;
+    wait_for(&events, &PLAYING)?;
+    level_settles_at(&device, FULL_SCALE)?;
+
+    assert!(
+        device.loudest_sample() <= FULL_SCALE,
+        "a sample reached {}",
+        device.loudest_sample()
+    );
+    Ok(())
+}
+
+#[test]
+fn switching_the_normalization_mode_changes_the_level_without_restarting() -> TestResult {
+    let song = normalized_track(CUT_DECIBELS, HALF_LEVEL)?;
+    let (output, device) = FakeOutput::ramp(Pace::Realtime)?;
+    let (source, opens) = FakeSource::new(&[(&song, Clip::Level(HALF_LEVEL))], Offsets::Honored);
+    let (engine, events) = spawn(output, source)?;
+    let original = level_sample(HALF_LEVEL);
+
+    engine.send(normalize(NormalizationMode::Track))?;
+    engine.send(Command::Play(queue(&[&song])?))?;
+    wait_for(&events, &PLAYING)?;
+    level_settles_at(
+        &device,
+        original * Decibels::try_from(CUT_DECIBELS)?.amplitude(),
+    )?;
+
+    engine.send(normalize(NormalizationMode::Off))?;
+
+    level_settles_at(&device, original)?;
+    assert_eq!(opens.try_iter().count(), 1, "the track was not reopened");
     Ok(())
 }
 

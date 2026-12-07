@@ -1,22 +1,23 @@
-use loom_domain::{Settings, Volume};
+use loom_domain::{Decibels, Normalization, Settings, Volume};
 use rusqlite::OptionalExtension;
 
 use crate::database::Database;
 use crate::error::{CacheError, InvalidRow};
 
 const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view, \
-     window_material, accent, motion, album_sort, album_layout, stream_quality FROM settings \
-     WHERE id = 1";
+     window_material, accent, motion, album_sort, album_layout, stream_quality, normalization, \
+     preamp FROM settings WHERE id = 1";
 const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material, accent, \
-     motion, album_sort, album_layout, stream_quality) \
-     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) \
+     motion, album_sort, album_layout, stream_quality, normalization, preamp) \
+     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) \
      ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume, \
      mode_memory = excluded.mode_memory, shuffle = excluded.shuffle, \
      repeat = excluded.repeat, start_view = excluded.start_view, \
      window_material = excluded.window_material, accent = excluded.accent, \
      motion = excluded.motion, album_sort = excluded.album_sort, \
-     album_layout = excluded.album_layout, stream_quality = excluded.stream_quality";
+     album_layout = excluded.album_layout, stream_quality = excluded.stream_quality, \
+     normalization = excluded.normalization, preamp = excluded.preamp";
 
 struct SettingsRow {
     theme: String,
@@ -31,6 +32,8 @@ struct SettingsRow {
     album_sort: String,
     album_layout: String,
     stream_quality: String,
+    normalization: String,
+    preamp: f32,
 }
 
 impl TryFrom<SettingsRow> for Settings {
@@ -50,6 +53,10 @@ impl TryFrom<SettingsRow> for Settings {
             album_sort: row.album_sort.parse()?,
             album_layout: row.album_layout.parse()?,
             stream_quality: row.stream_quality.parse()?,
+            normalization: Normalization {
+                mode: row.normalization.parse()?,
+                preamp: Decibels::try_from(row.preamp)?,
+            },
         })
     }
 }
@@ -77,6 +84,8 @@ impl Database {
                     album_sort: row.get(9)?,
                     album_layout: row.get(10)?,
                     stream_quality: row.get(11)?,
+                    normalization: row.get(12)?,
+                    preamp: row.get(13)?,
                 })
             })
             .optional()?;
@@ -107,6 +116,8 @@ impl Database {
                 settings.album_sort.to_string(),
                 settings.album_layout.to_string(),
                 settings.stream_quality.to_string(),
+                settings.normalization.mode.to_string(),
+                f64::from(settings.normalization.preamp.value()),
             ],
         )?;
 
@@ -119,9 +130,9 @@ mod tests {
     use std::error::Error;
 
     use loom_domain::{
-        AccentColor, AlbumLayout, AlbumSort, Bitrate, HexColor, ModeMemory, MotionPreference,
-        RepeatMode, Settings, ShuffleMode, StartView, StreamFormat, StreamQuality, Theme, Volume,
-        WindowMaterial,
+        AccentColor, AlbumLayout, AlbumSort, Bitrate, Decibels, HexColor, ModeMemory,
+        MotionPreference, Normalization, NormalizationMode, RepeatMode, Settings, ShuffleMode,
+        StartView, StreamFormat, StreamQuality, Theme, Volume, WindowMaterial,
     };
     use rusqlite::Connection;
 
@@ -142,6 +153,7 @@ mod tests {
     const CREATE_VERSION_FIVE: &str = include_str!("migrations/0005_add_motion.sql");
     const CREATE_VERSION_SIX: &str = include_str!("migrations/0006_add_album_view.sql");
     const CREATE_VERSION_SEVEN: &str = include_str!("migrations/0007_create_pending_scrobbles.sql");
+    const CREATE_VERSION_EIGHT: &str = include_str!("migrations/0008_add_stream_quality.sql");
     const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
@@ -162,6 +174,10 @@ mod tests {
             stream_quality: StreamQuality::Capped {
                 bitrate: Bitrate::KBPS_128,
                 format: StreamFormat::Opus,
+            },
+            normalization: Normalization {
+                mode: NormalizationMode::Automatic,
+                preamp: Decibels::try_from(-3.0)?,
             },
         })
     }
@@ -308,6 +324,36 @@ mod tests {
 
         assert_eq!(settings.theme, Theme::Dark);
         assert_eq!(settings.stream_quality, StreamQuality::Original);
+
+        Ok(())
+    }
+
+    #[test]
+    fn upgrading_from_the_stream_quality_schema_keeps_it_and_does_not_normalize()
+    -> Result<(), Box<dyn Error>> {
+        let temporary = TemporaryDatabase::new();
+        {
+            let connection = Connection::open(&temporary.path)?;
+            for migration in [
+                CREATE_VERSION_ONE,
+                CREATE_VERSION_TWO,
+                CREATE_VERSION_THREE,
+                CREATE_VERSION_FOUR,
+                CREATE_VERSION_FIVE,
+                CREATE_VERSION_SIX,
+                CREATE_VERSION_SEVEN,
+                CREATE_VERSION_EIGHT,
+            ] {
+                connection.execute_batch(migration)?;
+            }
+            connection.execute(INSERT_DARK_VERSION_TWO, [])?;
+            connection.pragma_update(None, "user_version", 8)?;
+        }
+
+        let settings = Database::open(&temporary.path)?.settings()?;
+
+        assert_eq!(settings.theme, Theme::Dark);
+        assert_eq!(settings.normalization, Normalization::default());
 
         Ok(())
     }
