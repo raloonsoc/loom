@@ -18,9 +18,9 @@ use loom_audio::{
     AudioOutput, Codecs, Command, DeviceOutput, Engine, EngineError, OutputError, TrackSource,
 };
 use loom_domain::{
-    Advance, Bitrate, Decibels, Normalization, NormalizationMode, Peak, PlaybackEvent,
-    PlaybackQueue, PlaybackState, RepeatMode, ReplayGain, ShuffleSeed, StreamFormat, StreamQuality,
-    Track, TrackFailure, TrackId, Volume,
+    Advance, AudioCodec, BitDepth, Bitrate, Decibels, DecodedFormat, Hertz, Normalization,
+    NormalizationMode, Peak, PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, ReplayGain,
+    ShuffleSeed, StreamFormat, StreamQuality, Track, TrackFailure, TrackId, Volume,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -34,6 +34,8 @@ const SEEK_TARGET: Duration = Duration::from_secs(3);
 const POSITION_TOLERANCE: Duration = Duration::from_millis(10);
 const SAMPLE_TOLERANCE: f32 = 1.0e-4;
 const FIXTURE_SAMPLES: usize = 2 * 44_100 * 2;
+const FIXTURE_SAMPLE_RATE: u32 = 44_100;
+const FIXTURE_BIT_DEPTH: u8 = 16;
 const SHUFFLE_SEED: ShuffleSeed = ShuffleSeed(7);
 const SHUFFLED_TRACKS: usize = 6;
 const HALF_VOLUME_PERCENT: u8 = 50;
@@ -100,7 +102,9 @@ fn lifecycle(events: &[PlaybackEvent]) -> Vec<PlaybackEvent> {
         .filter(|event| {
             !matches!(
                 event,
-                PlaybackEvent::Progress { .. } | PlaybackEvent::QueueChanged { .. }
+                PlaybackEvent::Progress { .. }
+                    | PlaybackEvent::QueueChanged { .. }
+                    | PlaybackEvent::StreamFormat { .. }
             )
         })
         .cloned()
@@ -397,6 +401,29 @@ fn seeking_a_source_without_offsets_discards_audio_up_to_the_position() -> TestR
 #[test]
 fn seeking_a_source_with_offsets_starts_the_stream_at_the_position() -> TestResult {
     seek_while_playing(Offsets::Honored)
+}
+
+#[test]
+fn reports_the_format_it_decodes_for_the_track() -> TestResult {
+    let song = track("song")?;
+    let (output, _device) = FakeOutput::fixture(Pace::Fast)?;
+    let (source, _) = FakeSource::new(&[(&song, Clip::Fixture)], Offsets::Ignored);
+    let (engine, events) = spawn(output, source)?;
+
+    engine.send(Command::Play(queue(&[&song])?))?;
+
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamFormat {
+            track: song.id.clone(),
+            format: DecodedFormat {
+                codec: Some(AudioCodec::Flac),
+                sample_rate: Some(Hertz::try_from(FIXTURE_SAMPLE_RATE)?),
+                bit_depth: Some(BitDepth::try_from(FIXTURE_BIT_DEPTH)?),
+            },
+        },
+    )?;
+    Ok(())
 }
 
 #[test]

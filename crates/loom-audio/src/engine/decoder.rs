@@ -80,6 +80,7 @@ impl DecodeJob {
                 TrackFailure::Unavailable
             })?;
         let decoder = Decoder::open(reader, &self.codecs).map_err(|error| failure(error.into()))?;
+        let format = decoder.decoded_format();
         let mut pipeline = Pipeline::new(decoder, self.format).map_err(failure)?;
         let channels = usize::from(self.format.channels);
         let rate = self.format.sample_rate;
@@ -90,6 +91,7 @@ impl DecodeJob {
                 .saturating_mul(channels),
         );
         let ready = |discard: &Discard| Report::Ready {
+            format,
             position: starts_at
                 + rate.duration_of(u64::try_from(discard.discarded / channels).unwrap_or(u64::MAX)),
         };

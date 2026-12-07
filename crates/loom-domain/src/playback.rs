@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use crate::id::TrackId;
+use crate::track_format::DecodedFormat;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum PlaybackState {
@@ -21,6 +22,10 @@ pub enum TrackFailure {
 pub enum PlaybackEvent {
     StateChanged(PlaybackState),
     TrackStarted(TrackId),
+    StreamFormat {
+        track: TrackId,
+        format: DecodedFormat,
+    },
     Progress {
         position: Duration,
     },

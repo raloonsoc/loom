@@ -1,8 +1,9 @@
 use loom_domain::AudioCodec;
 use symphonia::core::codecs::audio::AudioCodecId;
 use symphonia::core::codecs::audio::well_known::{
-    CODEC_ID_AAC, CODEC_ID_ALAC, CODEC_ID_FLAC, CODEC_ID_MP3, CODEC_ID_OPUS, CODEC_ID_PCM_S16LE,
-    CODEC_ID_VORBIS,
+    CODEC_ID_AAC, CODEC_ID_ALAC, CODEC_ID_FLAC, CODEC_ID_MP3, CODEC_ID_OPUS, CODEC_ID_PCM_F32LE,
+    CODEC_ID_PCM_S16BE, CODEC_ID_PCM_S16LE, CODEC_ID_PCM_S24BE, CODEC_ID_PCM_S24LE,
+    CODEC_ID_PCM_S32LE, CODEC_ID_PCM_U8, CODEC_ID_VORBIS,
 };
 use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia_adapter_libopus::OpusDecoder;
@@ -28,6 +29,25 @@ impl Codecs {
             .filter(|codec| self.registry.get_audio_decoder(codec_id(*codec)).is_some())
             .collect()
     }
+}
+
+const PCM_CODEC_IDS: [AudioCodecId; 7] = [
+    CODEC_ID_PCM_S16LE,
+    CODEC_ID_PCM_S16BE,
+    CODEC_ID_PCM_S24LE,
+    CODEC_ID_PCM_S24BE,
+    CODEC_ID_PCM_S32LE,
+    CODEC_ID_PCM_F32LE,
+    CODEC_ID_PCM_U8,
+];
+
+pub(super) fn audio_codec(id: AudioCodecId) -> Option<AudioCodec> {
+    if PCM_CODEC_IDS.contains(&id) {
+        return Some(AudioCodec::Pcm);
+    }
+    AudioCodec::ALL
+        .into_iter()
+        .find(|codec| codec_id(*codec) == id)
 }
 
 const fn codec_id(codec: AudioCodec) -> AudioCodecId {

@@ -15,8 +15,8 @@ use std::{
 
 use events::Events;
 use loom_domain::{
-    Normalization, PlaybackEvent, PlaybackQueue, QueuePlacement, RepeatMode, ShuffleSeed,
-    StreamQuality, Track, TrackFailure, TrackId, Volume,
+    DecodedFormat, Normalization, PlaybackEvent, PlaybackQueue, QueuePlacement, RepeatMode,
+    ShuffleSeed, StreamQuality, Track, TrackFailure, TrackId, Volume,
 };
 pub use source::{OpenedTrack, TrackSource};
 use thiserror::Error;
@@ -74,7 +74,10 @@ impl Generation {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Report {
-    Ready { position: Duration },
+    Ready {
+        position: Duration,
+        format: DecodedFormat,
+    },
     Failed(TrackFailure),
 }
 

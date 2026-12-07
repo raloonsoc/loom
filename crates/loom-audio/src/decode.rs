@@ -21,6 +21,8 @@ use symphonia::core::{
     meta::MetadataOptions,
 };
 
+use loom_domain::{BitDepth, DecodedFormat, Hertz};
+
 use crate::{AudioFormat, ChannelCount, SampleRate};
 
 pub struct Decoder {
@@ -28,6 +30,7 @@ pub struct Decoder {
     codec: Box<dyn AudioDecoder>,
     track_id: u32,
     format: AudioFormat,
+    decoded: DecodedFormat,
     samples: Vec<f32>,
 }
 
@@ -59,6 +62,16 @@ impl Decoder {
             .and_then(CodecParameters::audio)
             .ok_or(DecodeError::NoAudioTrack)?;
         let format = track_format(parameters)?;
+        let decoded = DecodedFormat {
+            codec: codecs::audio_codec(parameters.codec),
+            sample_rate: parameters
+                .sample_rate
+                .and_then(|rate| Hertz::try_from(rate).ok()),
+            bit_depth: parameters
+                .bits_per_sample
+                .and_then(|bits| u8::try_from(bits).ok())
+                .and_then(|bits| BitDepth::try_from(bits).ok()),
+        };
         let codec = codecs
             .registry
             .make_audio_decoder(parameters, &AudioDecoderOptions::default())?;
@@ -72,6 +85,7 @@ impl Decoder {
             codec,
             track_id,
             format,
+            decoded,
             samples: Vec::new(),
         })
     }
@@ -79,6 +93,11 @@ impl Decoder {
     #[must_use]
     pub fn format(&self) -> AudioFormat {
         self.format
+    }
+
+    #[must_use]
+    pub fn decoded_format(&self) -> DecodedFormat {
+        self.decoded
     }
 
     /// # Errors

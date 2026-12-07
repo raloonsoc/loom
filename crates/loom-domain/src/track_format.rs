@@ -1,5 +1,6 @@
 use thiserror::Error;
 
+use crate::audio_codec::AudioCodec;
 use crate::stream_quality::Bitrate;
 
 const HERTZ_PER_KILOHERTZ: u32 = 1_000;
@@ -94,6 +95,13 @@ pub struct TrackFormat {
     pub bit_depth: Option<BitDepth>,
     pub sample_rate: Option<Hertz>,
     pub channels: Option<ChannelCount>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct DecodedFormat {
+    pub codec: Option<AudioCodec>,
+    pub sample_rate: Option<Hertz>,
+    pub bit_depth: Option<BitDepth>,
 }
 
 #[cfg(test)]
