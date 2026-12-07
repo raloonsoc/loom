@@ -198,6 +198,7 @@ impl PlaybackQueue {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::credits::ArtistCredits;
     use crate::id::IdError;
     use crate::library::Favorite;
     use crate::rating::Rating;
@@ -213,8 +214,9 @@ pub(crate) mod tests {
             title: id.to_owned(),
             album: None,
             album_id: None,
-            artist: None,
-            artist_id: None,
+            artists: ArtistCredits::default(),
+            album_artists: ArtistCredits::default(),
+            contributors: Vec::new(),
             track_number: None,
             disc_number: None,
             year: None,

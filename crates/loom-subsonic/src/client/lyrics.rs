@@ -28,7 +28,7 @@ impl SubsonicClient {
         }
 
         let mut parameters = vec![(TITLE_PARAM, track.title.as_str())];
-        if let Some(artist) = track.artist.as_deref() {
+        if let Some(artist) = track.artists.display.as_deref() {
             parameters.push((ARTIST_PARAM, artist));
         }
         Ok(self

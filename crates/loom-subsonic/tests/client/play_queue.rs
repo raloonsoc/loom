@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use loom_domain::{Favorite, Rating, ReplayGain, SavedQueue, Track, TrackFormat, TrackId};
+use loom_domain::{
+    ArtistCredits, Favorite, Rating, ReplayGain, SavedQueue, Track, TrackFormat, TrackId,
+};
 use loom_subsonic::SubsonicClient;
 use mockito::{Matcher, Mock, ServerGuard};
 
@@ -54,8 +56,9 @@ fn track(id: &str) -> Result<Track, Box<dyn std::error::Error>> {
         title: id.to_owned(),
         album: None,
         album_id: None,
-        artist: None,
-        artist_id: None,
+        artists: ArtistCredits::default(),
+        album_artists: ArtistCredits::default(),
+        contributors: Vec::new(),
         track_number: None,
         disc_number: None,
         year: None,

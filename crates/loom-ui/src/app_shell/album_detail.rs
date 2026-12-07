@@ -98,7 +98,7 @@ impl From<AlbumDetail> for LoadedAlbum {
             id: detail.album.id.clone(),
             favorite: detail.album.favorite,
             title: detail.album.name.clone().into(),
-            artist: detail.album.artist.clone().map(SharedString::from),
+            artist: detail.album.artists.display.clone().map(SharedString::from),
             artist_cover: None,
             details: details(&detail).into(),
             cover_art: detail.album.cover_art.clone(),
@@ -194,7 +194,7 @@ impl AlbumPage {
                 .await;
             let (state, artist) = match result {
                 Ok(detail) => {
-                    let artist = detail.album.artist_id.clone();
+                    let artist = detail.album.artists.primary_id().cloned();
                     (AlbumState::Ready(Box::new(detail.into())), artist)
                 }
                 Err(error) => {

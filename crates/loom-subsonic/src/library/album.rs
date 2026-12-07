@@ -1,12 +1,15 @@
 use std::time::Duration;
 
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, ArtistId, BitDepth, Bitrate, ChannelCount, CoverArtId, Hertz,
-    Track, TrackFormat, TrackId,
+    Album, AlbumDetail, AlbumId, BitDepth, Bitrate, ChannelCount, CoverArtId, Hertz, Track,
+    TrackFormat, TrackId,
 };
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
+use super::credits::{
+    ClassicArtist, ContributorPayload, CreditedArtistPayload, artist_credits, contributors,
+};
 use super::{AlbumHeader, ReplayGainPayload, favorite, rating};
 use crate::SubsonicError;
 
@@ -32,6 +35,14 @@ pub(crate) struct SongPayload {
     album_id: Option<String>,
     artist: Option<String>,
     artist_id: Option<String>,
+    #[serde(default)]
+    artists: Vec<CreditedArtistPayload>,
+    display_artist: Option<String>,
+    #[serde(default)]
+    album_artists: Vec<CreditedArtistPayload>,
+    display_album_artist: Option<String>,
+    #[serde(default)]
+    contributors: Vec<ContributorPayload>,
     #[serde(rename = "track")]
     track_number: Option<u32>,
     disc_number: Option<u32>,
@@ -93,8 +104,23 @@ impl TryFrom<SongPayload> for Track {
             title: payload.title,
             album: payload.album,
             album_id: payload.album_id.map(AlbumId::try_from).transpose()?,
-            artist: payload.artist,
-            artist_id: payload.artist_id.map(ArtistId::try_from).transpose()?,
+            artists: artist_credits(
+                payload.display_artist,
+                payload.artists,
+                ClassicArtist {
+                    name: payload.artist,
+                    id: payload.artist_id,
+                },
+            )?,
+            album_artists: artist_credits(
+                payload.display_album_artist,
+                payload.album_artists,
+                ClassicArtist {
+                    name: None,
+                    id: None,
+                },
+            )?,
+            contributors: contributors(payload.contributors)?,
             track_number: payload.track_number,
             disc_number: payload.disc_number,
             year: payload.year,
@@ -116,8 +142,9 @@ mod tests {
     use std::error::Error;
 
     use loom_domain::{
-        Album, AlbumDetail, AlbumId, ArtistId, BitDepth, Bitrate, ChannelCount, CoverArtId,
-        Decibels, Favorite, Hertz, Peak, Rating, ReplayGain, Track, TrackFormat, TrackId,
+        Album, AlbumDetail, AlbumId, ArtistCredits, ArtistId, BitDepth, Bitrate, ChannelCount,
+        CoverArtId, CreditedArtist, Decibels, Favorite, Hertz, Peak, Rating, ReplayGain, Track,
+        TrackFormat, TrackId,
     };
 
     use super::AlbumDetailPayload;
@@ -144,8 +171,10 @@ mod tests {
             Album {
                 id: AlbumId::try_from("al-blue")?,
                 name: "Blue".to_owned(),
-                artist: Some("Joni Mitchell".to_owned()),
-                artist_id: Some(ArtistId::try_from("ar-joni-mitchell")?),
+                artists: ArtistCredits::from(CreditedArtist {
+                    id: Some(ArtistId::try_from("ar-joni-mitchell")?),
+                    name: "Joni Mitchell".to_owned()
+                }),
                 year: Some(1971),
                 genre: Some("Folk".to_owned()),
                 track_count: Some(2),
@@ -163,8 +192,12 @@ mod tests {
                     title: "All I Want".to_owned(),
                     album: Some("Blue".to_owned()),
                     album_id: Some(AlbumId::try_from("al-blue")?),
-                    artist: Some("Joni Mitchell".to_owned()),
-                    artist_id: Some(ArtistId::try_from("ar-joni-mitchell")?),
+                    artists: ArtistCredits::from(CreditedArtist {
+                        id: Some(ArtistId::try_from("ar-joni-mitchell")?),
+                        name: "Joni Mitchell".to_owned()
+                    }),
+                    album_artists: ArtistCredits::default(),
+                    contributors: Vec::new(),
                     track_number: Some(1),
                     disc_number: Some(1),
                     year: Some(1971),
@@ -192,8 +225,12 @@ mod tests {
                     title: "A Case of You".to_owned(),
                     album: Some("Blue".to_owned()),
                     album_id: Some(AlbumId::try_from("al-blue")?),
-                    artist: Some("Joni Mitchell".to_owned()),
-                    artist_id: Some(ArtistId::try_from("ar-joni-mitchell")?),
+                    artists: ArtistCredits::from(CreditedArtist {
+                        id: Some(ArtistId::try_from("ar-joni-mitchell")?),
+                        name: "Joni Mitchell".to_owned()
+                    }),
+                    album_artists: ArtistCredits::default(),
+                    contributors: Vec::new(),
                     track_number: Some(2),
                     disc_number: Some(1),
                     year: Some(1971),

@@ -2,6 +2,7 @@ mod album;
 mod album_list;
 mod artist_info;
 mod artists;
+mod credits;
 mod genres;
 mod lyrics;
 mod play_queue;

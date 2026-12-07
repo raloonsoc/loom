@@ -128,7 +128,7 @@ impl PlayerBar {
             .as_ref()
             .and_then(|id| self.covers.update(cx, |covers, cx| covers.cover(id, cx)));
         let format_badge = self.render_format_badge(&track, cx);
-        let subtitle = [track.artist.as_deref(), track.album.as_deref()]
+        let subtitle = [track.artists.display.as_deref(), track.album.as_deref()]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()

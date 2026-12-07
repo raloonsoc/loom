@@ -139,7 +139,7 @@ impl AlbumPage {
                 )
             })
             .when_some(album.artist.clone(), |info, artist| {
-                let artist_id = album.album.artist_id.clone();
+                let artist_id = album.album.artists.primary_id().cloned();
                 info.child(
                     div()
                         .id(ARTIST_LINK_ID)

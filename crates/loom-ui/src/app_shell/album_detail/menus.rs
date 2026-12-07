@@ -42,7 +42,7 @@ impl AlbumPage {
             return None;
         };
         album.tracks.get(index).map(|track| MenuTarget::Track {
-            track: track.clone(),
+            track: Box::new(track.clone()),
             entry: None,
         })
     }
