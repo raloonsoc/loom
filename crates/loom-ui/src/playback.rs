@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 use loom_audio::{Command, Engine, EngineError, OutputError};
-use loom_domain::{OutputDevice, PlaybackEvent};
+use loom_domain::{OutputDevices, PlaybackEvent};
 
 pub struct Playback {
     pub control: Arc<dyn PlaybackControl>,
@@ -19,7 +19,7 @@ pub trait PlaybackControl: Send + Sync {
     /// # Errors
     ///
     /// Returns [`OutputError`] when the system cannot list its audio outputs.
-    fn output_devices(&self) -> Result<Vec<OutputDevice>, OutputError>;
+    fn output_devices(&self) -> Result<OutputDevices, OutputError>;
 }
 
 impl PlaybackControl for Engine {
@@ -27,7 +27,7 @@ impl PlaybackControl for Engine {
         Engine::send(self, command)
     }
 
-    fn output_devices(&self) -> Result<Vec<OutputDevice>, OutputError> {
+    fn output_devices(&self) -> Result<OutputDevices, OutputError> {
         loom_audio::output_devices()
     }
 }

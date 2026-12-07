@@ -69,6 +69,9 @@ icons! {
     GridView => "grid-view.svg",
     ListView => "list-view.svg",
     Speaker => "speaker.svg",
+    Laptop => "laptop.svg",
+    Headphones => "headphones.svg",
+    Monitor => "monitor.svg",
 }
 
 pub(crate) const LOGO_PATH: &str = "loom-brand/loom-logo.svg";

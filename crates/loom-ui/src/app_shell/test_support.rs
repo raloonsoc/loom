@@ -15,10 +15,11 @@ use loom_cache::{CacheError, CoverArtStore, LyricsMatch, PendingScrobble, Pendin
 use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumMetadata, Artist, ArtistCredits, ArtistDetail, ArtistId,
     ArtistInfo, CoverArtId, CredentialKind, Credentials, CreditedArtist, DiscTitle, ExplicitStatus,
-    Favorite, Genre, LibraryItems, Lyrics, NowPlaying, OutputDevice, OutputDeviceId, PlaybackEvent,
-    Playlist, PlaylistDetail, PlaylistId, PlaylistVisibility, Rating, ReleaseDate, ReleaseType,
-    ReplayGain, SavedQueue, SearchQuery, Server, ServerId, ServerUrl, Settings, StartView,
-    Submission, Track, TrackCount, TrackFormat, TrackId,
+    Favorite, Genre, LibraryItems, Lyrics, NowPlaying, OutputConnection, OutputDevice,
+    OutputDeviceId, OutputDevices, OutputKind, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId,
+    PlaylistVisibility, Rating, ReleaseDate, ReleaseType, ReplayGain, SavedQueue, SearchQuery,
+    Server, ServerId, ServerUrl, Settings, StartView, Submission, Track, TrackCount, TrackFormat,
+    TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -1094,16 +1095,28 @@ impl FakePlayer {
     }
 }
 
-pub(super) const OUTPUT_DEVICES: [(&str, &str); 2] = [
-    ("fake:speakers", "Speakers"),
-    ("fake:headphones", "Headphones"),
+pub(super) const OUTPUT_DEVICES: [(&str, &str, OutputKind, OutputConnection); 2] = [
+    (
+        "fake:speakers",
+        "Desk speakers",
+        OutputKind::Speakers,
+        OutputConnection::Usb,
+    ),
+    (
+        "fake:headphones",
+        "Studio headphones",
+        OutputKind::Headphones,
+        OutputConnection::Bluetooth,
+    ),
 ];
 
 pub(super) fn output_device(index: usize) -> Option<OutputDevice> {
-    let (id, name) = OUTPUT_DEVICES.get(index)?;
+    let (id, name, kind, connection) = OUTPUT_DEVICES.get(index)?;
     Some(OutputDevice {
         id: OutputDeviceId::try_from(*id).ok()?,
         name: (*name).to_owned(),
+        kind: *kind,
+        connection: *connection,
     })
 }
 
@@ -1116,10 +1129,13 @@ impl PlaybackControl for FakePlayer {
         Ok(())
     }
 
-    fn output_devices(&self) -> Result<Vec<OutputDevice>, OutputError> {
-        Ok((0..OUTPUT_DEVICES.len())
-            .filter_map(output_device)
-            .collect())
+    fn output_devices(&self) -> Result<OutputDevices, OutputError> {
+        Ok(OutputDevices {
+            devices: (0..OUTPUT_DEVICES.len())
+                .filter_map(output_device)
+                .collect(),
+            default: output_device(0).map(|device| device.id),
+        })
     }
 }
 

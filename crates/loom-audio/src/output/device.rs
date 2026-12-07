@@ -4,11 +4,11 @@ use std::{
 };
 
 use cpal::{
-    Device, DeviceId, FromSample, Host, I24, OutputCallbackInfo, SampleFormat, SizedSample, Stream,
-    SupportedStreamConfig, U24,
+    Device, DeviceId, DeviceType, FromSample, Host, I24, InterfaceType, OutputCallbackInfo,
+    SampleFormat, SizedSample, Stream, SupportedStreamConfig, U24,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
-use loom_domain::{OutputDevice, OutputDeviceId};
+use loom_domain::{OutputConnection, OutputDevice, OutputDeviceId, OutputDevices, OutputKind};
 
 use super::{AudioOutput, OutputError, SampleConsumer};
 use crate::{AudioFormat, ChannelCount, SampleRate};
@@ -137,21 +137,115 @@ fn chosen_device(host: &Host, id: &OutputDeviceId) -> Option<Device> {
 ///
 /// Returns [`OutputError`] when the system cannot list its audio outputs.
 #[tracing::instrument(skip_all)]
-pub fn output_devices() -> Result<Vec<OutputDevice>, OutputError> {
-    let devices = cpal::default_host()
+pub fn output_devices() -> Result<OutputDevices, OutputError> {
+    let host = cpal::default_host();
+    let devices = host
         .output_devices()
-        .map_err(|error| OutputError::Device(error.kind()))?;
-    Ok(devices.filter_map(|device| listed(&device)).collect())
+        .map_err(|error| OutputError::Device(error.kind()))?
+        .filter_map(|device| listed(&device))
+        .collect();
+    let default = host
+        .default_output_device()
+        .and_then(|device| output_id(&device));
+    Ok(OutputDevices { devices, default })
+}
+
+fn output_id(device: &Device) -> Option<OutputDeviceId> {
+    OutputDeviceId::try_from(device.id().ok()?.to_string()).ok()
 }
 
 fn listed(device: &Device) -> Option<OutputDevice> {
-    let id = OutputDeviceId::try_from(device.id().ok()?.to_string()).ok()?;
-    let name = device.description().ok()?.name().to_owned();
-    Some(OutputDevice { id, name })
+    let description = device.description().ok()?;
+    Some(OutputDevice {
+        id: output_id(device)?,
+        name: description.name().to_owned(),
+        kind: output_kind(description.device_type(), description.interface_type()),
+        connection: output_connection(description.interface_type()),
+    })
+}
+
+fn output_kind(device: DeviceType, interface: InterfaceType) -> OutputKind {
+    match (device, interface) {
+        (
+            DeviceType::Headphones
+            | DeviceType::Headset
+            | DeviceType::Earpiece
+            | DeviceType::HearingAid,
+            _,
+        ) => OutputKind::Headphones,
+        (_, InterfaceType::Hdmi | InterfaceType::DisplayPort) => OutputKind::Display,
+        (_, InterfaceType::BuiltIn) => OutputKind::Computer,
+        _ => OutputKind::Speakers,
+    }
+}
+
+fn output_connection(interface: InterfaceType) -> OutputConnection {
+    match interface {
+        InterfaceType::BuiltIn => OutputConnection::BuiltIn,
+        InterfaceType::Usb => OutputConnection::Usb,
+        InterfaceType::Bluetooth => OutputConnection::Bluetooth,
+        InterfaceType::Hdmi => OutputConnection::Hdmi,
+        InterfaceType::DisplayPort => OutputConnection::DisplayPort,
+        InterfaceType::Spdif => OutputConnection::Digital,
+        InterfaceType::Network => OutputConnection::Network,
+        _ => OutputConnection::Other,
+    }
 }
 
 fn report(sender: &SyncSender<OutputError>, error: &cpal::Error) {
     match sender.try_send(OutputError::Device(error.kind())) {
         Ok(()) | Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cpal::{DeviceType, InterfaceType};
+    use loom_domain::{OutputConnection, OutputKind};
+
+    use super::{output_connection, output_kind};
+
+    #[test]
+    fn headphones_are_headphones_whatever_their_connection() {
+        assert_eq!(
+            output_kind(DeviceType::Headset, InterfaceType::Usb),
+            OutputKind::Headphones
+        );
+        assert_eq!(
+            output_kind(DeviceType::Headphones, InterfaceType::Bluetooth),
+            OutputKind::Headphones
+        );
+    }
+
+    #[test]
+    fn monitors_built_in_outputs_and_the_rest_get_their_own_kind() {
+        assert_eq!(
+            output_kind(DeviceType::Speaker, InterfaceType::Hdmi),
+            OutputKind::Display
+        );
+        assert_eq!(
+            output_kind(DeviceType::Speaker, InterfaceType::BuiltIn),
+            OutputKind::Computer
+        );
+        assert_eq!(
+            output_kind(DeviceType::Unknown, InterfaceType::Usb),
+            OutputKind::Speakers
+        );
+    }
+
+    #[test]
+    fn connections_keep_the_interface_they_were_found_on() {
+        assert_eq!(
+            output_connection(InterfaceType::Bluetooth),
+            OutputConnection::Bluetooth
+        );
+        assert_eq!(
+            output_connection(InterfaceType::Spdif),
+            OutputConnection::Digital
+        );
+        assert_eq!(
+            output_connection(InterfaceType::Thunderbolt),
+            OutputConnection::Other
+        );
     }
 }

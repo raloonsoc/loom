@@ -8,7 +8,6 @@ use gpui_kit::{
     StyledImage, TestSupportExt, div, ease_out_quint, img, point, px, relative, svg,
 };
 
-use super::output_picker::SHEET_OUTPUT_BUTTON_ID;
 use super::view::{ControlSizes, render_round_button};
 use super::{PlayerBar, Sheet, SheetChanged};
 use crate::app_shell::album_detail::format_duration;
@@ -54,6 +53,7 @@ const COLLAPSE_ICON_SIZE: f32 = 18.0;
 impl PlayerBar {
     pub(super) fn expand(&mut self, cx: &mut Context<Self>) {
         self.sheet_closing = None;
+        self.refresh_outputs(cx);
         self.set_sheet(Sheet::Open, cx);
     }
 
@@ -84,6 +84,9 @@ impl PlayerBar {
         }
         self.sheet = sheet;
         self.sheet_generation += 1;
+        if sheet != Sheet::Open {
+            self.close_output_menu(cx);
+        }
         cx.emit(SheetChanged);
         cx.notify();
     }
@@ -269,12 +272,6 @@ impl PlayerBar {
             .flex()
             .items_center()
             .gap(px(VOLUME_GAP))
-            .child(Self::render_output_button(
-                SHEET_OUTPUT_BUTTON_ID,
-                VOLUME_ICON_SIZE,
-                palette(cx).muted_text.into(),
-                cx,
-            ))
             .child(
                 svg()
                     .path(IconName::Volume.path())
@@ -287,6 +284,7 @@ impl PlayerBar {
                 false,
                 cx,
             )))
+            .child(self.render_output_chip(cx))
     }
 }
 
