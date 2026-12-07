@@ -72,37 +72,37 @@ pub(crate) const LIGHT: Palette = Palette {
 };
 
 pub(crate) const DARK: Palette = Palette {
-    page_background: hex(0x1111_13ff),
-    surface: hex(0x1a1a_1dff),
-    border: hex(0x2a2a_2eff),
-    icon_surface: hex(0x2727_2aff),
-    text: hex(0xf4f4_f5ff),
-    muted_text: hex(0xa1a1_aaff),
+    page_background: hex(0x0d0d_0fff),
+    surface: hex(0x1717_1aff),
+    border: hex(0x2626_2bff),
+    icon_surface: hex(0x2222_26ff),
+    text: hex(0xf5f5_f7ff),
+    muted_text: hex(0xa8a8_b1ff),
     danger: hex(0xf871_71ff),
-    danger_surface: hex(0x3b16_16ff),
-    danger_border: hex(0x7f1d_1dff),
+    danger_surface: hex(0x3115_15ff),
+    danger_border: hex(0x6b1f_1fff),
     danger_text: hex(0xfca5_a5ff),
-    sidebar_background: hex(0x1515_17ff),
-    selected_background: hex(0x2a2a_2eff),
-    hover_background: hex(0x2222_25ff),
+    sidebar_background: hex(0x1212_14ff),
+    selected_background: hex(0x2c2c_32ff),
+    hover_background: hex(0x1d1d_21ff),
     playing_accent: hex(0x8bd1_4aff),
-    positive_surface: hex(0x1c33_1cff),
-    raised_surface: hex(0x3a3a_3fff),
-    sheet_surface: hex(0x1a1a_1dff),
-    sheet_panel: hex(0x1515_17ff),
+    positive_surface: hex(0x1a2b_17ff),
+    raised_surface: hex(0x2f2f_35ff),
+    sheet_surface: hex(0x1111_13ff),
+    sheet_panel: hex(0x1616_19ff),
     switch_on: hex(0x8bd1_4aff),
-    switch_off: hex(0x3f3f_46ff),
+    switch_off: hex(0x3a3a_41ff),
     switch_knob: hex(0xffff_ffff),
-    glass_top: hex(0x2c2c_30e6),
-    glass_bottom: hex(0x1f1f_23db),
-    glass_edge: hex(0xffff_ff1a),
-    glass_highlight: hex(0xffff_ff14),
-    shadow: hex(0x0000_0066),
-    shadow_near: hex(0x0000_0040),
-    line_track: hex(0xffff_ff2e),
-    muted_control: hex(0xa1a1_aaff),
-    accent: hex(0xf4f4_f5ff),
-    on_accent: hex(0x1111_13ff),
+    glass_top: hex(0x2626_2be6),
+    glass_bottom: hex(0x1b1b_1fdb),
+    glass_edge: hex(0xffff_ff17),
+    glass_highlight: hex(0xffff_ff12),
+    shadow: hex(0x0000_0080),
+    shadow_near: hex(0x0000_004d),
+    line_track: hex(0xffff_ff26),
+    muted_control: hex(0xa8a8_b1ff),
+    accent: hex(0xf5f5_f7ff),
+    on_accent: hex(0x0d0d_0fff),
 };
 
 impl Palette {
@@ -134,9 +134,26 @@ mod tests {
     use gpui_kit::rgba;
 
     use super::*;
+    use crate::theme::contrast::{contrast, luminance};
 
     const WHITE: u32 = 0xffff_ffff;
     const TRANSLUCENT_GREY: u32 = 0x7171_7a80;
+    const TITLE_CONTRAST: f32 = 7.0;
+    const SECONDARY_CONTRAST: f32 = 5.5;
+    const SELECTION_OVER_HOVER: f32 = 1.15;
+
+    fn dark_backgrounds() -> [(&'static str, Rgba); 8] {
+        [
+            ("page", DARK.page_background),
+            ("sidebar", DARK.sidebar_background),
+            ("surface", DARK.surface),
+            ("sheet", DARK.sheet_surface),
+            ("sheet panel", DARK.sheet_panel),
+            ("hover", DARK.hover_background),
+            ("selected", DARK.selected_background),
+            ("raised", DARK.raised_surface),
+        ]
+    }
 
     #[test]
     fn hex_matches_the_gpui_colour_parser() {
@@ -155,5 +172,40 @@ mod tests {
         assert_eq!(glass.glass_top, LIGHT.glass_top);
         assert_eq!(glass.sheet_surface, LIGHT.sheet_surface);
         assert_eq!(glass.sheet_panel, LIGHT.sheet_panel);
+    }
+
+    #[test]
+    fn dark_text_stays_readable_on_every_dark_layer() {
+        for (name, background) in dark_backgrounds() {
+            assert!(
+                contrast(DARK.text, background) >= TITLE_CONTRAST,
+                "text on {name}"
+            );
+            assert!(
+                contrast(DARK.muted_text, background) >= SECONDARY_CONTRAST,
+                "muted text on {name}"
+            );
+        }
+    }
+
+    #[test]
+    fn dark_layers_get_lighter_from_the_page_up() {
+        let layers = [
+            DARK.page_background,
+            DARK.sidebar_background,
+            DARK.surface,
+            DARK.raised_surface,
+        ];
+
+        assert!(
+            layers
+                .windows(2)
+                .all(|pair| luminance(pair[0]) < luminance(pair[1]))
+        );
+    }
+
+    #[test]
+    fn the_dark_selection_stands_out_from_hover() {
+        assert!(contrast(DARK.selected_background, DARK.hover_background) >= SELECTION_OVER_HOVER);
     }
 }

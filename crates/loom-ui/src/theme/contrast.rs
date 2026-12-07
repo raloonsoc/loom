@@ -30,7 +30,7 @@ fn linear(channel: f32) -> f32 {
     }
 }
 
-fn luminance(color: Rgba) -> f32 {
+pub(super) fn luminance(color: Rgba) -> f32 {
     RED_WEIGHT * linear(color.r) + GREEN_WEIGHT * linear(color.g) + BLUE_WEIGHT * linear(color.b)
 }
 
