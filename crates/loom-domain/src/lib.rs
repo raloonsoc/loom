@@ -10,6 +10,7 @@ mod playback;
 mod playlist;
 mod queue;
 mod rating;
+mod replay_gain;
 mod scrobble;
 mod search;
 mod server;
@@ -36,6 +37,7 @@ pub use queue::{
     RepeatMode, SavedQueue, ShuffleMode, ShuffleSeed,
 };
 pub use rating::{InvalidRating, Rating};
+pub use replay_gain::{Decibels, InvalidLoudness, Peak, ReplayGain};
 pub use scrobble::{Scrobble, ScrobbleTracker, Submission};
 pub use search::{EmptySearchQuery, SearchQuery};
 pub use server::Server;

@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use crate::id::{AlbumId, ArtistId, CoverArtId, TrackId};
 use crate::rating::Rating;
+use crate::replay_gain::ReplayGain;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Favorite {
@@ -96,6 +97,7 @@ pub struct Track {
     pub cover_art: Option<CoverArtId>,
     pub favorite: Favorite,
     pub rating: Rating,
+    pub replay_gain: ReplayGain,
 }
 
 #[cfg(test)]

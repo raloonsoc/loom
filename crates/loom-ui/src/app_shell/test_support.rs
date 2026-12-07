@@ -15,8 +15,8 @@ use loom_cache::{CacheError, CoverArtStore, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
     Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, ArtistInfo, CoverArtId,
     Credentials, Favorite, Genre, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist,
-    PlaylistDetail, PlaylistId, PlaylistVisibility, Rating, SavedQueue, SearchQuery, Server,
-    ServerId, ServerUrl, Settings, Submission, Track, TrackId,
+    PlaylistDetail, PlaylistId, PlaylistVisibility, Rating, ReplayGain, SavedQueue, SearchQuery,
+    Server, ServerId, ServerUrl, Settings, Submission, Track, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -165,6 +165,7 @@ impl FakeLibrary {
             cover_art: None,
             rating: Rating::Unrated,
             favorite: Favorite::Unstarred,
+            replay_gain: ReplayGain::default(),
         })
     }
 
@@ -471,6 +472,7 @@ impl FakeLibrary {
                     } else {
                         Favorite::Unstarred
                     },
+                    replay_gain: ReplayGain::default(),
                 })
             })
             .collect()
