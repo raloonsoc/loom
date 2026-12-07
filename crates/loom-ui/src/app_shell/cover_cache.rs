@@ -112,8 +112,7 @@ fn extract_colors(image: &Image, renderer: SvgRenderer) -> CoverColors {
     match image.to_image_data(renderer) {
         Ok(decoded) => decoded
             .as_bytes(FIRST_FRAME)
-            .map(dominant_colors)
-            .unwrap_or_default()
+            .map_or_else(Vec::new, dominant_colors)
             .into(),
         Err(error) => {
             tracing::debug!(%error, "cover could not be decoded for its colours");

@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use gpui_kit::Rgba;
@@ -56,10 +57,7 @@ fn distance(first: Rgba, second: Rgba) -> f32 {
 
 pub(in crate::app_shell) fn dominant_colors(bgra: &[u8]) -> Vec<Rgba> {
     let mut buckets: HashMap<[u8; 3], Bucket> = HashMap::new();
-    for pixel in bgra.chunks_exact(BYTES_PER_PIXEL) {
-        let &[blue, green, red, alpha] = pixel else {
-            continue;
-        };
+    for &[blue, green, red, alpha] in bgra.as_chunks::<BYTES_PER_PIXEL>().0 {
         if alpha < VISIBLE_ALPHA {
             continue;
         }
@@ -68,7 +66,7 @@ pub(in crate::app_shell) fn dominant_colors(bgra: &[u8]) -> Vec<Rgba> {
     }
 
     let mut ranked: Vec<Bucket> = buckets.into_values().collect();
-    ranked.sort_by(|first, second| second.pixels.cmp(&first.pixels));
+    ranked.sort_by_key(|bucket| Reverse(bucket.pixels));
     ranked
         .iter()
         .map(Bucket::average)
