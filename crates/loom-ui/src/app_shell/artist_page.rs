@@ -69,7 +69,7 @@ pub(super) struct ArtistPage {
     menu: Option<Entity<ActionMenu>>,
     mix: Option<Entity<InstantMix>>,
     loading: [Task<()>; 2],
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl EventEmitter<OpenAlbum> for ArtistPage {}
@@ -96,6 +96,9 @@ impl ArtistPage {
         let subscriptions = [
             cx.observe(&covers, |_, _, cx| cx.notify()),
             cx.observe(&top_songs, |_, _, cx| cx.notify()),
+            cx.subscribe(&top_songs, |_, _, OpenArtist(id), cx| {
+                cx.emit(OpenArtist(id.clone()));
+            }),
             cx.subscribe(&annotations, |page, _, change: &FavoriteChanged, cx| {
                 page.apply_favorite(change, cx);
             }),

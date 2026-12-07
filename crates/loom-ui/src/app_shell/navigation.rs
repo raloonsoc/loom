@@ -16,7 +16,12 @@ use super::sidebar::LibraryView;
 use super::{AppShell, Screen};
 
 impl AppShell {
-    pub(super) fn open_playlist(&mut self, id: PlaylistId, cx: &mut Context<Self>) {
+    pub(super) fn open_playlist(
+        &mut self,
+        id: PlaylistId,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         self.show_view(LibraryView::Playlists, cx);
         let Screen::Library {
             content: LibraryContent::Ready(browser),
@@ -39,7 +44,12 @@ impl AppShell {
             PlaylistPage::new(id, library, covers, player, playlists, menu, cx)
                 .with_custom_covers(custom_covers, cx)
         });
-        let observed = cx.observe(&page, |_, _, cx| cx.notify());
+        let subscriptions = [
+            cx.observe(&page, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&page, window, |shell, _, OpenArtist(id), window, cx| {
+                shell.open_artist(id.clone(), window, cx);
+            }),
+        ];
         let Screen::Library {
             content: LibraryContent::Ready(browser),
             ..
@@ -47,13 +57,18 @@ impl AppShell {
         else {
             return;
         };
-        browser.playlist = Some((page, observed));
+        browser.playlist = Some((page, subscriptions));
         cx.notify();
     }
 
-    pub(super) fn handle_playlist_event(&mut self, event: &PlaylistEvent, cx: &mut Context<Self>) {
+    pub(super) fn handle_playlist_event(
+        &mut self,
+        event: &PlaylistEvent,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         match event {
-            PlaylistEvent::Created(id) => self.open_playlist(id.clone(), cx),
+            PlaylistEvent::Created(id) => self.open_playlist(id.clone(), window, cx),
             PlaylistEvent::Deleted(id) if self.open_playlist_id(cx).as_ref() == Some(id) => {
                 self.show_view(LibraryView::Albums, cx);
             }

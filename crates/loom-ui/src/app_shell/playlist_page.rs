@@ -7,12 +7,13 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
-    SharedString, Styled, Subscription, Task, Window, div, px,
+    AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, IntoElement, ParentElement,
+    Render, SharedString, Styled, Subscription, Task, Window, div, px,
 };
 use loom_domain::{Playlist, PlaylistDetail, PlaylistId};
 
 use super::action_menu::ActionMenu;
+use super::album_tile::OpenArtist;
 use super::cover_cache::CoverCache;
 use super::custom_covers::CustomCovers;
 use super::page_section::render_status;
@@ -85,8 +86,10 @@ pub(super) struct PlaylistPage {
     state: PlaylistState,
     confirming_delete: bool,
     loading: Option<Task<()>>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
+
+impl EventEmitter<OpenArtist> for PlaylistPage {}
 
 impl PlaylistPage {
     pub(super) fn new(
@@ -106,6 +109,9 @@ impl PlaylistPage {
         let subscriptions = [
             cx.observe(&covers, |_, _, cx| cx.notify()),
             cx.observe(&tracks, |_, _, cx| cx.notify()),
+            cx.subscribe(&tracks, |_, _, OpenArtist(id), cx| {
+                cx.emit(OpenArtist(id.clone()));
+            }),
             cx.subscribe(&tracks, |page, _, edit: &TableEdit, cx| {
                 page.edit(*edit, cx);
             }),

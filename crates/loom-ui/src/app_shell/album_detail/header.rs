@@ -3,11 +3,11 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Context, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, TestSupportExt, div, img, px, svg,
+    Styled, StyledImage, TestSupportExt, div, img, px, svg,
 };
 
 use super::{AlbumPage, LoadedAlbum, SUMMARY_SEPARATOR, heart_icon};
-use crate::app_shell::album_tile::OpenArtist;
+use crate::app_shell::artist_links::render_artist_links;
 use crate::app_shell::rating_stars::render_rating_stars;
 use crate::assets::IconName;
 use crate::theme::palette;
@@ -138,24 +138,13 @@ impl AlbumPage {
                         ),
                 )
             })
-            .when_some(album.artist.clone(), |info, artist| {
-                let artist_id = album.album.artists.primary_id().cloned();
+            .when(album.album.artists.display.is_some(), |info| {
                 info.child(
-                    div()
-                        .id(ARTIST_LINK_ID)
-                        .test_support()
+                    render_artist_links(ARTIST_LINK_ID, &album.album.artists, cx)
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(palette(cx).text)
-                        .when_some(artist_id, |link, id| {
-                            link.cursor_pointer()
-                                .hover(Styled::underline)
-                                .on_click(cx.listener(move |_, _, _, cx| {
-                                    cx.emit(OpenArtist(id.clone()));
-                                }))
-                        })
-                        .child(artist),
+                        .text_color(palette(cx).text),
                 )
-                .child(SUMMARY_SEPARATOR)
+                .child(div().flex_none().child(SUMMARY_SEPARATOR))
             })
             .child(album.details.clone())
     }
