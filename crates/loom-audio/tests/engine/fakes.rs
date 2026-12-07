@@ -18,7 +18,7 @@ use loom_audio::{
     AudioFormat, AudioOutput, ChannelCount, OpenedTrack, OutputError, SampleConsumer, SampleRate,
     StreamError, TrackSource,
 };
-use loom_domain::{Favorite, IdError, Track, TrackId};
+use loom_domain::{Favorite, IdError, Rating, Track, TrackId};
 
 pub const RAMP_SAMPLE_RATE: u32 = 8_000;
 pub const RAMP_STEP: i16 = 1_000;
@@ -235,6 +235,7 @@ pub fn track(id: &str) -> Result<Track, IdError> {
         genre: None,
         duration: None,
         cover_art: None,
+        rating: Rating::Unrated,
         favorite: Favorite::Unstarred,
     })
 }

@@ -15,8 +15,8 @@ use loom_cache::{CacheError, CoverArtStore, PendingScrobble, PendingScrobbleId};
 use loom_domain::{
     Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, CoverArtId, Credentials, Favorite,
     Genre, LibraryItems, Lyrics, NowPlaying, PlaybackEvent, Playlist, PlaylistDetail, PlaylistId,
-    PlaylistVisibility, SavedQueue, SearchQuery, Server, ServerId, ServerUrl, Settings, Submission,
-    Track, TrackId,
+    PlaylistVisibility, Rating, SavedQueue, SearchQuery, Server, ServerId, ServerUrl, Settings,
+    Submission, Track, TrackId,
 };
 use loom_os::{RequestSender, request_channel};
 use loom_subsonic::{
@@ -157,6 +157,7 @@ impl FakeLibrary {
             genre: None,
             duration: Some(Duration::from_secs(TRACK_SECONDS)),
             cover_art: None,
+            rating: Rating::Unrated,
             favorite: Favorite::Unstarred,
         })
     }
@@ -354,6 +355,7 @@ impl FakeLibrary {
             name: format!("Artist {index}"),
             album_count: Some(1),
             cover_art: None,
+            favorite: Favorite::Unstarred,
         })
     }
 
@@ -450,6 +452,7 @@ impl FakeLibrary {
                     genre: None,
                     duration: Some(Duration::from_secs(TRACK_SECONDS)),
                     cover_art: None,
+                    rating: Rating::Unrated,
                     favorite: if number == STARRED_TRACK {
                         Favorite::Starred
                     } else {
@@ -692,6 +695,7 @@ impl MusicLibrary for FakeLibrary {
                 name: format!("Artist {index}"),
                 album_count: None,
                 cover_art,
+                favorite: Favorite::Unstarred,
             },
             albums: vec![Self::album(index)?],
         })

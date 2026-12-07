@@ -48,7 +48,7 @@ impl AlbumPage {
                 .iter_mut()
                 .filter(|track| track.id == *id)
                 .for_each(|track| track.favorite = favorite),
-            StarTarget::Album(_) => return,
+            StarTarget::Album(_) | StarTarget::Artist(_) => return,
         }
         cx.notify();
     }

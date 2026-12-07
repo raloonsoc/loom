@@ -1,4 +1,4 @@
-use loom_domain::{AlbumId, Favorite, TrackId};
+use loom_domain::{AlbumId, ArtistId, Favorite, Rating, TrackId};
 use loom_subsonic::{StarTarget, SubsonicClient, SubsonicError};
 use mockito::{Matcher, Mock, ServerGuard};
 
@@ -10,6 +10,8 @@ const STARRED_PATH: &str = "/rest/getStarred2";
 const NAVIDROME_STARRED: &str = include_str!("../fixtures/navidrome_get_starred2.json");
 const TRACK: &str = "tr-all-i-want";
 const ALBUM: &str = "al-blue";
+const ARTIST: &str = "ar-joni-mitchell";
+const SET_RATING_PATH: &str = "/rest/setRating";
 const CLASSIC_PING_OK: &str = include_str!("../fixtures/subsonic_classic_ping_ok.json");
 const UNKNOWN_ERROR: &str = include_str!("../fixtures/navidrome_unknown_error_code.json");
 
@@ -103,5 +105,58 @@ fn starred_lists_every_starred_item() -> Result<(), Box<dyn std::error::Error>> 
         (items.artists.len(), items.albums.len(), items.tracks.len()),
         (1, 1, 1)
     );
+    Ok(())
+}
+
+#[test]
+fn starring_an_artist_sends_its_artist_id() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connected(&mut server)?;
+    let star = annotation(&mut server, STAR_PATH, "artistId", ARTIST, CLASSIC_PING_OK);
+
+    client.set_favorite(
+        &StarTarget::Artist(ArtistId::try_from(ARTIST)?),
+        Favorite::Starred,
+    )?;
+
+    star.assert();
+    Ok(())
+}
+
+fn rating_mock(server: &mut ServerGuard, stars: &str) -> Mock {
+    server
+        .mock("GET", SET_RATING_PATH)
+        .match_query(Matcher::AllOf(vec![
+            common_query_matchers(),
+            Matcher::UrlEncoded("id".into(), TRACK.into()),
+            Matcher::UrlEncoded("rating".into(), stars.into()),
+        ]))
+        .match_request(|request| token_is_valid(request.path_and_query()))
+        .with_body(CLASSIC_PING_OK)
+        .expect(1)
+        .create()
+}
+
+#[test]
+fn rating_a_track_sends_its_star_count() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connected(&mut server)?;
+    let rate = rating_mock(&mut server, "4");
+
+    client.set_rating(&TrackId::try_from(TRACK)?, Rating::Four)?;
+
+    rate.assert();
+    Ok(())
+}
+
+#[test]
+fn clearing_a_rating_sends_zero() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connected(&mut server)?;
+    let clear = rating_mock(&mut server, "0");
+
+    client.set_rating(&TrackId::try_from(TRACK)?, Rating::Unrated)?;
+
+    clear.assert();
     Ok(())
 }

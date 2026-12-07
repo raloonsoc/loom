@@ -1,4 +1,4 @@
-use loom_domain::{AlbumId, Favorite, TrackId};
+use loom_domain::{AlbumId, ArtistId, Favorite, Rating, TrackId};
 use serde::de::IgnoredAny;
 
 use super::SubsonicClient;
@@ -8,11 +8,15 @@ const STAR_ENDPOINT: &str = "star";
 const UNSTAR_ENDPOINT: &str = "unstar";
 const ID_PARAM: &str = "id";
 const ALBUM_ID_PARAM: &str = "albumId";
+const ARTIST_ID_PARAM: &str = "artistId";
+const SET_RATING_ENDPOINT: &str = "setRating";
+const RATING_PARAM: &str = "rating";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum StarTarget {
     Track(TrackId),
     Album(AlbumId),
+    Artist(ArtistId),
 }
 
 impl SubsonicClient {
@@ -32,7 +36,20 @@ impl SubsonicClient {
         let parameter = match target {
             StarTarget::Track(id) => (ID_PARAM, id.as_ref()),
             StarTarget::Album(id) => (ALBUM_ID_PARAM, id.as_ref()),
+            StarTarget::Artist(id) => (ARTIST_ID_PARAM, id.as_ref()),
         };
         self.get::<IgnoredAny>(endpoint, &[parameter]).map(|_| ())
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the request fails or the server rejects
+    /// the rating.
+    pub fn set_rating(&self, track: &TrackId, rating: Rating) -> Result<(), SubsonicError> {
+        let stars = u8::from(rating).to_string();
+        let parameters = [(ID_PARAM, track.as_ref()), (RATING_PARAM, stars.as_str())];
+
+        self.get::<IgnoredAny>(SET_RATING_ENDPOINT, &parameters)
+            .map(|_| ())
     }
 }

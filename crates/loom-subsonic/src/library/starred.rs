@@ -30,7 +30,12 @@ impl StarredPayload {
             artists: starred
                 .artist
                 .into_iter()
-                .map(Artist::try_from)
+                .map(|payload| {
+                    Artist::try_from(payload).map(|artist| Artist {
+                        favorite: Favorite::Starred,
+                        ..artist
+                    })
+                })
                 .collect::<Result<_, _>>()?,
             albums: starred
                 .album
@@ -101,6 +106,7 @@ mod tests {
             vec![&TrackId::try_from("tr-a-case-of-you")?]
         );
         assert_eq!(items.tracks[0].favorite, Favorite::Starred);
+        assert_eq!(items.artists[0].favorite, Favorite::Starred);
 
         Ok(())
     }

@@ -1,7 +1,8 @@
 use loom_domain::{Album, Artist, ArtistDetail, ArtistId, CoverArtId};
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 
-use super::AlbumHeader;
+use super::{AlbumHeader, favorite};
 use crate::SubsonicError;
 
 #[derive(Debug, Deserialize)]
@@ -41,6 +42,7 @@ pub(crate) struct ArtistPayload {
     name: String,
     album_count: Option<u32>,
     cover_art: Option<String>,
+    starred: Option<IgnoredAny>,
 }
 
 impl ArtistsPayload {
@@ -81,13 +83,14 @@ impl TryFrom<ArtistPayload> for Artist {
             name: payload.name,
             album_count: payload.album_count,
             cover_art: payload.cover_art.map(CoverArtId::try_from).transpose()?,
+            favorite: favorite(payload.starred.as_ref()),
         })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use loom_domain::{AlbumId, Artist, ArtistDetail, ArtistId, CoverArtId};
+    use loom_domain::{AlbumId, Artist, ArtistDetail, ArtistId, CoverArtId, Favorite};
 
     use super::{ArtistDetailPayload, ArtistsPayload};
     use crate::{SubsonicError, parse_response};
@@ -113,18 +116,21 @@ mod tests {
                     name: "ABBA".to_owned(),
                     album_count: Some(18),
                     cover_art: Some(CoverArtId::try_from("ar-abba")?),
+                    favorite: Favorite::Unstarred,
                 },
                 Artist {
                     id: ArtistId::try_from("ar-arcade-fire")?,
                     name: "Arcade Fire".to_owned(),
                     album_count: Some(5),
                     cover_art: Some(CoverArtId::try_from("ar-arcade-fire")?),
+                    favorite: Favorite::Unstarred,
                 },
                 Artist {
                     id: ArtistId::try_from("ar-beach-house")?,
                     name: "Beach House".to_owned(),
                     album_count: Some(8),
                     cover_art: Some(CoverArtId::try_from("ar-beach-house")?),
+                    favorite: Favorite::Starred,
                 },
             ]
         );
@@ -161,6 +167,7 @@ mod tests {
                 name: "Joni Mitchell".to_owned(),
                 album_count: Some(1),
                 cover_art: Some(CoverArtId::try_from("ar-joni-mitchell")?),
+                favorite: Favorite::Unstarred,
             }
         );
 

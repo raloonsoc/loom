@@ -1,4 +1,4 @@
-use loom_domain::{Favorite, Lyrics, Track, TrackId};
+use loom_domain::{Favorite, Lyrics, Rating, Track, TrackId};
 use loom_subsonic::SubsonicClient;
 use mockito::Matcher;
 
@@ -31,6 +31,7 @@ fn track() -> Result<Track, loom_domain::IdError> {
         genre: None,
         duration: None,
         cover_art: None,
+        rating: Rating::Unrated,
         favorite: Favorite::Unstarred,
     })
 }

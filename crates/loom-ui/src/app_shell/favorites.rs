@@ -141,6 +141,11 @@ impl FavoritesView {
                     albums.retain(|album| album.id != *id);
                 }
             }
+            StarTarget::Artist(id) => {
+                if let FavoritesState::Ready { artists, .. } = &mut self.state {
+                    artists.retain(|artist| artist.id != *id);
+                }
+            }
             StarTarget::Track(id) => self.tracks.update(cx, |table, cx| {
                 let remaining = table
                     .tracks()
