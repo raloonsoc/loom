@@ -16,6 +16,8 @@ const NAVIDROME_SIMILAR_SONGS: &str = include_str!("../fixtures/navidrome_get_si
 const NAVIDROME_ARTIST_SIMILAR_SONGS_WITHOUT_KEY: &str =
     include_str!("../fixtures/navidrome_get_similar_songs2_without_key.json");
 const FILTER_PARAMETERS: [&str; 3] = ["genre", "fromYear", "toYear"];
+const ARTIST_INFO_PATH: &str = "/rest/getArtistInfo2";
+const NAVIDROME_ARTIST_INFO: &str = include_str!("../fixtures/navidrome_get_artist_info2.json");
 const NAVIDROME_TOP_SONGS: &str = include_str!("../fixtures/navidrome_get_top_songs.json");
 
 fn connect(server: &mut ServerGuard) -> Result<SubsonicClient, Box<dyn std::error::Error>> {
@@ -162,6 +164,26 @@ fn top_songs_sends_the_artist_name_and_count() -> Result<(), Box<dyn std::error:
 
     assert_eq!(tracks.len(), 2);
     top_mock.assert();
+
+    Ok(())
+}
+
+#[test]
+fn artist_info_sends_the_artist_id() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connect(&mut server)?;
+    let info_mock = expect(
+        &mut server,
+        ARTIST_INFO_PATH,
+        Matcher::UrlEncoded("id".into(), "ar-joni-mitchell".into()),
+        NAVIDROME_ARTIST_INFO,
+    );
+
+    let info = client.artist_info(&ArtistId::try_from("ar-joni-mitchell")?)?;
+
+    assert_eq!(info.similar_artists.len(), 2);
+    assert!(info.biography.is_some());
+    info_mock.assert();
 
     Ok(())
 }

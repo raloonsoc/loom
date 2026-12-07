@@ -1,0 +1,32 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.53.3",
+    "openSubsonic": true,
+    "artistInfo2": {
+      "biography": "Joni Mitchell is a Canadian &amp; American singer-songwriter. Her album <b>Blue</b> (1971) is often called &quot;one of the greatest&quot;. <a target='_blank' href=\"https://www.last.fm/music/Joni+Mitchell\" rel=\"nofollow\">Read more on Last.fm</a>",
+      "musicBrainzId": "6c39ccd1-a9ba-4fa4-acd8-9fb28ae1e1fd",
+      "lastFmUrl": "https://www.last.fm/music/Joni+Mitchell",
+      "smallImageUrl": "https://demo.navidrome.org/art/ar-joni-mitchell?size=300",
+      "mediumImageUrl": "https://demo.navidrome.org/art/ar-joni-mitchell?size=600",
+      "largeImageUrl": "https://demo.navidrome.org/art/ar-joni-mitchell?size=1200",
+      "similarArtist": [
+        {
+          "id": "ar-carole-king",
+          "name": "Carole King",
+          "albumCount": 3,
+          "coverArt": "ar-carole-king"
+        },
+        {
+          "id": "ar-leonard-cohen",
+          "name": "Leonard Cohen",
+          "albumCount": 6,
+          "coverArt": "ar-leonard-cohen",
+          "starred": "2026-10-01T10:00:00Z"
+        }
+      ]
+    }
+  }
+}

@@ -31,6 +31,14 @@ pub struct Artist {
     pub favorite: Favorite,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ArtistInfo {
+    pub biography: Option<String>,
+    pub similar_artists: Vec<Artist>,
+    pub last_fm_url: Option<String>,
+    pub music_brainz_id: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Genre {
     pub name: String,
