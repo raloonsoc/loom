@@ -52,7 +52,7 @@ pub use replay_gain::{
     Decibels, InvalidLoudness, Normalization, NormalizationMode, Peak, PlayContext, ReplayGain,
 };
 pub use scrobble::{Scrobble, ScrobbleTracker, Submission};
-pub use search::{EmptySearchQuery, SearchQuery};
+pub use search::{EmptySearchQuery, MatchField, Ranked, RankedResults, ResultKind, SearchQuery};
 pub use server::{CredentialKind, Server, UnknownCredentialKind};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::{

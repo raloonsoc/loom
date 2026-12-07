@@ -1,3 +1,7 @@
+mod ranking;
+
+pub use ranking::{MatchField, Ranked, RankedResults, ResultKind};
+
 use std::fmt;
 use std::str::FromStr;
 

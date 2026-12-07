@@ -1,3 +1,4 @@
+mod entries;
 mod view;
 
 use std::sync::Arc;
@@ -7,8 +8,10 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Subscription, Task, Window,
 };
-use loom_domain::{AlbumId, ArtistId, LibraryItems, SearchQuery};
+use loom_domain::{AlbumId, ArtistId, LibraryItems, RankedResults, SearchQuery};
 use loom_subsonic::{Page, PageError, SearchPages, SubsonicError};
+
+use entries::Entry;
 
 use super::album_grid::OpenAlbum;
 use super::album_tile::OpenArtist;
@@ -30,7 +33,7 @@ enum Results {
     Searching,
     Ready {
         query: SearchQuery,
-        items: LibraryItems,
+        ranked: RankedResults,
     },
     Failed,
 }
@@ -47,6 +50,7 @@ pub(super) struct CommandPalette {
     open: bool,
     return_focus: Option<FocusHandle>,
     results: Results,
+    generation: u64,
     pending: Option<Task<()>>,
     _subscriptions: [Subscription; 2],
 }
@@ -76,6 +80,7 @@ impl CommandPalette {
             open: false,
             return_focus: None,
             results: Results::Idle,
+            generation: 0,
             pending: None,
             _subscriptions: subscriptions,
         }
@@ -121,6 +126,8 @@ impl CommandPalette {
     }
 
     fn schedule_search(&mut self, cx: &mut Context<Self>) {
+        self.generation = self.generation.wrapping_add(1);
+        let generation = self.generation;
         let Some(query) = self.current_query(cx) else {
             self.pending = None;
             self.results = Results::Idle;
@@ -145,7 +152,9 @@ impl CommandPalette {
                 .background_spawn(async move { library.search(&requested, pages) })
                 .await;
             if palette
-                .update(cx, |palette, cx| palette.finish_search(&query, result, cx))
+                .update(cx, |palette, cx| {
+                    palette.finish_search(generation, query, result, cx);
+                })
                 .is_err()
             {
                 tracing::debug!("the command palette closed before the results arrived");
@@ -162,20 +171,19 @@ impl CommandPalette {
 
     pub(super) fn finish_search(
         &mut self,
-        query: &SearchQuery,
+        generation: u64,
+        query: SearchQuery,
         result: Result<LibraryItems, SubsonicError>,
         cx: &mut Context<Self>,
     ) {
-        if self.current_query(cx).as_ref() != Some(query) {
+        if generation != self.generation {
             tracing::debug!("dropped results for a query the palette no longer shows");
             return;
         }
         match result {
             Ok(items) => {
-                self.results = Results::Ready {
-                    query: query.clone(),
-                    items,
-                };
+                let ranked = RankedResults::new(items, &query);
+                self.results = Results::Ready { query, ranked };
             }
             Err(error) => {
                 tracing::warn!(%error, "the search failed");
@@ -196,13 +204,38 @@ impl CommandPalette {
     }
 
     fn play_song(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Results::Ready { items, .. } = &self.results else {
+        let Results::Ready { ranked, .. } = &self.results else {
             return;
         };
-        let tracks = items.tracks.clone();
+        let tracks = ranked
+            .tracks
+            .iter()
+            .map(|ranked| ranked.item.clone())
+            .collect();
         self.close(window, cx);
         if let Some(player) = &self.services.player {
             player.update(cx, |player, _| player.play(tracks, index));
+        }
+    }
+
+    fn activate(&mut self, entry: Entry, window: &mut Window, cx: &mut Context<Self>) {
+        let Results::Ready { ranked, .. } = &self.results else {
+            return;
+        };
+        match entry {
+            Entry::Song(index) => self.play_song(index, window, cx),
+            Entry::Album(index) => {
+                if let Some(album) = ranked.albums.get(index) {
+                    let id = album.item.id.clone();
+                    self.open_album(id, window, cx);
+                }
+            }
+            Entry::Artist(index) => {
+                if let Some(artist) = ranked.artists.get(index) {
+                    let id = artist.item.id.clone();
+                    self.open_artist(id, window, cx);
+                }
+            }
         }
     }
 
