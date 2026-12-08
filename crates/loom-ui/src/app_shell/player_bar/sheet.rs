@@ -98,10 +98,7 @@ impl PlayerBar {
     }
 
     pub(super) fn render_sheet(&self, cx: &mut Context<Self>) -> AnyElement {
-        let backdrop = self
-            .backdrop(cx)
-            .map(|(cover, colors)| Self::render_backdrop(&cover, &colors, cx));
-        let over_backdrop = backdrop.is_some();
+        let over_backdrop = self.backdrop(cx).is_some();
         let sheet = div()
             .id(SHEET_ID)
             .test_support()
@@ -109,9 +106,8 @@ impl PlayerBar {
             .relative()
             .size_full()
             .flex()
-            .bg(palette(cx).sheet_surface)
-            .children(backdrop)
-            .child(self.render_playing_column(cx))
+            .when(!over_backdrop, |sheet| sheet.bg(palette(cx).sheet_surface))
+            .child(self.render_playing_column(over_backdrop, cx))
             .child(self.render_side_panel(over_backdrop, cx));
         let closing = self.sheet == Sheet::Closing;
         sheet
@@ -126,7 +122,11 @@ impl PlayerBar {
             .into_any_element()
     }
 
-    fn render_playing_column(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_playing_column(
+        &self,
+        over_backdrop: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let column = div()
             .id("now-playing-column")
             .relative()
@@ -142,7 +142,7 @@ impl PlayerBar {
             .cover_art
             .as_ref()
             .and_then(|id| self.covers.update(cx, |covers, cx| covers.cover(id, cx)));
-        let format_badge = self.render_format_badge(&track, cx);
+        let format_badge = self.render_format_badge(&track, over_backdrop, cx);
         let subtitle = [track.artists.display.as_deref(), track.album.as_deref()]
             .into_iter()
             .flatten()

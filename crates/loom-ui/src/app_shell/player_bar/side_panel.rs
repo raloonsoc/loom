@@ -1,11 +1,11 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     StatefulInteractiveElement, Styled, TestSupportExt, div, px,
 };
 
 use super::PlayerBar;
-use crate::theme::palette;
+use crate::theme::{Veil, palette, veil};
 
 pub(in crate::app_shell) const UP_NEXT_TAB_ID: &str = "sheet-tab-up-next";
 pub(in crate::app_shell) const LYRICS_TAB_ID: &str = "sheet-tab-lyrics";
@@ -66,7 +66,7 @@ impl PlayerBar {
             .border_l_1()
             .border_color(palette(cx).border)
             .bg(background)
-            .child(self.render_tabs(cx));
+            .child(self.render_tabs(over_backdrop, cx));
         match self.panel {
             PanelTab::UpNext => self.render_up_next(panel, cx),
             PanelTab::Lyrics => self.render_lyrics(panel, cx),
@@ -79,19 +79,32 @@ impl PlayerBar {
         cx.notify();
     }
 
-    fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let tabs = PanelTab::ALL.map(|tab| self.render_tab(tab, cx));
+    fn render_tabs(&self, over_backdrop: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let (strip, selected) = if over_backdrop {
+            (
+                veil(palette(cx), Veil::Faint),
+                veil(palette(cx), Veil::Strong),
+            )
+        } else {
+            (palette(cx).selected_background, palette(cx).raised_surface)
+        };
+        let tabs = PanelTab::ALL.map(|tab| self.render_tab(tab, selected, cx));
         div().flex().child(
             div()
                 .p(px(TAB_STRIP_PADDING))
                 .rounded(px(TAB_RADIUS))
                 .flex()
-                .bg(palette(cx).selected_background)
+                .bg(strip)
                 .children(tabs),
         )
     }
 
-    fn render_tab(&self, tab: PanelTab, cx: &mut Context<Self>) -> AnyElement {
+    fn render_tab(
+        &self,
+        tab: PanelTab,
+        selected_surface: Rgba,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let selected = self.panel == tab;
         div()
             .id(tab.id())
@@ -103,7 +116,7 @@ impl PlayerBar {
             .font_weight(FontWeight::MEDIUM)
             .map(|label| {
                 if selected {
-                    label.bg(palette(cx).raised_surface)
+                    label.bg(selected_surface)
                 } else {
                     label
                         .cursor_pointer()

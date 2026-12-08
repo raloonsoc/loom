@@ -89,6 +89,7 @@ pub(super) struct Browser {
     _favorites_events: [Subscription; 2],
     _playlist_events: [Subscription; 2],
     _player_events: [Option<Subscription>; 6],
+    _backdrop_colors: Subscription,
     _auto_refresh: Task<()>,
 }
 
@@ -229,6 +230,7 @@ impl LibraryContent {
         );
 
         Self::Ready(Box::new(Browser {
+            _backdrop_colors: AppShell::observe_backdrop_colors(&covers, cx),
             library,
             covers,
             player_bar,
@@ -620,6 +622,7 @@ impl AppShell {
         server: &Server,
         page: Page,
         content: &LibraryContent,
+        immersive: bool,
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let (key, main) = match page {
@@ -639,7 +642,7 @@ impl AppShell {
         div()
             .size_full()
             .flex()
-            .child(Self::render_sidebar(page, content, cx))
+            .child(Self::render_sidebar(page, content, immersive, cx))
             .child(
                 div()
                     .relative()
@@ -648,7 +651,7 @@ impl AppShell {
                     .overflow_hidden()
                     .border_t_1()
                     .border_color(palette(cx).border)
-                    .child(main)
+                    .when(sheet != Sheet::Open, |area| area.child(main))
                     .when_some(player_bar, |main, player_bar| {
                         main.child(Self::place_player(player_bar, sheet))
                     }),

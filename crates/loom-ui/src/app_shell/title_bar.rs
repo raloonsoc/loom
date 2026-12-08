@@ -6,8 +6,8 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, SharedString, StatefulInteractiveElement, Styled, TestSupportExt,
-    TitlebarOptions, Window, WindowOptions, div, point, px, svg,
+    MouseButton, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled,
+    TestSupportExt, TitlebarOptions, Window, WindowOptions, div, point, px, svg,
 };
 
 use super::album_detail::FILTER_ID;
@@ -17,7 +17,7 @@ use super::settings::SettingsSection;
 use super::sidebar::{LibraryView, SIDEBAR_WIDTH};
 use super::{AppShell, Page, Screen};
 use crate::assets::{IconName, LOGO_PATH};
-use crate::theme::palette;
+use crate::theme::{over_backdrop, palette};
 use crate::window_material::window_background;
 use loom_domain::Settings;
 use window_frame::{LEADING_INSET, drag_region, window_controls};
@@ -140,7 +140,19 @@ impl AppShell {
         }
     }
 
-    pub(super) fn render_title_bar(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
+    pub(super) fn render_title_bar(
+        &self,
+        window: &Window,
+        immersive: bool,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let chrome = |color| {
+            if immersive {
+                over_backdrop(color)
+            } else {
+                color
+            }
+        };
         let bar = div()
             .id(TITLE_BAR_ID)
             .test_support()
@@ -151,8 +163,11 @@ impl AppShell {
             .items_center();
         match self.breadcrumb(cx) {
             Some(breadcrumb) => bar
-                .bg(palette(cx).surface)
-                .child(Self::render_brand(cx))
+                .bg(chrome(palette(cx).surface))
+                .child(Self::render_brand(
+                    chrome(palette(cx).sidebar_background),
+                    cx,
+                ))
                 .child(Self::render_breadcrumb(breadcrumb, cx))
                 .child(Self::render_drag_space())
                 .when_some(self.album_filter(cx), |bar, filter| {
@@ -239,13 +254,13 @@ impl AppShell {
         drag_region(div().flex_1().h_full())
     }
 
-    fn render_brand(cx: &App) -> impl IntoElement {
+    fn render_brand(background: Rgba, cx: &App) -> impl IntoElement {
         div()
             .w(px(SIDEBAR_WIDTH))
             .h_full()
             .flex_none()
             .flex()
-            .bg(palette(cx).sidebar_background)
+            .bg(background)
             .border_r_1()
             .border_color(palette(cx).border)
             .child(
