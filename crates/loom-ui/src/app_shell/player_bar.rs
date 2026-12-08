@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 mod backdrop;
 mod bookmarks;
@@ -19,8 +19,12 @@ mod side_panel;
 mod up_next;
 mod view;
 
+#[cfg(test)]
+pub(super) use backdrop::BACKDROP_ID;
 pub(super) use output_picker::OutputChosen;
 pub(super) use sheet::NOW_PLAYING_LABEL;
+#[cfg(test)]
+pub(super) use sheet::{COLLAPSE_ID, SHEET_ID, SHEET_SLIDE, TRACK_REVEAL, TRACK_REVEAL_ID};
 pub(super) use shortcuts::PlayerShortcut;
 #[cfg(test)]
 pub(super) use view::ARTIST_LINK_ID;
@@ -36,6 +40,7 @@ use loom_domain::{
 };
 
 use super::cover_cache::CoverCache;
+use super::immersive::Immersion;
 use super::media_bridge::MediaUpdate;
 use super::scrobble_sync::ScrobbleSync;
 use crate::lyrics_index::LyricsIndex;
@@ -140,7 +145,9 @@ pub(super) struct PlayerBar {
     played: Vec<TrackId>,
     upcoming: Vec<TrackId>,
     pub(super) sheet: Sheet,
-    sheet_generation: usize,
+    sheet_since: Instant,
+    sheet_from: f32,
+    pub(super) immersion: Immersion,
     sheet_closing: Option<Task<()>>,
     seeking: bool,
     shuffle: ShuffleMode,
@@ -234,7 +241,9 @@ impl PlayerBar {
             played: Vec::new(),
             upcoming: Vec::new(),
             sheet: Sheet::Closed,
-            sheet_generation: 0,
+            sheet_since: cx.background_executor().now(),
+            sheet_from: 0.0,
+            immersion: Immersion::default(),
             sheet_closing: None,
             seeking: false,
             shuffle,

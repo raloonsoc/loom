@@ -14,9 +14,9 @@ pub(crate) enum Veil {
     Strong,
 }
 
-pub(crate) fn over_backdrop(color: Rgba) -> Rgba {
+pub(crate) fn over_backdrop(color: Rgba, level: f32) -> Rgba {
     Rgba {
-        a: color.a * CHROME_OVER_BACKDROP,
+        a: color.a * (1.0 - level * (1.0 - CHROME_OVER_BACKDROP)),
         ..color
     }
 }
@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn chrome_over_the_backdrop_lets_it_show_through() {
-        let sidebar = over_backdrop(DARK.sidebar_background);
+        let sidebar = over_backdrop(DARK.sidebar_background, 1.0);
 
         assert!(sidebar.a < DARK.sidebar_background.a);
         assert_eq!(
@@ -86,6 +86,19 @@ mod tests {
                 DARK.sidebar_background.g,
                 DARK.sidebar_background.b
             )
+        );
+    }
+
+    #[test]
+    fn chrome_fades_with_the_backdrop_level() {
+        let resting = over_backdrop(DARK.sidebar_background, 0.0);
+        let halfway = over_backdrop(DARK.sidebar_background, 0.5);
+        let immersed = over_backdrop(DARK.sidebar_background, 1.0);
+
+        assert_eq!(resting, DARK.sidebar_background);
+        assert!(
+            immersed.a < halfway.a && halfway.a < resting.a,
+            "{halfway:?}"
         );
     }
 

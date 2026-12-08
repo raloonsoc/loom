@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, AnyView, App, AppContext, Context, Div, ElementId, Entity, FontWeight, IntoElement,
-    ParentElement, SharedString, Styled, Subscription, Task, Window, div, px,
+    AnyElement, AnyView, App, AppContext, Context, Div, ElementId, Entity, FontWeight,
+    InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Subscription, Task,
+    TestSupportExt, Window, div, px,
 };
 use loom_domain::{MediaControlRequest, Server, Settings};
 
@@ -21,6 +22,7 @@ use super::cover_cache::CoverCache;
 use super::custom_covers::{CoverRejected, CustomCovers};
 use super::favorites::FavoritesView;
 use super::home::{HomePage, HomeServices, SeeAll};
+use super::immersive::Immersion;
 use super::instant_mix::{InstantMix, MixUnavailable};
 use super::library_extras::LibraryExtras;
 use super::media_bridge::MediaBridge;
@@ -49,6 +51,7 @@ const CONNECTING_LABEL: &str = "Connecting to";
 const EMPTY_PAGE: &str = "page-empty";
 const CONNECTING_PAGE: &str = "page-connecting";
 const FAILED_PAGE: &str = "page-failed";
+pub(super) const PAGE_LAYER_ID: &str = "page-layer";
 
 const PAGE_PADDING: f32 = 40.0;
 const SECTION_GAP: f32 = 8.0;
@@ -622,7 +625,7 @@ impl AppShell {
         server: &Server,
         page: Page,
         content: &LibraryContent,
-        immersive: bool,
+        immersion: Immersion,
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let (key, main) = match page {
@@ -632,7 +635,13 @@ impl AppShell {
                 self.render_settings(section, server, content, cx),
             ),
         };
-        let main = Self::render_page_transition(key, main, cx);
+        let main = div()
+            .id(PAGE_LAYER_ID)
+            .test_support()
+            .size_full()
+            .opacity(1.0 - immersion.level())
+            .when(immersion.covers_page(), Styled::invisible)
+            .child(Self::render_page_transition(key, main, cx));
 
         let (player_bar, sheet) = match content {
             LibraryContent::Ready(browser) => (browser.player_bar.clone(), browser.sheet(cx)),
@@ -642,7 +651,7 @@ impl AppShell {
         div()
             .size_full()
             .flex()
-            .child(Self::render_sidebar(page, content, immersive, cx))
+            .child(Self::render_sidebar(page, content, immersion, cx))
             .child(
                 div()
                     .relative()
@@ -651,7 +660,7 @@ impl AppShell {
                     .overflow_hidden()
                     .border_t_1()
                     .border_color(palette(cx).border)
-                    .when(sheet != Sheet::Open, |area| area.child(main))
+                    .child(main)
                     .when_some(player_bar, |main, player_bar| {
                         main.child(Self::place_player(player_bar, sheet))
                     }),

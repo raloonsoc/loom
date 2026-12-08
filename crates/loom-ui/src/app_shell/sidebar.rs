@@ -6,13 +6,14 @@ use gpui_kit::{
 use gpui_kit::TestSupportExt;
 use gpui_kit::prelude::FluentBuilder;
 
+use super::immersive::Immersion;
 use super::library::LibraryContent;
 use super::playlist_shelf::PlaylistShelf;
 use super::settings::SettingsSection;
 use super::{AppShell, Page, Screen};
 use crate::assets::IconName;
 use crate::keymap::{FOCUS_SEARCH_KEYS, shortcut_label};
-use crate::theme::{over_backdrop, palette};
+use crate::theme::palette;
 
 const LIBRARY_SECTION: &str = "Library";
 const SETTINGS_LABEL: &str = "Settings";
@@ -218,14 +219,10 @@ impl AppShell {
     pub(super) fn render_sidebar(
         page: Page,
         content: &LibraryContent,
-        immersive: bool,
+        immersion: Immersion,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        let background = if immersive {
-            over_backdrop(palette(cx).sidebar_background)
-        } else {
-            palette(cx).sidebar_background
-        };
+        let background = immersion.chrome(palette(cx).sidebar_background);
         div()
             .id(SIDEBAR_ID)
             .test_support()

@@ -6,6 +6,7 @@ use gpui_kit::{
 use loom_domain::{AudioCodec, DecodedFormat, StreamQuality, Track, TrackFormat};
 
 use super::PlayerBar;
+use crate::app_shell::immersive::Immersion;
 use crate::theme::{Veil, palette, veil};
 
 pub(super) const FORMAT_BADGE_ID: &str = "now-playing-format";
@@ -29,7 +30,7 @@ impl PlayerBar {
     pub(super) fn render_format_badge(
         &self,
         track: &Track,
-        over_backdrop: bool,
+        immersion: Immersion,
         cx: &App,
     ) -> Option<impl IntoElement + use<>> {
         let played = self
@@ -39,7 +40,7 @@ impl PlayerBar {
         let quality = played.map_or(self.stream_quality, |played| played.quality);
         let badge = format_badge(&track.format, played.map(|played| played.format), quality)?;
         let theme = palette(cx);
-        let surface = if over_backdrop {
+        let surface = if immersion.backdrop {
             veil(theme, Veil::Faint)
         } else {
             theme.icon_surface

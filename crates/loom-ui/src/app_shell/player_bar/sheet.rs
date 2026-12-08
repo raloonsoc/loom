@@ -13,6 +13,8 @@ use loom_domain::TrackId;
 use super::view::{ControlSizes, render_round_button};
 use super::{PlayerBar, Sheet, SheetChanged};
 
+use crate::app_shell::immersive::Immersion;
+
 use crate::app_shell::album_detail::format_duration;
 use crate::app_shell::line_slider::render_line;
 use crate::assets::IconName;
@@ -22,7 +24,6 @@ pub(in crate::app_shell) const SHEET_ID: &str = "now-playing-sheet";
 pub(in crate::app_shell) const COLLAPSE_ID: &str = "now-playing-collapse";
 pub(in crate::app_shell) const NOW_PLAYING_LABEL: &str = "Now playing";
 pub(in crate::app_shell) const SHEET_SLIDE: Duration = Duration::from_millis(320);
-const SHEET_ANIMATION_ID: &str = "now-playing-slide";
 pub(in crate::app_shell) const TRACK_REVEAL_ID: &str = "now-playing-track";
 pub(in crate::app_shell) const TRACK_REVEAL: Duration = Duration::from_millis(420);
 pub(in crate::app_shell) const TRACK_REVEAL_RISE: f32 = 12.0;
@@ -89,7 +90,8 @@ impl PlayerBar {
             return;
         }
         self.sheet = sheet;
-        self.sheet_generation += 1;
+        self.sheet_from = self.immersion.shown;
+        self.sheet_since = cx.background_executor().now();
         if sheet != Sheet::Open {
             self.close_output_menu(cx);
         }
@@ -97,34 +99,55 @@ impl PlayerBar {
         cx.notify();
     }
 
+    pub(in crate::app_shell) fn update_immersion(&mut self, cx: &mut Context<Self>) -> Immersion {
+        let progress = if cx.reduce_motion() {
+            1.0
+        } else {
+            let elapsed = cx
+                .background_executor()
+                .now()
+                .saturating_duration_since(self.sheet_since);
+            (elapsed.as_secs_f32() / SHEET_SLIDE.as_secs_f32()).min(1.0)
+        };
+        let eased = ease_out_quint()(progress);
+        let shown = match self.sheet {
+            Sheet::Closed => 0.0,
+            Sheet::Open => self.sheet_from + (1.0 - self.sheet_from) * eased,
+            Sheet::Closing => self.sheet_from * (1.0 - eased),
+        };
+        self.immersion = Immersion {
+            shown,
+            backdrop: self.backdrop(cx).is_some(),
+            moving: self.sheet != Sheet::Closed && progress < 1.0,
+        };
+        self.immersion
+    }
+
     pub(super) fn render_sheet(&self, cx: &mut Context<Self>) -> AnyElement {
-        let over_backdrop = self.backdrop(cx).is_some();
-        let sheet = div()
+        let immersion = self.immersion;
+        div()
             .id(SHEET_ID)
             .test_support()
             .block_mouse_except_scroll()
             .relative()
+            .top(relative(1.0 - immersion.shown))
             .size_full()
             .flex()
-            .when(!over_backdrop, |sheet| sheet.bg(palette(cx).sheet_surface))
-            .child(self.render_playing_column(over_backdrop, cx))
-            .child(self.render_side_panel(over_backdrop, cx));
-        let closing = self.sheet == Sheet::Closing;
-        sheet
-            .with_animation(
-                (SHEET_ANIMATION_ID, self.sheet_generation),
-                Animation::new(SHEET_SLIDE).with_easing(ease_out_quint()),
-                move |sheet, progress| {
-                    let shown = if closing { 1.0 - progress } else { progress };
-                    sheet.top(relative(1.0 - shown))
-                },
-            )
+            .map(|sheet| {
+                if immersion.backdrop {
+                    sheet.opacity(immersion.shown)
+                } else {
+                    sheet.bg(palette(cx).sheet_surface)
+                }
+            })
+            .child(self.render_playing_column(immersion, cx))
+            .child(self.render_side_panel(immersion, cx))
             .into_any_element()
     }
 
     fn render_playing_column(
         &self,
-        over_backdrop: bool,
+        immersion: Immersion,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let column = div()
@@ -142,7 +165,7 @@ impl PlayerBar {
             .cover_art
             .as_ref()
             .and_then(|id| self.covers.update(cx, |covers, cx| covers.cover(id, cx)));
-        let format_badge = self.render_format_badge(&track, over_backdrop, cx);
+        let format_badge = self.render_format_badge(&track, immersion, cx);
         let subtitle = [track.artists.display.as_deref(), track.album.as_deref()]
             .into_iter()
             .flatten()

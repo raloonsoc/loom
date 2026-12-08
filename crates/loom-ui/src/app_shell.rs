@@ -204,8 +204,11 @@ impl AppShell {
 
 impl Render for AppShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let backdrop = self.window_backdrop(cx);
-        let immersive = backdrop.is_some();
+        let immersion = self.immersion(cx);
+        if immersion.moving {
+            window.request_animation_frame();
+        }
+        let backdrop = self.window_backdrop(immersion, cx);
         let content: AnyElement = match &self.screen {
             Screen::Connect(form) => Self::render_connect(form, cx).into_any_element(),
             Screen::Library {
@@ -213,7 +216,7 @@ impl Render for AppShell {
                 page,
                 content,
             } => self
-                .render_library(server, *page, content, immersive, cx)
+                .render_library(server, *page, content, immersion, cx)
                 .into_any_element(),
         };
 
@@ -251,7 +254,7 @@ impl Render for AppShell {
         .flex()
         .flex_col()
         .children(backdrop)
-        .child(self.render_title_bar(window, immersive, cx))
+        .child(self.render_title_bar(window, immersion, cx))
         .child(div().flex_1().min_h_0().child(content))
         .children(self.action_menu())
         .children(self.command_palette())

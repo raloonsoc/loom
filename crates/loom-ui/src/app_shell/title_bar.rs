@@ -11,13 +11,14 @@ use gpui_kit::{
 };
 
 use super::album_detail::FILTER_ID;
+use super::immersive::Immersion;
 use super::library::LibraryContent;
 use super::player_bar::{NOW_PLAYING_LABEL, Sheet};
 use super::settings::SettingsSection;
 use super::sidebar::{LibraryView, SIDEBAR_WIDTH};
 use super::{AppShell, Page, Screen};
 use crate::assets::{IconName, LOGO_PATH};
-use crate::theme::{over_backdrop, palette};
+use crate::theme::palette;
 use crate::window_material::window_background;
 use loom_domain::Settings;
 use window_frame::{LEADING_INSET, drag_region, window_controls};
@@ -143,16 +144,9 @@ impl AppShell {
     pub(super) fn render_title_bar(
         &self,
         window: &Window,
-        immersive: bool,
+        immersion: Immersion,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        let chrome = |color| {
-            if immersive {
-                over_backdrop(color)
-            } else {
-                color
-            }
-        };
         let bar = div()
             .id(TITLE_BAR_ID)
             .test_support()
@@ -163,21 +157,29 @@ impl AppShell {
             .items_center();
         match self.breadcrumb(cx) {
             Some(breadcrumb) => bar
-                .bg(chrome(palette(cx).surface))
                 .child(Self::render_brand(
-                    chrome(palette(cx).sidebar_background),
+                    immersion.chrome(palette(cx).sidebar_background),
                     cx,
                 ))
-                .child(Self::render_breadcrumb(breadcrumb, cx))
-                .child(Self::render_drag_space())
-                .when_some(self.album_filter(cx), |bar, filter| {
-                    bar.child(Self::render_album_filter(&filter, cx))
-                })
-                .children(self.render_layout_toggle(cx))
-                .when(self.library_ready(), |bar| {
-                    bar.child(Self::render_refresh_button(cx))
-                })
-                .child(Self::render_window_controls(window)),
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .bg(immersion.chrome(palette(cx).surface))
+                        .child(Self::render_breadcrumb(breadcrumb, cx))
+                        .child(Self::render_drag_space())
+                        .when_some(self.album_filter(cx), |bar, filter| {
+                            bar.child(Self::render_album_filter(&filter, cx))
+                        })
+                        .children(self.render_layout_toggle(cx))
+                        .when(self.library_ready(), |bar| {
+                            bar.child(Self::render_refresh_button(cx))
+                        })
+                        .child(Self::render_window_controls(window)),
+                ),
             None => bar
                 .bg(palette(cx).page_background)
                 .child(Self::render_drag_space())
