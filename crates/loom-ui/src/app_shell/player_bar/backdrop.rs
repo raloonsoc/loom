@@ -255,8 +255,6 @@ impl PlayerBar {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
-    use std::rc::Rc;
     use std::sync::Arc;
 
     use gpui_kit as gpui;
@@ -272,14 +270,12 @@ mod tests {
     use crate::app_shell::player_bar::{EXPAND_ID, SHEET_SLIDE};
     use crate::app_shell::sidebar::{LibraryView, SIDEBAR_ID};
     use crate::app_shell::test_support::{
-        FakeConnector, FakeLibrary, OpenedAlbum, bounds_of, click,
+        FakeConnector, FakeLibrary, OpenedAlbum, Redraws, bounds_of, click,
     };
 
     const SECOND_TRACK: &str = "album-0-track-1";
     const SETTLE_FRAMES: usize = 4;
     const FIRST_FIELD: usize = 0;
-    const FRAME: Duration = Duration::from_micros(16_667);
-    const FRAMES_IN_A_SECOND: usize = 60;
     const MOST_DRIFT_REDRAWS: usize = 16;
 
     fn redraws_in_a_second(
@@ -287,29 +283,10 @@ mod tests {
         opened: &OpenedAlbum,
         bar: &Entity<PlayerBar>,
     ) -> usize {
-        let notified = Rc::new(Cell::new(false));
-        let watches = cx.update(|cx| {
-            let shell = Rc::clone(&notified);
-            let player = Rc::clone(&notified);
-            [
-                cx.observe(&opened.shell, move |_, _| shell.set(true)),
-                cx.observe(bar, move |_, _| player.set(true)),
-            ]
-        });
-        let redraws = (0..FRAMES_IN_A_SECOND)
-            .filter(|_| {
-                notified.set(false);
-                cx.executor().advance_clock(FRAME);
-                cx.run_until_parked();
-                let frame = cx.update_window(opened.window, |_, window, cx| {
-                    window.simulate_next_frame(cx);
-                    window.render_frame(cx);
-                });
-                frame.is_ok() && notified.get()
-            })
-            .count();
-        drop(watches);
-        redraws
+        Redraws::default()
+            .watch(&opened.shell, cx)
+            .watch(bar, cx)
+            .in_a_second(cx, opened.window)
     }
 
     fn settle(cx: &mut TestAppContext, window: AnyWindowHandle) {

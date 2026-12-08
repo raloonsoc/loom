@@ -15,6 +15,7 @@ const BAR_MAX: f32 = 11.0;
 const RESTING_HEIGHTS: [f32; 3] = [6.0, 10.0, 7.0];
 const PHASES: [f32; 3] = [0.0, 0.3, 0.55];
 const BAR_PERIOD: Duration = Duration::from_millis(900);
+const BAR_FPS: f32 = 24.0;
 const BAR_ANIMATION_ID: &str = "playing-bar";
 const HALF: f32 = 0.5;
 
@@ -31,7 +32,9 @@ pub(super) fn render_playing_mark(state: PlaybackState, cx: &App) -> AnyElement 
         }
         bar.with_animation(
             (BAR_ANIMATION_ID, index),
-            Animation::new(BAR_PERIOD).repeat(),
+            Animation::new(BAR_PERIOD)
+                .repeat_synced()
+                .with_max_fps(BAR_FPS),
             move |bar, progress| bar.h(px(bar_height(index, progress))),
         )
         .into_any_element()
@@ -101,5 +104,37 @@ mod tests {
         ] {
             assert!(!animates(still), "{still:?}");
         }
+    }
+
+    use std::sync::Arc;
+
+    use gpui_kit as gpui;
+    use gpui_kit::TestAppContext;
+
+    use crate::app_shell::player_bar::tests::start_first_track_from;
+    use crate::app_shell::test_support::{FakeConnector, Redraws};
+
+    const MOST_REDRAWS: usize = 24;
+
+    #[gpui::test]
+    fn a_playing_track_redraws_its_album_page_sparingly(cx: &mut TestAppContext) {
+        let playing = start_first_track_from(cx, Arc::new(FakeConnector::default()));
+        assert!(playing.is_some(), "a track plays");
+        let Some((opened, bar)) = playing else { return };
+        let page = opened.album_page(cx);
+        assert!(page.is_some(), "the album page shows");
+        let Some(page) = page else { return };
+        let redraws = Redraws::default()
+            .watch(&opened.shell, cx)
+            .watch(&bar, cx)
+            .watch(&page, cx);
+        redraws.in_a_second(cx, opened.window);
+
+        let measured = redraws.in_a_second(cx, opened.window);
+
+        assert!(
+            measured > 0 && measured <= MOST_REDRAWS,
+            "{measured} redraws per second"
+        );
     }
 }

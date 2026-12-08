@@ -292,6 +292,7 @@ mod tests {
 
     #[gpui::test]
     fn playing_saves_the_position_periodically(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_reduce_motion(true));
         let started = start_first_track(cx);
         assert!(started.is_some());
         let Some((opened, _bar)) = started else {

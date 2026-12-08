@@ -212,6 +212,7 @@ mod tests {
 
     #[gpui::test]
     fn plays_heard_offline_are_sent_in_order_once_the_server_is_back(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_reduce_motion(true));
         let connector = Arc::new(FakeConnector::default());
         connector.library.set_offline(true);
         let started = start_first_track_from(cx, Arc::clone(&connector));
