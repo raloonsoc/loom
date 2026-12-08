@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Loom
+GenericName=Music Player
+Comment=Listen to your Subsonic and OpenSubsonic music library
+Exec=loom
+Icon=loom
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;subsonic;opensubsonic;navidrome;

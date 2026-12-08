@@ -1,0 +1,135 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - packaging/**
+      - assets/brand/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: version
+        run: |
+          version="$(sed -nE '/^\[workspace\.package\]/,/^\[/ s/^version = "(.*)"/\1/p' Cargo.toml)"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" != "v${version}" ]]; then
+            echo "error: tag ${GITHUB_REF_NAME} does not match workspace version ${version}" >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+  macos:
+    needs: version
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: |
+          cargo build --release --locked -p loom-app --target aarch64-apple-darwin
+          cargo build --release --locked -p loom-app --target x86_64-apple-darwin
+      - run: |
+          app="dist/Loom.app/Contents"
+          mkdir -p "${app}/MacOS" "${app}/Resources"
+          lipo -create -output "${app}/MacOS/loom" \
+            target/aarch64-apple-darwin/release/loom \
+            target/x86_64-apple-darwin/release/loom
+          cp packaging/macos/Info.plist "${app}/Info.plist"
+          plutil -replace CFBundleShortVersionString -string "${VERSION}" "${app}/Info.plist"
+          plutil -replace CFBundleVersion -string "${VERSION}" "${app}/Info.plist"
+          cp assets/brand/loom.icns "${app}/Resources/loom.icns"
+          codesign --force --deep --sign - dist/Loom.app
+          codesign --verify --deep --strict dist/Loom.app
+          tar -czf Loom-macos-universal.tar.gz -C dist Loom.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Loom-macos-universal
+          path: Loom-macos-universal.tar.gz
+          if-no-files-found: error
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release --locked -p loom-app
+      - shell: pwsh
+        run: Compress-Archive -Path target/release/loom.exe -DestinationPath Loom-windows-x86_64.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Loom-windows-x86_64
+          path: Loom-windows-x86_64.zip
+          if-no-files-found: error
+
+  linux:
+    needs: version
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libfontconfig-dev libfreetype-dev libwayland-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev libasound2-dev
+      - run: cargo build --release --locked -p loom-app
+      - run: |
+          mkdir -p dist/loom
+          cp target/release/loom packaging/linux/loom.desktop dist/loom/
+          cp assets/brand/loom.png dist/loom/loom.png
+          tar -czf Loom-linux-x86_64.tar.gz -C dist loom
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Loom-linux-x86_64
+          path: Loom-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "${GITHUB_REF_NAME}" dist/* --title "Loom ${GITHUB_REF_NAME}" --generate-notes --verify-tag
