@@ -40,8 +40,24 @@ pub(crate) fn backdrop_tone(color: Rgba, palette: &Palette) -> Rgba {
     };
     (0..=FADE_STEPS)
         .map(|step| mix(color, surface, f32::from(step) * FADE_STEP))
-        .find(|&tone| contrast(palette.muted_text, tone) >= READABLE)
+        .find(|&tone| readable(tone, palette))
         .unwrap_or(surface)
+}
+
+fn composite(layer: Rgba, background: Rgba) -> Rgba {
+    mix(background, Rgba { a: 1.0, ..layer }, layer.a)
+}
+
+fn readable(tone: Rgba, palette: &Palette) -> bool {
+    let faint = composite(veil(palette, Veil::Faint), tone);
+    let strong = composite(veil(palette, Veil::Strong), tone);
+    [
+        (palette.muted_text, tone),
+        (palette.muted_text, faint),
+        (palette.text, strong),
+    ]
+    .into_iter()
+    .all(|(text, background)| contrast(text, background) >= READABLE)
 }
 
 #[cfg(test)]
@@ -100,6 +116,25 @@ mod tests {
             immersed.a < halfway.a && halfway.a < resting.a,
             "{halfway:?}"
         );
+    }
+
+    #[test]
+    fn text_on_the_veils_stays_readable_over_any_cover_colour() {
+        for palette in [DARK, LIGHT] {
+            for color in samples() {
+                let tone = backdrop_tone(color, &palette);
+                let panel = composite(over_backdrop(palette.sheet_panel, 1.0), tone);
+
+                for background in [tone, panel] {
+                    let faint = composite(veil(&palette, Veil::Faint), background);
+                    let strong = composite(veil(&palette, Veil::Strong), background);
+                    let muted = contrast(palette.muted_text, faint);
+
+                    assert!(muted >= READABLE, "{color:?} gives {muted}");
+                    assert!(contrast(palette.text, strong) >= READABLE, "{color:?}");
+                }
+            }
+        }
     }
 
     #[test]

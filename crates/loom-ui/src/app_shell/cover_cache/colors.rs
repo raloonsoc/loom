@@ -3,10 +3,12 @@ use std::collections::HashMap;
 
 use gpui_kit::Rgba;
 
+use super::CoverColors;
+
 const BYTES_PER_PIXEL: usize = 4;
 const VISIBLE_ALPHA: u8 = 128;
 const BUCKET_SHIFT: u8 = 4;
-const MOST_COLORS: usize = 4;
+pub(in crate::app_shell) const MOST_COLORS: usize = 3;
 const DISTINCT_DISTANCE: f32 = 0.2;
 const CHANNEL_MAX: f32 = 255.0;
 const OPAQUE: f32 = 1.0;
@@ -55,7 +57,7 @@ fn distance(first: Rgba, second: Rgba) -> f32 {
         .sqrt()
 }
 
-pub(in crate::app_shell) fn dominant_colors(bgra: &[u8]) -> Vec<Rgba> {
+pub(super) fn dominant_colors(bgra: &[u8]) -> Option<CoverColors> {
     let mut buckets: HashMap<[u8; 3], Bucket> = HashMap::new();
     for &[blue, green, red, alpha] in bgra.as_chunks::<BYTES_PER_PIXEL>().0 {
         if alpha < VISIBLE_ALPHA {
@@ -67,10 +69,9 @@ pub(in crate::app_shell) fn dominant_colors(bgra: &[u8]) -> Vec<Rgba> {
 
     let mut ranked: Vec<Bucket> = buckets.into_values().collect();
     ranked.sort_by_key(|bucket| Reverse(bucket.pixels));
-    ranked
-        .iter()
-        .map(Bucket::average)
-        .fold(Vec::with_capacity(MOST_COLORS), |mut picked, color| {
+    let picked = ranked.iter().map(Bucket::average).fold(
+        Vec::with_capacity(MOST_COLORS),
+        |mut picked, color| {
             let distinct = picked
                 .iter()
                 .all(|&chosen| distance(chosen, color) >= DISTINCT_DISTANCE);
@@ -78,7 +79,9 @@ pub(in crate::app_shell) fn dominant_colors(bgra: &[u8]) -> Vec<Rgba> {
                 picked.push(color);
             }
             picked
-        })
+        },
+    );
+    CoverColors::new(picked)
 }
 
 #[cfg(test)]
@@ -89,6 +92,7 @@ mod tests {
     const BLUE: [u8; 4] = [0xe0, 0x30, 0x20, 0xff];
     const GREEN: [u8; 4] = [0x30, 0xd0, 0x30, 0xff];
     const CLEAR: [u8; 4] = [0, 0, 0, 0];
+    const WHITE: [u8; 4] = [0xff, 0xff, 0xff, 0xff];
 
     fn image(parts: &[([u8; 4], usize)]) -> Vec<u8> {
         parts
@@ -111,20 +115,26 @@ mod tests {
         let colors = dominant_colors(&image(&[(RED, 80), (BLUE, 20)]));
 
         assert!(
-            colors.first().is_some_and(|&color| is_red(color)),
+            colors
+                .as_ref()
+                .is_some_and(|colors| is_red(colors.primary())),
             "{colors:?}"
         );
-        assert!(colors.iter().any(|&color| is_blue(color)), "{colors:?}");
+        assert!(
+            colors.iter().flat_map(CoverColors::iter).any(is_blue),
+            "{colors:?}"
+        );
     }
 
     #[test]
     fn transparent_pixels_do_not_count() {
         let colors = dominant_colors(&image(&[(CLEAR, 60), (GREEN, 40)]));
 
-        assert_eq!(colors.len(), 1);
+        assert_eq!(colors.iter().flat_map(CoverColors::iter).count(), 1);
         assert!(
             colors
                 .iter()
+                .flat_map(CoverColors::iter)
                 .all(|color| color.g > color.r && color.g > color.b)
         );
     }
@@ -135,6 +145,21 @@ mod tests {
 
         let colors = dominant_colors(&image(&[(RED, 50), (shade, 50)]));
 
-        assert_eq!(colors.len(), 1);
+        assert_eq!(colors.iter().flat_map(CoverColors::iter).count(), 1);
+    }
+
+    #[test]
+    fn a_cover_with_no_visible_pixels_has_no_colours() {
+        assert_eq!(dominant_colors(&image(&[(CLEAR, 100)])), None);
+    }
+
+    #[test]
+    fn a_cover_with_more_hues_than_backdrop_fields_keeps_one_per_field() {
+        let colors = dominant_colors(&image(&[(RED, 40), (BLUE, 30), (GREEN, 20), (WHITE, 10)]));
+
+        assert_eq!(
+            colors.iter().flat_map(CoverColors::iter).count(),
+            MOST_COLORS
+        );
     }
 }

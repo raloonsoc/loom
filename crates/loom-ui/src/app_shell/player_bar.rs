@@ -567,7 +567,7 @@ pub(super) mod tests {
 
     use super::view::BAR_ID;
     use gpui_kit::test::{TestEventExt, TestWindowExt};
-    use gpui_kit::{Entity, MouseButton, Pixels, ScrollDelta, TestAppContext, point, px};
+    use gpui_kit::{Entity, MouseButton, ScrollDelta, TestAppContext, point, px};
 
     use super::*;
     use crate::app_shell::Screen;
@@ -576,6 +576,7 @@ pub(super) mod tests {
     use crate::app_shell::library::LibraryContent;
     use crate::app_shell::test_support::{
         FakeConnector, FakeLibrary, OpenedAlbum, click, open_first_album, open_first_album_from,
+        top_of,
     };
     use crate::app_shell::title_bar::BREADCRUMB_ROOT_ID;
 
@@ -817,15 +818,6 @@ pub(super) mod tests {
         .flatten()
     }
 
-    fn top_of_the_first_card(opened: &OpenedAlbum, cx: &mut TestAppContext) -> Option<Pixels> {
-        cx.update_window(opened.window, |_, window, cx| {
-            window.render_frame(cx);
-            window.try_find(card_id(0)).map(|card| card.bounds().top())
-        })
-        .ok()
-        .flatten()
-    }
-
     #[gpui::test]
     fn clicking_the_bar_does_not_open_the_album_beneath(cx: &mut TestAppContext) {
         let opened = back_on_a_grid_under_the_bar(cx);
@@ -851,7 +843,7 @@ pub(super) mod tests {
         let opened = back_on_a_grid_under_the_bar(cx);
         assert!(opened.is_some(), "the grid shows under a playing bar");
         let Some(opened) = opened else { return };
-        let before = top_of_the_first_card(&opened, cx);
+        let before = top_of(cx, opened.window, card_id(0));
 
         let scrolled = cx.update_window(opened.window, |_, window, cx| {
             let step = ScrollDelta::Pixels(point(px(0.0), px(WHEEL_STEP)));
@@ -860,7 +852,7 @@ pub(super) mod tests {
         cx.run_until_parked();
 
         assert!(scrolled.is_ok());
-        let after = top_of_the_first_card(&opened, cx);
+        let after = top_of(cx, opened.window, card_id(0));
         assert!(after < before, "{before:?} then {after:?}");
     }
 }

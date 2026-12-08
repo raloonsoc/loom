@@ -3,16 +3,16 @@ use std::time::Duration;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Animation, AnimationExt, AnyElement, BoxShadow, Context, Div, ElementId, FontWeight, Image,
-    InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, TestSupportExt, div, ease_out_quint, img,
-    point, px, relative, svg,
+    AnyElement, BoxShadow, Context, Div, ElementId, FontWeight, Image, InteractiveElement,
+    IntoElement, ObjectFit, ParentElement, SharedString, StatefulInteractiveElement, Styled,
+    StyledImage, TestSupportExt, div, ease_out_quint, img, point, px, relative, svg,
 };
 use loom_domain::TrackId;
 
 use super::view::{ControlSizes, render_round_button};
 use super::{PlayerBar, Sheet, SheetChanged};
 
+use crate::app_shell::entrance::{Rise, entrance};
 use crate::app_shell::immersive::Immersion;
 
 use crate::app_shell::album_detail::format_duration;
@@ -26,7 +26,10 @@ pub(in crate::app_shell) const NOW_PLAYING_LABEL: &str = "Now playing";
 pub(in crate::app_shell) const SHEET_SLIDE: Duration = Duration::from_millis(320);
 pub(in crate::app_shell) const TRACK_REVEAL_ID: &str = "now-playing-track";
 pub(in crate::app_shell) const TRACK_REVEAL: Duration = Duration::from_millis(420);
-pub(in crate::app_shell) const TRACK_REVEAL_RISE: f32 = 12.0;
+const TRACK_RISE: Rise = Rise {
+    duration: TRACK_REVEAL,
+    distance: 12.0,
+};
 const ARTIST_SEPARATOR: &str = " · ";
 const REMAINING_PREFIX: &str = "-";
 
@@ -231,20 +234,13 @@ impl PlayerBar {
             .relative()
             .flex()
             .flex_col();
-        if cx.reduce_motion() {
-            return content.into_any_element();
-        }
-        content
-            .with_animation(
-                ElementId::Name(format!("{TRACK_REVEAL_ID}-{track}").into()),
-                Animation::new(TRACK_REVEAL).with_easing(ease_out_quint()),
-                |content, progress| {
-                    content
-                        .top(px(TRACK_REVEAL_RISE * (1.0 - progress)))
-                        .opacity(progress)
-                },
-            )
-            .into_any_element()
+        entrance(
+            ElementId::Name(format!("{TRACK_REVEAL_ID}-{track}").into()),
+            content,
+            TRACK_RISE,
+            Styled::top,
+            cx,
+        )
     }
 
     fn render_collapse(cx: &mut Context<Self>) -> impl IntoElement {

@@ -404,7 +404,7 @@ impl ActionMenu {
 mod tests {
     use gpui_kit as gpui;
     use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{AppContext, ElementId, Entity, Pixels, TestAppContext};
+    use gpui_kit::{AppContext, ElementId, Entity, TestAppContext};
     use loom_audio::Command;
     use loom_domain::{AlbumId, PlaylistId, QueuePlacement, Track, TrackId};
 
@@ -422,7 +422,7 @@ mod tests {
     use crate::app_shell::playlist_shelf::entry_id;
     use crate::app_shell::sidebar::LibraryView;
     use crate::app_shell::test_support::{
-        FakeLibrary, OpenedAlbum, TRACKS_PER_ALBUM, click, open_first_album,
+        FakeLibrary, OpenedAlbum, TRACKS_PER_ALBUM, click, open_first_album, top_of,
     };
     use crate::app_shell::track_table::{MORE_BUTTON_ID, row_id};
 
@@ -523,17 +523,6 @@ mod tests {
         })
     }
 
-    fn menu_top(opened: &OpenedAlbum, cx: &mut TestAppContext) -> Option<Pixels> {
-        cx.update_window(opened.window, |_, window, cx| {
-            window.render_frame(cx);
-            window
-                .try_find(ACTION_MENU_ID)
-                .map(|menu| menu.bounds().top())
-        })
-        .ok()
-        .flatten()
-    }
-
     #[gpui::test]
     fn the_menu_eases_into_place_when_it_opens(cx: &mut TestAppContext) {
         let opened = open_first_album(cx);
@@ -541,9 +530,9 @@ mod tests {
         let Some(opened) = opened else { return };
 
         right_click(&opened, cx, track_id(THIRD_TRACK));
-        let entering = menu_top(&opened, cx);
+        let entering = top_of(cx, opened.window, ACTION_MENU_ID);
         cx.executor().advance_clock(ENTRANCE);
-        let settled = menu_top(&opened, cx);
+        let settled = top_of(cx, opened.window, ACTION_MENU_ID);
 
         assert!(settled.is_some());
         assert!(entering > settled, "{entering:?} starts below {settled:?}");

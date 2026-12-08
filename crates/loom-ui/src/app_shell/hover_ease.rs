@@ -101,20 +101,13 @@ mod tests {
     use gpui_kit as gpui;
 
     use gpui_kit::test::{TestEventExt, TestWindowExt};
-    use gpui_kit::{AnyWindowHandle, AppContext, Bounds, Pixels, TestAppContext, point};
+    use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, point};
 
     use super::*;
     use crate::app_shell::album_grid::card_id;
-    use crate::app_shell::test_support::{FakeConnector, open_shell, saved_server};
-
-    fn card_top(cx: &mut TestAppContext, window: AnyWindowHandle) -> Option<Pixels> {
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            window.try_find(card_id(0)).map(|card| card.bounds().top())
-        })
-        .ok()
-        .flatten()
-    }
+    use crate::app_shell::test_support::{
+        FakeConnector, bounds_of, open_shell, saved_server, top_of,
+    };
 
     fn hover(cx: &mut TestAppContext, window: AnyWindowHandle, position: usize) {
         let hovered = cx.update_window(window, |_, window, cx| {
@@ -144,19 +137,19 @@ mod tests {
         let window = open_library(cx);
         assert!(window.is_some(), "the library opens");
         let Some(window) = window else { return };
-        let resting = card_top(cx, window).unwrap_or_default();
+        let resting = top_of(cx, window, card_id(0)).unwrap_or_default();
         let lifted = resting - px(HOVER_LIFT);
 
         hover(cx, window, 0);
-        let rising = card_top(cx, window).unwrap_or_default();
+        let rising = top_of(cx, window, card_id(0)).unwrap_or_default();
         ease(cx);
-        let raised = card_top(cx, window);
+        let raised = top_of(cx, window, card_id(0));
         hover(cx, window, 1);
         ease(cx);
 
         assert!(rising > lifted, "{rising:?} eases instead of snapping");
         assert_eq!(raised, Some(lifted));
-        assert_eq!(card_top(cx, window), Some(resting));
+        assert_eq!(top_of(cx, window, card_id(0)), Some(resting));
     }
 
     #[gpui::test]
@@ -165,32 +158,26 @@ mod tests {
         let window = open_library(cx);
         assert!(window.is_some(), "the library opens");
         let Some(window) = window else { return };
-        let resting = card_top(cx, window).unwrap_or_default();
+        let resting = top_of(cx, window, card_id(0)).unwrap_or_default();
 
         hover(cx, window, 0);
 
-        assert_eq!(card_top(cx, window), Some(resting - px(HOVER_LIFT)));
+        assert_eq!(
+            top_of(cx, window, card_id(0)),
+            Some(resting - px(HOVER_LIFT))
+        );
     }
 
     const EDGE_INSET: f32 = 1.0;
     const SETTLE_ROUNDS: usize = 6;
     const EARLY_FRACTION: u32 = 10;
 
-    fn card_bounds(cx: &mut TestAppContext, window: AnyWindowHandle) -> Option<Bounds<Pixels>> {
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            window.try_find(card_id(0)).map(|card| card.bounds())
-        })
-        .ok()
-        .flatten()
-    }
-
     #[gpui::test]
     fn a_tile_hovered_at_its_bottom_edge_rises_and_stays_up(cx: &mut TestAppContext) {
         let window = open_library(cx);
         assert!(window.is_some(), "the library opens");
         let Some(window) = window else { return };
-        let card = card_bounds(cx, window);
+        let card = bounds_of(cx, window, card_id(0));
         assert!(card.is_some(), "the first tile shows");
         let Some(card) = card else { return };
         let edge = point(card.center().x, card.bottom() - px(EDGE_INSET));
@@ -199,10 +186,13 @@ mod tests {
         assert!(moved.is_ok(), "the window is open");
         for _ in 0..SETTLE_ROUNDS {
             ease(cx);
-            assert!(card_bounds(cx, window).is_some());
+            assert!(bounds_of(cx, window, card_id(0)).is_some());
         }
 
-        assert_eq!(card_top(cx, window), Some(card.top() - px(HOVER_LIFT)));
+        assert_eq!(
+            top_of(cx, window, card_id(0)),
+            Some(card.top() - px(HOVER_LIFT))
+        );
     }
 
     #[gpui::test]
@@ -210,14 +200,14 @@ mod tests {
         let window = open_library(cx);
         assert!(window.is_some(), "the library opens");
         let Some(window) = window else { return };
-        let resting = card_top(cx, window).unwrap_or_default();
+        let resting = top_of(cx, window, card_id(0)).unwrap_or_default();
 
         hover(cx, window, 0);
         cx.executor().advance_clock(HOVER_EASE / EARLY_FRACTION);
         cx.run_until_parked();
-        let midway = card_top(cx, window).unwrap_or_default();
+        let midway = top_of(cx, window, card_id(0)).unwrap_or_default();
         hover(cx, window, 1);
-        let leaving = card_top(cx, window).unwrap_or_default();
+        let leaving = top_of(cx, window, card_id(0)).unwrap_or_default();
 
         assert!(midway < resting, "{midway:?} has started to rise");
         assert!(

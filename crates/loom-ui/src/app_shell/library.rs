@@ -631,7 +631,7 @@ impl AppShell {
         let (key, main) = match page {
             Page::Library(view) => Self::render_library_view(server, view, content, cx),
             Page::Settings(section) => (
-                ElementId::Name(section.label().into()),
+                ElementId::Name(section.entry_id().into()),
                 self.render_settings(section, server, content, cx),
             ),
         };

@@ -9,7 +9,7 @@ use loom_domain::{Favorite, Playlist};
 use super::commands::ADD_TO_PLAYLIST_LABEL;
 use super::{ActionMenu, MenuCommand, MenuPage, MenuTarget, OpenMenu};
 use crate::app_shell::album_tile::{TileShape, render_cover};
-use crate::app_shell::entrance::entrance;
+use crate::app_shell::entrance::{MENU_RISE, entrance};
 use crate::app_shell::glass::glass_surface;
 use crate::assets::IconName;
 use crate::keymap::{
@@ -475,6 +475,7 @@ impl Render for ActionMenu {
                 .child(entrance(
                     MENU_ENTRANCE_ID,
                     div().child(panel),
+                    MENU_RISE,
                     Styled::pt,
                     cx,
                 )),
