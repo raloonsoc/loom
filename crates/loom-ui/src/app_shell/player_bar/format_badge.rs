@@ -6,7 +6,7 @@ use gpui_kit::{
 use loom_domain::{AudioCodec, DecodedFormat, StreamQuality, Track, TrackFormat};
 
 use super::PlayerBar;
-use crate::theme::palette;
+use crate::theme::{Veil, palette, veil};
 
 pub(super) const FORMAT_BADGE_ID: &str = "now-playing-format";
 const BADGE_TOP: f32 = 10.0;
@@ -29,6 +29,7 @@ impl PlayerBar {
     pub(super) fn render_format_badge(
         &self,
         track: &Track,
+        over_backdrop: bool,
         cx: &App,
     ) -> Option<impl IntoElement + use<>> {
         let played = self
@@ -38,6 +39,11 @@ impl PlayerBar {
         let quality = played.map_or(self.stream_quality, |played| played.quality);
         let badge = format_badge(&track.format, played.map(|played| played.format), quality)?;
         let theme = palette(cx);
+        let surface = if over_backdrop {
+            veil(theme, Veil::Faint)
+        } else {
+            theme.icon_surface
+        };
         Some(
             div().pt(px(BADGE_TOP)).flex().child(
                 div()
@@ -49,7 +55,7 @@ impl PlayerBar {
                     .items_center()
                     .gap(px(BADGE_GAP))
                     .rounded(px(BADGE_RADIUS))
-                    .bg(theme.icon_surface)
+                    .bg(surface)
                     .text_size(px(BADGE_TEXT_SIZE))
                     .child(
                         div()

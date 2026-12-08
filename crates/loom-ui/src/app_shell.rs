@@ -20,6 +20,7 @@ mod glass;
 mod header_button;
 mod home;
 mod hover_ease;
+mod immersive;
 mod instant_mix;
 mod library;
 mod library_extras;
@@ -203,6 +204,8 @@ impl AppShell {
 
 impl Render for AppShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let backdrop = self.window_backdrop(cx);
+        let immersive = backdrop.is_some();
         let content: AnyElement = match &self.screen {
             Screen::Connect(form) => Self::render_connect(form, cx).into_any_element(),
             Screen::Library {
@@ -210,7 +213,7 @@ impl Render for AppShell {
                 page,
                 content,
             } => self
-                .render_library(server, *page, content, cx)
+                .render_library(server, *page, content, immersive, cx)
                 .into_any_element(),
         };
 
@@ -241,12 +244,14 @@ impl Render for AppShell {
             shell.open_settings(SettingsSection::default(), cx);
         }))
         .font_family(UI_FONT_FAMILY)
+        .relative()
         .size_full()
         .bg(palette(cx).page_background)
         .text_color(palette(cx).text)
         .flex()
         .flex_col()
-        .child(self.render_title_bar(window, cx))
+        .children(backdrop)
+        .child(self.render_title_bar(window, immersive, cx))
         .child(div().flex_1().min_h_0().child(content))
         .children(self.action_menu())
         .children(self.command_palette())

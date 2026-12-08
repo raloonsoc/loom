@@ -4,6 +4,32 @@ use super::contrast::{contrast, mix};
 use super::palette::Palette;
 
 const READABLE: f32 = 4.5;
+const CHROME_OVER_BACKDROP: f32 = 0.3;
+const FAINT_VEIL: f32 = 0.08;
+const STRONG_VEIL: f32 = 0.16;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Veil {
+    Faint,
+    Strong,
+}
+
+pub(crate) fn over_backdrop(color: Rgba) -> Rgba {
+    Rgba {
+        a: color.a * CHROME_OVER_BACKDROP,
+        ..color
+    }
+}
+
+pub(crate) fn veil(palette: &Palette, veil: Veil) -> Rgba {
+    Rgba {
+        a: match veil {
+            Veil::Faint => FAINT_VEIL,
+            Veil::Strong => STRONG_VEIL,
+        },
+        ..palette.text
+    }
+}
 const FADE_STEPS: u8 = 20;
 const FADE_STEP: f32 = 1.0 / FADE_STEPS as f32;
 
@@ -46,6 +72,26 @@ mod tests {
                 assert!(contrast(palette.text, tone) >= READABLE, "{color:?}");
             }
         }
+    }
+
+    #[test]
+    fn chrome_over_the_backdrop_lets_it_show_through() {
+        let sidebar = over_backdrop(DARK.sidebar_background);
+
+        assert!(sidebar.a < DARK.sidebar_background.a);
+        assert_eq!(
+            (sidebar.r, sidebar.g, sidebar.b),
+            (
+                DARK.sidebar_background.r,
+                DARK.sidebar_background.g,
+                DARK.sidebar_background.b
+            )
+        );
+    }
+
+    #[test]
+    fn a_strong_veil_is_more_opaque_than_a_faint_one() {
+        assert!(veil(&DARK, Veil::Strong).a > veil(&DARK, Veil::Faint).a);
     }
 
     #[test]

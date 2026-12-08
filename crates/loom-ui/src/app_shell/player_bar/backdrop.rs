@@ -8,13 +8,15 @@ use gpui_kit::{
 };
 use loom_domain::CoverArtId;
 
-use super::PlayerBar;
+use super::sheet::SHEET_SLIDE;
+use super::{PlayerBar, Sheet};
 use crate::app_shell::cover_cache::CoverColors;
 use crate::theme::{backdrop_tone, palette};
 
 pub(in crate::app_shell) const BACKDROP_ID: &str = "now-playing-backdrop";
 pub(in crate::app_shell) const DRIFT_ID: &str = "now-playing-backdrop-drift";
 const FADE_ID: &str = "now-playing-backdrop-fade";
+const WINDOW_FADE_ID: &str = "now-playing-backdrop-closing";
 const FADE_IN: Duration = Duration::from_millis(900);
 const DRIFT_PERIOD: Duration = Duration::from_secs(36);
 const FIELD_SIZE: f32 = 0.7;
@@ -70,6 +72,32 @@ impl Field {
 }
 
 impl PlayerBar {
+    pub(in crate::app_shell) fn render_window_backdrop(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if self.sheet == Sheet::Closed {
+            return None;
+        }
+        let (cover, colors) = self.backdrop(cx)?;
+        let backdrop = Self::render_backdrop(&cover, &colors, cx);
+        if self.sheet != Sheet::Closing || cx.reduce_motion() {
+            return Some(backdrop);
+        }
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                .child(backdrop)
+                .with_animation(
+                    (WINDOW_FADE_ID, self.sheet_generation),
+                    Animation::new(SHEET_SLIDE).with_easing(ease_out_quint()),
+                    |layer, progress| layer.opacity(1.0 - progress),
+                )
+                .into_any_element(),
+        )
+    }
+
     pub(super) fn backdrop(&self, cx: &mut Context<Self>) -> Option<(CoverArtId, CoverColors)> {
         let cover = self.current()?.cover_art.clone()?;
         let colors = self
@@ -132,12 +160,14 @@ mod tests {
     use gpui_kit as gpui;
 
     use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext};
+    use gpui_kit::{AnyWindowHandle, AppContext, Bounds, Entity, Pixels, TestAppContext};
     use loom_domain::{PlaybackEvent, TrackId};
 
     use super::*;
+    use crate::app_shell::album_detail::track_id;
     use crate::app_shell::player_bar::EXPAND_ID;
     use crate::app_shell::player_bar::tests::{FIRST_TRACK, deliver, start_first_track_from};
+    use crate::app_shell::sidebar::SIDEBAR_ID;
     use crate::app_shell::test_support::{FakeConnector, FakeLibrary, OpenedAlbum, click};
 
     const SECOND_TRACK: &str = "album-0-track-1";
@@ -195,6 +225,42 @@ mod tests {
         settle(cx, opened.window);
 
         assert_eq!(backdrop_cover(&bar, cx), cover_of(SECOND_TRACK));
+    }
+
+    fn bounds_of(
+        cx: &mut TestAppContext,
+        window: AnyWindowHandle,
+        id: &'static str,
+    ) -> Option<Bounds<Pixels>> {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find(id).map(|element| element.bounds())
+        })
+        .ok()
+        .flatten()
+    }
+
+    #[gpui::test]
+    fn the_backdrop_fills_the_window_behind_the_sidebar(cx: &mut TestAppContext) {
+        let sheet = expanded(cx);
+        assert!(sheet.is_some(), "the sheet opens");
+        let Some((opened, _bar)) = sheet else { return };
+
+        let backdrop = bounds_of(cx, opened.window, BACKDROP_ID);
+        let sidebar = bounds_of(cx, opened.window, SIDEBAR_ID);
+        let immersive = cx.read(|cx| opened.shell.read(cx).immersive(cx));
+
+        assert!(immersive, "the chrome turns translucent");
+        assert!(
+            backdrop
+                .zip(sidebar)
+                .is_some_and(|(backdrop, sidebar)| backdrop.contains(&sidebar.center())),
+            "{backdrop:?} covers {sidebar:?}"
+        );
+        assert!(
+            !shows(cx, opened.window, track_id(0)),
+            "the page under the sheet stops rendering"
+        );
     }
 
     #[gpui::test]

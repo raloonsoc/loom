@@ -12,7 +12,7 @@ use super::settings::SettingsSection;
 use super::{AppShell, Page, Screen};
 use crate::assets::IconName;
 use crate::keymap::{FOCUS_SEARCH_KEYS, shortcut_label};
-use crate::theme::palette;
+use crate::theme::{over_backdrop, palette};
 
 const LIBRARY_SECTION: &str = "Library";
 const SETTINGS_LABEL: &str = "Settings";
@@ -21,6 +21,7 @@ const PLAYLISTS_SCROLL_ID: &str = "sidebar-playlists-scroll";
 pub(super) const SEARCH_BUTTON_ID: &str = "sidebar-search";
 const SEARCH_LABEL: &str = "Search music";
 
+pub(super) const SIDEBAR_ID: &str = "sidebar";
 pub(super) const SIDEBAR_WIDTH: f32 = 232.0;
 const SIDEBAR_PADDING: f32 = 12.0;
 const SECTION_GAP: f32 = 20.0;
@@ -217,9 +218,17 @@ impl AppShell {
     pub(super) fn render_sidebar(
         page: Page,
         content: &LibraryContent,
+        immersive: bool,
         cx: &Context<Self>,
     ) -> impl IntoElement {
+        let background = if immersive {
+            over_backdrop(palette(cx).sidebar_background)
+        } else {
+            palette(cx).sidebar_background
+        };
         div()
+            .id(SIDEBAR_ID)
+            .test_support()
             .w(px(SIDEBAR_WIDTH))
             .h_full()
             .flex_none()
@@ -227,7 +236,7 @@ impl AppShell {
             .flex()
             .flex_col()
             .gap(px(SECTION_GAP))
-            .bg(palette(cx).sidebar_background)
+            .bg(background)
             .border_r_1()
             .border_color(palette(cx).border)
             .children(Self::render_search_button(content, cx))
