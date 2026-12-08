@@ -272,7 +272,7 @@ impl AlbumPage {
             .items_center();
         if let Some(now) = self.now_playing.as_ref().filter(|_| playing) {
             return cell
-                .child(render_playing_mark(now.state, cx))
+                .child(render_playing_mark(now.state))
                 .into_any_element();
         }
         cell.child(

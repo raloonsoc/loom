@@ -429,7 +429,7 @@ impl AlbumGrid {
                     .items_center()
                     .gap(px(PLAYING_MARK_GAP))
                     .when_some(playing, |title, state| {
-                        title.child(render_playing_mark(state, cx))
+                        title.child(render_playing_mark(state))
                     })
                     .child(div().text_size(px(NAME_SIZE)).truncate().child(name)),
             )

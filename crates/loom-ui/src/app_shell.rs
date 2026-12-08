@@ -204,7 +204,7 @@ impl AppShell {
 
 impl Render for AppShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let immersion = self.immersion(cx);
+        let immersion = self.immersion(window.is_window_active(), cx);
         if immersion.moving {
             window.request_animation_frame();
         }

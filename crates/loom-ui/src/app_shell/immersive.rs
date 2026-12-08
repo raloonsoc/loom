@@ -2,7 +2,6 @@ use gpui_kit::{AnyElement, Context, Entity, Rgba, Subscription};
 
 use super::AppShell;
 use super::cover_cache::CoverCache;
-use super::player_bar::PlayerBar;
 use crate::theme::over_backdrop;
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -27,11 +26,11 @@ impl Immersion {
 }
 
 impl AppShell {
-    pub(super) fn immersion(&self, cx: &mut Context<Self>) -> Immersion {
+    pub(super) fn immersion(&self, window_active: bool, cx: &mut Context<Self>) -> Immersion {
         self.player_bar()
             .cloned()
             .map_or_else(Immersion::default, |bar| {
-                bar.update(cx, PlayerBar::update_immersion)
+                bar.update(cx, |bar, cx| bar.update_immersion(window_active, cx))
             })
     }
 
