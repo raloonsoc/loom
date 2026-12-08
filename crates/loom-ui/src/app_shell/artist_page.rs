@@ -6,8 +6,8 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::button::Button;
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Render, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Task, Window, div, px,
+    IntoElement, ParentElement, Pixels, Render, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Task, Window, div, px,
 };
 use loom_domain::{ArtistDetail, ArtistId, ArtistInfo, Track};
 use loom_subsonic::{SongCount, StarTarget, SubsonicError};
@@ -59,6 +59,7 @@ enum ArtistState {
 }
 
 pub(super) struct ArtistPage {
+    scroll: ScrollHandle,
     id: ArtistId,
     library: Arc<dyn MusicLibrary>,
     state: ArtistState,
@@ -105,6 +106,7 @@ impl ArtistPage {
         ];
 
         Self {
+            scroll: ScrollHandle::new(),
             loading: [
                 Self::load(id.clone(), Arc::clone(&library), cx),
                 Self::load_info(id.clone(), Arc::clone(&library), cx),
@@ -377,6 +379,7 @@ impl Render for ArtistPage {
             .id(PAGE_ID)
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .p(px(PAGE_PADDING))
             .pb(px(PAGE_BOTTOM_PADDING))
             .bg(palette(cx).surface)

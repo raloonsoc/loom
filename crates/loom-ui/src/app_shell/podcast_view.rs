@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AnyElement, AppContext, Context, ElementId, Entity, EventEmitter, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    InteractiveElement, IntoElement, ParentElement, Render, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, Task, Window, div, px,
 };
 use loom_domain::{PodcastChannel, PodcastEpisode};
@@ -79,6 +79,7 @@ struct OpenChannel {
 }
 
 pub(super) struct PodcastView {
+    scroll: ScrollHandle,
     library: Arc<dyn MusicLibrary>,
     player: Option<Entity<PlayerBar>>,
     channels: Load<Vec<PodcastChannel>>,
@@ -99,6 +100,7 @@ impl PodcastView {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut view = Self {
+            scroll: ScrollHandle::new(),
             library,
             player,
             channels: Load::Loading,
@@ -426,6 +428,7 @@ impl Render for PodcastView {
             .id(PAGE_ID)
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .p(px(PAGE_PADDING))
             .pb(px(PAGE_BOTTOM_PADDING))
             .flex()

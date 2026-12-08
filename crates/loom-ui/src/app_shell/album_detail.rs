@@ -4,8 +4,8 @@ use std::time::Duration;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FontFeatures, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Task, Window, div, px,
+    IntoElement, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Task, Window, div, px,
 };
 use loom_domain::{Album, AlbumDetail, AlbumId, CoverArtId, Favorite, Track};
 
@@ -117,6 +117,7 @@ enum AlbumState {
 }
 
 pub(super) struct AlbumPage {
+    scroll: ScrollHandle,
     id: AlbumId,
     library: Arc<dyn MusicLibrary>,
     state: AlbumState,
@@ -171,6 +172,7 @@ impl AlbumPage {
             .and_then(|player| player.read(cx).now_playing());
 
         Self {
+            scroll: ScrollHandle::new(),
             id,
             library: Arc::clone(library),
             state: AlbumState::Loading,
@@ -354,6 +356,7 @@ impl Render for AlbumPage {
             .id(PAGE_ID)
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .p(px(PAGE_PADDING))
             .pb(px(PAGE_BOTTOM_PADDING))
             .bg(palette(cx).surface)

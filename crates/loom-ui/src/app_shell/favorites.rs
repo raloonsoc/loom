@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Subscription,
-    Task, Window, div, px,
+    IntoElement, ParentElement, Pixels, Render, ScrollHandle, StatefulInteractiveElement, Styled,
+    Subscription, Task, Window, div, px,
 };
 use loom_domain::{Album, Artist, Favorite, LibraryItems};
 use loom_subsonic::StarTarget;
@@ -54,6 +54,7 @@ enum FavoritesState {
 }
 
 pub(super) struct FavoritesView {
+    scroll: ScrollHandle,
     library: Arc<dyn MusicLibrary>,
     covers: Entity<CoverCache>,
     menu: Entity<ActionMenu>,
@@ -93,6 +94,7 @@ impl FavoritesView {
         ];
 
         Self {
+            scroll: ScrollHandle::new(),
             library,
             covers,
             menu: menu.clone(),
@@ -258,6 +260,7 @@ impl Render for FavoritesView {
             .id(PAGE_ID)
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .p(px(PAGE_PADDING))
             .pb(px(PAGE_BOTTOM_PADDING))
             .flex()

@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Task, TestSupportExt, Window, div, px,
+    IntoElement, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Task, TestSupportExt, Window, div, px,
 };
 use jiff::ZonedDateTime;
 use loom_domain::{Album, HomeShelf, Rating, ServerId};
@@ -74,6 +74,7 @@ pub(super) struct HomeServices {
 }
 
 pub(super) struct HomePage {
+    scroll: ScrollHandle,
     services: HomeServices,
     shelves: HashMap<HomeShelf, Vec<Album>>,
     settled: HashSet<HomeShelf>,
@@ -102,6 +103,7 @@ impl HomePage {
     pub(super) fn new(services: HomeServices, cx: &mut Context<Self>) -> Self {
         let covers_changed = cx.observe(&services.covers, |_, _, cx| cx.notify());
         Self {
+            scroll: ScrollHandle::new(),
             services,
             shelves: HashMap::new(),
             settled: HashSet::new(),
@@ -287,6 +289,7 @@ impl Render for HomePage {
             .test_support()
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .p(px(PAGE_PADDING))
             .pb(px(PAGE_BOTTOM_PADDING))
             .flex()
