@@ -46,6 +46,7 @@ use super::scrobble_sync::ScrobbleSync;
 use crate::lyrics_index::LyricsIndex;
 use crate::music_library::MusicLibrary;
 use crate::playback::{Playback, PlaybackControl};
+use backdrop::Backdrop;
 use bookmarks::Bookmarks;
 use lyrics::{LyricsView, TrackLyrics};
 use output_picker::OutputPicker;
@@ -148,6 +149,7 @@ pub(super) struct PlayerBar {
     sheet_since: Instant,
     sheet_from: f32,
     pub(super) immersion: Immersion,
+    backdrop: Backdrop,
     sheet_closing: Option<Task<()>>,
     seeking: bool,
     shuffle: ShuffleMode,
@@ -244,6 +246,7 @@ impl PlayerBar {
             sheet_since: cx.background_executor().now(),
             sheet_from: 0.0,
             immersion: Immersion::default(),
+            backdrop: Backdrop::default(),
             sheet_closing: None,
             seeking: false,
             shuffle,

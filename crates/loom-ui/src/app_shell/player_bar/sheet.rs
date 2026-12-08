@@ -100,13 +100,12 @@ impl PlayerBar {
     }
 
     pub(in crate::app_shell) fn update_immersion(&mut self, cx: &mut Context<Self>) -> Immersion {
+        let now = cx.background_executor().now();
+        self.follow_cover(now, cx);
         let progress = if cx.reduce_motion() {
             1.0
         } else {
-            let elapsed = cx
-                .background_executor()
-                .now()
-                .saturating_duration_since(self.sheet_since);
+            let elapsed = now.saturating_duration_since(self.sheet_since);
             (elapsed.as_secs_f32() / SHEET_SLIDE.as_secs_f32()).min(1.0)
         };
         let eased = ease_out_quint()(progress);
@@ -115,11 +114,15 @@ impl PlayerBar {
             Sheet::Open => self.sheet_from + (1.0 - self.sheet_from) * eased,
             Sheet::Closing => self.sheet_from * (1.0 - eased),
         };
+        let backdrop = self.backdrop.shade.is_some();
+        let sliding = self.sheet != Sheet::Closed && progress < 1.0;
+        let crossfading = backdrop && shown > 0.0 && self.backdrop.fading(now);
         self.immersion = Immersion {
             shown,
-            backdrop: self.backdrop(cx).is_some(),
-            moving: self.sheet != Sheet::Closed && progress < 1.0,
+            backdrop,
+            moving: sliding || crossfading,
         };
+        self.keep_drifting(self.immersion.level(), now, cx);
         self.immersion
     }
 
