@@ -10,8 +10,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Bounds, ElementId, Entity, Pixels, TestAppContext, WindowOptions,
+    AnyWindowHandle, AppContext, Bounds, ElementId, Entity, Pixels, Subscription, TestAppContext,
+    WindowOptions,
 };
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
 use loom_audio::{Command, EngineError, OutputError};
@@ -1576,6 +1579,39 @@ pub(super) fn open_first_album_from(
         shell,
         connector,
     })
+}
+
+const FRAME: Duration = Duration::from_micros(16_667);
+const FRAMES_IN_A_SECOND: usize = 60;
+
+#[derive(Default)]
+pub(super) struct Redraws {
+    notified: Rc<Cell<bool>>,
+    watches: Vec<Subscription>,
+}
+
+impl Redraws {
+    pub(super) fn watch<T: 'static>(mut self, entity: &Entity<T>, cx: &mut TestAppContext) -> Self {
+        let notified = Rc::clone(&self.notified);
+        let watch = cx.update(|cx| cx.observe(entity, move |_, _| notified.set(true)));
+        self.watches.push(watch);
+        self
+    }
+
+    pub(super) fn in_a_second(&self, cx: &mut TestAppContext, window: AnyWindowHandle) -> usize {
+        (0..FRAMES_IN_A_SECOND)
+            .filter(|_| {
+                self.notified.set(false);
+                cx.executor().advance_clock(FRAME);
+                cx.run_until_parked();
+                let frame = cx.update_window(window, |_, window, cx| {
+                    window.simulate_next_frame(cx);
+                    window.render_frame(cx);
+                });
+                frame.is_ok() && self.notified.get()
+            })
+            .count()
+    }
 }
 
 pub(super) fn bounds_of(
