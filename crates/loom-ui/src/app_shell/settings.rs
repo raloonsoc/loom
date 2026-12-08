@@ -20,7 +20,10 @@ use std::sync::Arc;
 use gpui_kit::base::{ReduceMotionPreference, set_reduce_motion_preference};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::slider::{SliderEvent, SliderState};
-use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task, Window, WindowAppearance};
+use gpui_kit::{
+    App, AppContext, Context, Entity, Point, ScrollHandle, Subscription, Task, Window,
+    WindowAppearance,
+};
 use loom_domain::{Decibels, ModeMemory, MotionPreference, Normalization, Settings, StreamQuality};
 
 use self::accent::custom_accent_field;
@@ -103,6 +106,7 @@ impl SettingsSection {
 }
 
 pub(super) struct SettingsControls {
+    pub(super) scroll: ScrollHandle,
     startup_volume: Entity<SliderState>,
     preamp: Entity<SliderState>,
     custom_accent: Entity<InputState>,
@@ -152,6 +156,7 @@ impl SettingsControls {
         });
         let (custom_accent, custom_accent_typed) = custom_accent_field(settings, window, cx);
         Self {
+            scroll: ScrollHandle::new(),
             startup_volume,
             preamp,
             custom_accent,
@@ -198,6 +203,9 @@ impl AppShell {
         let Screen::Library { page, .. } = &mut self.screen else {
             return;
         };
+        if *page != Page::Settings(section) {
+            self.controls.scroll.set_offset(Point::default());
+        }
         *page = Page::Settings(section);
         self.collapse_now_playing(cx);
         cx.notify();

@@ -264,7 +264,7 @@ mod tests {
     use loom_domain::{PlaybackEvent, PlaybackState, TrackId};
 
     use super::*;
-    use crate::app_shell::library::PAGE_LAYER_ID;
+    use crate::app_shell::album_detail::track_id;
     use crate::app_shell::player_bar::side_panel::LYRICS_TAB_ID;
     use crate::app_shell::player_bar::tests::{FIRST_TRACK, deliver, start_first_track_from};
     use crate::app_shell::player_bar::{EXPAND_ID, SHEET_SLIDE};
@@ -306,14 +306,6 @@ mod tests {
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
             window.try_find(id).is_some()
-        })
-        .unwrap_or(false)
-    }
-
-    fn visible(cx: &mut TestAppContext, window: AnyWindowHandle, id: &'static str) -> bool {
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            window.try_find(id).is_some_and(|element| element.visible())
         })
         .unwrap_or(false)
     }
@@ -389,8 +381,8 @@ mod tests {
             "{backdrop:?} covers {sidebar:?}"
         );
         assert!(
-            !visible(cx, opened.window, PAGE_LAYER_ID),
-            "the page under the sheet stops painting"
+            !shows(cx, opened.window, track_id(0)),
+            "the page under the sheet stops rendering"
         );
     }
 

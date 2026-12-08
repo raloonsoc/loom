@@ -628,20 +628,22 @@ impl AppShell {
         immersion: Immersion,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        let (key, main) = match page {
-            Page::Library(view) => Self::render_library_view(server, view, content, cx),
-            Page::Settings(section) => (
-                ElementId::Name(section.entry_id().into()),
-                self.render_settings(section, server, content, cx),
-            ),
-        };
+        let shown = (!immersion.covers_page()).then(|| {
+            let (key, main) = match page {
+                Page::Library(view) => Self::render_library_view(server, view, content, cx),
+                Page::Settings(section) => (
+                    ElementId::Name(section.entry_id().into()),
+                    self.render_settings(section, server, content, cx),
+                ),
+            };
+            Self::render_page_transition(key, main, cx)
+        });
         let main = div()
             .id(PAGE_LAYER_ID)
             .test_support()
             .size_full()
             .opacity(1.0 - immersion.level())
-            .when(immersion.covers_page(), Styled::invisible)
-            .child(Self::render_page_transition(key, main, cx));
+            .children(shown);
 
         let (player_bar, sheet) = match content {
             LibraryContent::Ready(browser) => (browser.player_bar.clone(), browser.sheet(cx)),

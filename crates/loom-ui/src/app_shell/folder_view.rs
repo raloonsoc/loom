@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AnyElement, AppContext, Context, ElementId, Entity, EventEmitter, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    InteractiveElement, IntoElement, ParentElement, Render, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Task, TestSupportExt, Window, div, px, svg,
 };
 use loom_domain::{Folder, FolderContents};
@@ -62,6 +62,7 @@ enum FolderLoad {
 }
 
 pub(super) struct FolderView {
+    scroll: ScrollHandle,
     library: Arc<dyn MusicLibrary>,
     tracks: Entity<TrackTable>,
     path: Vec<Folder>,
@@ -93,6 +94,7 @@ impl FolderView {
             }),
         ];
         let mut view = Self {
+            scroll: ScrollHandle::new(),
             library,
             tracks,
             path: Vec::new(),
@@ -351,6 +353,7 @@ impl Render for FolderView {
             .id(PAGE_ID)
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .p(px(PAGE_PADDING))
             .pb(px(PAGE_BOTTOM_PADDING))
             .flex()

@@ -63,6 +63,7 @@ impl AppShell {
                     .flex_1()
                     .h_full()
                     .overflow_y_scroll()
+                    .track_scroll(&self.controls.scroll)
                     .px(px(PAGE_PADDING_X))
                     .pt(px(PAGE_PADDING_TOP))
                     .pb(px(PAGE_PADDING_BOTTOM))

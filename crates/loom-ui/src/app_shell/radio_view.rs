@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AnyElement, AppContext, Context, ElementId, Entity, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Task,
-    TestSupportExt, Window, div, px, svg,
+    IntoElement, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, Task, TestSupportExt, Window, div, px, svg,
 };
 use loom_domain::{RadioStation, Track};
 use loom_subsonic::SubsonicError;
@@ -50,6 +50,7 @@ enum StationLoad {
 }
 
 pub(super) struct RadioView {
+    scroll: ScrollHandle,
     library: Arc<dyn MusicLibrary>,
     player: Option<Entity<PlayerBar>>,
     state: StationLoad,
@@ -64,6 +65,7 @@ impl RadioView {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut view = Self {
+            scroll: ScrollHandle::new(),
             library,
             player,
             state: StationLoad::Loading,
@@ -245,6 +247,7 @@ impl Render for RadioView {
             .id(PAGE_ID)
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .p(px(PAGE_PADDING))
             .pb(px(PAGE_BOTTOM_PADDING))
             .flex()
