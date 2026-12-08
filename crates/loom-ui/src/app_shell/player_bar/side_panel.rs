@@ -5,6 +5,7 @@ use gpui_kit::{
 };
 
 use super::PlayerBar;
+use crate::app_shell::immersive::Immersion;
 use crate::theme::{Veil, palette, veil};
 
 pub(in crate::app_shell) const UP_NEXT_TAB_ID: &str = "sheet-tab-up-next";
@@ -19,7 +20,6 @@ const TAB_PADDING_Y: f32 = 6.0;
 const TAB_STRIP_PADDING: f32 = 3.0;
 const TAB_RADIUS: f32 = 8.0;
 const TAB_TEXT_SIZE: f32 = 14.0;
-const PANEL_OVER_BACKDROP: f32 = 0.35;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum PanelTab {
@@ -49,13 +49,10 @@ impl PanelTab {
 impl PlayerBar {
     pub(super) fn render_side_panel(
         &self,
-        over_backdrop: bool,
+        immersion: Immersion,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let mut background = palette(cx).sheet_panel;
-        if over_backdrop {
-            background.a = PANEL_OVER_BACKDROP;
-        }
+        let background = immersion.chrome(palette(cx).sheet_panel);
         let panel = div()
             .w(px(PANEL_WIDTH))
             .flex_none()
@@ -66,7 +63,7 @@ impl PlayerBar {
             .border_l_1()
             .border_color(palette(cx).border)
             .bg(background)
-            .child(self.render_tabs(over_backdrop, cx));
+            .child(self.render_tabs(immersion, cx));
         match self.panel {
             PanelTab::UpNext => self.render_up_next(panel, cx),
             PanelTab::Lyrics => self.render_lyrics(panel, cx),
@@ -79,8 +76,8 @@ impl PlayerBar {
         cx.notify();
     }
 
-    fn render_tabs(&self, over_backdrop: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        let (strip, selected) = if over_backdrop {
+    fn render_tabs(&self, immersion: Immersion, cx: &mut Context<Self>) -> impl IntoElement {
+        let (strip, selected) = if immersion.backdrop {
             (
                 veil(palette(cx), Veil::Faint),
                 veil(palette(cx), Veil::Strong),
