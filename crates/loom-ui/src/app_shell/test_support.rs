@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     AnyWindowHandle, AppContext, Bounds, ElementId, Entity, Pixels, Subscription, TestAppContext,
-    WindowOptions,
+    VisualTestContext, WindowOptions,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -1536,11 +1536,13 @@ pub(super) fn open_shell_with_media(
     })?;
     let startup = settings.startup(saved_server);
     let store = Arc::clone(settings) as Arc<dyn SettingsStore>;
-    cx.update(|cx| {
+    let opened = cx.update(|cx| {
         gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| AppShell::new(connector, store, startup, media, window, cx))
         })
-    })
+    })?;
+    set_window_active(cx, opened.0, true);
+    Ok(opened)
 }
 
 pub(super) struct OpenedAlbum {
@@ -1611,6 +1613,16 @@ impl Redraws {
                 frame.is_ok() && self.notified.get()
             })
             .count()
+    }
+}
+
+pub(super) fn set_window_active(cx: &mut TestAppContext, window: AnyWindowHandle, active: bool) {
+    if active {
+        let activated = cx.update_window(window, |_, window, _| window.activate_window());
+        assert!(activated.is_ok(), "the window is open");
+        cx.run_until_parked();
+    } else {
+        VisualTestContext::from_window(window, cx).deactivate_window();
     }
 }
 

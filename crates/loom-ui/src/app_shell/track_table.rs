@@ -429,7 +429,7 @@ impl TrackTable {
     fn render_number(&self, row: &TableRow, playing: bool, cx: &Context<Self>) -> AnyElement {
         let cell = div().w(px(NUMBER_WIDTH)).flex_none().flex().items_center();
         match self.now_playing.as_ref().filter(|_| playing) {
-            Some(now) => cell.child(render_playing_mark(now.state, cx)),
+            Some(now) => cell.child(render_playing_mark(now.state)),
             None => cell.child(
                 div()
                     .text_color(palette(cx).muted_text)

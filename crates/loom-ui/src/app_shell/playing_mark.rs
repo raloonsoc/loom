@@ -2,7 +2,8 @@ use std::f32::consts::TAU;
 use std::time::Duration;
 
 use gpui_kit::{
-    Animation, AnimationExt, AnyElement, App, IntoElement, ParentElement, Styled, div, px,
+    Animation, AnimationExt, AnyElement, App, IntoElement, ParentElement, RenderOnce, Styled,
+    Window, div, px,
 };
 use loom_domain::PlaybackState;
 
@@ -19,33 +20,47 @@ const BAR_FPS: f32 = 24.0;
 const BAR_ANIMATION_ID: &str = "playing-bar";
 const HALF: f32 = 0.5;
 
-pub(super) fn render_playing_mark(state: PlaybackState, cx: &App) -> AnyElement {
-    let color = palette(cx).playing_accent;
-    let bars = RESTING_HEIGHTS.iter().enumerate().map(|(index, &resting)| {
-        let bar = div()
-            .w(px(BAR_WIDTH))
-            .h(px(resting))
-            .rounded_full()
-            .bg(color);
-        if !animates(state) {
-            return bar.into_any_element();
-        }
-        bar.with_animation(
-            (BAR_ANIMATION_ID, index),
-            Animation::new(BAR_PERIOD)
-                .repeat_synced()
-                .with_max_fps(BAR_FPS),
-            move |bar, progress| bar.h(px(bar_height(index, progress))),
-        )
-        .into_any_element()
-    });
-    div()
-        .flex_none()
-        .flex()
-        .items_end()
-        .gap(px(BAR_GAP))
-        .children(bars)
-        .into_any_element()
+pub(super) fn render_playing_mark(state: PlaybackState) -> AnyElement {
+    PlayingMark { state }.into_any_element()
+}
+
+#[derive(IntoElement)]
+struct PlayingMark {
+    state: PlaybackState,
+}
+
+impl RenderOnce for PlayingMark {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let color = palette(cx).playing_accent;
+        let moving = animates(self.state) && window.is_window_active();
+        let bars = RESTING_HEIGHTS
+            .iter()
+            .enumerate()
+            .map(move |(index, &resting)| {
+                let bar = div()
+                    .w(px(BAR_WIDTH))
+                    .h(px(resting))
+                    .rounded_full()
+                    .bg(color);
+                if !moving {
+                    return bar.into_any_element();
+                }
+                bar.with_animation(
+                    (BAR_ANIMATION_ID, index),
+                    Animation::new(BAR_PERIOD)
+                        .repeat_synced()
+                        .with_max_fps(BAR_FPS),
+                    move |bar, progress| bar.h(px(bar_height(index, progress))),
+                )
+                .into_any_element()
+            });
+        div()
+            .flex_none()
+            .flex()
+            .items_end()
+            .gap(px(BAR_GAP))
+            .children(bars)
+    }
 }
 
 const fn animates(state: PlaybackState) -> bool {
@@ -112,7 +127,7 @@ mod tests {
     use gpui_kit::TestAppContext;
 
     use crate::app_shell::player_bar::tests::start_first_track_from;
-    use crate::app_shell::test_support::{FakeConnector, Redraws};
+    use crate::app_shell::test_support::{FakeConnector, Redraws, set_window_active};
 
     const MOST_REDRAWS: usize = 24;
 
@@ -136,5 +151,29 @@ mod tests {
             measured > 0 && measured <= MOST_REDRAWS,
             "{measured} redraws per second"
         );
+    }
+
+    #[gpui::test]
+    fn the_bars_rest_while_the_window_is_inactive(cx: &mut TestAppContext) {
+        let playing = start_first_track_from(cx, Arc::new(FakeConnector::default()));
+        assert!(playing.is_some(), "a track plays");
+        let Some((opened, bar)) = playing else { return };
+        let page = opened.album_page(cx);
+        assert!(page.is_some(), "the album page shows");
+        let Some(page) = page else { return };
+        let redraws = Redraws::default()
+            .watch(&opened.shell, cx)
+            .watch(&bar, cx)
+            .watch(&page, cx);
+
+        set_window_active(cx, opened.window, false);
+        redraws.in_a_second(cx, opened.window);
+        let inactive = redraws.in_a_second(cx, opened.window);
+        set_window_active(cx, opened.window, true);
+        redraws.in_a_second(cx, opened.window);
+        let active = redraws.in_a_second(cx, opened.window);
+
+        assert_eq!(inactive, 0, "{inactive} redraws per second while inactive");
+        assert!(active > 0, "the bars move again once the window is active");
     }
 }

@@ -125,7 +125,7 @@ impl PlayerBar {
             .border_1()
             .border_color(border)
             .bg(palette(cx).positive_surface)
-            .child(render_playing_mark(self.state, cx))
+            .child(render_playing_mark(self.state))
     }
 
     fn render_up_next_rows(&self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {

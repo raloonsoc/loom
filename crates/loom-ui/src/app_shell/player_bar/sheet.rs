@@ -102,7 +102,11 @@ impl PlayerBar {
         cx.notify();
     }
 
-    pub(in crate::app_shell) fn update_immersion(&mut self, cx: &mut Context<Self>) -> Immersion {
+    pub(in crate::app_shell) fn update_immersion(
+        &mut self,
+        window_active: bool,
+        cx: &mut Context<Self>,
+    ) -> Immersion {
         let now = cx.background_executor().now();
         self.follow_cover(now, cx);
         let progress = if cx.reduce_motion() {
@@ -125,7 +129,7 @@ impl PlayerBar {
             backdrop,
             moving: sliding || crossfading,
         };
-        self.keep_drifting(self.immersion.level(), now, cx);
+        self.keep_drifting(self.immersion.level(), window_active, now, cx);
         self.immersion
     }
 

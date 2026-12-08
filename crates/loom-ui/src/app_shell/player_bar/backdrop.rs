@@ -167,8 +167,17 @@ impl PlayerBar {
         self.backdrop.show(shade, now);
     }
 
-    pub(super) fn keep_drifting(&mut self, level: f32, now: Instant, cx: &mut Context<Self>) {
-        let running = level > 0.0 && self.state == PlaybackState::Playing && !cx.reduce_motion();
+    pub(super) fn keep_drifting(
+        &mut self,
+        level: f32,
+        window_active: bool,
+        now: Instant,
+        cx: &mut Context<Self>,
+    ) {
+        let running = level > 0.0
+            && window_active
+            && self.state == PlaybackState::Playing
+            && !cx.reduce_motion();
         self.backdrop.drift.run(running, now);
         if !running || self.backdrop.tick.is_some() {
             return;
@@ -270,7 +279,7 @@ mod tests {
     use crate::app_shell::player_bar::{EXPAND_ID, SHEET_SLIDE};
     use crate::app_shell::sidebar::{LibraryView, SIDEBAR_ID};
     use crate::app_shell::test_support::{
-        FakeConnector, FakeLibrary, OpenedAlbum, Redraws, bounds_of, click,
+        FakeConnector, FakeLibrary, OpenedAlbum, Redraws, bounds_of, click, set_window_active,
     };
 
     const SECOND_TRACK: &str = "album-0-track-1";
@@ -331,7 +340,7 @@ mod tests {
     }
 
     fn backdrop_cover(bar: &Entity<PlayerBar>, cx: &mut TestAppContext) -> Option<CoverArtId> {
-        bar.update(cx, PlayerBar::update_immersion);
+        bar.update(cx, |bar, cx| bar.update_immersion(true, cx));
         cx.read(|cx| {
             bar.read(cx)
                 .backdrop
@@ -419,7 +428,7 @@ mod tests {
                 bar.receive(PlaybackEvent::TrackStarted(second), window, cx);
             });
         });
-        let immersion = bar.update(cx, PlayerBar::update_immersion);
+        let immersion = bar.update(cx, |bar, cx| bar.update_immersion(true, cx));
 
         assert!(received.is_ok(), "the window is open");
         assert!(immersion.backdrop, "the previous colours stay on screen");
@@ -445,5 +454,27 @@ mod tests {
             "{playing} redraws per second while playing, {in_pause} in pause"
         );
         assert_eq!(in_pause, 0, "{in_pause} redraws per second in pause");
+    }
+
+    #[gpui::test]
+    fn the_backdrop_stops_drifting_while_the_window_is_inactive(cx: &mut TestAppContext) {
+        let sheet = expanded_over(cx, LibraryView::Home);
+        assert!(sheet.is_some(), "the sheet opens");
+        let Some((opened, bar)) = sheet else { return };
+        let field = (DRIFT_ID, FIRST_FIELD);
+
+        set_window_active(cx, opened.window, false);
+        redraws_in_a_second(cx, &opened, &bar);
+        let still = bounds_of(cx, opened.window, field);
+        let inactive = redraws_in_a_second(cx, &opened, &bar);
+        let unmoved = bounds_of(cx, opened.window, field);
+        set_window_active(cx, opened.window, true);
+        redraws_in_a_second(cx, &opened, &bar);
+        let active = redraws_in_a_second(cx, &opened, &bar);
+
+        assert_eq!(inactive, 0, "{inactive} redraws per second while inactive");
+        assert!(still.is_some());
+        assert_eq!(unmoved, still, "the field holds still");
+        assert!(active > 0, "the drift resumes once the window is active");
     }
 }
