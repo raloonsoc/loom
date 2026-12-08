@@ -9,7 +9,7 @@ use super::actions::PaletteAction;
 use super::entries::{Line, Section, lines};
 use super::rows::{RowPlace, row};
 use super::{CommandPalette, Results};
-use crate::app_shell::entrance::entrance;
+use crate::app_shell::entrance::{MENU_RISE, entrance};
 use crate::app_shell::glass::glass_surface;
 use crate::assets::IconName;
 use crate::keymap::{
@@ -198,8 +198,14 @@ impl Render for CommandPalette {
             .px(px(PALETTE_MARGIN))
             .pb(px(PALETTE_MARGIN))
             .child(panel);
-        deferred(entrance(PALETTE_ENTRANCE_ID, frame, Styled::top, cx))
-            .with_priority(PALETTE_PRIORITY)
-            .into_any_element()
+        deferred(entrance(
+            PALETTE_ENTRANCE_ID,
+            frame,
+            MENU_RISE,
+            Styled::top,
+            cx,
+        ))
+        .with_priority(PALETTE_PRIORITY)
+        .into_any_element()
     }
 }

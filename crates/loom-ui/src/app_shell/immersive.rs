@@ -66,28 +66,14 @@ mod tests {
     use gpui_kit as gpui;
 
     use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{AnyWindowHandle, AppContext, ElementId, Pixels, TestAppContext};
+    use gpui_kit::{AnyWindowHandle, AppContext, Pixels, TestAppContext};
 
     use crate::app_shell::page_transition::PAGE_ENTRANCE;
     use crate::app_shell::player_bar::tests::{start_first_track, start_first_track_from};
     use crate::app_shell::player_bar::{
         BACKDROP_ID, COLLAPSE_ID, EXPAND_ID, SHEET_ID, SHEET_SLIDE, TRACK_REVEAL, TRACK_REVEAL_ID,
     };
-    use crate::app_shell::test_support::{FakeConnector, FakeLibrary, OpenedAlbum, click};
-
-    fn top_of(
-        cx: &mut TestAppContext,
-        window: AnyWindowHandle,
-        id: impl Into<ElementId>,
-    ) -> Option<Pixels> {
-        let id = id.into();
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            window.try_find(id).map(|element| element.bounds().top())
-        })
-        .ok()
-        .flatten()
-    }
+    use crate::app_shell::test_support::{FakeConnector, FakeLibrary, OpenedAlbum, click, top_of};
 
     fn wait(cx: &mut TestAppContext, time: std::time::Duration) {
         cx.executor().advance_clock(time);

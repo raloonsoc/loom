@@ -9,7 +9,9 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AnyWindowHandle, AppContext, ElementId, Entity, TestAppContext, WindowOptions};
+use gpui_kit::{
+    AnyWindowHandle, AppContext, Bounds, ElementId, Entity, Pixels, TestAppContext, WindowOptions,
+};
 use std::time::{Duration, SystemTime};
 
 use loom_audio::{Command, EngineError, OutputError};
@@ -1574,6 +1576,28 @@ pub(super) fn open_first_album_from(
         shell,
         connector,
     })
+}
+
+pub(super) fn bounds_of(
+    cx: &mut TestAppContext,
+    window: AnyWindowHandle,
+    id: impl Into<ElementId>,
+) -> Option<Bounds<Pixels>> {
+    let id = id.into();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.try_find(id).map(|element| element.bounds())
+    })
+    .ok()
+    .flatten()
+}
+
+pub(super) fn top_of(
+    cx: &mut TestAppContext,
+    window: AnyWindowHandle,
+    id: impl Into<ElementId>,
+) -> Option<Pixels> {
+    bounds_of(cx, window, id).map(|bounds| bounds.top())
 }
 
 pub(super) fn click(

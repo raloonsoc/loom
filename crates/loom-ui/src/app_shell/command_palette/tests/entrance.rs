@@ -1,22 +1,11 @@
 use gpui_kit as gpui;
-use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AppContext, Pixels, TestAppContext};
+use gpui_kit::TestAppContext;
 
-use super::{Opened, open_library};
+use super::open_library;
 use crate::app_shell::command_palette::view::PALETTE_ID;
 use crate::app_shell::entrance::ENTRANCE;
+use crate::app_shell::test_support::top_of;
 use crate::keymap::{CLOSE_PALETTE_KEYS, FOCUS_SEARCH_KEYS};
-
-fn palette_top(opened: &Opened, cx: &mut TestAppContext) -> Option<Pixels> {
-    cx.update_window(opened.window, |_, window, cx| {
-        window.render_frame(cx);
-        window
-            .try_find(PALETTE_ID)
-            .map(|palette| palette.bounds().top())
-    })
-    .ok()
-    .flatten()
-}
 
 fn settle(cx: &mut TestAppContext) {
     cx.executor().advance_clock(ENTRANCE);
@@ -30,12 +19,12 @@ fn every_opening_of_the_palette_slides_it_into_place(cx: &mut TestAppContext) {
     let Some(opened) = opened else { return };
 
     assert!(opened.press(cx, FOCUS_SEARCH_KEYS).is_some());
-    let first_entry = palette_top(&opened, cx);
+    let first_entry = top_of(cx, opened.window, PALETTE_ID);
     settle(cx);
-    let settled = palette_top(&opened, cx);
+    let settled = top_of(cx, opened.window, PALETTE_ID);
     assert!(opened.press(cx, CLOSE_PALETTE_KEYS).is_some());
     assert!(opened.press(cx, FOCUS_SEARCH_KEYS).is_some());
-    let second_entry = palette_top(&opened, cx);
+    let second_entry = top_of(cx, opened.window, PALETTE_ID);
 
     assert!(settled.is_some());
     assert!(
@@ -53,9 +42,9 @@ fn with_reduced_motion_the_palette_appears_in_place(cx: &mut TestAppContext) {
     let Some(opened) = opened else { return };
 
     assert!(opened.press(cx, FOCUS_SEARCH_KEYS).is_some());
-    let first_frame = palette_top(&opened, cx);
+    let first_frame = top_of(cx, opened.window, PALETTE_ID);
     settle(cx);
 
     assert!(first_frame.is_some());
-    assert_eq!(first_frame, palette_top(&opened, cx));
+    assert_eq!(first_frame, top_of(cx, opened.window, PALETTE_ID));
 }

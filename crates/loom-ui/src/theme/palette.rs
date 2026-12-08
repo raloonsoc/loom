@@ -43,7 +43,7 @@ pub(crate) const LIGHT: Palette = Palette {
     border: hex(0xebeb_ebff),
     icon_surface: hex(0xf4f4_f5ff),
     text: hex(0x1818_1bff),
-    muted_text: hex(0x7171_7aff),
+    muted_text: hex(0x6868_6fff),
     danger: hex(0xef44_44ff),
     danger_surface: hex(0xfef2_f2ff),
     danger_border: hex(0xfeca_caff),

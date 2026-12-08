@@ -8,7 +8,7 @@ use gpui_kit::{
 use loom_domain::{CoverArtId, PlaybackState};
 
 use super::PlayerBar;
-use crate::app_shell::cover_cache::CoverColors;
+use crate::app_shell::cover_cache::{CoverColors, CoverTint, MOST_COLORS};
 use crate::app_shell::immersive::Immersion;
 use crate::theme::{backdrop_tone, palette};
 
@@ -22,8 +22,8 @@ const FIELD_SIZE: f32 = 0.7;
 const FIELD_BLUR: f32 = 260.0;
 const FIELD_SPREAD: f32 = 40.0;
 const DRIFT_REACH: f32 = 0.08;
-const FIELD_ANCHORS: [(f32, f32); 3] = [(-0.2, -0.25), (0.5, -0.1), (0.15, 0.5)];
-const FIELD_PHASES: [f32; 3] = [0.0, 1.0 / 3.0, 2.0 / 3.0];
+const FIELD_ANCHORS: [(f32, f32); MOST_COLORS] = [(-0.2, -0.25), (0.5, -0.1), (0.15, 0.5)];
+const FIELD_PHASES: [f32; MOST_COLORS] = [0.0, 1.0 / 3.0, 2.0 / 3.0];
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Shade {
@@ -156,13 +156,14 @@ impl PlayerBar {
             self.backdrop.settle(now);
             return;
         }
-        let Some(colors) = self
+        let shade = match self
             .covers
             .update(cx, |covers, cx| covers.colors(&cover, cx))
-        else {
-            return;
+        {
+            CoverTint::Pending => return,
+            CoverTint::Missing => None,
+            CoverTint::Ready(colors) => Some(Shade { cover, colors }),
         };
-        let shade = (!colors.is_empty()).then_some(Shade { cover, colors });
         self.backdrop.show(shade, now);
     }
 
@@ -225,23 +226,20 @@ impl PlayerBar {
         cx: &Context<Self>,
     ) -> AnyElement {
         let theme = palette(cx);
-        let tone = |index: usize| {
-            shade
-                .colors
-                .get(index % shade.colors.len())
-                .map_or(theme.sheet_surface, |&color| backdrop_tone(color, theme))
-        };
-        let fields = FIELD_ANCHORS.into_iter().zip(FIELD_PHASES).enumerate().map(
-            |(index, (anchor, phase))| {
+        let fields = FIELD_ANCHORS
+            .into_iter()
+            .zip(FIELD_PHASES)
+            .zip(shade.colors.iter().cycle())
+            .enumerate()
+            .map(|(index, ((anchor, phase), color))| {
                 Field {
                     index,
-                    color: tone(index),
+                    color: backdrop_tone(color, theme),
                     anchor,
                     phase,
                 }
                 .render(turn)
-            },
-        );
+            });
         div()
             .id(id)
             .test_support()
@@ -249,7 +247,7 @@ impl PlayerBar {
             .inset_0()
             .overflow_hidden()
             .opacity(opacity)
-            .bg(tone(0))
+            .bg(backdrop_tone(shade.colors.primary(), theme))
             .children(fields)
             .into_any_element()
     }
@@ -264,9 +262,7 @@ mod tests {
     use gpui_kit as gpui;
 
     use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{
-        AnyWindowHandle, AppContext, Bounds, ElementId, Entity, Pixels, TestAppContext,
-    };
+    use gpui_kit::{AnyWindowHandle, AppContext, ElementId, Entity, TestAppContext};
     use loom_domain::{PlaybackEvent, PlaybackState, TrackId};
 
     use super::*;
@@ -275,7 +271,9 @@ mod tests {
     use crate::app_shell::player_bar::tests::{FIRST_TRACK, deliver, start_first_track_from};
     use crate::app_shell::player_bar::{EXPAND_ID, SHEET_SLIDE};
     use crate::app_shell::sidebar::{LibraryView, SIDEBAR_ID};
-    use crate::app_shell::test_support::{FakeConnector, FakeLibrary, OpenedAlbum, click};
+    use crate::app_shell::test_support::{
+        FakeConnector, FakeLibrary, OpenedAlbum, bounds_of, click,
+    };
 
     const SECOND_TRACK: &str = "album-0-track-1";
     const SETTLE_FRAMES: usize = 4;
@@ -391,20 +389,6 @@ mod tests {
         settle(cx, opened.window);
 
         assert_eq!(backdrop_cover(&bar, cx), cover_of(SECOND_TRACK));
-    }
-
-    fn bounds_of(
-        cx: &mut TestAppContext,
-        window: AnyWindowHandle,
-        id: impl Into<ElementId>,
-    ) -> Option<Bounds<Pixels>> {
-        let id = id.into();
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            window.try_find(id).map(|element| element.bounds())
-        })
-        .ok()
-        .flatten()
     }
 
     #[gpui::test]

@@ -21,7 +21,7 @@ use crate::app_shell::player_bar::{COLLAPSE_ID, EXPAND_ID, SHEET_SLIDE};
 use crate::app_shell::sidebar::LibraryView;
 use crate::app_shell::test_support::{
     FIRST_ALBUM_TITLE, FakeConnector, FakeLibrary, MemorySettings, click, open_shell,
-    open_shell_with, saved_server,
+    open_shell_with, saved_server, top_of,
 };
 use crate::app_shell::{AppShell, Page, Screen};
 use crate::settings_store::SettingsStore;
@@ -345,20 +345,6 @@ fn hides_mix_cards_when_the_server_finds_no_similar_songs(cx: &mut TestAppContex
     ));
 }
 
-fn tile_top(
-    cx: &mut TestAppContext,
-    window: AnyWindowHandle,
-    id: impl Into<ElementId>,
-) -> Option<gpui_kit::Pixels> {
-    let id = id.into();
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.try_find(id).map(|tile| tile.bounds().top())
-    })
-    .ok()
-    .flatten()
-}
-
 fn wait(cx: &mut TestAppContext, time: std::time::Duration) {
     cx.executor().advance_clock(time);
     cx.run_until_parked();
@@ -376,9 +362,9 @@ fn home_keeps_its_scroll_position_while_now_playing_is_open(cx: &mut TestAppCont
     assert!(click(cx, window, LibraryView::Home.entry_id()).is_some());
     wait(cx, PAGE_ENTRANCE);
     let tile = (DiscoveryShelf::RandomPicks.tile_prefix(), 0_usize);
-    let resting = tile_top(cx, window, tile);
+    let resting = top_of(cx, window, tile);
     scroll_into_view(cx, window, tile);
-    let scrolled = tile_top(cx, window, tile);
+    let scrolled = top_of(cx, window, tile);
     assert_ne!(scrolled, resting, "the page scrolls");
 
     assert!(click(cx, window, EXPAND_ID).is_some());
@@ -386,5 +372,5 @@ fn home_keeps_its_scroll_position_while_now_playing_is_open(cx: &mut TestAppCont
     assert!(click(cx, window, COLLAPSE_ID).is_some());
     wait(cx, SHEET_SLIDE.max(PAGE_ENTRANCE));
 
-    assert_eq!(tile_top(cx, window, tile), scrolled);
+    assert_eq!(top_of(cx, window, tile), scrolled);
 }

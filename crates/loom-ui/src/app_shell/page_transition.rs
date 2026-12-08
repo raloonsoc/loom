@@ -1,15 +1,18 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    Animation, AnimationExt, AnyElement, Context, ElementId, InteractiveElement, IntoElement,
-    ParentElement, Styled, TestSupportExt, div, ease_out_quint, px,
+    AnyElement, Context, ElementId, InteractiveElement, ParentElement, Styled, TestSupportExt, div,
 };
 
 use super::AppShell;
+use super::entrance::{Rise, entrance};
 
 pub(super) const PAGE_ID: &str = "page";
 pub(super) const PAGE_ENTRANCE: Duration = Duration::from_millis(260);
-const PAGE_RISE: f32 = 10.0;
+const PAGE_RISE: Rise = Rise {
+    duration: PAGE_ENTRANCE,
+    distance: 10.0,
+};
 
 impl AppShell {
     pub(super) fn render_page_transition(
@@ -23,15 +26,7 @@ impl AppShell {
             .relative()
             .size_full()
             .child(page);
-        if cx.reduce_motion() {
-            return page.into_any_element();
-        }
-        page.with_animation(
-            key,
-            Animation::new(PAGE_ENTRANCE).with_easing(ease_out_quint()),
-            |page, progress| page.top(px(PAGE_RISE * (1.0 - progress))).opacity(progress),
-        )
-        .into_any_element()
+        entrance(key, page, PAGE_RISE, Styled::top, cx)
     }
 }
 
@@ -42,20 +37,11 @@ mod tests {
     use gpui_kit as gpui;
 
     use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{AnyWindowHandle, AppContext, Pixels, TestAppContext};
+    use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext};
 
     use super::*;
     use crate::app_shell::album_grid::card_id;
-    use crate::app_shell::test_support::{FakeConnector, click, open_shell, saved_server};
-
-    fn page_top(cx: &mut TestAppContext, window: AnyWindowHandle) -> Option<Pixels> {
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            window.try_find(PAGE_ID).map(|page| page.bounds().top())
-        })
-        .ok()
-        .flatten()
-    }
+    use crate::app_shell::test_support::{FakeConnector, click, open_shell, saved_server, top_of};
 
     fn settle(cx: &mut TestAppContext) {
         cx.executor().advance_clock(PAGE_ENTRANCE);
@@ -76,14 +62,14 @@ mod tests {
         let window = open_library(cx);
         assert!(window.is_some(), "the library opens");
         let Some(window) = window else { return };
-        let settled = page_top(cx, window);
+        let settled = top_of(cx, window, PAGE_ID);
 
         assert!(click(cx, window, card_id(0)).is_some());
-        let entering = page_top(cx, window);
+        let entering = top_of(cx, window, PAGE_ID);
         settle(cx);
 
         assert!(entering > settled, "{entering:?} starts below {settled:?}");
-        assert_eq!(page_top(cx, window), settled);
+        assert_eq!(top_of(cx, window, PAGE_ID), settled);
     }
 
     #[gpui::test]
@@ -91,13 +77,13 @@ mod tests {
         let window = open_library(cx);
         assert!(window.is_some(), "the library opens");
         let Some(window) = window else { return };
-        let settled = page_top(cx, window);
+        let settled = top_of(cx, window, PAGE_ID);
 
         let pressed = cx.update_window(window, |_, window, cx| window.press("f5", cx));
         cx.run_until_parked();
 
         assert!(pressed.is_ok());
-        assert_eq!(page_top(cx, window), settled);
+        assert_eq!(top_of(cx, window, PAGE_ID), settled);
     }
 
     #[gpui::test]
@@ -106,11 +92,11 @@ mod tests {
         let window = open_library(cx);
         assert!(window.is_some(), "the library opens");
         let Some(window) = window else { return };
-        let settled = page_top(cx, window);
+        let settled = top_of(cx, window, PAGE_ID);
 
         assert!(click(cx, window, card_id(0)).is_some());
 
         assert!(settled.is_some());
-        assert_eq!(page_top(cx, window), settled);
+        assert_eq!(top_of(cx, window, PAGE_ID), settled);
     }
 }

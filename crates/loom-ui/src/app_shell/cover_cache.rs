@@ -16,11 +16,42 @@ const COVER_FETCH_SIZE: NonZeroU32 = NonZeroU32::new(400).unwrap();
 
 const FIRST_FRAME: usize = 0;
 
-pub(super) type CoverColors = Arc<[Rgba]>;
+pub(super) use colors::MOST_COLORS;
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct CoverColors {
+    primary: Rgba,
+    all: Arc<[Rgba]>,
+}
+
+impl CoverColors {
+    fn new(colors: Vec<Rgba>) -> Option<Self> {
+        let primary = *colors.first()?;
+        Some(Self {
+            primary,
+            all: colors.into(),
+        })
+    }
+
+    pub(super) fn primary(&self) -> Rgba {
+        self.primary
+    }
+
+    pub(super) fn iter(&self) -> impl Iterator<Item = Rgba> + Clone + '_ {
+        self.all.iter().copied()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum CoverTint {
+    Pending,
+    Missing,
+    Ready(CoverColors),
+}
 
 enum Colors {
     Extracting,
-    Ready(CoverColors),
+    Extracted(Option<CoverColors>),
 }
 
 enum Cover {
@@ -74,17 +105,19 @@ impl CoverCache {
         None
     }
 
-    pub(super) fn colors(
-        &mut self,
-        id: &CoverArtId,
-        cx: &mut Context<Self>,
-    ) -> Option<CoverColors> {
+    pub(super) fn colors(&mut self, id: &CoverArtId, cx: &mut Context<Self>) -> CoverTint {
         match self.colors.get(id) {
-            Some(Colors::Ready(colors)) => return Some(Arc::clone(colors)),
-            Some(Colors::Extracting) => return None,
+            Some(Colors::Extracted(Some(colors))) => return CoverTint::Ready(colors.clone()),
+            Some(Colors::Extracted(None)) => return CoverTint::Missing,
+            Some(Colors::Extracting) => return CoverTint::Pending,
             None => {}
         }
-        let image = self.cover(id, cx)?;
+        if matches!(self.covers.get(id), Some(Cover::Unavailable)) {
+            return CoverTint::Missing;
+        }
+        let Some(image) = self.cover(id, cx) else {
+            return CoverTint::Pending;
+        };
 
         self.colors.insert(id.clone(), Colors::Extracting);
         let renderer = cx.svg_renderer();
@@ -95,7 +128,7 @@ impl CoverCache {
                 .await;
             if cache
                 .update(cx, |cache, cx| {
-                    cache.colors.insert(id, Colors::Ready(colors));
+                    cache.colors.insert(id, Colors::Extracted(colors));
                     cx.notify();
                 })
                 .is_err()
@@ -104,19 +137,16 @@ impl CoverCache {
             }
         })
         .detach();
-        None
+        CoverTint::Pending
     }
 }
 
-fn extract_colors(image: &Image, renderer: SvgRenderer) -> CoverColors {
+fn extract_colors(image: &Image, renderer: SvgRenderer) -> Option<CoverColors> {
     match image.to_image_data(renderer) {
-        Ok(decoded) => decoded
-            .as_bytes(FIRST_FRAME)
-            .map_or_else(Vec::new, dominant_colors)
-            .into(),
+        Ok(decoded) => decoded.as_bytes(FIRST_FRAME).and_then(dominant_colors),
         Err(error) => {
             tracing::debug!(%error, "cover could not be decoded for its colours");
-            CoverColors::from([])
+            None
         }
     }
 }
@@ -146,9 +176,12 @@ mod tests {
 
     fn colors_of(cache: &Entity<CoverCache>, cx: &mut TestAppContext) -> Option<CoverColors> {
         let id = CoverArtId::try_from(COVER).ok()?;
-        let colors = cache.update(cx, |cache, cx| cache.colors(&id, cx));
+        let tint = cache.update(cx, |cache, cx| cache.colors(&id, cx));
         cx.run_until_parked();
-        colors
+        match tint {
+            CoverTint::Ready(colors) => Some(colors),
+            CoverTint::Pending | CoverTint::Missing => None,
+        }
     }
 
     #[gpui::test]
@@ -158,6 +191,10 @@ mod tests {
 
         let colors = (0..LOAD_STEPS).find_map(|_| colors_of(&cache, cx));
 
-        assert!(colors.is_some(), "the colours are extracted and cached");
+        assert_eq!(
+            colors.iter().flat_map(CoverColors::iter).count(),
+            1,
+            "the one-pixel cover's colour is extracted and cached"
+        );
     }
 }
