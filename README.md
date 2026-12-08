@@ -86,9 +86,57 @@ It is written in Rust and drawn with [GPUI](https://www.gpui.rs/), the GPU-accel
 
 ## Getting started
 
-### Requirements
+You need a **Subsonic** or **OpenSubsonic** server you can reach, such as Navidrome, Gonic or Airsonic. On first launch Loom asks for your server URL, username and password, then opens your library.
 
-- A **Subsonic** or **OpenSubsonic** server you can reach, such as Navidrome, Gonic or Airsonic.
+### Install
+
+Loom's builds are not signed yet. The commands below download them with `curl` or PowerShell instead of a browser, so the system opens the app without a Gatekeeper or SmartScreen prompt.
+
+**macOS** (Apple Silicon and Intel) and **Linux** (x86_64):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/raloonsoc/loom/main/install.sh | sh
+```
+
+On macOS this installs `Loom.app` in `~/Applications`. On Linux it installs `loom` in `~/.local/bin` and adds Loom to your application launcher.
+
+**Windows** (64-bit), in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/raloonsoc/loom/main/install.ps1 | iex
+```
+
+This installs Loom in `%LOCALAPPDATA%\Programs\Loom` and adds it to the Start menu. No administrator rights are needed.
+
+Run the same command again to update to the latest release. To uninstall:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/raloonsoc/loom/main/install.sh | sh -s -- --uninstall
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/raloonsoc/loom/main/install.ps1))) -Uninstall
+```
+
+Uninstalling keeps your servers, settings and cache (see [where Loom keeps its data](#where-loom-keeps-its-data)).
+
+### Download manually
+
+Every [release](https://github.com/raloonsoc/loom/releases/latest) has an archive per platform:
+
+| Platform | Archive |
+|---|---|
+| macOS | `Loom-macos-universal.tar.gz` |
+| Windows | `Loom-windows-x86_64.zip` |
+| Linux | `Loom-linux-x86_64.tar.gz` |
+
+A browser marks what it downloads, and the system refuses or warns about unsigned apps that carry that mark:
+
+- **macOS** says *"Loom" is damaged and can't be opened*. Move `Loom.app` to Applications, then run `xattr -dr com.apple.quarantine /Applications/Loom.app` in Terminal.
+- **Windows** says *Windows protected your PC*. Click **More info**, then **Run anyway**.
+
+### Build from source
+
 - **Rust** through [`rustup`](https://rustup.rs/). The nightly toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml) and installs automatically.
 - [`just`](https://github.com/casey/just) and [`taplo`](https://taplo.tamasfe.dev/) for the development tasks.
 - [`cmake`](https://cmake.org/download/) and a C compiler on your `PATH`: `loom-audio` builds the bundled `libopus` from source.
@@ -99,15 +147,11 @@ It is written in Rust and drawn with [GPUI](https://www.gpui.rs/), the GPU-accel
     libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev libasound2-dev
   ```
 
-### Build and run
-
 ```bash
 git clone https://github.com/raloonsoc/loom.git loom
 cd loom
 cargo run --release -p loom-app
 ```
-
-On first launch Loom asks for your server URL, username and password, then opens your library.
 
 ### Keyboard
 
