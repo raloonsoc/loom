@@ -124,6 +124,7 @@ enum AlbumKind {
 pub(super) struct FakeLibrary {
     album_count: AtomicUsize,
     cover_fetches: Mutex<HashMap<CoverArtId, usize>>,
+    missing_cover_fetches: usize,
     favorite_replies: FavoriteReplies,
     favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
     rating_changes: Mutex<Vec<(StarTarget, Rating)>>,
@@ -151,6 +152,7 @@ impl FakeLibrary {
         Self {
             album_count: AtomicUsize::new(album_count),
             cover_fetches: Mutex::new(HashMap::new()),
+            missing_cover_fetches: 0,
             favorite_replies: FavoriteReplies::Accept,
             favorite_changes: Mutex::default(),
             rating_changes: Mutex::default(),
@@ -356,6 +358,13 @@ impl FakeLibrary {
         Self {
             track_count: None,
             ..Self::default()
+        }
+    }
+
+    pub(super) fn covers_missing_for(fetches: usize) -> Self {
+        Self {
+            missing_cover_fetches: fetches,
+            ..Self::with_albums(1)
         }
     }
 
@@ -1048,12 +1057,18 @@ impl MusicLibrary for FakeLibrary {
     }
 
     fn cover_art(&self, id: &CoverArtId, _size: NonZeroU32) -> Result<Vec<u8>, SubsonicError> {
-        *self
+        let mut fetches = self
             .cover_fetches
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(id.clone())
-            .or_default() += 1;
+            .unwrap_or_else(PoisonError::into_inner);
+        let count = fetches.entry(id.clone()).or_default();
+        *count += 1;
+        if *count <= self.missing_cover_fetches {
+            return Err(SubsonicError::Server {
+                code: ErrorCode::NotFound,
+                message: None,
+            });
+        }
 
         Ok(ONE_PIXEL_PNG.to_vec())
     }

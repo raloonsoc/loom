@@ -4,6 +4,7 @@ mod format;
 use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::{AppContext, Context, Image, Rgba, SvgRenderer};
 use loom_domain::CoverArtId;
@@ -15,6 +16,8 @@ pub(super) use format::image_from_bytes;
 const COVER_FETCH_SIZE: NonZeroU32 = NonZeroU32::new(400).unwrap();
 
 const FIRST_FRAME: usize = 0;
+
+const COVER_RETRY_DELAY: Duration = Duration::from_secs(30);
 
 pub(super) use colors::MOST_COLORS;
 
@@ -90,19 +93,39 @@ impl CoverCache {
             let cover = cx
                 .background_spawn(async move { fetch(library.as_ref(), &fetch_id) })
                 .await;
+            let missing = matches!(cover, Cover::Unavailable);
             if cache
                 .update(cx, |cache, cx| {
-                    cache.covers.insert(id, cover);
+                    cache.covers.insert(id.clone(), cover);
                     cx.notify();
                 })
                 .is_err()
             {
                 tracing::debug!("the cover cache closed before a cover arrived");
+                return;
+            }
+            if !missing {
+                return;
+            }
+            cx.background_executor().timer(COVER_RETRY_DELAY).await;
+            if cache
+                .update(cx, |cache, cx| cache.forget_missing(&id, cx))
+                .is_err()
+            {
+                tracing::debug!("the cover cache closed before a missing cover could be retried");
             }
         })
         .detach();
 
         None
+    }
+
+    fn forget_missing(&mut self, id: &CoverArtId, cx: &mut Context<Self>) {
+        if !matches!(self.covers.get(id), Some(Cover::Unavailable)) {
+            return;
+        }
+        self.covers.remove(id);
+        cx.notify();
     }
 
     pub(super) fn colors(&mut self, id: &CoverArtId, cx: &mut Context<Self>) -> CoverTint {
@@ -173,6 +196,23 @@ mod tests {
 
     const COVER: &str = "al-1";
     const LOAD_STEPS: usize = 3;
+    const BEFORE_RETRY: Duration = COVER_RETRY_DELAY.saturating_sub(Duration::from_secs(1));
+
+    fn cover_of(cache: &Entity<CoverCache>, cx: &mut TestAppContext) -> Option<Arc<Image>> {
+        let id = CoverArtId::try_from(COVER).ok()?;
+        let cover = cache.update(cx, |cache, cx| cache.cover(&id, cx));
+        cx.run_until_parked();
+        cover
+    }
+
+    fn cache_over(library: &Arc<FakeLibrary>, cx: &mut TestAppContext) -> Entity<CoverCache> {
+        let library: Arc<dyn MusicLibrary> = Arc::<FakeLibrary>::clone(library);
+        cx.new(|_| CoverCache::new(library))
+    }
+
+    fn fetches_of(library: &FakeLibrary) -> usize {
+        library.cover_fetches().values().sum()
+    }
 
     fn colors_of(cache: &Entity<CoverCache>, cx: &mut TestAppContext) -> Option<CoverColors> {
         let id = CoverArtId::try_from(COVER).ok()?;
@@ -196,5 +236,39 @@ mod tests {
             1,
             "the one-pixel cover's colour is extracted and cached"
         );
+    }
+
+    #[gpui::test]
+    fn a_missing_cover_is_shown_once_the_server_serves_it_after_the_retry_delay(
+        cx: &mut TestAppContext,
+    ) {
+        let library = Arc::new(FakeLibrary::covers_missing_for(1));
+        let cache = cache_over(&library, cx);
+        assert!(
+            cover_of(&cache, cx).is_none(),
+            "the first request finds no cover"
+        );
+
+        cx.executor().advance_clock(COVER_RETRY_DELAY);
+        cx.run_until_parked();
+        let shown = (0..LOAD_STEPS).find_map(|_| cover_of(&cache, cx));
+
+        assert!(shown.is_some(), "the cover is requested again and shown");
+    }
+
+    #[gpui::test]
+    fn a_missing_cover_is_not_requested_again_before_the_retry_delay(cx: &mut TestAppContext) {
+        let library = Arc::new(FakeLibrary::covers_missing_for(1));
+        let cache = cache_over(&library, cx);
+
+        for _ in 0..LOAD_STEPS {
+            assert!(cover_of(&cache, cx).is_none());
+        }
+        cx.executor().advance_clock(BEFORE_RETRY);
+        for _ in 0..LOAD_STEPS {
+            assert!(cover_of(&cache, cx).is_none());
+        }
+
+        assert_eq!(fetches_of(&library), 1, "the server is asked once");
     }
 }
