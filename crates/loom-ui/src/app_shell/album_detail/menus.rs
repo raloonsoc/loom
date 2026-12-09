@@ -11,7 +11,7 @@ use crate::theme::palette;
 
 pub(in crate::app_shell) const ALBUM_MORE_ID: &str = "album-more";
 pub(in crate::app_shell) const TRACK_MORE_ID: &str = "album-track-more";
-const MORE_SIZE: f32 = 28.0;
+pub(super) const MORE_SIZE: f32 = 28.0;
 const MORE_ICON_SIZE: f32 = 16.0;
 const MORE_RADIUS: f32 = 6.0;
 const HEADER_MORE_SIZE: f32 = 32.0;
