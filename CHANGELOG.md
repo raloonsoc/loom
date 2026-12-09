@@ -4,6 +4,23 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+### Added
+
+- **Scrolling track titles.** When a title or the Now Playing subtitle is too long for its space, it pauses briefly and then scrolls so you can read all of it. It only moves while music plays and the window is active, and it stays still if your system asks for reduced motion.
+- **Arrows on Listen Now carousels.** Every row has previous and next buttons that page through its covers, so you can reach the last ones with a regular mouse.
+- **Loom remembers your volume.** The player volume is kept between sessions. Muting is not: after a restart, Loom opens at the volume you had before muting.
+
+### Changed
+
+- **Volume in Settings.** The **Volume at startup** setting is now **Volume**. Moving it changes the player volume right away, and moving the player's volume updates it.
+- **Smoother hover.** Album tiles and buttons now fade their highlight in and out instead of switching at once, without moving the text inside them.
+- **Album icon.** Albums use a music disc icon instead of a photo album.
+
+### Fixed
+
+- **Listen Now carousels** keep their position when the page redraws, and scrolling the mouse wheel over a carousel now scrolls the page instead of the row.
+- **Track list header.** The clock icon above the track durations lines up with them.
+
 ## [0.1.1] - 2026-12-09
 
 Loom now keeps itself up to date, and on Windows it installs like any other app.

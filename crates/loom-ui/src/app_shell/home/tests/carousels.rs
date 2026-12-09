@@ -30,7 +30,9 @@ fn a_carousel_keeps_its_horizontal_offset_after_a_rerender(cx: &mut TestAppConte
     let Some((window, shell)) = opened else {
         return;
     };
-    let Some(home) = home_page(cx, &shell) else {
+    let home = home_page(cx, &shell);
+    assert!(home.is_some(), "the home page shows");
+    let Some(home) = home else {
         return;
     };
 
@@ -75,7 +77,9 @@ fn scrolling_vertically_over_a_carousel_scrolls_the_page(cx: &mut TestAppContext
     let Some((window, shell)) = opened else {
         return;
     };
-    let Some(home) = home_page(cx, &shell) else {
+    let home = home_page(cx, &shell);
+    assert!(home.is_some(), "the home page shows");
+    let Some(home) = home else {
         return;
     };
 
