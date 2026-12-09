@@ -1,6 +1,6 @@
 use gpui_kit::{
-    App, ClickEvent, InteractiveElement, IntoElement, ParentElement, Rgba,
-    StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px, svg,
+    App, ClickEvent, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Styled, TestSupportExt, Window, div, px, svg,
 };
 
 use super::hover_ease::HoverEase;
@@ -24,7 +24,6 @@ pub(super) fn render_header_button<F>(
 where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
-    let hover = palette(cx).hover_background;
     let button = div()
         .id(id)
         .test_support()
@@ -45,10 +44,5 @@ where
                 .text_color(palette(cx).muted_text),
         )
         .child(label);
-    HoverEase::new(id, button, move |button, shown| {
-        button.bg(Rgba {
-            a: hover.a * shown,
-            ..hover
-        })
-    })
+    HoverEase::surface(id, button, palette(cx).hover_background)
 }

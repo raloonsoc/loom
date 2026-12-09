@@ -57,6 +57,9 @@ pub(super) const ROW_GAP: f32 = 24.0;
 const CARD_TEXT_GAP: f32 = 2.0;
 const COVER_TEXT_GAP: f32 = 8.0;
 const COVER_RADIUS: f32 = 8.0;
+const CARD_PADDING: f32 = 6.0;
+const CARD_BORDER: f32 = 1.0;
+const CARD_RADIUS: f32 = 12.0;
 const PLACEHOLDER_ICON_SIZE: f32 = 32.0;
 const NAME_SIZE: f32 = 14.0;
 const ARTIST_SIZE: f32 = 13.0;
@@ -377,52 +380,53 @@ impl AlbumGrid {
         };
         let (album, name, artist) = (card.id.clone(), card.name.clone(), card.artist.clone());
         let artist_id = card.album.artists.primary_id().cloned();
-        let (menu, target) = (
-            self.menu.clone(),
-            MenuTarget::Album(Box::new(card.album.clone())),
-        );
         let playing = self
             .now_playing
             .as_ref()
             .filter(|now| now.album == album)
             .map(|now| now.state);
 
-        let root = div()
+        let cover_size = card_width - px(2.0 * (CARD_PADDING + CARD_BORDER));
+        let artwork = match cover {
+            Some(image) => img(image)
+                .size_full()
+                .rounded(px(COVER_RADIUS))
+                .object_fit(ObjectFit::Cover)
+                .into_any_element(),
+            None => svg()
+                .path(IconName::Album.path())
+                .size(px(PLACEHOLDER_ICON_SIZE))
+                .text_color(palette(cx).muted_text)
+                .into_any_element(),
+        };
+        let cover = div()
+            .size(cover_size)
+            .mb(px(COVER_TEXT_GAP))
+            .flex()
+            .items_center()
+            .justify_center()
+            .relative()
+            .rounded(px(COVER_RADIUS))
+            .overflow_hidden()
+            .bg(palette(cx).icon_surface)
+            .child(artwork)
+            .when_some(playing, |cover, state| {
+                cover.child(self.render_now_playing_toggle(state, cx))
+            });
+        let menu = self.menu.clone();
+        let target = MenuTarget::Album(Box::new(card.album.clone()));
+        let card = div()
             .id(card_id(index))
             .test_support()
             .cursor_pointer()
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(OpenAlbum(album.clone()))))
             .w(card_width)
+            .p(px(CARD_PADDING))
+            .rounded(px(CARD_RADIUS))
             .flex()
             .flex_col()
             .gap(px(CARD_TEXT_GAP))
-            .child(
-                div()
-                    .size(card_width)
-                    .mb(px(COVER_TEXT_GAP))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .relative()
-                    .rounded(px(COVER_RADIUS))
-                    .overflow_hidden()
-                    .bg(palette(cx).icon_surface)
-                    .child(match cover {
-                        Some(image) => img(image)
-                            .size_full()
-                            .rounded(px(COVER_RADIUS))
-                            .object_fit(ObjectFit::Cover)
-                            .into_any_element(),
-                        None => svg()
-                            .path(IconName::Album.path())
-                            .size(px(PLACEHOLDER_ICON_SIZE))
-                            .text_color(palette(cx).muted_text)
-                            .into_any_element(),
-                    })
-                    .when_some(playing, |cover, state| {
-                        cover.child(self.render_now_playing_toggle(state, cx))
-                    }),
-            )
+            .child(cover)
             .child(
                 div()
                     .flex()
@@ -458,13 +462,15 @@ impl AlbumGrid {
                     });
                 },
             );
-        HoverEase::lift(card_id(index), root).into_any_element()
+
+        let colors = palette(cx);
+        HoverEase::card(card_id(index), card, colors.text, colors.glass_edge).into_any_element()
     }
 
     fn render_now_playing_toggle(
         &self,
         state: PlaybackState,
-        cx: &Context<Self>,
+        cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let icon = match state {
             PlaybackState::Playing | PlaybackState::Loading => IconName::Pause,
