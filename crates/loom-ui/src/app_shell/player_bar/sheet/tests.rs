@@ -1,7 +1,7 @@
 use gpui_kit as gpui;
 
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext};
+use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, VisualTestContext, px, size};
 use loom_audio::Command;
 use loom_domain::{
     AudioCodec, BitDepth, DecodedFormat, Hertz, PlaybackEvent, PlaybackState, TrackId,
@@ -13,12 +13,14 @@ use crate::app_shell::player_bar::tests::{FIRST_TRACK, deliver, last_command, st
 use crate::app_shell::player_bar::up_next::up_next_row;
 use crate::app_shell::player_bar::view::BAR_ID;
 use crate::app_shell::player_bar::{EXPAND_ID, TOGGLE_ID};
-use crate::app_shell::test_support::{FIRST_ALBUM_TITLE, OpenedAlbum, click, top_of};
+use crate::app_shell::test_support::{FIRST_ALBUM_TITLE, OpenedAlbum, bounds_of, click, top_of};
 use crate::app_shell::title_bar::{BREADCRUMB_ROOT_ID, Breadcrumb};
 
 const SHUFFLED: [&str; 3] = ["album-0-track-3", "album-0-track-1", "album-0-track-4"];
 const AFTER_THE_JUMP: [&str; 2] = ["album-0-track-1", "album-0-track-4"];
 const SECOND_TRACK: &str = "album-0-track-1";
+const NARROW_WINDOW_WIDTH: f32 = 960.0;
+const NARROW_WINDOW_HEIGHT: f32 = 800.0;
 
 fn start_second_track(opened: &OpenedAlbum, cx: &mut TestAppContext) {
     let started = TrackId::try_from(SECOND_TRACK).map(PlaybackEvent::TrackStarted);
@@ -213,4 +215,28 @@ fn with_reduced_motion_the_next_track_is_in_place_at_once(cx: &mut TestAppContex
 
     assert!(settled.is_some());
     assert_eq!(top_of(cx, opened.window, TRACK_REVEAL_ID), settled);
+}
+
+#[gpui::test]
+fn the_sheet_title_stays_inside_a_narrow_playing_column(cx: &mut TestAppContext) {
+    let opened = expanded(cx);
+    assert!(opened.is_some(), "the sheet opens");
+    let Some(opened) = opened else { return };
+    VisualTestContext::from_window(opened.window, cx)
+        .simulate_resize(size(px(NARROW_WINDOW_WIDTH), px(NARROW_WINDOW_HEIGHT)));
+    cx.run_until_parked();
+    bounds_of(cx, opened.window, SHEET_TITLE_MARQUEE_ID);
+
+    let column = bounds_of(cx, opened.window, PLAYING_COLUMN_ID);
+    let titles = [SHEET_TITLE_MARQUEE_ID, SHEET_SUBTITLE_MARQUEE_ID]
+        .map(|id| bounds_of(cx, opened.window, id));
+
+    assert!(column.is_some(), "the playing column shows");
+    let Some(column) = column else { return };
+    for title in titles {
+        assert!(
+            title.is_some_and(|title| title.right() <= column.right()),
+            "{title:?} overflows {column:?}"
+        );
+    }
 }

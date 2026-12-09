@@ -86,6 +86,8 @@ pub(super) const TRACKS_PER_ALBUM: usize = 5;
 pub(super) const FIRST_ALBUM_TITLE: &str = "Album 00000";
 pub(super) const FEATURING_TRACK: usize = 1;
 pub(super) const FEATURED_ARTIST: &str = "Guest";
+pub(super) const LONG_TRACK_TITLE: &str =
+    "A Remarkably Long Song Title That Never Fits The Player Bar Or A Narrow Now Playing Column";
 pub(super) const STARRED_TRACK: usize = 3;
 pub(super) const ALBUM_WITH_ARTIST_ART: usize = 0;
 pub(super) const ALBUM_WITHOUT_ARTIST_ART: usize = 1;
@@ -116,6 +118,12 @@ pub(super) enum FavoriteReplies {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TrackTitles {
+    Numbered,
+    Long,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AlbumKind {
     Solo,
     Duet,
@@ -130,6 +138,7 @@ pub(super) struct FakeLibrary {
     favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
     rating_changes: Mutex<Vec<(StarTarget, Rating)>>,
     track_covers: bool,
+    titles: TrackTitles,
     kind: AlbumKind,
     lyrics: Option<Lyrics>,
     lyrics_requests: Mutex<Vec<TrackId>>,
@@ -158,6 +167,7 @@ impl FakeLibrary {
             favorite_changes: Mutex::default(),
             rating_changes: Mutex::default(),
             track_covers: false,
+            titles: TrackTitles::Numbered,
             kind: AlbumKind::Solo,
             lyrics: None,
             lyrics_requests: Mutex::default(),
@@ -580,6 +590,13 @@ impl FakeLibrary {
         }
     }
 
+    pub(super) fn with_long_titles() -> Self {
+        Self {
+            titles: TrackTitles::Long,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn track_cover(track: &TrackId) -> Result<CoverArtId, SubsonicError> {
         Ok(CoverArtId::try_from(format!(
             "{TRACK_COVER_PREFIX}{track}"
@@ -903,6 +920,11 @@ impl MusicLibrary for FakeLibrary {
         if self.track_covers {
             for track in &mut tracks {
                 track.cover_art = Some(Self::track_cover(&track.id)?);
+            }
+        }
+        if self.titles == TrackTitles::Long {
+            for track in &mut tracks {
+                LONG_TRACK_TITLE.clone_into(&mut track.title);
             }
         }
         let album = Self::album(index)?;

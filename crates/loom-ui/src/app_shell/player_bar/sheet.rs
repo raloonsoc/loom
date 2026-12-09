@@ -35,6 +35,7 @@ const ARTIST_SEPARATOR: &str = " · ";
 const REMAINING_PREFIX: &str = "-";
 const SHEET_TITLE_MARQUEE_ID: &str = "now-playing-title-marquee";
 const SHEET_SUBTITLE_MARQUEE_ID: &str = "now-playing-subtitle-marquee";
+const PLAYING_COLUMN_ID: &str = "now-playing-column";
 
 const SHEET_CONTROLS: ControlSizes = ControlSizes {
     gap: 0.0,
@@ -164,7 +165,8 @@ impl PlayerBar {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let column = div()
-            .id("now-playing-column")
+            .id(PLAYING_COLUMN_ID)
+            .test_support()
             .relative()
             .flex_1()
             .min_w_0()
@@ -208,7 +210,7 @@ impl PlayerBar {
                                     SharedString::from(track.title),
                                     px(TITLE_SIZE),
                                     FontWeight::BOLD,
-                                    px(COLUMN_WIDTH),
+                                    self.state,
                                 )))
                                 .child(
                                     div()
@@ -219,7 +221,7 @@ impl PlayerBar {
                                             SharedString::from(subtitle),
                                             px(SUBTITLE_SIZE),
                                             FontWeight::NORMAL,
-                                            px(COLUMN_WIDTH),
+                                            self.state,
                                         )),
                                 ),
                             cx,
