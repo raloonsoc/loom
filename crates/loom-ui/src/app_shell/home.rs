@@ -3,6 +3,7 @@ mod greeting;
 mod made_for_you;
 mod on_this_day;
 mod recent;
+mod row_arrows;
 mod shelves;
 
 use std::collections::{HashMap, HashSet};

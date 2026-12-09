@@ -30,6 +30,8 @@ use crate::app_shell::{AppShell, Page, Screen};
 use crate::settings_store::SettingsStore;
 use loom_domain::Settings;
 
+mod row_arrows;
+
 fn home_page(cx: &TestAppContext, shell: &Entity<AppShell>) -> Option<Entity<HomePage>> {
     cx.read(|cx| match &shell.read(cx).screen {
         Screen::Library {
