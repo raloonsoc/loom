@@ -7,9 +7,9 @@ use std::sync::Arc;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AppContext, Context, Entity, EventEmitter, FocusHandle, FontWeight, InteractiveElement,
-    IntoElement, MouseButton, MouseDownEvent, ObjectFit, ParentElement, Pixels, Render,
-    SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription, Task,
-    TestSupportExt, UniformListScrollHandle, Window, div, img, px, svg, uniform_list,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Task, TestSupportExt,
+    UniformListScrollHandle, Window, div, px, svg, uniform_list,
 };
 use loom_domain::{Album, AlbumId, AlbumLayout, AlbumSort, CoverArtId, PlaybackState, Settings};
 use loom_subsonic::{AlbumListType, MAX_PAGE_SIZE, Page, SubsonicError};
@@ -22,10 +22,9 @@ use sort::SortMenu;
 
 use super::action_menu::{ActionMenu, MenuTarget};
 use super::album_filter::AlbumFilter;
-use super::album_tile::OpenArtist;
+use super::album_tile::{OpenArtist, TileShape, card_frame, ease_card, render_card_cover};
 use super::cover_cache::CoverCache;
 use super::header_button::render_header_button;
-use super::hover_ease::HoverEase;
 use super::instant_mix::{InstantMix, MixSeed};
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
 use super::playing_mark::render_playing_mark;
@@ -54,13 +53,6 @@ const MIN_CARD_WIDTH: f32 = 160.0;
 const MAX_COLUMNS: u16 = 24;
 pub(super) const COLUMN_GAP: f32 = 20.0;
 pub(super) const ROW_GAP: f32 = 24.0;
-const CARD_TEXT_GAP: f32 = 2.0;
-const COVER_TEXT_GAP: f32 = 8.0;
-const COVER_RADIUS: f32 = 8.0;
-const CARD_PADDING: f32 = 6.0;
-const CARD_BORDER: f32 = 1.0;
-const CARD_RADIUS: f32 = 12.0;
-const PLACEHOLDER_ICON_SIZE: f32 = 32.0;
 const NAME_SIZE: f32 = 14.0;
 const ARTIST_SIZE: f32 = 13.0;
 pub(super) const NOW_PLAYING_TOGGLE_ID: &str = "album-card-toggle";
@@ -386,30 +378,7 @@ impl AlbumGrid {
             .filter(|now| now.album == album)
             .map(|now| now.state);
 
-        let cover_size = card_width - px(2.0 * (CARD_PADDING + CARD_BORDER));
-        let artwork = match cover {
-            Some(image) => img(image)
-                .size_full()
-                .rounded(px(COVER_RADIUS))
-                .object_fit(ObjectFit::Cover)
-                .into_any_element(),
-            None => svg()
-                .path(IconName::Album.path())
-                .size(px(PLACEHOLDER_ICON_SIZE))
-                .text_color(palette(cx).muted_text)
-                .into_any_element(),
-        };
-        let cover = div()
-            .size(cover_size)
-            .mb(px(COVER_TEXT_GAP))
-            .flex()
-            .items_center()
-            .justify_center()
-            .relative()
-            .rounded(px(COVER_RADIUS))
-            .overflow_hidden()
-            .bg(palette(cx).icon_surface)
-            .child(artwork)
+        let cover = render_card_cover(cover, IconName::Album, card_width, TileShape::Square, cx)
             .when_some(playing, |cover, state| {
                 cover.child(self.render_now_playing_toggle(state, cx))
             });
@@ -420,12 +389,7 @@ impl AlbumGrid {
             .test_support()
             .cursor_pointer()
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(OpenAlbum(album.clone()))))
-            .w(card_width)
-            .p(px(CARD_PADDING))
-            .rounded(px(CARD_RADIUS))
-            .flex()
-            .flex_col()
-            .gap(px(CARD_TEXT_GAP))
+            .map(|card| card_frame(card, card_width))
             .child(cover)
             .child(
                 div()
@@ -463,8 +427,7 @@ impl AlbumGrid {
                 },
             );
 
-        let colors = palette(cx);
-        HoverEase::card(card_id(index), card, colors.text, colors.glass_edge).into_any_element()
+        ease_card(card_id(index), card, cx)
     }
 
     fn render_now_playing_toggle(
