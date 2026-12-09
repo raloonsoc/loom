@@ -25,25 +25,38 @@ pub(in crate::app_shell) enum SeeAll {
     Favorites,
 }
 
+const FIXED_ROWS: usize = 2;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum HomeRow {
     MadeForYou,
     OnThisDay,
-    RecentlyAdded,
-    MostPlayed,
-    Rediscover,
-    RandomPicks,
+    Shelf(DiscoveryShelf),
 }
 
 impl HomeRow {
+    pub(super) const COUNT: usize = FIXED_ROWS + DiscoveryShelf::ALL.len();
+
+    #[cfg(test)]
+    pub(super) fn all() -> impl Iterator<Item = Self> {
+        [Self::MadeForYou, Self::OnThisDay]
+            .into_iter()
+            .chain(DiscoveryShelf::ALL.map(Self::Shelf))
+    }
+
+    pub(super) const fn index(self) -> usize {
+        match self {
+            Self::MadeForYou => 0,
+            Self::OnThisDay => 1,
+            Self::Shelf(discovery) => FIXED_ROWS + discovery as usize,
+        }
+    }
+
     pub(super) const fn row_id(self) -> &'static str {
         match self {
             Self::MadeForYou => "home-row-made-for-you",
             Self::OnThisDay => "home-row-on-this-day",
-            Self::RecentlyAdded => "home-row-recently-added",
-            Self::MostPlayed => "home-row-most-played",
-            Self::Rediscover => "home-row-rediscover",
-            Self::RandomPicks => "home-row-random-picks",
+            Self::Shelf(discovery) => discovery.row_id(),
         }
     }
 }
@@ -91,12 +104,12 @@ impl DiscoveryShelf {
         }
     }
 
-    pub(super) const fn row(self) -> HomeRow {
+    const fn row_id(self) -> &'static str {
         match self {
-            Self::RecentlyAdded => HomeRow::RecentlyAdded,
-            Self::MostPlayed => HomeRow::MostPlayed,
-            Self::Rediscover => HomeRow::Rediscover,
-            Self::RandomPicks => HomeRow::RandomPicks,
+            Self::RecentlyAdded => "home-row-recently-added",
+            Self::MostPlayed => "home-row-most-played",
+            Self::Rediscover => "home-row-rediscover",
+            Self::RandomPicks => "home-row-random-picks",
         }
     }
 
@@ -137,7 +150,14 @@ pub(super) fn render_shelf(
         cx,
     );
     let see_all = shelf.see_all().map(|target| (shelf.see_all_id(), target));
-    render_row(shelf.heading(), see_all, shelf.row(), scroll, tiles, cx)
+    render_row(
+        shelf.heading(),
+        see_all,
+        HomeRow::Shelf(shelf),
+        scroll,
+        tiles,
+        cx,
+    )
 }
 
 pub(super) fn render_row(

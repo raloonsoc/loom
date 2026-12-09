@@ -3,7 +3,7 @@ use gpui_kit::Pixels;
 use super::*;
 use crate::app_shell::home::row_arrows::Direction;
 
-const ROW: HomeRow = HomeRow::RandomPicks;
+const ROW: HomeRow = HomeRow::Shelf(DiscoveryShelf::RandomPicks);
 
 fn random_picks(cx: &mut TestAppContext) -> Option<(AnyWindowHandle, Entity<HomePage>)> {
     let (window, shell) = open_home(cx, FakeLibrary::with_albums(CAROUSEL_ALBUMS))?;

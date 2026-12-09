@@ -32,6 +32,26 @@ use loom_domain::Settings;
 
 mod row_arrows;
 
+#[test]
+fn every_listen_now_row_keeps_its_own_scroll_position() {
+    const SCROLLED: f32 = -120.0;
+    let scrolls = super::RowScrolls::new();
+    let rows: Vec<HomeRow> = HomeRow::all().collect();
+    assert_eq!(rows.len(), HomeRow::COUNT, "every row is listed once");
+
+    for row in &rows {
+        scrolls.get(*row).set_offset(point(px(SCROLLED), px(0.0)));
+        for other in rows.iter().filter(|other| *other != row) {
+            assert_eq!(
+                scrolls.get(*other).offset().x,
+                px(0.0),
+                "scrolling {row:?} moved {other:?}"
+            );
+        }
+        scrolls.get(*row).set_offset(point(px(0.0), px(0.0)));
+    }
+}
+
 fn home_page(cx: &TestAppContext, shell: &Entity<AppShell>) -> Option<Entity<HomePage>> {
     cx.read(|cx| match &shell.read(cx).screen {
         Screen::Library {
@@ -391,7 +411,7 @@ fn a_carousel_keeps_its_horizontal_offset_after_a_rerender(cx: &mut TestAppConte
         return;
     };
 
-    let row = HomeRow::RecentlyAdded;
+    let row = HomeRow::Shelf(DiscoveryShelf::RecentlyAdded);
     let tile = (DiscoveryShelf::RecentlyAdded.tile_prefix(), 0_usize);
     scroll_into_view(cx, window, tile);
     let page_before = cx.read(|cx| home.read(cx).scroll.offset().y);
@@ -436,7 +456,7 @@ fn scrolling_vertically_over_a_carousel_scrolls_the_page(cx: &mut TestAppContext
         return;
     };
 
-    let row = HomeRow::MostPlayed;
+    let row = HomeRow::Shelf(DiscoveryShelf::MostPlayed);
     let tile = (DiscoveryShelf::MostPlayed.tile_prefix(), 0_usize);
     scroll_into_view(cx, window, tile);
     let page_before = cx.read(|cx| home.read(cx).scroll.offset().y);

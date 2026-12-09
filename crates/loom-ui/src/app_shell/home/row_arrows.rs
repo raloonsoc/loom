@@ -35,7 +35,7 @@ impl Direction {
             Self::Previous => PREVIOUS_ID,
             Self::Next => NEXT_ID,
         };
-        ElementId::from((prefix, row as usize))
+        ElementId::from((prefix, row.index()))
     }
 }
 

@@ -74,36 +74,15 @@ pub(super) struct HomeServices {
     pub(super) server: ServerId,
 }
 
-struct RowScrolls {
-    made_for_you: ScrollHandle,
-    on_this_day: ScrollHandle,
-    recently_added: ScrollHandle,
-    most_played: ScrollHandle,
-    rediscover: ScrollHandle,
-    random_picks: ScrollHandle,
-}
+struct RowScrolls([ScrollHandle; HomeRow::COUNT]);
 
 impl RowScrolls {
     fn new() -> Self {
-        Self {
-            made_for_you: ScrollHandle::new(),
-            on_this_day: ScrollHandle::new(),
-            recently_added: ScrollHandle::new(),
-            most_played: ScrollHandle::new(),
-            rediscover: ScrollHandle::new(),
-            random_picks: ScrollHandle::new(),
-        }
+        Self(std::array::from_fn(|_| ScrollHandle::new()))
     }
 
     fn get(&self, row: HomeRow) -> &ScrollHandle {
-        match row {
-            HomeRow::MadeForYou => &self.made_for_you,
-            HomeRow::OnThisDay => &self.on_this_day,
-            HomeRow::RecentlyAdded => &self.recently_added,
-            HomeRow::MostPlayed => &self.most_played,
-            HomeRow::Rediscover => &self.rediscover,
-            HomeRow::RandomPicks => &self.random_picks,
-        }
+        &self.0[row.index()]
     }
 }
 
@@ -290,7 +269,7 @@ impl HomePage {
                     albums,
                     &self.services.covers,
                     &self.services.menu,
-                    self.row_scrolls.get(shelf.row()),
+                    self.row_scrolls.get(HomeRow::Shelf(shelf)),
                     cx,
                 ))
             })
