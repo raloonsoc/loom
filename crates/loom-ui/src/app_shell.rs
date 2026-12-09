@@ -52,7 +52,7 @@ mod sidebar;
 mod test_support;
 mod title_bar;
 mod track_table;
-mod update_bar;
+mod update_pill;
 mod window_close;
 
 use std::sync::Arc;
@@ -81,7 +81,7 @@ use output_device::OutputChoice;
 use settings::{SettingsControls, SettingsSection, apply_look};
 use sidebar::LibraryView;
 pub use title_bar::shell_window_options;
-use update_bar::SelfUpdates;
+use update_pill::SelfUpdates;
 use window_close::Closing;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -263,7 +263,6 @@ impl Render for AppShell {
         .flex_col()
         .children(backdrop)
         .child(self.render_title_bar(window, immersion, cx))
-        .children(self.render_update_bar(cx))
         .child(div().flex_1().min_h_0().child(content))
         .children(self.action_menu())
         .children(self.command_palette())

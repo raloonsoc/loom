@@ -25,7 +25,7 @@ use window_frame::{LEADING_INSET, drag_region, window_controls};
 
 const APP_NAME: &str = "Loom";
 const BREADCRUMB_SEPARATOR: &str = "/";
-const TITLE_BAR_ID: &str = "title-bar";
+pub(super) const TITLE_BAR_ID: &str = "title-bar";
 pub(super) const BREADCRUMB_ROOT_ID: &str = "title-bar-root";
 pub(super) const BREADCRUMB_LEAF_ID: &str = "title-bar-leaf";
 pub(super) const REFRESH_ID: &str = "title-bar-refresh";
@@ -175,6 +175,7 @@ impl AppShell {
                             bar.child(Self::render_album_filter(&filter, cx))
                         })
                         .children(self.render_layout_toggle(cx))
+                        .children(self.render_update_pill(cx))
                         .when(self.library_ready(), |bar| {
                             bar.child(Self::render_refresh_button(cx))
                         })
@@ -183,6 +184,7 @@ impl AppShell {
             None => bar
                 .bg(palette(cx).page_background)
                 .child(Self::render_drag_space())
+                .children(self.render_update_pill(cx))
                 .child(Self::render_window_controls(window)),
         }
     }

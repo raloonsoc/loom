@@ -2,10 +2,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::component::Sizable;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::spinner::Spinner;
 use gpui_kit::{
-    AppContext, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
-    Task, TestSupportExt, Window, div, px,
+    AnyElement, App, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Rgba,
+    SharedString, StatefulInteractiveElement, Styled, Task, TestSupportExt, Window, div, px,
 };
 use loom_update::{AvailableUpdate, PreparedUpdate, UpdateError};
 
@@ -14,15 +14,21 @@ use crate::theme::palette;
 use crate::updater::Updater;
 
 pub(super) const UPDATE_CHECK_INTERVAL: Duration = Duration::from_mins(15);
-pub(super) const UPDATE_BAR_ID: &str = "update-bar";
-pub(super) const UPDATE_BUTTON_ID: &str = "update-bar-restart";
-const RESTART_LABEL: &str = "Restart to update";
-const UPDATING_LABEL: &str = "Updating";
-const RETRY_LABEL: &str = "Try again";
-const BAR_PADDING_X: f32 = 16.0;
-const BAR_PADDING_Y: f32 = 6.0;
-const BAR_GAP: f32 = 12.0;
-const BAR_TEXT_SIZE: f32 = 13.0;
+pub(super) const UPDATE_PILL_ID: &str = "title-bar-update";
+const UPDATING_LABEL: &str = "Updating…";
+const PILL_HEIGHT: f32 = 26.0;
+const PILL_PADDING_X: f32 = 12.0;
+const PILL_GAP: f32 = 8.0;
+const PILL_MARGIN_RIGHT: f32 = 8.0;
+const PILL_TEXT_SIZE: f32 = 12.0;
+const MARKER_SIZE: f32 = 7.0;
+
+struct PillColors {
+    background: Rgba,
+    border: Rgba,
+    text: Rgba,
+    marker: Rgba,
+}
 
 pub(super) struct SelfUpdates {
     updater: Arc<dyn Updater>,
@@ -40,17 +46,16 @@ pub(super) enum UpdateStage {
 
 impl UpdateStage {
     fn available(update: AvailableUpdate) -> Self {
-        let message = format!("Loom {} is available", update.version).into();
+        let message = format!("Update to {}", update.version).into();
         Self::Available(update, message)
     }
 
     fn preparing(update: AvailableUpdate) -> Self {
-        let message = format!("Downloading Loom {}…", update.version).into();
-        Self::Preparing(update, message)
+        Self::Preparing(update, SharedString::new_static(UPDATING_LABEL))
     }
 
     fn failed(update: AvailableUpdate) -> Self {
-        let message = format!("Loom could not update to {}", update.version).into();
+        let message = format!("Update to {} failed · Retry", update.version).into();
         Self::Failed(update, message)
     }
 }
@@ -177,58 +182,89 @@ impl AppShell {
         }
     }
 
-    pub(super) fn render_update_bar(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
+    pub(super) fn render_update_pill(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let self_updates = self.self_updates.as_ref()?;
-        let (message, button) = match &self_updates.stage {
+        let (message, colors) = match &self_updates.stage {
             UpdateStage::Hidden => return None,
-            UpdateStage::Available(_, message) => (
-                message,
-                Button::new(UPDATE_BUTTON_ID)
-                    .primary()
-                    .small()
-                    .label(RESTART_LABEL)
-                    .on_click(cx.listener(|shell, _, window, cx| {
-                        shell.restart_to_update(window, cx);
-                    })),
-            ),
-            UpdateStage::Preparing(_, message) => (
-                message,
-                Button::new(UPDATE_BUTTON_ID)
-                    .primary()
-                    .small()
-                    .label(UPDATING_LABEL)
-                    .loading(true),
-            ),
-            UpdateStage::Failed(_, message) => (
-                message,
-                Button::new(UPDATE_BUTTON_ID)
-                    .primary()
-                    .small()
-                    .label(RETRY_LABEL)
-                    .on_click(cx.listener(|shell, _, window, cx| {
-                        shell.restart_to_update(window, cx);
-                    })),
-            ),
+            UpdateStage::Available(_, message) => (message, PillColors::offer(cx)),
+            UpdateStage::Preparing(_, message) => (message, PillColors::busy(cx)),
+            UpdateStage::Failed(_, message) => (message, PillColors::failure(cx)),
         };
-        Some(
+        let busy = matches!(self_updates.stage, UpdateStage::Preparing(..));
+        let marker = if busy {
+            Spinner::new()
+                .xsmall()
+                .color(colors.marker.into())
+                .into_any_element()
+        } else {
             div()
-                .id(UPDATE_BAR_ID)
-                .test_support()
-                .flex_none()
-                .w_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .gap(px(BAR_GAP))
-                .px(px(BAR_PADDING_X))
-                .py(px(BAR_PADDING_Y))
-                .bg(palette(cx).surface)
-                .border_b_1()
-                .border_color(palette(cx).border)
-                .text_size(px(BAR_TEXT_SIZE))
-                .child(message.clone())
-                .child(button),
+                .size(px(MARKER_SIZE))
+                .rounded_full()
+                .bg(colors.marker)
+                .into_any_element()
+        };
+        let pill = div()
+            .id(UPDATE_PILL_ID)
+            .test_support()
+            .mr(px(PILL_MARGIN_RIGHT))
+            .h(px(PILL_HEIGHT))
+            .px(px(PILL_PADDING_X))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(PILL_GAP))
+            .rounded_full()
+            .border_1()
+            .border_color(colors.border)
+            .bg(colors.background)
+            .text_size(px(PILL_TEXT_SIZE))
+            .text_color(colors.text)
+            .child(marker)
+            .child(message.clone());
+        if busy {
+            return Some(pill.into_any_element());
+        }
+        let hover = palette(cx).hover_background;
+        Some(
+            pill.cursor_pointer()
+                .hover(move |pill| pill.bg(hover))
+                .on_click(cx.listener(|shell, _, window, cx| {
+                    shell.restart_to_update(window, cx);
+                }))
+                .into_any_element(),
         )
+    }
+}
+
+impl PillColors {
+    fn offer(cx: &App) -> Self {
+        let palette = palette(cx);
+        Self {
+            background: palette.raised_surface,
+            border: palette.border,
+            text: palette.text,
+            marker: palette.accent,
+        }
+    }
+
+    fn busy(cx: &App) -> Self {
+        let palette = palette(cx);
+        Self {
+            background: palette.raised_surface,
+            border: palette.border,
+            text: palette.muted_text,
+            marker: palette.muted_text,
+        }
+    }
+
+    fn failure(cx: &App) -> Self {
+        let palette = palette(cx);
+        Self {
+            background: palette.danger_surface,
+            border: palette.danger_border,
+            text: palette.danger_text,
+            marker: palette.danger,
+        }
     }
 }
 
@@ -241,11 +277,12 @@ mod tests {
     use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext};
     use loom_update::{AppVersion, AvailableUpdate, PreparedUpdate, Sha256Digest, UpdateError};
 
-    use super::{UPDATE_BAR_ID, UPDATE_BUTTON_ID, UpdateStage};
+    use super::{UPDATE_PILL_ID, UpdateStage};
     use crate::app_shell::AppShell;
     use crate::app_shell::test_support::{
         FakeConnector, bounds_of, click, fake_media, open_shell_with_updater,
     };
+    use crate::app_shell::title_bar::TITLE_BAR_ID;
     use crate::updater::Updater;
 
     const NEXT: AppVersion = AppVersion::new(0, 2, 0);
@@ -334,7 +371,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn shows_the_update_bar_when_a_newer_release_is_published(cx: &mut TestAppContext) {
+    fn shows_a_newer_release_inside_the_title_bar_without_moving_the_page(cx: &mut TestAppContext) {
         let updater = Arc::new(FakeUpdater::publishing(next_release()));
         let opened = open_with(cx, &updater);
         assert!(opened.is_some());
@@ -342,11 +379,18 @@ mod tests {
             return;
         };
 
-        assert!(bounds_of(cx, window, UPDATE_BAR_ID).is_some());
+        let pill = bounds_of(cx, window, UPDATE_PILL_ID);
+        let title_bar = bounds_of(cx, window, TITLE_BAR_ID);
+
+        assert!(
+            matches!((pill, title_bar), (Some(pill), Some(bar))
+                if pill.top() >= bar.top() && pill.bottom() <= bar.bottom()),
+            "pill {pill:?} sits inside the title bar {title_bar:?}"
+        );
     }
 
     #[gpui::test]
-    fn hides_the_update_bar_while_loom_is_up_to_date(cx: &mut TestAppContext) {
+    fn hides_the_update_pill_while_loom_is_up_to_date(cx: &mut TestAppContext) {
         let updater = Arc::new(FakeUpdater::default());
         let opened = open_with(cx, &updater);
         assert!(opened.is_some());
@@ -354,7 +398,7 @@ mod tests {
             return;
         };
 
-        assert!(bounds_of(cx, window, UPDATE_BAR_ID).is_none());
+        assert!(bounds_of(cx, window, UPDATE_PILL_ID).is_none());
     }
 
     #[gpui::test]
@@ -366,7 +410,7 @@ mod tests {
             return;
         };
 
-        assert!(click(cx, window, UPDATE_BUTTON_ID).is_some());
+        assert!(click(cx, window, UPDATE_PILL_ID).is_some());
 
         assert_eq!(updater.prepared.load(Ordering::Relaxed), 1);
         assert_eq!(updater.applied(), vec![NEXT]);
@@ -388,13 +432,13 @@ mod tests {
             return;
         };
 
-        assert!(click(cx, window, UPDATE_BUTTON_ID).is_some());
+        assert!(click(cx, window, UPDATE_PILL_ID).is_some());
 
         assert!(is_failed(&shell, cx));
         assert_eq!(updater.applied(), Vec::new());
         assert!(cx.update_window(window, |_, _, _| ()).is_ok());
 
-        assert!(click(cx, window, UPDATE_BUTTON_ID).is_some());
+        assert!(click(cx, window, UPDATE_PILL_ID).is_some());
 
         assert_eq!(updater.prepared.load(Ordering::Relaxed), 2);
     }
