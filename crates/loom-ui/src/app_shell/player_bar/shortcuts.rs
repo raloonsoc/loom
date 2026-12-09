@@ -56,7 +56,11 @@ impl PlayerBar {
                     .saturating_sub(VOLUME_STEP);
                 MediaControlRequest::SetVolume(Volume::try_from(percent).unwrap_or(Volume::MUTED))
             }
-            PlayerShortcut::ToggleMute => MediaControlRequest::SetVolume(self.toggled_mute(cx)),
+            PlayerShortcut::ToggleMute => {
+                let volume = self.toggled_mute(cx);
+                self.apply_volume(volume, window, cx);
+                return;
+            }
             PlayerShortcut::ToggleShuffle => {
                 self.toggle_shuffle(cx);
                 return;
@@ -88,15 +92,18 @@ impl PlayerBar {
 mod tests {
     use gpui_kit as gpui;
 
+    use std::sync::Arc;
     use std::time::Duration;
 
     use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{AppContext, TestAppContext};
+    use gpui_kit::{AppContext, TestAppContext, VisualTestContext};
     use loom_audio::Command;
     use loom_domain::{PlaybackEvent, RepeatMode, Volume};
 
-    use crate::app_shell::player_bar::tests::{deliver, last_command, start_first_track};
-    use crate::app_shell::test_support::OpenedAlbum;
+    use crate::app_shell::player_bar::tests::{
+        deliver, last_command, start_first_track, start_first_track_with,
+    };
+    use crate::app_shell::test_support::{FakeConnector, MemorySettings, OpenedAlbum};
     use crate::keymap::{
         CYCLE_REPEAT_KEYS, FOCUS_SEARCH_KEYS, NEXT_TRACK_KEYS, PREVIOUS_TRACK_KEYS,
         SEEK_BACKWARD_KEYS, SEEK_FORWARD_KEYS, TOGGLE_MUTE_KEYS, TOGGLE_PLAYBACK_KEYS,
@@ -108,6 +115,8 @@ mod tests {
     const BACKWARD: Duration = Duration::from_secs(15);
     const QUIETER: u8 = 95;
     const QUIETEST: u8 = 90;
+    const QUIETER_STILL: u8 = 85;
+    const SETTLED: Duration = Duration::from_secs(1);
 
     fn press(opened: &OpenedAlbum, cx: &mut TestAppContext, keys: &str) -> Option<()> {
         cx.update_window(opened.window, |_, window, cx| {
@@ -121,6 +130,20 @@ mod tests {
 
     fn volume(percent: u8) -> Option<Command> {
         Volume::try_from(percent).ok().map(Command::SetVolume)
+    }
+
+    fn start_with(cx: &mut TestAppContext, settings: &Arc<MemorySettings>) -> Option<OpenedAlbum> {
+        start_first_track_with(cx, Arc::new(FakeConnector::default()), settings)
+            .map(|(opened, _)| opened)
+    }
+
+    fn settle(cx: &mut TestAppContext) {
+        cx.executor().advance_clock(SETTLED);
+        cx.run_until_parked();
+    }
+
+    fn saved_volume(settings: &MemorySettings) -> Option<u8> {
+        settings.saved().map(|saved| saved.volume.percent())
     }
 
     #[gpui::test]
@@ -228,5 +251,58 @@ mod tests {
             last_command(&opened),
             Some(Command::SetRepeat(RepeatMode::All))
         );
+    }
+
+    #[gpui::test]
+    fn muting_is_forgotten_on_restart_and_the_previous_volume_returns(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = start_with(cx, &settings);
+        assert!(opened.is_some(), "the first track starts");
+        let Some(opened) = opened else { return };
+        press(&opened, cx, VOLUME_DOWN_KEYS);
+        press(&opened, cx, VOLUME_DOWN_KEYS);
+        settle(cx);
+
+        press(&opened, cx, TOGGLE_MUTE_KEYS);
+        settle(cx);
+        assert_eq!(saved_volume(&settings), Some(QUIETEST));
+
+        let restarted = start_with(cx, &settings);
+        assert!(restarted.is_some(), "the first track starts again");
+        let Some(restarted) = restarted else { return };
+        assert_eq!(
+            restarted.connector.player.commands().first(),
+            volume(QUIETEST).as_ref()
+        );
+    }
+
+    #[gpui::test]
+    fn volume_keys_save_once_the_presses_settle(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = start_with(cx, &settings);
+        assert!(opened.is_some(), "the first track starts");
+        let Some(opened) = opened else { return };
+
+        press(&opened, cx, VOLUME_DOWN_KEYS);
+        press(&opened, cx, VOLUME_DOWN_KEYS);
+        press(&opened, cx, VOLUME_DOWN_KEYS);
+        assert_ne!(saved_volume(&settings), Some(QUIETER_STILL));
+
+        settle(cx);
+        assert_eq!(saved_volume(&settings), Some(QUIETER_STILL));
+    }
+
+    #[gpui::test]
+    fn closing_right_after_a_volume_key_keeps_the_new_volume(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = start_with(cx, &settings);
+        assert!(opened.is_some(), "the first track starts");
+        let Some(opened) = opened else { return };
+
+        press(&opened, cx, VOLUME_DOWN_KEYS);
+        VisualTestContext::from_window(opened.window, cx).simulate_close();
+        cx.run_until_parked();
+
+        assert_eq!(saved_volume(&settings), Some(QUIETER));
     }
 }

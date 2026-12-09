@@ -14,11 +14,11 @@ use crate::theme::palette;
 
 const CARD_TITLE: &str = "Playback";
 const CARD_SUBTITLE: &str = "Applies to every server";
-const VOLUME_LABEL: &str = "Volume at startup";
-const VOLUME_DESCRIPTION: &str = "Loom starts playing at this volume";
+const VOLUME_LABEL: &str = "Volume";
+const VOLUME_DESCRIPTION: &str = "Changes the player volume. Loom opens at the last volume used";
 const MODES_LABEL: &str = "Remember shuffle and repeat";
 const MODES_DESCRIPTION: &str = "Restore them the next time Loom opens";
-pub(super) const STARTUP_VOLUME_ID: &str = "startup-volume";
+pub(super) const VOLUME_SETTING_ID: &str = "volume-setting";
 pub(super) const REMEMBER_MODES_ID: &str = "remember-modes";
 const PERCENT_SUFFIX: &str = "%";
 const QUALITY_LABEL: &str = "Streaming quality";
@@ -115,8 +115,8 @@ impl AppShell {
             slider_row(
                 VOLUME_LABEL,
                 VOLUME_DESCRIPTION,
-                STARTUP_VOLUME_ID,
-                &self.controls.startup_volume,
+                VOLUME_SETTING_ID,
+                &self.controls.volume,
                 volume,
                 cx,
             ),

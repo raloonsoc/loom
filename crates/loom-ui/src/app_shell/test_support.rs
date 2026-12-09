@@ -1598,8 +1598,17 @@ pub(super) fn open_first_album_from(
     cx: &mut TestAppContext,
     connector: Arc<FakeConnector>,
 ) -> Option<OpenedAlbum> {
+    open_first_album_with(cx, connector, &Arc::default())
+}
+
+pub(super) fn open_first_album_with(
+    cx: &mut TestAppContext,
+    connector: Arc<FakeConnector>,
+    settings: &Arc<MemorySettings>,
+) -> Option<OpenedAlbum> {
     let server = saved_server().ok()?;
-    let (window, shell) = open_shell(cx, Arc::clone(&connector), Some(server)).ok()?;
+    let (window, shell) =
+        open_shell_with(cx, Arc::clone(&connector), settings, Some(server)).ok()?;
     cx.run_until_parked();
     click(cx, window, card_id(0))?;
 

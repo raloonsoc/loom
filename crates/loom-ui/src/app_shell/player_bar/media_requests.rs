@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use gpui_kit::{Context, Window};
 use loom_audio::Command;
-use loom_domain::{MediaControlRequest, PlaybackState, Track, TrackId, Volume};
+use loom_domain::{MediaControlRequest, PlaybackState, Track, TrackId};
 
-use super::{MediaChanged, PlayerBar, VolumeChanged};
+use super::{MediaChanged, PlayerBar};
 use crate::app_shell::media_bridge::MediaUpdate;
 
 impl PlayerBar {
@@ -57,14 +57,6 @@ impl PlayerBar {
         self.show_position(target, window, cx);
         self.media_changed(cx);
         cx.notify();
-    }
-
-    fn set_volume_from_system(&self, volume: Volume, window: &mut Window, cx: &mut Context<Self>) {
-        self.send(Command::SetVolume(volume));
-        self.volume.update(cx, |slider, cx| {
-            slider.set_value(f32::from(volume.percent()), window, cx);
-        });
-        cx.emit(VolumeChanged(volume));
     }
 }
 
