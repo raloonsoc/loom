@@ -4533,7 +4533,7 @@ dependencies = [
 
 [[package]]
 name = "loom-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "dirs 7.0.0",
@@ -4552,7 +4552,7 @@ dependencies = [
 
 [[package]]
 name = "loom-audio"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cpal",
  "loom-domain",
@@ -4568,7 +4568,7 @@ dependencies = [
 
 [[package]]
 name = "loom-cache"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "blake3",
  "keyring",
@@ -4580,7 +4580,7 @@ dependencies = [
 
 [[package]]
 name = "loom-domain"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "jiff",
  "thiserror 2.0.21",
@@ -4588,7 +4588,7 @@ dependencies = [
 
 [[package]]
 name = "loom-os"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "loom-domain",
  "raw-window-handle",
@@ -4600,7 +4600,7 @@ dependencies = [
 
 [[package]]
 name = "loom-subsonic"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "getrandom 0.4.3",
  "jiff",
@@ -4616,7 +4616,7 @@ dependencies = [
 
 [[package]]
 name = "loom-ui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -4635,7 +4635,7 @@ dependencies = [
 
 [[package]]
 name = "loom-update"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "flate2",
  "mockito",
