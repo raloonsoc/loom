@@ -17,6 +17,7 @@ use crate::app_shell::immersive::Immersion;
 
 use crate::app_shell::album_detail::format_duration;
 use crate::app_shell::line_slider::render_line;
+use crate::app_shell::marquee::render_marquee;
 use crate::assets::IconName;
 use crate::theme::palette;
 
@@ -32,6 +33,8 @@ const TRACK_RISE: Rise = Rise {
 };
 const ARTIST_SEPARATOR: &str = " · ";
 const REMAINING_PREFIX: &str = "-";
+const SHEET_TITLE_MARQUEE_ID: &str = "now-playing-title-marquee";
+const SHEET_SUBTITLE_MARQUEE_ID: &str = "now-playing-subtitle-marquee";
 
 const SHEET_CONTROLS: ControlSizes = ControlSizes {
     gap: 0.0,
@@ -200,21 +203,24 @@ impl PlayerBar {
                             &track.id,
                             div()
                                 .child(Self::render_cover(cover, cx))
-                                .child(
-                                    div()
-                                        .pt(px(TITLE_TOP))
-                                        .text_size(px(TITLE_SIZE))
-                                        .font_weight(FontWeight::BOLD)
-                                        .truncate()
-                                        .child(SharedString::from(track.title)),
-                                )
+                                .child(div().pt(px(TITLE_TOP)).child(render_marquee(
+                                    SHEET_TITLE_MARQUEE_ID,
+                                    SharedString::from(track.title),
+                                    px(TITLE_SIZE),
+                                    FontWeight::BOLD,
+                                    px(COLUMN_WIDTH),
+                                )))
                                 .child(
                                     div()
                                         .pt(px(SUBTITLE_TOP))
-                                        .text_size(px(SUBTITLE_SIZE))
                                         .text_color(palette(cx).muted_text)
-                                        .truncate()
-                                        .child(subtitle),
+                                        .child(render_marquee(
+                                            SHEET_SUBTITLE_MARQUEE_ID,
+                                            SharedString::from(subtitle),
+                                            px(SUBTITLE_SIZE),
+                                            FontWeight::NORMAL,
+                                            px(COLUMN_WIDTH),
+                                        )),
                                 ),
                             cx,
                         ))

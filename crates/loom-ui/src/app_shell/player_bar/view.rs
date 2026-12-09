@@ -17,6 +17,7 @@ use crate::app_shell::album_detail::format_duration;
 use crate::app_shell::artist_links::render_artist_links;
 use crate::app_shell::glass::glass_surface;
 use crate::app_shell::line_slider::render_line;
+use crate::app_shell::marquee::render_marquee;
 use crate::assets::IconName;
 use crate::theme::palette;
 
@@ -36,6 +37,8 @@ const COVER_SIZE: f32 = 44.0;
 const COVER_RADIUS: f32 = 8.0;
 const TRACK_WIDTH: f32 = 200.0;
 const TRACK_GAP: f32 = 14.0;
+const TRACK_TEXT_WIDTH: f32 = TRACK_WIDTH - COVER_SIZE - TRACK_GAP;
+const TITLE_MARQUEE_ID: &str = "player-title-marquee";
 const TITLE_SIZE: f32 = 14.0;
 const ARTIST_SIZE: f32 = 12.0;
 const CONTROL_ICON_SIZE: f32 = 15.0;
@@ -115,16 +118,17 @@ impl PlayerBar {
             )
             .child(
                 div()
+                    .w(px(TRACK_TEXT_WIDTH))
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(
-                        div()
-                            .text_size(px(TITLE_SIZE))
-                            .font_weight(FontWeight::MEDIUM)
-                            .truncate()
-                            .child(SharedString::from(track.title.clone())),
-                    )
+                    .child(render_marquee(
+                        TITLE_MARQUEE_ID,
+                        SharedString::from(track.title.clone()),
+                        px(TITLE_SIZE),
+                        FontWeight::MEDIUM,
+                        px(TRACK_TEXT_WIDTH),
+                    ))
                     .when(track.artists.display.is_some(), |info| {
                         info.child(
                             render_artist_links(ARTIST_LINK_ID, &track.artists, cx)
