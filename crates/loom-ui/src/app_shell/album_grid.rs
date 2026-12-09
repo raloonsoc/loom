@@ -1,17 +1,15 @@
+mod cards;
 mod list;
 mod sort;
 
-use std::ops::Range;
 use std::sync::Arc;
 
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AppContext, Context, Entity, EventEmitter, FocusHandle, FontWeight, InteractiveElement,
-    IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, TestSupportExt,
-    UniformListScrollHandle, Window, div, px, svg, uniform_list,
+    AppContext, Context, Entity, EventEmitter, FocusHandle, IntoElement, ParentElement, Pixels,
+    Render, SharedString, Styled, Subscription, Task, UniformListScrollHandle, Window, div, px,
+    uniform_list,
 };
-use loom_domain::{Album, AlbumId, AlbumLayout, AlbumSort, CoverArtId, PlaybackState, Settings};
+use loom_domain::{Album, AlbumId, AlbumLayout, AlbumSort, CoverArtId, Settings};
 use loom_subsonic::{AlbumListType, MAX_PAGE_SIZE, Page, SubsonicError};
 
 use list::LIST_ROWS_ID;
@@ -20,46 +18,28 @@ pub(super) use list::album_row_id;
 pub(super) use sort::AlbumSortChanged;
 use sort::SortMenu;
 
-use super::action_menu::{ActionMenu, MenuTarget};
+use super::action_menu::ActionMenu;
 use super::album_filter::AlbumFilter;
-use super::album_tile::{OpenArtist, TileShape, card_frame, ease_card, render_card_cover};
+use super::album_tile::OpenArtist;
 use super::cover_cache::CoverCache;
-use super::header_button::render_header_button;
-use super::instant_mix::{InstantMix, MixSeed};
+use super::instant_mix::InstantMix;
 use super::player_bar::{NowPlaying, NowPlayingChanged, PlayerBar};
-use super::playing_mark::render_playing_mark;
 use super::sidebar::SIDEBAR_WIDTH;
-use crate::assets::IconName;
 use crate::music_library::MusicLibrary;
 use crate::theme::palette;
 
 const LIST_ID: &str = "album-grid";
-const TITLE: &str = "Albums";
-const LOADING_LABEL: &str = "Loading albums…";
-const FAILED_LABEL: &str = "Couldn't load the albums from the server.";
 const ALBUM_COUNT_SUFFIX: &str = "albums";
 pub(super) const SHUFFLE_LIBRARY_ID: &str = "shuffle-library";
-const SHUFFLE_LIBRARY_LABEL: &str = "Shuffle library";
-const HEADER_ACTIONS_GAP: f32 = 8.0;
 
 const CARD_ID_PREFIX: &str = "album-card";
 const CARD_ARTIST_PREFIX: &str = "album-card-artist";
 const PAGE_PADDING: f32 = 40.0;
-const HEADER_GAP: f32 = 4.0;
-const HEADER_BOTTOM: f32 = 24.0;
-const TITLE_SIZE: f32 = 32.0;
-const SUBTITLE_SIZE: f32 = 14.0;
 const MIN_CARD_WIDTH: f32 = 160.0;
 const MAX_COLUMNS: u16 = 24;
 pub(super) const COLUMN_GAP: f32 = 20.0;
 pub(super) const ROW_GAP: f32 = 24.0;
-const NAME_SIZE: f32 = 14.0;
-const ARTIST_SIZE: f32 = 13.0;
 pub(super) const NOW_PLAYING_TOGGLE_ID: &str = "album-card-toggle";
-const TOGGLE_INSET: f32 = 10.0;
-const TOGGLE_SIZE: f32 = 28.0;
-const TOGGLE_ICON_SIZE: f32 = 11.0;
-const PLAYING_MARK_GAP: f32 = 6.0;
 
 struct AlbumCard {
     album: Album,
@@ -336,193 +316,6 @@ impl AlbumGrid {
     fn cover(&self, id: &CoverArtId, cx: &mut Context<Self>) -> Option<Arc<gpui_kit::Image>> {
         self.covers.update(cx, |covers, cx| covers.cover(id, cx))
     }
-
-    fn render_rows(
-        &mut self,
-        rows: Range<usize>,
-        columns: usize,
-        card_width: Pixels,
-        cx: &mut Context<Self>,
-    ) -> Vec<impl IntoElement + use<>> {
-        rows.map(|row| {
-            let start = row * columns;
-            let end = (start + columns).min(self.cards.len());
-            div()
-                .flex()
-                .gap(px(COLUMN_GAP))
-                .pb(px(ROW_GAP))
-                .children((start..end).map(|index| self.render_card(index, card_width, cx)))
-        })
-        .collect()
-    }
-
-    fn render_card(
-        &mut self,
-        index: usize,
-        card_width: Pixels,
-        cx: &mut Context<Self>,
-    ) -> gpui_kit::AnyElement {
-        let cover = self
-            .cards
-            .get(index)
-            .and_then(|card| card.cover_art.clone())
-            .and_then(|id| self.cover(&id, cx));
-        let Some(card) = self.cards.get(index) else {
-            return div().into_any_element();
-        };
-        let (album, name, artist) = (card.id.clone(), card.name.clone(), card.artist.clone());
-        let artist_id = card.album.artists.primary_id().cloned();
-        let playing = self
-            .now_playing
-            .as_ref()
-            .filter(|now| now.album == album)
-            .map(|now| now.state);
-
-        let cover = render_card_cover(cover, IconName::Album, card_width, TileShape::Square, cx)
-            .when_some(playing, |cover, state| {
-                cover.child(self.render_now_playing_toggle(state, cx))
-            });
-        let menu = self.menu.clone();
-        let target = MenuTarget::Album(Box::new(card.album.clone()));
-        let card = div()
-            .id(card_id(index))
-            .test_support()
-            .cursor_pointer()
-            .on_click(cx.listener(move |_, _, _, cx| cx.emit(OpenAlbum(album.clone()))))
-            .map(|card| card_frame(card, card_width))
-            .child(cover)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(PLAYING_MARK_GAP))
-                    .when_some(playing, |title, state| {
-                        title.child(render_playing_mark(state))
-                    })
-                    .child(div().text_size(px(NAME_SIZE)).truncate().child(name)),
-            )
-            .child(
-                div()
-                    .id(card_artist_id(index))
-                    .test_support()
-                    .text_size(px(ARTIST_SIZE))
-                    .text_color(palette(cx).muted_text)
-                    .truncate()
-                    .when_some(artist_id, |line, id| {
-                        line.cursor_pointer()
-                            .hover(Styled::underline)
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.stop_propagation();
-                                cx.emit(OpenArtist(id.clone()));
-                            }))
-                    })
-                    .child(artist),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                move |event: &MouseDownEvent, window, cx| {
-                    menu.update(cx, |menu, cx| {
-                        menu.open(target.clone(), event.position, window, cx);
-                    });
-                },
-            );
-
-        ease_card(card_id(index), card, cx)
-    }
-
-    fn render_now_playing_toggle(
-        &self,
-        state: PlaybackState,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let icon = match state {
-            PlaybackState::Playing | PlaybackState::Loading => IconName::Pause,
-            PlaybackState::Paused | PlaybackState::Stopped => IconName::Play,
-        };
-        let player = self.player.clone();
-        div()
-            .id(NOW_PLAYING_TOGGLE_ID)
-            .absolute()
-            .left(px(TOGGLE_INSET))
-            .bottom(px(TOGGLE_INSET))
-            .size(px(TOGGLE_SIZE))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .border_1()
-            .border_color(palette(cx).glass_edge)
-            .bg(palette(cx).accent)
-            .shadow_sm()
-            .on_click(cx.listener(move |_, _, _, cx| {
-                cx.stop_propagation();
-                if let Some(player) = &player {
-                    player.read(cx).toggle();
-                }
-            }))
-            .test_support()
-            .child(
-                svg()
-                    .path(icon.path())
-                    .size(px(TOGGLE_ICON_SIZE))
-                    .text_color(palette(cx).on_accent),
-            )
-    }
-
-    fn render_header(&self, cx: &Context<Self>) -> impl IntoElement {
-        let subtitle = match self.load {
-            AlbumLoad::Failed => SharedString::new_static(FAILED_LABEL),
-            AlbumLoad::Loading if self.cards.is_empty() => SharedString::new_static(LOADING_LABEL),
-            AlbumLoad::Loading | AlbumLoad::Complete => self.count_label.clone(),
-        };
-
-        div()
-            .flex()
-            .items_end()
-            .justify_between()
-            .pb(px(HEADER_BOTTOM))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(HEADER_GAP))
-                    .child(
-                        div()
-                            .text_size(px(TITLE_SIZE))
-                            .font_weight(FontWeight::BOLD)
-                            .child(self.title().unwrap_or(SharedString::new_static(TITLE))),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(SUBTITLE_SIZE))
-                            .text_color(palette(cx).muted_text)
-                            .child(subtitle),
-                    ),
-            )
-            .when(self.filter.is_none(), |header| {
-                header.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(HEADER_ACTIONS_GAP))
-                        .children(self.render_shuffle_button(cx))
-                        .child(self.render_sort_button(cx)),
-                )
-            })
-    }
-}
-
-impl AlbumGrid {
-    fn render_shuffle_button(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
-        let mix = self.mix.clone()?;
-        Some(render_header_button(
-            SHUFFLE_LIBRARY_ID,
-            IconName::Shuffle,
-            SHUFFLE_LIBRARY_LABEL,
-            move |_, _, cx| mix.update(cx, |mix, cx| mix.start(MixSeed::Library, cx)),
-            cx,
-        ))
-    }
 }
 
 fn all_albums(
@@ -578,138 +371,4 @@ impl Render for AlbumGrid {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-    use std::time::{Duration, Instant};
-
-    use gpui_kit as gpui;
-    use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{AnyWindowHandle, Entity, ScrollStrategy, TestAppContext};
-
-    use super::*;
-    use crate::app_shell::library::LibraryContent;
-    use crate::app_shell::test_support::{FakeConnector, FakeLibrary, open_shell, saved_server};
-    use crate::app_shell::{AppShell, Screen};
-
-    const PAGED_ALBUM_COUNT: usize = 1_200;
-    const LARGE_LIBRARY: usize = 20_000;
-    const SCROLL_STOPS: [usize; 5] = [0, 1_000, 2_500, 1_000, 0];
-    const BENCHMARK_STEP_ROWS: usize = 7;
-    const FRAME_BUDGET: Duration = Duration::from_micros(16_667);
-    const P95_NUMERATOR: usize = 95;
-    const PERCENT: usize = 100;
-
-    fn open_library(
-        cx: &mut TestAppContext,
-        album_count: usize,
-    ) -> Option<(AnyWindowHandle, Arc<FakeConnector>, Entity<AlbumGrid>)> {
-        let connector = Arc::new(FakeConnector::with_library(FakeLibrary::with_albums(
-            album_count,
-        )));
-        let server = saved_server().ok()?;
-        let (window, shell) = open_shell(cx, Arc::clone(&connector), Some(server)).ok()?;
-        cx.run_until_parked();
-        let grid = album_grid(&shell, cx)?;
-
-        Some((window, connector, grid))
-    }
-
-    fn album_grid(shell: &Entity<AppShell>, cx: &TestAppContext) -> Option<Entity<AlbumGrid>> {
-        cx.read(|cx| match &shell.read(cx).screen {
-            Screen::Library {
-                content: LibraryContent::Ready(browser),
-                ..
-            } => Some(browser.grid.clone()),
-            Screen::Library { .. } | Screen::Connect(_) => None,
-        })
-    }
-
-    fn show_row(
-        cx: &mut TestAppContext,
-        window: AnyWindowHandle,
-        grid: &Entity<AlbumGrid>,
-        row: usize,
-    ) -> Option<Duration> {
-        cx.read(|cx| {
-            grid.read(cx)
-                .scroll
-                .scroll_to_item(row, ScrollStrategy::Top);
-        });
-        let started = Instant::now();
-        cx.update_window(window, |_, window, cx| window.render_frame(cx))
-            .ok()?;
-        let elapsed = started.elapsed();
-        cx.run_until_parked();
-
-        Some(elapsed)
-    }
-
-    #[gpui::test]
-    fn loads_every_album_page_from_the_server(cx: &mut TestAppContext) {
-        let opened = open_library(cx, PAGED_ALBUM_COUNT);
-        assert!(opened.is_some(), "the library opens with an album grid");
-        let Some((_window, _connector, grid)) = opened else {
-            return;
-        };
-
-        let (count, load) = cx.read(|cx| {
-            let grid = grid.read(cx);
-            (grid.album_count(), grid.load)
-        });
-
-        assert_eq!(count, PAGED_ALBUM_COUNT);
-        assert_eq!(load, AlbumLoad::Complete);
-    }
-
-    #[gpui::test]
-    fn fetches_each_cover_once_per_session(cx: &mut TestAppContext) {
-        let opened = open_library(cx, LARGE_LIBRARY);
-        assert!(opened.is_some(), "the library opens with an album grid");
-        let Some((window, connector, grid)) = opened else {
-            return;
-        };
-
-        for row in SCROLL_STOPS {
-            assert!(show_row(cx, window, &grid, row).is_some());
-        }
-
-        let fetches = connector.library.cover_fetches();
-        assert!(!fetches.is_empty(), "visible covers are fetched");
-        assert!(
-            fetches.len() < LARGE_LIBRARY,
-            "only visible covers are fetched"
-        );
-        assert!(
-            fetches.values().all(|count| *count == 1),
-            "no cover is fetched twice"
-        );
-    }
-
-    #[gpui::test]
-    #[ignore = "frame-time benchmark; run with `cargo test --release -- --ignored`"]
-    fn scrolling_twenty_thousand_albums_stays_within_the_frame_budget(cx: &mut TestAppContext) {
-        let opened = open_library(cx, LARGE_LIBRARY);
-        assert!(opened.is_some(), "the library opens with an album grid");
-        let Some((window, _connector, grid)) = opened else {
-            return;
-        };
-        let rows = cx.read(|cx| grid.read(cx).album_count());
-
-        let mut frames: Vec<Duration> = (0..rows)
-            .step_by(BENCHMARK_STEP_ROWS)
-            .filter_map(|row| show_row(cx, window, &grid, row))
-            .collect();
-        frames.sort_unstable();
-        let p95 = frames
-            .get(frames.len() * P95_NUMERATOR / PERCENT)
-            .copied()
-            .unwrap_or_default();
-
-        assert!(!frames.is_empty(), "frames were measured");
-        assert!(
-            p95 < FRAME_BUDGET,
-            "p95 frame time {p95:?} over {} frames exceeds the {FRAME_BUDGET:?} budget",
-            frames.len()
-        );
-    }
-}
+mod tests;

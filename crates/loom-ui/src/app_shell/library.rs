@@ -1,63 +1,43 @@
 use std::sync::Arc;
 
-use gpui_kit::prelude::FluentBuilder;
-use gpui_kit::{
-    AnyElement, AnyView, App, AppContext, Context, Div, ElementId, Entity, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Subscription, Task,
-    TestSupportExt, Window, div, px,
-};
-use loom_domain::{MediaControlRequest, Server, Settings};
+use gpui_kit::{AnyView, App, AppContext, Context, Entity, Subscription, Task, Window};
+use loom_domain::{Server, Settings};
 
-use super::action_menu::{ActionMenu, MenuRequest, MenuServices};
+use super::action_menu::{ActionMenu, MenuServices};
 use super::album_detail::AlbumPage;
-use super::album_filter::OpenAlbumFilter;
-use super::album_grid::{AlbumGrid, AlbumSortChanged, OpenAlbum};
-use super::album_tile::OpenArtist;
+use super::album_grid::AlbumGrid;
 use super::annotation_sync::AnnotationSync;
 use super::artist_grid::ArtistGrid;
 use super::artist_page::ArtistPage;
 use super::browse_list::BrowseList;
-use super::command_palette::{CommandPalette, PaletteServices};
+use super::command_palette::CommandPalette;
 use super::cover_cache::CoverCache;
-use super::custom_covers::{CoverRejected, CustomCovers};
+use super::custom_covers::CustomCovers;
 use super::favorites::FavoritesView;
-use super::home::{HomePage, HomeServices, SeeAll};
-use super::immersive::Immersion;
-use super::instant_mix::{InstantMix, MixUnavailable};
+use super::home::HomePage;
+use super::instant_mix::InstantMix;
 use super::library_extras::LibraryExtras;
 use super::media_bridge::MediaBridge;
-use super::player_bar::{
-    MediaChanged, ModesChanged, OutputChosen, PlayerBar, PlayerPreferences, PlayerServices, Sheet,
-    SheetChanged, VolumeChanged,
-};
+use super::player_bar::{PlayerBar, PlayerPreferences, PlayerServices, Sheet};
 use super::playlist_page::PlaylistPage;
-use super::playlist_shelf::{OpenPlaylist, PlaylistShelf};
-use super::playlists::{PlaylistEvent, Playlists};
+use super::playlist_shelf::PlaylistShelf;
+use super::playlists::Playlists;
 use super::scrobble_sync::ScrobbleSync;
 use super::sidebar::LibraryView;
-use super::{AppShell, Page, Screen};
+use super::{AppShell, Screen};
 use crate::lyrics_index::LyricsIndex;
 use crate::music_library::MusicLibrary;
 use crate::playback::Playback;
-use crate::playlist_covers::PlaylistCovers;
 use crate::scrobble_backlog::ScrobbleBacklog;
 use crate::server_connector::{ConnectError, ServerConnector, Session};
 use crate::settings_store::SettingsStore;
-use crate::theme::palette;
+
+mod render;
+mod wiring;
 
 type Wired<T, const N: usize> = (Entity<T>, [Subscription; N]);
 
-const CONNECTING_LABEL: &str = "Connecting to";
-const EMPTY_PAGE: &str = "page-empty";
-const CONNECTING_PAGE: &str = "page-connecting";
-const FAILED_PAGE: &str = "page-failed";
 pub(super) const PAGE_LAYER_ID: &str = "page-layer";
-
-const PAGE_PADDING: f32 = 40.0;
-const SECTION_GAP: f32 = 8.0;
-const TITLE_SIZE: f32 = 32.0;
-const BODY_SIZE: f32 = 14.0;
-const PLAYER_BAR_INSET: f32 = 16.0;
 
 pub(super) struct Browser {
     pub(super) library: Arc<dyn MusicLibrary>,
@@ -269,315 +249,6 @@ impl LibraryContent {
             _auto_refresh: AppShell::schedule_library_refresh(cx),
         }))
     }
-
-    fn album_grid(
-        (library, covers, player_bar): (
-            &Arc<dyn MusicLibrary>,
-            &Entity<CoverCache>,
-            Option<&Entity<PlayerBar>>,
-        ),
-        (menu, mix): (&Entity<ActionMenu>, &Entity<InstantMix>),
-        settings: Settings,
-        window: &mut Window,
-        cx: &mut Context<AppShell>,
-    ) -> (Entity<AlbumGrid>, [Subscription; 3]) {
-        let grid = cx.new(|cx| {
-            AlbumGrid::new(
-                Arc::clone(library),
-                covers.clone(),
-                player_bar.cloned(),
-                menu.clone(),
-                settings,
-                cx,
-            )
-            .with_mix(mix.clone())
-        });
-        let events = [
-            cx.subscribe_in(&grid, window, |shell, _, OpenAlbum(id), window, cx| {
-                shell.open_album(id.clone(), window, cx);
-            }),
-            cx.subscribe_in(&grid, window, |shell, _, OpenArtist(id), window, cx| {
-                shell.open_artist(id.clone(), window, cx);
-            }),
-            cx.subscribe(&grid, |shell, _, AlbumSortChanged(sort), cx| {
-                let sort = *sort;
-                shell.change_settings(|settings| settings.album_sort = sort, cx);
-            }),
-        ];
-        (grid, events)
-    }
-
-    fn custom_covers(
-        playlist_covers: Arc<dyn PlaylistCovers>,
-        cx: &mut Context<AppShell>,
-    ) -> (Entity<CustomCovers>, Subscription) {
-        let custom_covers = cx.new(|_| CustomCovers::new(playlist_covers));
-        let rejected = cx.subscribe(&custom_covers, |shell, _, CoverRejected(message), cx| {
-            shell.show_notice(*message, cx);
-        });
-        (custom_covers, rejected)
-    }
-
-    fn instant_mix(
-        library: &Arc<dyn MusicLibrary>,
-        player_bar: Option<&Entity<PlayerBar>>,
-        cx: &mut Context<AppShell>,
-    ) -> (Entity<InstantMix>, Subscription) {
-        let mix = cx.new(|_| InstantMix::new(Arc::clone(library), player_bar.cloned()));
-        let unavailable = cx.subscribe(&mix, |shell, _, MixUnavailable(message), cx| {
-            shell.show_notice(*message, cx);
-        });
-        (mix, unavailable)
-    }
-
-    fn artist_grid(
-        library: &Arc<dyn MusicLibrary>,
-        covers: &Entity<CoverCache>,
-        window: &Window,
-        cx: &mut Context<AppShell>,
-    ) -> (Entity<ArtistGrid>, Subscription) {
-        let artists = cx.new(|cx| ArtistGrid::new(Arc::clone(library), covers.clone(), cx));
-        let events = cx.subscribe_in(&artists, window, |shell, _, OpenArtist(id), window, cx| {
-            shell.open_artist(id.clone(), window, cx);
-        });
-        (artists, events)
-    }
-
-    fn player_events(
-        player_bar: Option<&Entity<PlayerBar>>,
-        media: &Entity<MediaBridge>,
-        window: &Window,
-        cx: &mut Context<AppShell>,
-    ) -> [Option<Subscription>; 7] {
-        let modes_changed = player_bar.map(|bar| {
-            cx.subscribe(bar, |shell, _, modes: &ModesChanged, cx| {
-                shell.remember_modes(*modes, cx);
-            })
-        });
-        let sheet_changed =
-            player_bar.map(|bar| cx.subscribe(bar, |_, _, _: &SheetChanged, cx| cx.notify()));
-        let media_requests = player_bar.cloned().map(|bar| {
-            cx.subscribe_in(
-                media,
-                window,
-                move |_, _, request: &MediaControlRequest, window, cx| {
-                    bar.update(cx, |bar, cx| bar.handle_media_request(*request, window, cx));
-                },
-            )
-        });
-        let media_changed = player_bar.map(|bar| {
-            let media = media.clone();
-            cx.subscribe(bar, move |_, _, MediaChanged(update): &MediaChanged, cx| {
-                media.update(cx, |bridge, cx| bridge.show(update.clone(), cx));
-            })
-        });
-        let open_artist = player_bar.map(|bar| {
-            cx.subscribe_in(bar, window, |shell, _, OpenArtist(id), window, cx| {
-                shell.collapse_now_playing(cx);
-                shell.open_artist(id.clone(), window, cx);
-            })
-        });
-        let output_chosen = player_bar.map(|bar| {
-            cx.subscribe(bar, |shell, _, OutputChosen(device): &OutputChosen, cx| {
-                shell.remember_output_device(device.clone(), cx);
-            })
-        });
-        let volume_changed = player_bar.map(|bar| {
-            cx.subscribe_in(
-                bar,
-                window,
-                |shell, _, VolumeChanged(volume): &VolumeChanged, window, cx| {
-                    shell.remember_volume(*volume, window, cx);
-                },
-            )
-        });
-        [
-            modes_changed,
-            sheet_changed,
-            media_requests,
-            media_changed,
-            open_artist,
-            output_chosen,
-            volume_changed,
-        ]
-    }
-
-    fn browse_lists(
-        library: &Arc<dyn MusicLibrary>,
-        grid: &Entity<AlbumGrid>,
-        window: &Window,
-        cx: &mut Context<AppShell>,
-    ) -> (Entity<BrowseList>, Entity<BrowseList>, [Subscription; 2]) {
-        let genres = cx.new(|cx| BrowseList::genres(Arc::clone(library), cx));
-        let decades = cx.new(|cx| BrowseList::decades(grid.clone(), cx));
-        let events = [&genres, &decades].map(|list| {
-            cx.subscribe_in(
-                list,
-                window,
-                |shell, _, OpenAlbumFilter(filter), window, cx| {
-                    shell.open_album_filter(filter.clone(), window, cx);
-                },
-            )
-        });
-        (genres, decades, events)
-    }
-
-    fn action_menu(
-        services: MenuServices,
-        window: &mut Window,
-        cx: &mut Context<AppShell>,
-    ) -> (Entity<ActionMenu>, Subscription) {
-        let menu = cx.new(|cx| ActionMenu::new(services, cx));
-        let requests = cx.subscribe_in(
-            &menu,
-            window,
-            |shell, _, request: &MenuRequest, window, cx| {
-                shell.handle_menu_request(request, window, cx);
-            },
-        );
-        (menu, requests)
-    }
-
-    fn playlists(
-        library: &Arc<dyn MusicLibrary>,
-        (covers, custom_covers): (&Entity<CoverCache>, &Entity<CustomCovers>),
-        window: &mut Window,
-        cx: &mut Context<AppShell>,
-    ) -> (Entity<Playlists>, Entity<PlaylistShelf>, [Subscription; 2]) {
-        let playlists = cx.new(|cx| Playlists::new(Arc::clone(library), cx));
-        let shelf = cx.new(|cx| {
-            PlaylistShelf::new(playlists.clone(), covers.clone(), window, cx)
-                .with_custom_covers(custom_covers.clone(), cx)
-        });
-        let events = [
-            cx.subscribe_in(&shelf, window, |shell, _, OpenPlaylist(id), window, cx| {
-                shell.open_playlist(id.clone(), window, cx);
-            }),
-            cx.subscribe_in(
-                &playlists,
-                window,
-                |shell, _, event: &PlaylistEvent, window, cx| {
-                    shell.handle_playlist_event(event, window, cx);
-                },
-            ),
-        ];
-        (playlists, shelf, events)
-    }
-
-    fn favorites(
-        (library, covers, annotations): (
-            &Arc<dyn MusicLibrary>,
-            &Entity<CoverCache>,
-            &Entity<AnnotationSync>,
-        ),
-        (player_bar, menu): (Option<&Entity<PlayerBar>>, &Entity<ActionMenu>),
-        window: &Window,
-        cx: &mut Context<AppShell>,
-    ) -> (Entity<FavoritesView>, [Subscription; 2]) {
-        let favorites = cx.new(|cx| {
-            FavoritesView::new(
-                Arc::clone(library),
-                covers.clone(),
-                annotations,
-                player_bar.cloned(),
-                menu,
-                cx,
-            )
-        });
-        let events = [
-            cx.subscribe_in(&favorites, window, |shell, _, OpenAlbum(id), window, cx| {
-                shell.open_album(id.clone(), window, cx);
-            }),
-            cx.subscribe_in(
-                &favorites,
-                window,
-                |shell, _, OpenArtist(id), window, cx| {
-                    shell.open_artist(id.clone(), window, cx);
-                },
-            ),
-        ];
-        (favorites, events)
-    }
-
-    fn home(
-        (library, covers, menu): (
-            &Arc<dyn MusicLibrary>,
-            &Entity<CoverCache>,
-            &Entity<ActionMenu>,
-        ),
-        player: Option<&Entity<PlayerBar>>,
-        server: &Server,
-        window: &Window,
-        cx: &mut Context<AppShell>,
-    ) -> (Entity<HomePage>, [Subscription; 3]) {
-        let services = HomeServices {
-            library: Arc::clone(library),
-            covers: covers.clone(),
-            menu: menu.clone(),
-            player: player.cloned(),
-            server: server.id.clone(),
-        };
-        let home = cx.new(|cx| HomePage::new(services, cx));
-        let events = [
-            cx.subscribe_in(&home, window, |shell, _, OpenAlbum(id), window, cx| {
-                shell.open_album(id.clone(), window, cx);
-            }),
-            cx.subscribe_in(&home, window, |shell, _, OpenArtist(id), window, cx| {
-                shell.open_artist(id.clone(), window, cx);
-            }),
-            cx.subscribe(&home, |shell, _, target: &SeeAll, cx| {
-                shell.see_all(*target, cx);
-            }),
-        ];
-        (home, events)
-    }
-
-    fn finders(
-        (library, covers, lyrics): (
-            &Arc<dyn MusicLibrary>,
-            &Entity<CoverCache>,
-            Arc<dyn LyricsIndex>,
-        ),
-        (menu, mix): (&Entity<ActionMenu>, &Entity<InstantMix>),
-        (player, server): (Option<&Entity<PlayerBar>>, &Server),
-        window: &mut Window,
-        cx: &mut Context<AppShell>,
-    ) -> (Wired<HomePage, 3>, Wired<CommandPalette, 2>) {
-        let home = Self::home((library, covers, menu), player, server, window, cx);
-        let palette = Self::palette((library, covers, lyrics), (menu, mix), player, window, cx);
-        (home, palette)
-    }
-
-    fn palette(
-        (library, covers, lyrics): (
-            &Arc<dyn MusicLibrary>,
-            &Entity<CoverCache>,
-            Arc<dyn LyricsIndex>,
-        ),
-        (menu, mix): (&Entity<ActionMenu>, &Entity<InstantMix>),
-        player: Option<&Entity<PlayerBar>>,
-        window: &mut Window,
-        cx: &mut Context<AppShell>,
-    ) -> (Entity<CommandPalette>, [Subscription; 2]) {
-        let services = PaletteServices {
-            library: Arc::clone(library),
-            covers: covers.clone(),
-            player: player.cloned(),
-            menu: menu.clone(),
-            mix: mix.clone(),
-            lyrics,
-        };
-        let palette = cx.new(|cx| CommandPalette::new(services, window, cx));
-        let events = [
-            cx.subscribe_in(&palette, window, |shell, _, OpenAlbum(id), window, cx| {
-                shell.open_album(id.clone(), window, cx);
-            }),
-            cx.subscribe_in(&palette, window, |shell, _, OpenArtist(id), window, cx| {
-                shell.open_artist(id.clone(), window, cx);
-            }),
-        ];
-        (palette, events)
-    }
 }
 
 impl AppShell {
@@ -628,125 +299,5 @@ impl AppShell {
         self.load_home_if_shown(cx);
         self.restore_output_device(cx);
         cx.notify();
-    }
-
-    pub(super) fn render_library(
-        &self,
-        server: &Server,
-        page: Page,
-        content: &LibraryContent,
-        immersion: Immersion,
-        cx: &Context<Self>,
-    ) -> impl IntoElement {
-        let shown = (!immersion.covers_page()).then(|| {
-            let (key, main) = match page {
-                Page::Library(view) => Self::render_library_view(server, view, content, cx),
-                Page::Settings(section) => (
-                    ElementId::Name(section.entry_id().into()),
-                    self.render_settings(section, server, content, cx),
-                ),
-            };
-            Self::render_page_transition(key, main, cx)
-        });
-        let main = div()
-            .id(PAGE_LAYER_ID)
-            .test_support()
-            .size_full()
-            .opacity(1.0 - immersion.level())
-            .children(shown);
-
-        let (player_bar, sheet) = match content {
-            LibraryContent::Ready(browser) => (browser.player_bar.clone(), browser.sheet(cx)),
-            LibraryContent::Connecting | LibraryContent::Failed(_) => (None, Sheet::Closed),
-        };
-
-        div()
-            .size_full()
-            .flex()
-            .child(Self::render_sidebar(page, content, immersion, cx))
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .h_full()
-                    .overflow_hidden()
-                    .border_t_1()
-                    .border_color(palette(cx).border)
-                    .child(main)
-                    .when_some(player_bar, |main, player_bar| {
-                        main.child(Self::place_player(player_bar, sheet))
-                    }),
-            )
-    }
-
-    fn place_player(player_bar: Entity<PlayerBar>, sheet: Sheet) -> Div {
-        match sheet {
-            Sheet::Closed => div()
-                .absolute()
-                .bottom(px(PLAYER_BAR_INSET))
-                .left(px(PLAYER_BAR_INSET))
-                .right(px(PLAYER_BAR_INSET))
-                .child(player_bar),
-            Sheet::Open | Sheet::Closing => div().absolute().inset_0().child(player_bar),
-        }
-    }
-
-    fn render_library_view(
-        server: &Server,
-        view: LibraryView,
-        content: &LibraryContent,
-        cx: &Context<Self>,
-    ) -> (ElementId, AnyElement) {
-        match content {
-            LibraryContent::Ready(browser) => browser.shown_view(view).map_or_else(
-                || (ElementId::Name(EMPTY_PAGE.into()), div().into_any_element()),
-                |shown| (ElementId::View(shown.entity_id()), shown.into_any_element()),
-            ),
-            LibraryContent::Connecting => (
-                ElementId::Name(CONNECTING_PAGE.into()),
-                Self::render_placeholder(
-                    view,
-                    format!("{CONNECTING_LABEL} {}…", server.url.as_str()).into(),
-                    false,
-                    cx,
-                ),
-            ),
-            LibraryContent::Failed(error) => (
-                ElementId::Name(FAILED_PAGE.into()),
-                Self::render_placeholder(view, error.to_string().into(), true, cx),
-            ),
-        }
-    }
-
-    fn render_placeholder(
-        view: LibraryView,
-        message: SharedString,
-        failed: bool,
-        cx: &App,
-    ) -> AnyElement {
-        div()
-            .size_full()
-            .p(px(PAGE_PADDING))
-            .flex()
-            .flex_col()
-            .gap(px(SECTION_GAP))
-            .bg(palette(cx).surface)
-            .child(
-                div()
-                    .text_size(px(TITLE_SIZE))
-                    .font_weight(FontWeight::BOLD)
-                    .child(view.label()),
-            )
-            .child(
-                div()
-                    .text_size(px(BODY_SIZE))
-                    .text_color(if failed {
-                        palette(cx).danger_text
-                    } else {
-                        palette(cx).muted_text
-                    })
-                    .child(message),
-            )
-            .into_any_element()
     }
 }
