@@ -6,6 +6,7 @@ use gpui_kit::{
 
 use loom_domain::{Favorite, Rating, Track};
 
+use super::menus::MORE_SIZE;
 use super::release::disc_title;
 use super::{AlbumPage, LoadedAlbum, TrackRow, heart_icon};
 use crate::app_shell::playing_mark::render_playing_mark;
@@ -14,6 +15,8 @@ use crate::assets::IconName;
 use crate::theme::palette;
 
 const TRACK_ID_PREFIX: &str = "album-track";
+const DURATION_ID_PREFIX: &str = "album-track-duration";
+const CLOCK_HEADER_ID: &str = "album-duration-header";
 const HEART_ID_PREFIX: &str = "album-track-heart";
 const DISC_TITLE_ID_PREFIX: &str = "album-disc-title";
 const RATING_ID_PREFIX: &str = "album-track-rating";
@@ -47,6 +50,10 @@ pub(super) fn disc_title_id(disc: u32) -> ElementId {
 
 pub(in crate::app_shell) fn track_id(position: usize) -> (&'static str, usize) {
     (TRACK_ID_PREFIX, position)
+}
+
+fn duration_id(position: usize) -> (&'static str, usize) {
+    (DURATION_ID_PREFIX, position)
 }
 
 pub(super) fn heart_id(position: usize) -> (&'static str, usize) {
@@ -84,11 +91,16 @@ impl AlbumPage {
                     .child(div().w(px(NUMBER_WIDTH)).child(NUMBER_HEADER))
                     .child(div().flex_1().child(TITLE_HEADER))
                     .child(
-                        svg()
-                            .path(IconName::Clock.path())
-                            .size(px(CLOCK_SIZE))
-                            .text_color(palette(cx).muted_text),
-                    ),
+                        div().id(CLOCK_HEADER_ID).test_support().flex_none().child(
+                            svg()
+                                .path(IconName::Clock.path())
+                                .size(px(CLOCK_SIZE))
+                                .text_color(palette(cx).muted_text),
+                        ),
+                    )
+                    .when(self.menu.is_some(), |header| {
+                        header.child(div().w(px(MORE_SIZE)).flex_none())
+                    }),
             )
             .children(self.render_rows(album, cx))
     }
@@ -197,6 +209,8 @@ impl AlbumPage {
             .child(Self::render_heart(position, index, track.favorite, cx))
             .child(
                 div()
+                    .id(duration_id(position))
+                    .test_support()
                     .text_color(palette(cx).muted_text)
                     .font_features(self.tabular.clone())
                     .child(row.duration.clone()),
@@ -296,5 +310,33 @@ impl AlbumPage {
                 ),
         )
         .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use gpui_kit as gpui;
+    use gpui_kit::TestAppContext;
+
+    use super::{CLOCK_HEADER_ID, duration_id};
+    use crate::app_shell::test_support::{FakeConnector, bounds_of, open_first_album_from};
+
+    #[gpui::test]
+    fn the_clock_header_aligns_with_the_track_durations(cx: &mut TestAppContext) {
+        let opened = open_first_album_from(cx, Arc::new(FakeConnector::default()));
+        assert!(opened.is_some(), "the album opens");
+        let Some(opened) = opened else { return };
+
+        let clock = bounds_of(cx, opened.window, CLOCK_HEADER_ID);
+        let duration = bounds_of(cx, opened.window, duration_id(0));
+
+        assert!(clock.is_some(), "the clock header shows");
+        assert!(duration.is_some(), "the first duration shows");
+        assert_eq!(
+            clock.map(|bounds| bounds.right()),
+            duration.map(|bounds| bounds.right())
+        );
     }
 }
