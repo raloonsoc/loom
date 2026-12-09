@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use gpui_kit::{AnyElement, AppContext, Context, Entity, SharedString, px};
+use gpui_kit::{AnyElement, AppContext, Context, Entity, ScrollHandle, SharedString, px};
 use jiff::civil::Date;
 use loom_domain::Album;
 use loom_subsonic::{AlbumListType, MAX_PAGE_SIZE, Page, SubsonicError};
 
 use super::HomePage;
-use super::shelves::{TILE_WIDTH, render_row};
+use super::shelves::{HomeRow, TILE_WIDTH, render_row};
 use crate::app_shell::action_menu::{ActionMenu, MenuTarget};
 use crate::app_shell::album_grid::OpenAlbum;
 use crate::app_shell::album_tile::{Tile, TileMenu, TileShape, render_tile};
@@ -15,7 +15,6 @@ use crate::assets::IconName;
 use crate::music_library::MusicLibrary;
 
 pub(super) const TILE_PREFIX: &str = "home-on-this-day";
-const ROW_ID: &str = "home-row-on-this-day";
 const HEADING: &str = "On this day";
 const MAX_CATALOG_PAGES: u32 = 200;
 
@@ -73,6 +72,7 @@ pub(super) fn render_on_this_day(
     anniversaries: &[Anniversary],
     covers: &Entity<CoverCache>,
     menu: &Entity<ActionMenu>,
+    scroll: &ScrollHandle,
     cx: &mut Context<HomePage>,
 ) -> AnyElement {
     let tiles = anniversaries
@@ -108,7 +108,7 @@ pub(super) fn render_on_this_day(
             )
         })
         .collect();
-    render_row(HEADING, None, ROW_ID, tiles, cx)
+    render_row(HEADING, None, HomeRow::OnThisDay, scroll, tiles, cx)
 }
 
 impl HomePage {

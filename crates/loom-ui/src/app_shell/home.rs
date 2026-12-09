@@ -33,7 +33,7 @@ use greeting::{DayPart, date_caption};
 use made_for_you::{Mix, MixSource, mix_sources, render_made_for_you};
 use on_this_day::{Anniversary, render_on_this_day};
 pub(super) use shelves::SeeAll;
-use shelves::{DiscoveryShelf, render_shelf};
+use shelves::{DiscoveryShelf, HomeRow, render_shelf};
 
 const PAGE_ID: &str = "home-page";
 const SHELF_SIZE: u16 = 12;
@@ -73,8 +73,42 @@ pub(super) struct HomeServices {
     pub(super) server: ServerId,
 }
 
+struct RowScrolls {
+    made_for_you: ScrollHandle,
+    on_this_day: ScrollHandle,
+    recently_added: ScrollHandle,
+    most_played: ScrollHandle,
+    rediscover: ScrollHandle,
+    random_picks: ScrollHandle,
+}
+
+impl RowScrolls {
+    fn new() -> Self {
+        Self {
+            made_for_you: ScrollHandle::new(),
+            on_this_day: ScrollHandle::new(),
+            recently_added: ScrollHandle::new(),
+            most_played: ScrollHandle::new(),
+            rediscover: ScrollHandle::new(),
+            random_picks: ScrollHandle::new(),
+        }
+    }
+
+    fn get(&self, row: HomeRow) -> &ScrollHandle {
+        match row {
+            HomeRow::MadeForYou => &self.made_for_you,
+            HomeRow::OnThisDay => &self.on_this_day,
+            HomeRow::RecentlyAdded => &self.recently_added,
+            HomeRow::MostPlayed => &self.most_played,
+            HomeRow::Rediscover => &self.rediscover,
+            HomeRow::RandomPicks => &self.random_picks,
+        }
+    }
+}
+
 pub(super) struct HomePage {
     scroll: ScrollHandle,
+    row_scrolls: RowScrolls,
     services: HomeServices,
     shelves: HashMap<HomeShelf, Vec<Album>>,
     settled: HashSet<HomeShelf>,
@@ -104,6 +138,7 @@ impl HomePage {
         let covers_changed = cx.observe(&services.covers, |_, _, cx| cx.notify());
         Self {
             scroll: ScrollHandle::new(),
+            row_scrolls: RowScrolls::new(),
             services,
             shelves: HashMap::new(),
             settled: HashSet::new(),
@@ -254,6 +289,7 @@ impl HomePage {
                     albums,
                     &self.services.covers,
                     &self.services.menu,
+                    self.row_scrolls.get(shelf.row()),
                     cx,
                 ))
             })
@@ -267,11 +303,18 @@ impl HomePage {
                 &self.on_this_day,
                 &self.services.covers,
                 &self.services.menu,
+                self.row_scrolls.get(HomeRow::OnThisDay),
                 cx,
             )
         });
-        let made_for_you = (!self.mixes.is_empty())
-            .then(|| render_made_for_you(&self.mixes, &self.services.covers, cx));
+        let made_for_you = (!self.mixes.is_empty()).then(|| {
+            render_made_for_you(
+                &self.mixes,
+                &self.services.covers,
+                self.row_scrolls.get(HomeRow::MadeForYou),
+                cx,
+            )
+        });
         featured
             .into_iter()
             .chain(recently_played)
@@ -289,6 +332,7 @@ impl Render for HomePage {
             .test_support()
             .size_full()
             .overflow_y_scroll()
+            .restrict_scroll_to_axis()
             .track_scroll(&self.scroll)
             .p(px(PAGE_PADDING))
             .pb(px(PAGE_BOTTOM_PADDING))

@@ -3,13 +3,14 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, TestSupportExt, div, px,
+    ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, TestSupportExt,
+    div, px,
 };
 use loom_domain::{Album, ArtistId, CoverArtId, Track};
 use loom_subsonic::{SongCount, SubsonicError};
 
 use super::HomePage;
-use super::shelves::render_row;
+use super::shelves::{HomeRow, render_row};
 use crate::app_shell::album_tile::{TileShape, render_cover};
 use crate::app_shell::cover_cache::CoverCache;
 use crate::app_shell::instant_mix::{MIX_SIZE, MixSeed};
@@ -18,7 +19,6 @@ use crate::music_library::MusicLibrary;
 use crate::theme::palette;
 
 pub(super) const CARD_PREFIX: &str = "home-mix";
-const ROW_ID: &str = "home-row-made-for-you";
 const HEADING: &str = "Made for you";
 const MIX_SUFFIX: &str = " Mix";
 const FEATURING: &str = "With ";
@@ -103,6 +103,7 @@ fn featuring(source: &MixSource, tracks: &[Track]) -> String {
 pub(super) fn render_made_for_you(
     mixes: &[Mix],
     covers: &Entity<CoverCache>,
+    scroll: &ScrollHandle,
     cx: &mut Context<HomePage>,
 ) -> AnyElement {
     let cards = mixes
@@ -159,7 +160,7 @@ pub(super) fn render_made_for_you(
                 .into_any_element()
         })
         .collect();
-    render_row(HEADING, None, ROW_ID, cards, cx)
+    render_row(HEADING, None, HomeRow::MadeForYou, scroll, cards, cx)
 }
 
 impl HomePage {

@@ -1,6 +1,6 @@
 use gpui_kit::{
     AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, TestSupportExt, div, px,
+    ScrollHandle, StatefulInteractiveElement, Styled, TestSupportExt, div, px,
 };
 use loom_domain::{Album, AlbumSort, HomeShelf};
 
@@ -21,6 +21,29 @@ const HEADING_GAP: f32 = 12.0;
 pub(in crate::app_shell) enum SeeAll {
     Albums(AlbumSort),
     Favorites,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum HomeRow {
+    MadeForYou,
+    OnThisDay,
+    RecentlyAdded,
+    MostPlayed,
+    Rediscover,
+    RandomPicks,
+}
+
+impl HomeRow {
+    pub(super) const fn row_id(self) -> &'static str {
+        match self {
+            Self::MadeForYou => "home-row-made-for-you",
+            Self::OnThisDay => "home-row-on-this-day",
+            Self::RecentlyAdded => "home-row-recently-added",
+            Self::MostPlayed => "home-row-most-played",
+            Self::Rediscover => "home-row-rediscover",
+            Self::RandomPicks => "home-row-random-picks",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,12 +89,12 @@ impl DiscoveryShelf {
         }
     }
 
-    const fn row_id(self) -> &'static str {
+    pub(super) const fn row(self) -> HomeRow {
         match self {
-            Self::RecentlyAdded => "home-row-recently-added",
-            Self::MostPlayed => "home-row-most-played",
-            Self::Rediscover => "home-row-rediscover",
-            Self::RandomPicks => "home-row-random-picks",
+            Self::RecentlyAdded => HomeRow::RecentlyAdded,
+            Self::MostPlayed => HomeRow::MostPlayed,
+            Self::Rediscover => HomeRow::Rediscover,
+            Self::RandomPicks => HomeRow::RandomPicks,
         }
     }
 
@@ -99,6 +122,7 @@ pub(super) fn render_shelf(
     albums: &[Album],
     covers: &Entity<CoverCache>,
     menu: &Entity<ActionMenu>,
+    scroll: &ScrollHandle,
     cx: &mut Context<HomePage>,
 ) -> AnyElement {
     let tiles = album_tiles(
@@ -111,13 +135,14 @@ pub(super) fn render_shelf(
         cx,
     );
     let see_all = shelf.see_all().map(|target| (shelf.see_all_id(), target));
-    render_row(shelf.heading(), see_all, shelf.row_id(), tiles, cx)
+    render_row(shelf.heading(), see_all, shelf.row(), scroll, tiles, cx)
 }
 
 pub(super) fn render_row(
     heading: &'static str,
     see_all: Option<(&'static str, SeeAll)>,
-    row_id: &'static str,
+    row: HomeRow,
+    scroll: &ScrollHandle,
     tiles: Vec<AnyElement>,
     cx: &mut Context<HomePage>,
 ) -> AnyElement {
@@ -148,8 +173,12 @@ pub(super) fn render_row(
         .child(header)
         .child(
             div()
-                .id(row_id)
+                .id(row.row_id())
+                .w_full()
+                .min_w_0()
                 .overflow_x_scroll()
+                .restrict_scroll_to_axis()
+                .track_scroll(scroll)
                 .flex()
                 .gap(px(COLUMN_GAP))
                 .children(tiles),
