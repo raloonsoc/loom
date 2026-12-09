@@ -4,7 +4,7 @@ use gpui_kit::{Context, Window};
 use loom_audio::Command;
 use loom_domain::{MediaControlRequest, PlaybackState, Track, TrackId, Volume};
 
-use super::{MediaChanged, PlayerBar};
+use super::{MediaChanged, PlayerBar, VolumeChanged};
 use crate::app_shell::media_bridge::MediaUpdate;
 
 impl PlayerBar {
@@ -64,6 +64,7 @@ impl PlayerBar {
         self.volume.update(cx, |slider, cx| {
             slider.set_value(f32::from(volume.percent()), window, cx);
         });
+        cx.emit(VolumeChanged(volume));
     }
 }
 

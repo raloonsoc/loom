@@ -28,7 +28,7 @@ use super::library_extras::LibraryExtras;
 use super::media_bridge::MediaBridge;
 use super::player_bar::{
     MediaChanged, ModesChanged, OutputChosen, PlayerBar, PlayerPreferences, PlayerServices, Sheet,
-    SheetChanged,
+    SheetChanged, VolumeChanged,
 };
 use super::playlist_page::PlaylistPage;
 use super::playlist_shelf::{OpenPlaylist, PlaylistShelf};
@@ -91,7 +91,7 @@ pub(super) struct Browser {
     _palette_events: [Subscription; 2],
     _favorites_events: [Subscription; 2],
     _playlist_events: [Subscription; 2],
-    _player_events: [Option<Subscription>; 6],
+    _player_events: [Option<Subscription>; 7],
     _backdrop_colors: Subscription,
     _auto_refresh: Task<()>,
 }
@@ -348,7 +348,7 @@ impl LibraryContent {
         media: &Entity<MediaBridge>,
         window: &Window,
         cx: &mut Context<AppShell>,
-    ) -> [Option<Subscription>; 6] {
+    ) -> [Option<Subscription>; 7] {
         let modes_changed = player_bar.map(|bar| {
             cx.subscribe(bar, |shell, _, modes: &ModesChanged, cx| {
                 shell.remember_modes(*modes, cx);
@@ -382,6 +382,15 @@ impl LibraryContent {
                 shell.remember_output_device(device.clone(), cx);
             })
         });
+        let volume_changed = player_bar.map(|bar| {
+            cx.subscribe_in(
+                bar,
+                window,
+                |shell, _, VolumeChanged(volume): &VolumeChanged, window, cx| {
+                    shell.remember_volume(*volume, window, cx);
+                },
+            )
+        });
         [
             modes_changed,
             sheet_changed,
@@ -389,6 +398,7 @@ impl LibraryContent {
             media_changed,
             open_artist,
             output_chosen,
+            volume_changed,
         ]
     }
 

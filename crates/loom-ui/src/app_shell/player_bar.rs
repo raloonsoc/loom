@@ -28,6 +28,8 @@ pub(super) use sheet::{COLLAPSE_ID, SHEET_ID, SHEET_SLIDE, TRACK_REVEAL, TRACK_R
 pub(super) use shortcuts::PlayerShortcut;
 #[cfg(test)]
 pub(super) use view::ARTIST_LINK_ID;
+#[cfg(test)]
+pub(super) use view::VOLUME_ID;
 
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::{
@@ -79,6 +81,8 @@ pub(super) struct NowPlayingChanged(pub(super) Option<NowPlaying>);
 pub(super) struct SheetChanged;
 
 pub(super) struct MediaChanged(pub(super) Option<MediaUpdate>);
+
+pub(super) struct VolumeChanged(pub(super) Volume);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum Sheet {
@@ -183,6 +187,8 @@ impl EventEmitter<MediaChanged> for PlayerBar {}
 
 impl EventEmitter<OutputChosen> for PlayerBar {}
 
+impl EventEmitter<VolumeChanged> for PlayerBar {}
+
 impl EventEmitter<super::album_tile::OpenArtist> for PlayerBar {}
 
 impl PlayerBar {
@@ -224,8 +230,8 @@ impl PlayerBar {
             cx.subscribe_in(&progress, window, |bar, _, event, window, cx| {
                 bar.on_progress_slider(event, window, cx);
             }),
-            cx.subscribe(&volume, |bar, _, event: &SliderEvent, _| {
-                bar.on_volume_slider(event);
+            cx.subscribe(&volume, |bar, _, event: &SliderEvent, cx| {
+                bar.on_volume_slider(event, cx);
             }),
             cx.observe(&covers, |_, _, cx| cx.notify()),
         ];
@@ -470,12 +476,19 @@ impl PlayerBar {
         cx.notify();
     }
 
-    fn on_volume_slider(&self, event: &SliderEvent) {
-        let SliderEvent::Change(value) = event else {
-            return;
-        };
-        if let Some(volume) = volume_at(value.end()) {
-            self.send(Command::SetVolume(volume));
+    fn on_volume_slider(&self, event: &SliderEvent, cx: &mut Context<Self>) {
+        match event {
+            SliderEvent::Change(value) => {
+                if let Some(volume) = volume_at(value.end()) {
+                    self.send(Command::SetVolume(volume));
+                }
+            }
+            SliderEvent::Release(value) => {
+                if let Some(volume) = volume_at(value.end()) {
+                    self.send(Command::SetVolume(volume));
+                    cx.emit(VolumeChanged(volume));
+                }
+            }
         }
     }
 
