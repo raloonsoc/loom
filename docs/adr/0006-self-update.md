@@ -16,7 +16,7 @@ Loom ships unsigned builds through GitHub releases. Without an in-app update, us
   - **Windows:** the Inno Setup installer runs silently with `/CURRENTUSER /relaunch=yes` after Loom closes; the installer closes any remaining Loom process and starts the new version. Only copies installed by the setup (with `unins000.exe` beside them) are updated; the portable zip is not.
   - **macOS:** the archive is unpacked next to the running `Loom.app` and swapped in with two renames; the new bundle is started with `open -n`.
   - **Linux:** the binary is unpacked next to the running one and renamed over it, then started.
-- **Order of operations:** download, verify and swap happen in the background while Loom keeps playing. Only when they succeed does Loom save the play queue, close the window and start the new version. Any failure leaves the installed copy untouched and the update bar offers to try again.
+- **Order of operations:** download, verify and swap happen in the background while Loom keeps playing. Only when they succeed does Loom save the play queue, close the window and start the new version. Any failure leaves the installed copy untouched and the update button in the title bar offers to try again.
 - **Debug builds never check for updates.**
 
 ### Rejected alternatives
