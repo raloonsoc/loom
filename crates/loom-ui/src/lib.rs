@@ -1,3 +1,4 @@
+mod app_menu;
 mod app_shell;
 mod assets;
 mod keymap;
@@ -12,6 +13,7 @@ mod system_media;
 mod theme;
 mod window_material;
 
+pub use app_menu::set_app_menus;
 pub use app_shell::{AppShell, Startup, shell_window_options};
 pub use assets::AppAssets;
 pub use keymap::{ShowAlbums, ShowArtists, bind_keys};

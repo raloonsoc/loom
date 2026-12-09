@@ -64,8 +64,8 @@ use loom_domain::{OutputDeviceId, Server, Settings, StartView};
 
 use crate::UI_FONT_FAMILY;
 use crate::keymap::{
-    APP_SHELL_CONTEXT, CloseWindow, OpenCommandPalette, OpenSettings, RefreshLibrary, ShowAlbums,
-    ShowArtists,
+    APP_SHELL_CONTEXT, CloseWindow, OpenCommandPalette, OpenSettings, Quit, RefreshLibrary,
+    ShowAlbums, ShowArtists,
 };
 use crate::server_connector::{ServerConnector, Session};
 use crate::settings_store::SettingsStore;
@@ -239,9 +239,10 @@ impl Render for AppShell {
             shell.refresh_library(cx);
         }))
         .on_action(cx.listener(|shell, _: &CloseWindow, window, cx| {
-            if shell.close_window(window, cx) {
-                window.remove_window();
-            }
+            shell.close_and_remove_window(window, cx);
+        }))
+        .on_action(cx.listener(|shell, _: &Quit, window, cx| {
+            shell.close_and_remove_window(window, cx);
         }))
         .on_action(cx.listener(|shell, _: &OpenSettings, _, cx| {
             shell.open_settings(SettingsSection::default(), cx);

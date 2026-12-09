@@ -8,7 +8,7 @@ use loom_cache::CoverArtStore;
 use loom_os::{MediaSession, request_channel};
 use loom_ui::{
     AppAssets, AppShell, ServerConnector, SettingsStore, Startup, SystemMedia, bind_keys,
-    register_fonts, shell_window_options,
+    register_fonts, set_app_menus, shell_window_options,
 };
 use raw_window_handle::HasWindowHandle;
 
@@ -33,6 +33,7 @@ pub(crate) fn run(storage: Storage) {
                 cx.quit();
                 return;
             }
+            set_app_menus(cx);
             if let Err(error) = open_app_shell(storage, cx) {
                 tracing::error!(%error, "could not open the main window");
                 cx.quit();
