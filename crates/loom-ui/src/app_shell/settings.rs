@@ -24,7 +24,9 @@ use gpui_kit::{
     App, AppContext, Context, Entity, Point, ScrollHandle, Subscription, Task, Window,
     WindowAppearance,
 };
-use loom_domain::{Decibels, ModeMemory, MotionPreference, Normalization, Settings, StreamQuality};
+use loom_domain::{
+    Decibels, ModeMemory, MotionPreference, Normalization, Settings, StreamQuality, Volume,
+};
 
 use self::accent::custom_accent_field;
 use super::connect_server::ConnectForm;
@@ -251,6 +253,18 @@ impl AppShell {
         apply_look(self.settings, self.system_appearance, window, cx);
     }
 
+    pub(super) fn remember_volume(
+        &mut self,
+        volume: Volume,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.change_settings(|settings| settings.volume = volume, cx);
+        self.controls.startup_volume.update(cx, |slider, cx| {
+            slider.set_value(f32::from(volume.percent()), window, cx);
+        });
+    }
+
     pub(super) fn remember_modes(&mut self, modes: ModesChanged, cx: &mut Context<Self>) {
         if self.settings.mode_memory != ModeMemory::Remember {
             return;
@@ -358,7 +372,7 @@ mod tests {
     use super::*;
     use crate::app_shell::album_detail::track_id;
     use crate::app_shell::album_grid::card_id;
-    use crate::app_shell::player_bar::{EVENT_POLL_INTERVAL, REPEAT_ID, SHUFFLE_ID};
+    use crate::app_shell::player_bar::{EVENT_POLL_INTERVAL, REPEAT_ID, SHUFFLE_ID, VOLUME_ID};
     use crate::app_shell::sidebar::{LibraryView, SETTINGS_ENTRY_ID};
     use crate::app_shell::test_support::{
         FakeConnector, MemorySettings, click, open_shell_with, saved_server,
@@ -614,6 +628,45 @@ mod tests {
             window.pointer_up(target, MouseButton::Left, cx);
         });
         assert!(dragged.is_ok(), "the volume slider can be dragged");
+        cx.run_until_parked();
+
+        let half = Volume::try_from(HALF_VOLUME).ok();
+        assert_eq!(Some(saved(&settings).volume), half);
+
+        let restarted = open(cx, &settings);
+        assert!(restarted.is_some(), "the library opens again");
+        let Some(restarted) = restarted else { return };
+        assert_eq!(
+            restarted.connector.player.commands().first(),
+            half.map(Command::SetVolume).as_ref()
+        );
+    }
+
+    #[gpui::test]
+    fn adjusting_the_player_bar_volume_is_saved_for_the_next_session(cx: &mut TestAppContext) {
+        let settings = Arc::new(MemorySettings::default());
+        let opened = open(cx, &settings);
+        assert!(opened.is_some(), "the library opens");
+        let Some(opened) = opened else { return };
+        assert!(click(cx, opened.window, card_id(0)).is_some());
+        assert!(click(cx, opened.window, track_id(0)).is_some());
+        let Ok(first_track) = TrackId::try_from(FIRST_TRACK) else {
+            return;
+        };
+        opened
+            .connector
+            .emit(PlaybackEvent::TrackStarted(first_track));
+        cx.executor().advance_clock(EVENT_POLL_INTERVAL);
+        cx.run_until_parked();
+
+        let dragged = cx.update_window(opened.window, |_, window, cx| {
+            window.render_frame(cx);
+            let track = window.within(VOLUME_ID).find(SLIDER_TRACK_ID).bounds();
+            let target = point(track.left() + track.size.width * HALFWAY, track.center().y);
+            window.pointer_down(target, MouseButton::Left, cx);
+            window.pointer_up(target, MouseButton::Left, cx);
+        });
+        assert!(dragged.is_ok(), "the player bar volume slider drags");
         cx.run_until_parked();
 
         let half = Volume::try_from(HALF_VOLUME).ok();

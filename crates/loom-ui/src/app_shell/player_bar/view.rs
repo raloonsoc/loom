@@ -22,7 +22,7 @@ use crate::assets::IconName;
 use crate::theme::palette;
 
 pub(super) const BAR_ID: &str = "player-bar";
-pub(super) const VOLUME_ID: &str = "player-volume";
+pub(in crate::app_shell) const VOLUME_ID: &str = "player-volume";
 pub(super) const UNKNOWN_TIME: &str = "–:––";
 const LIVE_LABEL: &str = "LIVE";
 
@@ -276,11 +276,13 @@ impl PlayerBar {
                     .size(px(CONTROL_ICON_SIZE))
                     .text_color(palette(cx).text),
             )
-            .child(div().id(VOLUME_ID).w(px(VOLUME_WIDTH)).child(render_line(
-                &self.volume,
-                false,
-                cx,
-            )))
+            .child(
+                div()
+                    .id(VOLUME_ID)
+                    .test_support()
+                    .w(px(VOLUME_WIDTH))
+                    .child(render_line(&self.volume, false, cx)),
+            )
     }
 }
 
