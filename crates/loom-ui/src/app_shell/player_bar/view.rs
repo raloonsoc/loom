@@ -37,7 +37,6 @@ const COVER_SIZE: f32 = 44.0;
 const COVER_RADIUS: f32 = 8.0;
 const TRACK_WIDTH: f32 = 200.0;
 const TRACK_GAP: f32 = 14.0;
-const TRACK_TEXT_WIDTH: f32 = TRACK_WIDTH - COVER_SIZE - TRACK_GAP;
 const TITLE_MARQUEE_ID: &str = "player-title-marquee";
 const TITLE_SIZE: f32 = 14.0;
 const ARTIST_SIZE: f32 = 12.0;
@@ -118,7 +117,7 @@ impl PlayerBar {
             )
             .child(
                 div()
-                    .w(px(TRACK_TEXT_WIDTH))
+                    .flex_1()
                     .min_w_0()
                     .flex()
                     .flex_col()
@@ -127,7 +126,7 @@ impl PlayerBar {
                         SharedString::from(track.title.clone()),
                         px(TITLE_SIZE),
                         FontWeight::MEDIUM,
-                        px(TRACK_TEXT_WIDTH),
+                        self.state,
                     ))
                     .when(track.artists.display.is_some(), |info| {
                         info.child(
