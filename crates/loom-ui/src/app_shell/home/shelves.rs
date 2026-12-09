@@ -5,6 +5,7 @@ use gpui_kit::{
 use loom_domain::{Album, AlbumSort, HomeShelf};
 
 use super::HomePage;
+use super::row_arrows::render_row_arrows;
 use crate::app_shell::action_menu::ActionMenu;
 use crate::app_shell::album_grid::COLUMN_GAP;
 use crate::app_shell::album_tile::{AlbumSubtitle, album_tiles};
@@ -16,6 +17,7 @@ pub(super) const TILE_WIDTH: f32 = 168.0;
 const HEADING_SIZE: f32 = 18.0;
 const SEE_ALL_SIZE: f32 = 13.0;
 const HEADING_GAP: f32 = 12.0;
+const HEADER_ACTIONS_GAP: f32 = 12.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::app_shell) enum SeeAll {
@@ -152,20 +154,25 @@ pub(super) fn render_row(
             .font_weight(FontWeight::SEMIBOLD)
             .child(heading),
     );
-    let header = match see_all {
-        Some((see_all_id, target)) => header.child(
-            div()
-                .id(see_all_id)
-                .test_support()
-                .cursor_pointer()
-                .text_size(px(SEE_ALL_SIZE))
-                .text_color(palette(cx).muted_text)
-                .hover(|link| link.text_color(palette(cx).text))
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(target)))
-                .child(SEE_ALL_LABEL),
-        ),
-        None => header,
-    };
+    let see_all = see_all.map(|(see_all_id, target)| {
+        div()
+            .id(see_all_id)
+            .test_support()
+            .cursor_pointer()
+            .text_size(px(SEE_ALL_SIZE))
+            .text_color(palette(cx).muted_text)
+            .hover(|link| link.text_color(palette(cx).text))
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(target)))
+            .child(SEE_ALL_LABEL)
+    });
+    let header = header.child(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(HEADER_ACTIONS_GAP))
+            .children(see_all)
+            .child(render_row_arrows(row, scroll, cx)),
+    );
     div()
         .flex()
         .flex_col()
@@ -179,6 +186,7 @@ pub(super) fn render_row(
                 .overflow_x_scroll()
                 .restrict_scroll_to_axis()
                 .track_scroll(scroll)
+                .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
                 .flex()
                 .gap(px(COLUMN_GAP))
                 .children(tiles),
