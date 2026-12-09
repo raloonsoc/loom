@@ -10,7 +10,10 @@ function Install-Loom {
     $asset = 'Loom-windows-x86_64.zip'
     $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Loom'
     $executable = Join-Path $installDir 'loom.exe'
-    $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Loom.lnk'
+    $shortcuts = @(
+        (Join-Path ([Environment]::GetFolderPath('Programs')) 'Loom.lnk'),
+        (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Loom.lnk')
+    )
 
     if (Get-Process -Name 'loom' -ErrorAction SilentlyContinue) {
         throw 'Loom is running. Close it and run the installer again.'
@@ -18,7 +21,9 @@ function Install-Loom {
 
     if ($Uninstall) {
         Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $shortcut -Force -ErrorAction SilentlyContinue
+        foreach ($shortcut in $shortcuts) {
+            Remove-Item -LiteralPath $shortcut -Force -ErrorAction SilentlyContinue
+        }
         Write-Host 'Uninstalled Loom. Your settings and cache were kept.'
         return
     }
@@ -42,10 +47,12 @@ function Install-Loom {
         Copy-Item -Path (Join-Path $workDir 'loom\*') -Destination $installDir -Recurse
 
         $shell = New-Object -ComObject WScript.Shell
-        $link = $shell.CreateShortcut($shortcut)
-        $link.TargetPath = $executable
-        $link.WorkingDirectory = $installDir
-        $link.Save()
+        foreach ($shortcut in $shortcuts) {
+            $link = $shell.CreateShortcut($shortcut)
+            $link.TargetPath = $executable
+            $link.WorkingDirectory = $installDir
+            $link.Save()
+        }
 
         Write-Host "Installed Loom in $installDir"
     }
