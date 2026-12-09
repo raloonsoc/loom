@@ -32,6 +32,13 @@ impl Hover {
         self.from + (self.target() - self.from) * eased
     }
 
+    fn level(self, now: Instant, reduce_motion: bool) -> f32 {
+        if reduce_motion {
+            return self.target();
+        }
+        self.shown(now)
+    }
+
     fn turn(&mut self, hovered: bool, now: Instant) {
         self.from = self.shown(now);
         self.hovered = hovered;
@@ -72,15 +79,14 @@ impl<E: StatefulInteractiveElement + IntoElement + Styled + 'static> HoverEase<E
 
     pub(super) fn card(id: impl Into<ElementId>, root: E, tint: Rgba, edge: Rgba) -> Self {
         Self::new(id, root, move |root, shown| {
-            root.border_1()
-                .border_color(Rgba {
-                    a: edge.a * shown,
-                    ..edge
-                })
-                .bg(Rgba {
-                    a: CARD_HOVER_ALPHA * shown,
-                    ..tint
-                })
+            root.border_color(Rgba {
+                a: edge.a * shown,
+                ..edge
+            })
+            .bg(Rgba {
+                a: CARD_HOVER_ALPHA * shown,
+                ..tint
+            })
         })
     }
 }
@@ -100,55 +106,76 @@ impl<E: StatefulInteractiveElement + IntoElement + 'static> RenderOnce for Hover
                 cx.notify();
             });
         });
-        let shown = if cx.reduce_motion() {
-            hover.target()
-        } else {
-            if hover.progress(now) < 1.0 {
-                window.request_animation_frame();
-            }
-            hover.shown(now)
-        };
-        #[cfg(test)]
-        tests::record_hover(self.id, shown, cx);
-        (self.style)(root, shown)
+        let reduce_motion = cx.reduce_motion();
+        if !reduce_motion && hover.progress(now) < 1.0 {
+            window.request_animation_frame();
+        }
+        (self.style)(root, hover.level(now, reduce_motion))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
     use std::sync::Arc;
 
     use gpui_kit as gpui;
 
     use gpui_kit::test::{TestEventExt, TestWindowExt};
-    use gpui_kit::{AnyWindowHandle, App, AppContext, Global, TestAppContext, point, px};
+    use gpui_kit::{
+        AnyWindowHandle, AppContext, Entity, Fill, Hsla, InteractiveElement, StyleRefinement,
+        TestAppContext, div, point, px,
+    };
 
     use super::*;
-    use crate::app_shell::album_grid::{card_artist_id, card_id};
-    use crate::app_shell::test_support::{FakeConnector, bounds_of, open_shell, saved_server};
+    use crate::app_shell::album_grid::{AlbumGrid, card_artist_id, card_id};
+    use crate::app_shell::library::LibraryContent;
+    use crate::app_shell::test_support::{
+        FakeConnector, Redraws, bounds_of, open_shell, saved_server,
+    };
+    use crate::app_shell::{AppShell, Screen};
 
-    #[derive(Default)]
-    struct RecordedHover(HashMap<ElementId, f32>);
+    const PARTIAL_FRACTION: u32 = 10;
+    const EDGE_INSET: f32 = 1.0;
+    const FULL_HOVER: f32 = 1.0;
+    const RESTING_HOVER: f32 = 0.0;
+    const CARD_ID: &str = "hover-card";
+    const TINT: Rgba = Rgba {
+        r: 0.2,
+        g: 0.4,
+        b: 0.6,
+        a: 1.0,
+    };
+    const EDGE: Rgba = Rgba {
+        r: 0.9,
+        g: 0.9,
+        b: 0.9,
+        a: 0.5,
+    };
 
-    impl Global for RecordedHover {}
-
-    pub(super) fn record_hover(id: ElementId, shown: f32, cx: &mut App) {
-        if !cx.has_global::<RecordedHover>() {
-            cx.set_global(RecordedHover::default());
-        }
-        cx.global_mut::<RecordedHover>().0.insert(id, shown);
+    fn painted_card(shown: f32) -> StyleRefinement {
+        let ease = HoverEase::card(CARD_ID, div().id(CARD_ID), TINT, EDGE);
+        let mut card = (ease.style)(div().id(CARD_ID), shown);
+        card.style().clone()
     }
 
-    fn shown_of(cx: &mut TestAppContext, window: AnyWindowHandle, id: impl Into<ElementId>) -> f32 {
-        let rendered = cx.update_window(window, |_, window, cx| window.render_frame(cx));
-        assert!(rendered.is_ok(), "the window is open");
-        let id = id.into();
-        cx.read(|cx| {
-            cx.try_global::<RecordedHover>()
-                .and_then(|recorded| recorded.0.get(&id).copied())
-                .unwrap_or_default()
+    fn album_grid(shell: &Entity<AppShell>, cx: &TestAppContext) -> Option<Entity<AlbumGrid>> {
+        cx.read(|cx| match &shell.read(cx).screen {
+            Screen::Library {
+                content: LibraryContent::Ready(browser),
+                ..
+            } => Some(browser.grid.clone()),
+            Screen::Library { .. } | Screen::Connect(_) => None,
         })
+    }
+
+    fn open_library(cx: &mut TestAppContext) -> Option<(AnyWindowHandle, Entity<AlbumGrid>)> {
+        let server = saved_server().ok()?;
+        let (window, shell) =
+            open_shell(cx, Arc::new(FakeConnector::default()), Some(server)).ok()?;
+        cx.run_until_parked();
+        ease(cx);
+        let grid = album_grid(&shell, cx)?;
+        Some((window, grid))
     }
 
     fn hover(cx: &mut TestAppContext, window: AnyWindowHandle, position: usize) {
@@ -165,26 +192,71 @@ mod tests {
         cx.run_until_parked();
     }
 
-    fn open_library(cx: &mut TestAppContext) -> Option<AnyWindowHandle> {
-        let server = saved_server().ok()?;
-        let (window, _shell) =
-            open_shell(cx, Arc::new(FakeConnector::default()), Some(server)).ok()?;
-        cx.run_until_parked();
-        ease(cx);
-        Some(window)
+    #[test]
+    fn hovering_eases_in_over_the_ease_duration() {
+        let start = Instant::now();
+        let mut hover = Hover::default();
+        hover.turn(true, start);
+        let midway = hover.shown(start + HOVER_EASE / PARTIAL_FRACTION);
+
+        assert!((hover.shown(start) - RESTING_HOVER).abs() < f32::EPSILON);
+        assert!(midway > RESTING_HOVER && midway < FULL_HOVER, "{midway}");
+        assert!((hover.shown(start + HOVER_EASE) - FULL_HOVER).abs() < f32::EPSILON);
     }
 
-    const PARTIAL_FRACTION: u32 = 10;
-    const EDGE_INSET: f32 = 1.0;
-    const SETTLE_ROUNDS: usize = 6;
-    const FULL_HOVER: f32 = 1.0;
-    const RESTING_HOVER: f32 = 0.0;
+    #[test]
+    fn leaving_midway_eases_back_from_where_it_was() {
+        let start = Instant::now();
+        let midway_at = start + HOVER_EASE / PARTIAL_FRACTION;
+        let mut hover = Hover::default();
+        hover.turn(true, start);
+        let midway = hover.shown(midway_at);
+
+        hover.turn(false, midway_at);
+
+        assert!((hover.shown(midway_at) - midway).abs() < f32::EPSILON);
+        assert!((hover.shown(midway_at + HOVER_EASE) - RESTING_HOVER).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn with_reduced_motion_the_level_jumps_to_its_target() {
+        let start = Instant::now();
+        let mut hover = Hover::default();
+        hover.turn(true, start);
+
+        assert!((hover.level(start, true) - FULL_HOVER).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn a_hovered_card_tints_its_background_and_border() {
+        let resting = painted_card(RESTING_HOVER);
+        let hovered = painted_card(FULL_HOVER);
+
+        assert_eq!(
+            hovered.background,
+            Some(Fill::from(Rgba {
+                a: CARD_HOVER_ALPHA,
+                ..TINT
+            }))
+        );
+        assert_eq!(hovered.border_color, Some(Hsla::from(EDGE)));
+        assert_eq!(
+            resting.background,
+            Some(Fill::from(Rgba { a: 0.0, ..TINT }))
+        );
+        assert_eq!(
+            resting.border_color,
+            Some(Hsla::from(Rgba { a: 0.0, ..EDGE }))
+        );
+    }
 
     #[gpui::test]
     fn hovering_a_tile_keeps_its_text_in_place(cx: &mut TestAppContext) {
-        let window = open_library(cx);
-        assert!(window.is_some(), "the library opens");
-        let Some(window) = window else { return };
+        let opened = open_library(cx);
+        assert!(opened.is_some(), "the library opens");
+        let Some((window, _grid)) = opened else {
+            return;
+        };
         let resting_card = bounds_of(cx, window, card_id(0));
         let resting_artist = bounds_of(cx, window, card_artist_id(0));
         assert!(resting_card.is_some(), "the first tile shows");
@@ -202,100 +274,60 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_hovered_tile_eases_its_surface_and_settles_back(cx: &mut TestAppContext) {
-        let window = open_library(cx);
-        assert!(window.is_some(), "the library opens");
-        let Some(window) = window else { return };
-        assert!((shown_of(cx, window, card_id(0)) - RESTING_HOVER).abs() < f32::EPSILON);
+    fn hovering_a_tile_animates_only_while_it_eases(cx: &mut TestAppContext) {
+        let opened = open_library(cx);
+        assert!(opened.is_some(), "the library opens");
+        let Some((window, grid)) = opened else { return };
+        let redraws = Redraws::default().watch(&grid, cx);
 
         hover(cx, window, 0);
-
-        assert!(
-            shown_of(cx, window, card_id(0)) < FULL_HOVER,
-            "the surface eases in instead of snapping"
-        );
-
-        cx.executor().advance_clock(HOVER_EASE / PARTIAL_FRACTION);
-        cx.run_until_parked();
-        let midway = shown_of(cx, window, card_id(0));
-        assert!(
-            midway > RESTING_HOVER && midway < FULL_HOVER,
-            "{midway} is midway through easing in"
-        );
-
-        ease(cx);
-
-        assert!((shown_of(cx, window, card_id(0)) - FULL_HOVER).abs() < f32::EPSILON);
-
+        let easing = redraws.in_a_second(cx, window);
+        let settled = redraws.in_a_second(cx, window);
         hover(cx, window, 1);
+        let leaving = redraws.in_a_second(cx, window);
 
-        assert!(
-            shown_of(cx, window, card_id(0)) > RESTING_HOVER,
-            "leaving eases back instead of snapping"
-        );
-
-        ease(cx);
-
-        assert!((shown_of(cx, window, card_id(0)) - RESTING_HOVER).abs() < f32::EPSILON);
-    }
-
-    #[gpui::test]
-    fn leaving_a_tile_midway_eases_back_from_where_it_was(cx: &mut TestAppContext) {
-        let window = open_library(cx);
-        assert!(window.is_some(), "the library opens");
-        let Some(window) = window else { return };
-
-        hover(cx, window, 0);
-        cx.executor().advance_clock(HOVER_EASE / PARTIAL_FRACTION);
-        cx.run_until_parked();
-        let midway = shown_of(cx, window, card_id(0));
-        hover(cx, window, 1);
-        let leaving = shown_of(cx, window, card_id(0));
-
-        assert!(midway > RESTING_HOVER && midway < FULL_HOVER);
-        assert!((leaving - midway).abs() < f32::EPSILON);
+        assert!(easing > 0, "hovering eases the tile in");
+        assert_eq!(settled, 0, "{settled} redraws once the tile settles");
+        assert!(leaving > 0, "leaving eases the tile back");
     }
 
     #[gpui::test]
     fn a_tile_hovered_at_its_bottom_edge_settles_without_oscillating(cx: &mut TestAppContext) {
-        let window = open_library(cx);
-        assert!(window.is_some(), "the library opens");
-        let Some(window) = window else { return };
+        let opened = open_library(cx);
+        assert!(opened.is_some(), "the library opens");
+        let Some((window, grid)) = opened else { return };
         let card = bounds_of(cx, window, card_id(0));
         assert!(card.is_some(), "the first tile shows");
         let Some(card) = card else { return };
         let edge = point(card.center().x, card.bottom() - px(EDGE_INSET));
+        let redraws = Redraws::default().watch(&grid, cx);
 
         let moved = cx.update_window(window, |_, window, cx| window.pointer_move(edge, None, cx));
         assert!(moved.is_ok(), "the window is open");
-        let mut previous = RESTING_HOVER;
-        for _ in 0..SETTLE_ROUNDS {
-            ease(cx);
-            let current = shown_of(cx, window, card_id(0));
-            assert!(current >= previous, "{current} never drops back down");
-            previous = current;
-        }
+        redraws.in_a_second(cx, window);
+        let settled = redraws.in_a_second(cx, window);
 
-        assert!((previous - FULL_HOVER).abs() < f32::EPSILON);
+        assert_eq!(settled, 0, "{settled} redraws after the hover settles");
         assert_eq!(bounds_of(cx, window, card_id(0)), Some(card));
     }
 
     #[gpui::test]
-    fn with_reduced_motion_a_hovered_tile_updates_at_once(cx: &mut TestAppContext) {
+    fn with_reduced_motion_hovering_a_tile_does_not_animate(cx: &mut TestAppContext) {
         cx.update(|cx| cx.set_reduce_motion(true));
-        let window = open_library(cx);
-        assert!(window.is_some(), "the library opens");
-        let Some(window) = window else { return };
+        let opened = open_library(cx);
+        assert!(opened.is_some(), "the library opens");
+        let Some((window, grid)) = opened else { return };
         let card = bounds_of(cx, window, card_id(0));
         assert!(card.is_some(), "the first tile shows");
+        let redraws = Redraws::default().watch(&grid, cx);
 
         hover(cx, window, 0);
+        let hovering = redraws.in_a_second(cx, window);
 
-        assert!((shown_of(cx, window, card_id(0)) - FULL_HOVER).abs() < f32::EPSILON);
-
-        hover(cx, window, 1);
-
-        assert!((shown_of(cx, window, card_id(0)) - RESTING_HOVER).abs() < f32::EPSILON);
+        assert_eq!(
+            hovering, 0,
+            "{hovering} animation redraws with reduced motion"
+        );
         assert_eq!(bounds_of(cx, window, card_id(0)), card);
     }
 }

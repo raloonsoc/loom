@@ -24,9 +24,10 @@ pub(super) struct OpenArtist(pub(super) ArtistId);
 const CARD_TEXT_GAP: f32 = 2.0;
 const COVER_TEXT_GAP: f32 = 8.0;
 const COVER_RADIUS: f32 = 8.0;
-const TILE_PADDING: f32 = 6.0;
-const TILE_BORDER: f32 = 1.0;
-const TILE_RADIUS: f32 = 12.0;
+const CARD_PADDING: f32 = 6.0;
+const CARD_BORDER: f32 = 1.0;
+const CARD_RADIUS: f32 = 12.0;
+const CARD_COVER_ID: &str = "card-cover";
 const PLACEHOLDER_ICON_SIZE: f32 = 32.0;
 const NAME_SIZE: f32 = 14.0;
 const SUBTITLE_SIZE: f32 = 13.0;
@@ -82,6 +83,38 @@ pub(super) fn render_cover(
     })
 }
 
+pub(super) fn card_frame<E: Styled>(card: E, width: Pixels) -> E {
+    card.w(width)
+        .p(px(CARD_PADDING))
+        .border(px(CARD_BORDER))
+        .rounded(px(CARD_RADIUS))
+        .flex()
+        .flex_col()
+        .gap(px(CARD_TEXT_GAP))
+}
+
+pub(super) fn render_card_cover(
+    cover: Option<Arc<Image>>,
+    placeholder: IconName,
+    card_width: Pixels,
+    shape: TileShape,
+    cx: &App,
+) -> impl IntoElement + ParentElement + Styled + use<> {
+    let size = card_width - px(2.0 * (CARD_PADDING + CARD_BORDER));
+    render_cover(cover, placeholder, size, shape, cx)
+        .id(CARD_COVER_ID)
+        .test_support()
+        .mb(px(COVER_TEXT_GAP))
+}
+
+pub(super) fn ease_card<E>(id: impl Into<ElementId>, card: E, cx: &App) -> AnyElement
+where
+    E: StatefulInteractiveElement + IntoElement + Styled + 'static,
+{
+    let colors = palette(cx);
+    HoverEase::card(id, card, colors.text, colors.glass_edge).into_any_element()
+}
+
 pub(super) struct TileMenu {
     pub(super) menu: Entity<ActionMenu>,
     pub(super) target: MenuTarget,
@@ -94,7 +127,6 @@ pub(super) fn render_tile(
     menu: Option<TileMenu>,
     cx: &App,
 ) -> AnyElement {
-    let cover_size = width - px(2.0 * (TILE_PADDING + TILE_BORDER));
     let root = div()
         .id(tile.id.clone())
         .test_support()
@@ -110,17 +142,15 @@ pub(super) fn render_tile(
                 },
             )
         })
-        .w(width)
-        .p(px(TILE_PADDING))
-        .rounded(px(TILE_RADIUS))
         .flex_none()
-        .flex()
-        .flex_col()
-        .gap(px(CARD_TEXT_GAP))
-        .child(
-            render_cover(tile.cover, tile.placeholder, cover_size, tile.shape, cx)
-                .mb(px(COVER_TEXT_GAP)),
-        )
+        .map(|tile| card_frame(tile, width))
+        .child(render_card_cover(
+            tile.cover,
+            tile.placeholder,
+            width,
+            tile.shape,
+            cx,
+        ))
         .child(div().text_size(px(NAME_SIZE)).truncate().child(tile.name))
         .child(
             div()
@@ -129,8 +159,7 @@ pub(super) fn render_tile(
                 .truncate()
                 .child(tile.subtitle),
         );
-    let colors = palette(cx);
-    HoverEase::card(tile.id, root, colors.text, colors.glass_edge).into_any_element()
+    ease_card(tile.id, root, cx)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -272,7 +301,65 @@ pub(super) fn render_artist_tiles<V: EventEmitter<OpenArtist>>(
 
 #[cfg(test)]
 mod tests {
-    use super::artist_subtitle;
+    use std::sync::Arc;
+
+    use gpui_kit as gpui;
+    use gpui_kit::test::TestWindowExt;
+    use gpui_kit::{AnyWindowHandle, AppContext, Bounds, ElementId, Pixels, TestAppContext, px};
+
+    use super::{CARD_BORDER, CARD_COVER_ID, CARD_PADDING, artist_subtitle};
+    use crate::app_shell::album_grid::card_id;
+    use crate::app_shell::sidebar::LibraryView;
+    use crate::app_shell::test_support::{FakeConnector, click, open_shell, saved_server};
+
+    const LISTEN_NOW_TILE_PREFIX: &str = "home-recently-added";
+
+    fn open_library(cx: &mut TestAppContext) -> Option<AnyWindowHandle> {
+        let server = saved_server().ok()?;
+        let (window, _shell) =
+            open_shell(cx, Arc::new(FakeConnector::default()), Some(server)).ok()?;
+        cx.run_until_parked();
+        Some(window)
+    }
+
+    fn card_and_cover(
+        cx: &mut TestAppContext,
+        window: AnyWindowHandle,
+        card: ElementId,
+    ) -> Option<(Bounds<Pixels>, Bounds<Pixels>)> {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let card_bounds = window.try_find(card.clone())?.bounds();
+            let cover = window.within(card).try_find(CARD_COVER_ID)?.bounds();
+            Some((card_bounds, cover))
+        })
+        .ok()
+        .flatten()
+    }
+
+    fn assert_cover_inside_padding_and_border(framed: Option<(Bounds<Pixels>, Bounds<Pixels>)>) {
+        assert!(framed.is_some(), "the card and its cover show");
+        let Some((card, cover)) = framed else { return };
+        let inset = px(CARD_PADDING + CARD_BORDER);
+        assert_eq!(cover.left() - card.left(), inset, "{card:?} {cover:?}");
+        assert_eq!(card.right() - cover.right(), inset, "{card:?} {cover:?}");
+        assert_eq!(cover.top() - card.top(), inset, "{card:?} {cover:?}");
+    }
+
+    #[gpui::test]
+    fn a_grid_card_and_a_listen_now_tile_frame_their_covers_alike(cx: &mut TestAppContext) {
+        let window = open_library(cx);
+        assert!(window.is_some(), "the library opens");
+        let Some(window) = window else { return };
+
+        let grid_card = card_and_cover(cx, window, card_id(0).into());
+        assert!(click(cx, window, LibraryView::Home.entry_id()).is_some());
+        let tile = ElementId::from((LISTEN_NOW_TILE_PREFIX, 0_usize));
+        let listen_now_tile = card_and_cover(cx, window, tile);
+
+        assert_cover_inside_padding_and_border(grid_card);
+        assert_cover_inside_padding_and_border(listen_now_tile);
+    }
 
     #[test]
     fn hides_the_album_count_when_the_server_reports_none() {
