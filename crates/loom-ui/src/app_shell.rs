@@ -27,6 +27,7 @@ mod library_extras;
 mod library_refresh;
 mod library_scan;
 mod line_slider;
+mod marquee;
 mod media_bridge;
 mod menu_requests;
 mod music_folders;
