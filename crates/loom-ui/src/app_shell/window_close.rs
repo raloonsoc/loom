@@ -25,6 +25,12 @@ impl AppShell {
         });
     }
 
+    pub(super) fn close_and_remove_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.close_window(window, cx) {
+            window.remove_window();
+        }
+    }
+
     pub(super) fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match self.closing {
             Closing::Closed => return true,
@@ -124,6 +130,28 @@ mod tests {
         let saves = opened.connector.library.queue_saves();
         assert_eq!(saves.len(), saves_before + 1);
         assert_eq!(saves.last().map(|saved| saved.position), Some(CLOSED_AT));
+        assert!(
+            cx.update_window(opened.window, |_, _, _| ()).is_err(),
+            "the window closes once the queue is saved"
+        );
+    }
+
+    #[gpui::test]
+    fn quitting_with_the_shortcut_saves_the_queue_and_closes_the_window(cx: &mut TestAppContext) {
+        let started = start_first_track(cx);
+        assert!(started.is_some());
+        let Some((opened, _bar)) = started else {
+            return;
+        };
+        let saves_before = opened.connector.library.queue_saves().len();
+
+        cx.simulate_keystrokes(opened.window, "secondary-q");
+        cx.run_until_parked();
+
+        assert_eq!(
+            opened.connector.library.queue_saves().len(),
+            saves_before + 1
+        );
         assert!(
             cx.update_window(opened.window, |_, _, _| ()).is_err(),
             "the window closes once the queue is saved"

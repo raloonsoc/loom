@@ -20,6 +20,7 @@ actions!(
         PaletteAddToQueue,
         RefreshLibrary,
         CloseWindow,
+        Quit,
         MenuUp,
         MenuDown,
         MenuConfirm,
@@ -51,6 +52,7 @@ pub(crate) const APP_SHELL_CONTEXT: &str = "AppShell";
 pub(crate) const SHOW_ALBUMS_KEYS: &str = "secondary-1";
 pub(crate) const SHOW_ARTISTS_KEYS: &str = "secondary-2";
 pub(crate) const OPEN_SETTINGS_KEYS: &str = "secondary-,";
+const QUIT_KEYS: &str = "secondary-q";
 pub(crate) const FOCUS_SEARCH_KEYS: &str = "secondary-k";
 pub(crate) const REFRESH_LIBRARY_KEYS: &str = "f5";
 pub(crate) const REFRESH_LIBRARY_ALTERNATE_KEYS: &str = "secondary-r";
@@ -221,10 +223,11 @@ pub fn bind_keys(cx: &mut App) -> gpui_kit::Result<()> {
     let palette_input = Rc::new(KeyBindingContextPredicate::parse(PALETTE_INPUT_CONTEXT)?);
     let menu = Rc::new(KeyBindingContextPredicate::parse(ACTION_MENU_CONTEXT)?);
     let playback = Rc::new(KeyBindingContextPredicate::parse(PLAYBACK_CONTEXT)?);
-    let actions: [(&str, Box<dyn Action>, &Rc<KeyBindingContextPredicate>); 39] = [
+    let actions: [(&str, Box<dyn Action>, &Rc<KeyBindingContextPredicate>); 40] = [
         (SHOW_ALBUMS_KEYS, Box::new(ShowAlbums), &context),
         (SHOW_ARTISTS_KEYS, Box::new(ShowArtists), &context),
         (OPEN_SETTINGS_KEYS, Box::new(OpenSettings), &context),
+        (QUIT_KEYS, Box::new(Quit), &context),
         (FOCUS_SEARCH_KEYS, Box::new(OpenCommandPalette), &context),
         (REFRESH_LIBRARY_KEYS, Box::new(RefreshLibrary), &context),
         (
