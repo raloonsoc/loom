@@ -7,9 +7,10 @@ use std::sync::Arc;
 use loom_cache::CoverArtStore;
 use loom_os::{MediaSession, request_channel};
 use loom_ui::{
-    AppAssets, AppShell, ServerConnector, SettingsStore, Startup, SystemMedia, bind_keys,
+    AppAssets, AppShell, ServerConnector, SettingsStore, Startup, SystemMedia, Updater, bind_keys,
     register_fonts, shell_window_options,
 };
+use loom_update::{AppVersion, SelfUpdate};
 use raw_window_handle::HasWindowHandle;
 
 use crate::storage::Storage;
@@ -56,6 +57,7 @@ fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
         settings,
         output_device,
     };
+    let updater = self_update();
     let window_bounds =
         WindowBounds::centered(None, size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)), cx);
 
@@ -68,7 +70,17 @@ fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
         cx,
         |window, cx| {
             let media = system_media(window, artwork);
-            cx.new(|cx| AppShell::new(connector, settings_store, startup, media, window, cx))
+            cx.new(|cx| {
+                AppShell::new(
+                    connector,
+                    settings_store,
+                    startup,
+                    media,
+                    updater,
+                    window,
+                    cx,
+                )
+            })
         },
     )?;
 
@@ -89,5 +101,33 @@ fn system_media(window: &Window, artwork: Arc<CoverArtStore>) -> SystemMedia {
         session: Box::new(session),
         requests,
         artwork,
+    }
+}
+
+fn self_update() -> Option<Arc<dyn Updater>> {
+    if cfg!(debug_assertions) {
+        tracing::debug!("update checks are off in debug builds");
+        return None;
+    }
+    let current = match env!("CARGO_PKG_VERSION").parse::<AppVersion>() {
+        Ok(current) => current,
+        Err(error) => {
+            tracing::warn!(%error, "update checks are off");
+            return None;
+        }
+    };
+    let executable = match std::env::current_exe() {
+        Ok(executable) => executable,
+        Err(error) => {
+            tracing::warn!(%error, "update checks are off: the running executable is unknown");
+            return None;
+        }
+    };
+    match SelfUpdate::new(current, &executable) {
+        Ok(updater) => Some(Arc::new(updater)),
+        Err(error) => {
+            tracing::info!(%error, "update checks are off");
+            None
+        }
     }
 }

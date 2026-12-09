@@ -108,7 +108,7 @@ irm https://raw.githubusercontent.com/raloonsoc/loom/main/install.ps1 | iex
 
 This downloads the Loom installer and runs it silently: Loom goes to `%LOCALAPPDATA%\Programs\Loom`, gets a Start menu and desktop shortcut, and appears in **Settings > Apps**, where you can also uninstall it. No administrator rights are needed.
 
-Run the same command again to update to the latest release. To uninstall:
+Loom checks for new releases while it runs and shows a bar at the top of the window when one is out: click **Restart to update** and it installs the new version and reopens. You can also run the same command again to update. To uninstall:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/raloonsoc/loom/main/install.sh | sh -s -- --uninstall

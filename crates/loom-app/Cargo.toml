@@ -13,6 +13,7 @@ loom-cache.workspace = true
 loom-domain.workspace = true
 loom-os.workspace = true
 loom-ui.workspace = true
+loom-update.workspace = true
 raw-window-handle.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true

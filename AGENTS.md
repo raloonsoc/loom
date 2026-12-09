@@ -15,14 +15,15 @@ Virtual Cargo workspace: the root `Cargo.toml` has no `[package]`, only `[worksp
 | `loom-audio` | Native audio engine (`symphonia` + `cpal` or `libmpv`): HTTP streaming with ring buffering, gapless playback, crossfade, volume/ReplayGain handling, and bounded channel emission of playback state and progress events. |
 | `loom-cache` | Local disk persistence: SQLite database (`rusqlite`/`sqlx`) for metadata caching, persisted playback queues, offline history, disk cover art cache (`blake3` hashing), and secure credential storage via the OS keyring (with config-folder fallback). |
 | `loom-os` | Operating system integration: native media controls (MPRIS on Linux, SMTC on Windows, NowPlaying on macOS via `souvlaki`) and system media keys. |
+| `loom-update` | Self-update from GitHub releases: checks the latest release, downloads the platform asset, verifies its published SHA-256 digest, swaps the installed copy (or runs the Windows installer), and relaunches Loom. |
 | `loom-ui` | All GPUI views, elements, actions, light/dark themes, per-platform keymap (`keymap.rs`), virtualized lists for large libraries, and the persistent player bar. |
 | `loom-app` | Main binary (`loom`): bootstrap, manual dependency injection, `tracing` setup, background thread wiring, and GPUI window creation. Kept thin. |
 
 ### Dependency Rules (Mandatory)
 
-- `loom-app -> loom-ui -> {loom-domain, loom-subsonic, loom-audio, loom-cache, loom-os}`
-- `loom-app -> {loom-subsonic, loom-audio, loom-cache, loom-os}` (instantiates concrete adapters and injects them into the UI/coordinator).
-- `loom-subsonic`, `loom-audio`, `loom-cache`, and `loom-os` depend only on `loom-domain`. They never depend on each other.
+- `loom-app -> loom-ui -> {loom-domain, loom-subsonic, loom-audio, loom-cache, loom-os, loom-update}`
+- `loom-app -> {loom-subsonic, loom-audio, loom-cache, loom-os, loom-update}` (instantiates concrete adapters and injects them into the UI/coordinator).
+- `loom-subsonic`, `loom-audio`, `loom-cache`, `loom-os`, and `loom-update` depend only on `loom-domain`. They never depend on each other.
 - `loom-domain` depends on **no workspace crate** and on none of `gpui`, `symphonia`, `cpal`, `reqwest`, or `tokio`.
 - **`gpui` is only allowed in `loom-ui` and `loom-app`.** No other crate may import it.
 - No extra edges, no dependency cycles.
