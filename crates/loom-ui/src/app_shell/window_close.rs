@@ -37,19 +37,26 @@ impl AppShell {
             Closing::Saving => return false,
             Closing::Open => {}
         }
-        let Some(save) = self.final_queue_save(cx) else {
+        self.save_pending_volume(window, cx);
+        let saves: Vec<Task<()>> = [self.final_queue_save(cx), self.controls.saving.take()]
+            .into_iter()
+            .flatten()
+            .collect();
+        if saves.is_empty() {
             self.closing = Closing::Closed;
             return true;
-        };
+        }
         self.closing = Closing::Saving;
         let timeout = cx.background_executor().timer(QUIT_SAVE_TIMEOUT);
         cx.spawn_in(window, async move |shell, cx| {
-            save.await;
+            for save in saves {
+                save.await;
+            }
             if shell
                 .update_in(cx, |shell, window, _| shell.finish_closing(window))
                 .is_err()
             {
-                tracing::debug!("the window closed before the queue was saved");
+                tracing::debug!("the window closed before the queue and settings were saved");
             }
         })
         .detach();
@@ -77,12 +84,22 @@ impl AppShell {
         browser.player_bar.as_ref()?.read(cx).save_queue(cx)
     }
 
+    fn save_pending_volume(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let pending = self
+            .player_bar()
+            .cloned()
+            .and_then(|bar| bar.update(cx, |bar, _| bar.take_pending_volume()));
+        if let Some(volume) = pending {
+            self.remember_volume(volume, window, cx);
+        }
+    }
+
     fn finish_closing(&mut self, window: &mut Window) {
         if self.closing == Closing::Closed {
             return;
         }
         if self.closing == Closing::Saving {
-            tracing::info!("closing the window after saving the play queue");
+            tracing::info!("closing the window after saving the play queue and settings");
         }
         self.closing = Closing::Closed;
         self.relaunch_into_update();

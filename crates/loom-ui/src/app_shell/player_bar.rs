@@ -18,6 +18,7 @@ mod shortcuts;
 mod side_panel;
 mod up_next;
 mod view;
+mod volume;
 
 #[cfg(test)]
 pub(super) use backdrop::BACKDROP_ID;
@@ -55,6 +56,7 @@ use output_picker::OutputPicker;
 use queue_sync::QueueSync;
 use scrobbling::Listening;
 use side_panel::PanelTab;
+use volume::PendingVolume;
 
 pub(super) const PREVIOUS_ID: &str = "player-previous";
 pub(super) const TOGGLE_ID: &str = "player-toggle";
@@ -161,6 +163,7 @@ pub(super) struct PlayerBar {
     progress: Entity<SliderState>,
     volume: Entity<SliderState>,
     muted_from: Option<Volume>,
+    pending_volume: Option<PendingVolume>,
     output: OutputPicker,
     tabular: FontFeatures,
     panel: PanelTab,
@@ -260,6 +263,7 @@ impl PlayerBar {
             progress,
             volume,
             muted_from: None,
+            pending_volume: None,
             output: OutputPicker::default(),
             tabular: FontFeatures(Arc::new(vec![(TABULAR_FIGURES.into(), 1)])),
             panel: PanelTab::default(),
@@ -476,22 +480,6 @@ impl PlayerBar {
         cx.notify();
     }
 
-    fn on_volume_slider(&self, event: &SliderEvent, cx: &mut Context<Self>) {
-        match event {
-            SliderEvent::Change(value) => {
-                if let Some(volume) = volume_at(value.end()) {
-                    self.send(Command::SetVolume(volume));
-                }
-            }
-            SliderEvent::Release(value) => {
-                if let Some(volume) = volume_at(value.end()) {
-                    self.send(Command::SetVolume(volume));
-                    cx.emit(VolumeChanged(volume));
-                }
-            }
-        }
-    }
-
     pub(super) fn now_playing(&self) -> Option<NowPlaying> {
         let track = self.current()?;
         Some(NowPlaying {
@@ -588,8 +576,8 @@ pub(super) mod tests {
     use crate::app_shell::album_grid::{NOW_PLAYING_TOGGLE_ID, card_id};
     use crate::app_shell::library::LibraryContent;
     use crate::app_shell::test_support::{
-        FakeConnector, FakeLibrary, OpenedAlbum, click, open_first_album, open_first_album_from,
-        top_of,
+        FakeConnector, FakeLibrary, MemorySettings, OpenedAlbum, click, open_first_album,
+        open_first_album_with, top_of,
     };
     use crate::app_shell::title_bar::BREADCRUMB_ROOT_ID;
 
@@ -637,7 +625,15 @@ pub(super) mod tests {
         cx: &mut TestAppContext,
         connector: Arc<FakeConnector>,
     ) -> Option<(OpenedAlbum, Entity<PlayerBar>)> {
-        let opened = open_first_album_from(cx, connector)?;
+        start_first_track_with(cx, connector, &Arc::default())
+    }
+
+    pub(in crate::app_shell) fn start_first_track_with(
+        cx: &mut TestAppContext,
+        connector: Arc<FakeConnector>,
+        settings: &Arc<MemorySettings>,
+    ) -> Option<(OpenedAlbum, Entity<PlayerBar>)> {
+        let opened = open_first_album_with(cx, connector, settings)?;
         click(cx, opened.window, track_id(0))?;
         deliver(
             &opened,
