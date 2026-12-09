@@ -106,7 +106,7 @@ On macOS this installs `Loom.app` in `~/Applications`. On Linux it installs `loo
 irm https://raw.githubusercontent.com/raloonsoc/loom/main/install.ps1 | iex
 ```
 
-This installs Loom in `%LOCALAPPDATA%\Programs\Loom` and adds it to the Start menu and the desktop. No administrator rights are needed.
+This downloads the Loom installer and runs it silently: Loom goes to `%LOCALAPPDATA%\Programs\Loom`, gets a Start menu and desktop shortcut, and appears in **Settings > Apps**, where you can also uninstall it. No administrator rights are needed.
 
 Run the same command again to update to the latest release. To uninstall:
 
@@ -122,12 +122,12 @@ Uninstalling keeps your servers, settings and cache (see [where Loom keeps its d
 
 ### Download manually
 
-Every [release](https://github.com/raloonsoc/loom/releases/latest) has an archive per platform:
+Every [release](https://github.com/raloonsoc/loom/releases/latest) has a download per platform:
 
-| Platform | Archive |
+| Platform | Download |
 |---|---|
 | macOS | `Loom-macos-universal.tar.gz` |
-| Windows | `Loom-windows-x86_64.zip` |
+| Windows | `Loom-windows-x86_64-setup.exe` (installer) or `Loom-windows-x86_64.zip` (portable) |
 | Linux | `Loom-linux-x86_64.tar.gz` |
 
 A browser marks what it downloads, and the system refuses or warns about unsigned apps that carry that mark:
