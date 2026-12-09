@@ -24,6 +24,9 @@ pub(super) struct OpenArtist(pub(super) ArtistId);
 const CARD_TEXT_GAP: f32 = 2.0;
 const COVER_TEXT_GAP: f32 = 8.0;
 const COVER_RADIUS: f32 = 8.0;
+const TILE_PADDING: f32 = 6.0;
+const TILE_BORDER: f32 = 1.0;
+const TILE_RADIUS: f32 = 12.0;
 const PLACEHOLDER_ICON_SIZE: f32 = 32.0;
 const NAME_SIZE: f32 = 14.0;
 const SUBTITLE_SIZE: f32 = 13.0;
@@ -91,6 +94,7 @@ pub(super) fn render_tile(
     menu: Option<TileMenu>,
     cx: &App,
 ) -> AnyElement {
+    let cover_size = width - px(2.0 * (TILE_PADDING + TILE_BORDER));
     let root = div()
         .id(tile.id.clone())
         .test_support()
@@ -107,12 +111,14 @@ pub(super) fn render_tile(
             )
         })
         .w(width)
+        .p(px(TILE_PADDING))
+        .rounded(px(TILE_RADIUS))
         .flex_none()
         .flex()
         .flex_col()
         .gap(px(CARD_TEXT_GAP))
         .child(
-            render_cover(tile.cover, tile.placeholder, width, tile.shape, cx)
+            render_cover(tile.cover, tile.placeholder, cover_size, tile.shape, cx)
                 .mb(px(COVER_TEXT_GAP)),
         )
         .child(div().text_size(px(NAME_SIZE)).truncate().child(tile.name))
@@ -123,7 +129,8 @@ pub(super) fn render_tile(
                 .truncate()
                 .child(tile.subtitle),
         );
-    HoverEase::lift(tile.id, root).into_any_element()
+    let colors = palette(cx);
+    HoverEase::card(tile.id, root, colors.text, colors.glass_edge).into_any_element()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
