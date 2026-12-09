@@ -53,6 +53,7 @@ use crate::scrobble_backlog::ScrobbleBacklog;
 use crate::server_connector::{ConnectError, ServerConnector, Session};
 use crate::settings_store::SettingsStore;
 use crate::system_media::{MediaSessionPort, SystemMedia};
+use crate::updater::Updater;
 
 pub(super) const VALID_URL: &str = "https://music.example.com";
 pub(super) const UNREACHABLE_URL: &str = "https://offline.example.com";
@@ -1545,6 +1546,17 @@ pub(super) fn open_shell_with_media(
     saved_server: Option<Server>,
     media: SystemMedia,
 ) -> gpui_kit::Result<(AnyWindowHandle, Entity<AppShell>)> {
+    open_shell_with_updater(cx, connector, settings, saved_server, media, None)
+}
+
+pub(super) fn open_shell_with_updater(
+    cx: &mut TestAppContext,
+    connector: Arc<FakeConnector>,
+    settings: &Arc<MemorySettings>,
+    saved_server: Option<Server>,
+    media: SystemMedia,
+    updater: Option<Arc<dyn Updater>>,
+) -> gpui_kit::Result<(AnyWindowHandle, Entity<AppShell>)> {
     cx.update(|cx| {
         gpui_kit::init(cx);
         bind_keys(cx)
@@ -1553,7 +1565,7 @@ pub(super) fn open_shell_with_media(
     let store = Arc::clone(settings) as Arc<dyn SettingsStore>;
     let opened = cx.update(|cx| {
         gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| AppShell::new(connector, store, startup, media, window, cx))
+            cx.new(|cx| AppShell::new(connector, store, startup, media, updater, window, cx))
         })
     })?;
     set_window_active(cx, opened.0, true);

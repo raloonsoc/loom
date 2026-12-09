@@ -85,6 +85,7 @@ impl AppShell {
             tracing::info!("closing the window after saving the play queue");
         }
         self.closing = Closing::Closed;
+        self.relaunch_into_update();
         window.remove_window();
     }
 }

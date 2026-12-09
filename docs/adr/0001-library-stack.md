@@ -14,10 +14,10 @@ Each crate adds a library from this catalog to `[workspace.dependencies]` and to
 | Library | Version | Crate | Purpose |
 |---|---|---|---|
 | `gpui-kit` | `=0.11.0` | `loom-ui`, `loom-app` | GPUI, components, and default assets |
-| `ureq` | `3.5`, features `json`, `rustls`, no defaults | `loom-subsonic` | Blocking HTTP on background threads |
+| `ureq` | `3.5`, features `json`, `rustls`, no defaults | `loom-subsonic`, `loom-update` | Blocking HTTP on background threads |
 | `md-5` | `0.11` | `loom-subsonic` | Subsonic salt + token authentication |
 | `getrandom` | `0.4` | `loom-subsonic` | Fresh random salt per request from the OS source, without the full `rand` stack |
-| `mockito` | `1.7` (dev) | `loom-subsonic` | HTTP mocks without an async test runtime |
+| `mockito` | `1.7` (dev) | `loom-subsonic`, `loom-update` | HTTP mocks without an async test runtime |
 | `symphonia` | `0.6`, feature `all` | `loom-audio` | Pure Rust demuxing and decoding |
 | `symphonia-adapter-libopus` | `0.3`, feature `bundled` | `loom-audio` | Opus decoding through libopus, compiled from source and linked statically |
 | `cpal` | `0.18` | `loom-audio` | Audio output |
@@ -26,6 +26,8 @@ Each crate adds a library from this catalog to `[workspace.dependencies]` and to
 | `rusqlite` | `0.43`, feature `bundled` | `loom-cache` | Metadata, queue, and history persistence |
 | `blake3` | `1.8` | `loom-cache` | Cover art cache keys |
 | `keyring` | `4.2` | `loom-cache` | Credential storage |
+| `sha2` | `0.11` | `loom-update` | Verifying the SHA-256 digest GitHub publishes for each release asset |
+| `flate2`, `tar` | `1.1`, `0.4` | `loom-update` (macOS, Linux) | Unpacking the `.tar.gz` release archives |
 | `souvlaki` | `0.9`, feature `use_zbus`, no defaults | `loom-os` (Windows, macOS) | SMTC and NowPlaying |
 | `zbus` | `5.19` | `loom-os` (Linux) | MPRIS on the D-Bus session bus without linking `libdbus` |
 | `serde`, `serde_json` | `1` | domain and adapters | Serialization at the boundaries |

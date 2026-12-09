@@ -13,6 +13,7 @@ anyhow = "1"
 blake3 = "1.8"
 cpal = "0.18"
 dirs = "7.0"
+flate2 = "1.1"
 getrandom = "0.4"
 gpui-kit = "=0.11.0"
 jiff = "1.1"
@@ -23,6 +24,7 @@ loom-domain = { path = "crates/loom-domain" }
 loom-os = { path = "crates/loom-os" }
 loom-subsonic = { path = "crates/loom-subsonic" }
 loom-ui = { path = "crates/loom-ui" }
+loom-update = { path = "crates/loom-update" }
 md-5 = "0.11"
 mockito = "1.7"
 objc2 = "0.6"
@@ -40,9 +42,13 @@ rubato = "5.1"
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
+sha2 = "0.11"
+souvlaki = { version = "0.9", default-features = false, features = [
+  "use_zbus",
+] }
 symphonia = { version = "0.6", features = ["all"] }
 symphonia-adapter-libopus = { version = "0.3", features = ["bundled"] }
+tar = "0.4"
 thiserror = "2"
 tracing = "0.1"
 tracing-appender = "0.2"

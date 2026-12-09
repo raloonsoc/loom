@@ -40,3 +40,10 @@ Name: "{autodesktop}\Loom"; Filename: "{app}\loom.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\loom.exe"; Description: "{cm:LaunchProgram,Loom}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\loom.exe"; Flags: nowait; Check: RelaunchRequested
+
+[Code]
+function RelaunchRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|no}') = 'yes';
+end;

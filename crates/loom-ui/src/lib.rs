@@ -11,6 +11,7 @@ mod server_connector;
 mod settings_store;
 mod system_media;
 mod theme;
+mod updater;
 mod window_material;
 
 pub use app_menu::set_app_menus;
@@ -26,3 +27,4 @@ pub use server_connector::{ConnectError, ServerConnector, Session, SubsonicConne
 pub use settings_store::SettingsStore;
 pub use system_media::{MediaSessionPort, SystemMedia};
 pub use theme::{UI_FONT_FAMILY, register_fonts};
+pub use updater::Updater;
