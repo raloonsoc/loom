@@ -41,7 +41,7 @@ icons! {
     Volume => "volume-high.svg",
     Search => "search-01.svg",
     Home => "home-01.svg",
-    Album => "disc.svg",
+    Album => "disc-3.svg",
     Artist => "user-02.svg",
     Playlist => "playlist-01.svg",
     Queue => "queue-01.svg",
