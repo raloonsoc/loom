@@ -97,6 +97,8 @@ fn switching_output_while_paused_stays_paused() -> TestResult {
     let switchable = spawn_switchable(true)?;
     switchable.engine.send(Command::Pause)?;
     wait_for(&switchable.events, &PAUSED)?;
+    switchable.engine.send(Command::Seek(SEEK_TARGET))?;
+    wait_for(&switchable.events, &PAUSED)?;
 
     switchable
         .engine
