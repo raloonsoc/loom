@@ -4,6 +4,8 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-09
+
 ### Added
 
 - **Scrolling track titles.** When a title or the Now Playing subtitle is too long for its space, it pauses briefly and then scrolls so you can read all of it. It only moves while music plays and the window is active, and it stays still if your system asks for reduced motion.
@@ -99,6 +101,7 @@ The first public release of Loom: a native desktop client for Subsonic and OpenS
 
 - Release builds for macOS (universal), Windows (x86_64) and Linux (x86_64), with one-line install scripts.
 
-[Unreleased]: https://github.com/raloonsoc/loom/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/raloonsoc/loom/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/raloonsoc/loom/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/raloonsoc/loom/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/raloonsoc/loom/releases/tag/v0.1.0
