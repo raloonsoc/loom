@@ -41,7 +41,7 @@ icons! {
     Volume => "volume-high.svg",
     Search => "search-01.svg",
     Home => "home-01.svg",
-    Album => "album-01.svg",
+    Album => "disc.svg",
     Artist => "user-02.svg",
     Playlist => "playlist-01.svg",
     Queue => "queue-01.svg",
@@ -137,6 +137,25 @@ mod tests {
                 "{name:?} does not use currentColor"
             );
         }
+
+        Ok(())
+    }
+
+    #[test]
+    fn the_album_icon_is_a_music_disc_rather_than_a_photo_album() -> Result<()> {
+        let loaded = AppAssets
+            .load(IconName::Album.path())?
+            .ok_or_else(|| Error::new(ErrorKind::NotFound, "the album icon did not load"))?;
+        let contents = std::str::from_utf8(&loaded)?;
+
+        assert!(
+            contents.contains(r#"<circle cx="12" cy="12" r="10""#),
+            "the album icon is not a music disc"
+        );
+        assert!(
+            contents.contains(r#"<circle cx="12" cy="12" r="2""#),
+            "the album icon is not a music disc with a centre hole"
+        );
 
         Ok(())
     }
