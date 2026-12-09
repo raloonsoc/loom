@@ -7,10 +7,11 @@ function Install-Loom {
     $ProgressPreference = 'SilentlyContinue'
 
     $releaseUrl = 'https://github.com/raloonsoc/loom/releases/latest/download'
-    $asset = 'Loom-windows-x86_64.zip'
-    $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Loom'
-    $executable = Join-Path $installDir 'loom.exe'
-    $shortcuts = @(
+    $asset = 'Loom-windows-x86_64-setup.exe'
+    $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{082FE823-CEBE-4C60-995A-18461CFE6069}_is1'
+    $silentArguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+    $scriptInstallDir = Join-Path $env:LOCALAPPDATA 'Programs\Loom'
+    $scriptShortcuts = @(
         (Join-Path ([Environment]::GetFolderPath('Programs')) 'Loom.lnk'),
         (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Loom.lnk')
     )
@@ -20,8 +21,16 @@ function Install-Loom {
     }
 
     if ($Uninstall) {
-        Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
-        foreach ($shortcut in $shortcuts) {
+        $registration = Get-ItemProperty -LiteralPath $uninstallKey -ErrorAction SilentlyContinue
+        if ($registration) {
+            $uninstaller = $registration.UninstallString.Trim('"')
+            $process = Start-Process -FilePath $uninstaller -ArgumentList $silentArguments -Wait -PassThru
+            if ($process.ExitCode -ne 0) {
+                throw "The Loom uninstaller failed with exit code $($process.ExitCode)."
+            }
+        }
+        Remove-Item -LiteralPath $scriptInstallDir -Recurse -Force -ErrorAction SilentlyContinue
+        foreach ($shortcut in $scriptShortcuts) {
             Remove-Item -LiteralPath $shortcut -Force -ErrorAction SilentlyContinue
         }
         Write-Host 'Uninstalled Loom. Your settings and cache were kept.'
@@ -37,24 +46,16 @@ function Install-Loom {
     $workDir = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
     New-Item -ItemType Directory -Path $workDir | Out-Null
     try {
-        $archive = Join-Path $workDir $asset
+        $setup = Join-Path $workDir $asset
         Write-Host "Downloading $asset"
-        Invoke-WebRequest -Uri "$releaseUrl/$asset" -OutFile $archive -UseBasicParsing
-        Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $workDir 'loom')
+        Invoke-WebRequest -Uri "$releaseUrl/$asset" -OutFile $setup -UseBasicParsing
 
-        Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
-        New-Item -ItemType Directory -Path $installDir | Out-Null
-        Copy-Item -Path (Join-Path $workDir 'loom\*') -Destination $installDir -Recurse
-
-        $shell = New-Object -ComObject WScript.Shell
-        foreach ($shortcut in $shortcuts) {
-            $link = $shell.CreateShortcut($shortcut)
-            $link.TargetPath = $executable
-            $link.WorkingDirectory = $installDir
-            $link.Save()
+        $process = Start-Process -FilePath $setup -ArgumentList ($silentArguments + '/CURRENTUSER') -Wait -PassThru
+        if ($process.ExitCode -ne 0) {
+            throw "The Loom installer failed with exit code $($process.ExitCode)."
         }
 
-        Write-Host "Installed Loom in $installDir"
+        Write-Host 'Installed Loom. Find it in the Start menu, and remove it from Settings > Apps.'
     }
     finally {
         Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue

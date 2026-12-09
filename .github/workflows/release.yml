@@ -78,6 +78,8 @@ jobs:
   windows:
     needs: version
     runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -87,10 +89,17 @@ jobs:
       - run: cargo build --release --locked -p loom-app
       - shell: pwsh
         run: Compress-Archive -Path target/release/loom.exe -DestinationPath Loom-windows-x86_64.zip
+      - shell: pwsh
+        run: |
+          choco install innosetup --no-progress --yes
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" packaging/windows/loom.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: Loom-windows-x86_64
-          path: Loom-windows-x86_64.zip
+          path: |
+            Loom-windows-x86_64.zip
+            Loom-windows-x86_64-setup.exe
           if-no-files-found: error
 
   linux:
