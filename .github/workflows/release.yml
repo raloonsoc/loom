@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - packaging/**
+      - CHANGELOG.md
       - assets/brand/**
   workflow_dispatch:
 
@@ -41,6 +42,7 @@ jobs:
             exit 1
           fi
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
+      - run: packaging/release-notes.sh "${{ steps.version.outputs.version }}" > /dev/null
 
   macos:
     needs: version
@@ -129,16 +131,21 @@ jobs:
 
   publish:
     if: github.ref_type == 'tag'
-    needs: [macos, windows, linux]
+    needs: [version, macos, windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           path: dist
           merge-multiple: true
-      - run: gh release create "${GITHUB_REF_NAME}" dist/* --title "Loom ${GITHUB_REF_NAME}" --generate-notes --verify-tag
+      - run: packaging/release-notes.sh "${VERSION}" > "${RUNNER_TEMP}/release-notes.md"
+      - run: gh release create "${GITHUB_REF_NAME}" dist/* --title "Loom ${GITHUB_REF_NAME}" --notes-file "${RUNNER_TEMP}/release-notes.md" --verify-tag
