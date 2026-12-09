@@ -1,0 +1,87 @@
+# Changelog
+
+Everything that changes for people using Loom, release by release. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Loom uses [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.1] - 2026-12-09
+
+Loom now keeps itself up to date, and on Windows it installs like any other app.
+
+### Highlights
+
+- **Updates from inside Loom.** When a new release is out, **Update to X.Y.Z** appears in the title bar. One click downloads it, installs it and reopens Loom on the new version, with your play queue saved.
+- **A real Windows installer.** Loom shows up in **Settings > Apps**, gets Start menu and desktop shortcuts, and can be uninstalled from Windows settings. No administrator rights needed.
+
+### Added
+
+- **In-app updates.** While it runs, Loom checks GitHub for a new release every 15 minutes. Clicking **Update to X.Y.Z** downloads the release in the background while the music keeps playing, verifies it against the SHA-256 digest GitHub publishes, installs it, saves the play queue and relaunches Loom. If anything goes wrong, the installed copy stays as it was and the button offers **Retry**.
+- **Windows installer**, `Loom-windows-x86_64-setup.exe`. It installs Loom for the current user in `%LOCALAPPDATA%\Programs\Loom`, adds Start menu and desktop shortcuts, registers Loom in **Settings > Apps**, and upgrades an existing install in place instead of adding a second entry. The PowerShell install command now downloads and runs it silently.
+- **Quit shortcut**: <kbd>⌘</kbd> <kbd>Q</kbd> on macOS, <kbd>Ctrl</kbd> <kbd>Q</kbd> on Windows and Linux. Quitting saves the play queue first, just like closing the window.
+- **Loom menu on macOS** with **Settings…**, **Services** and **Quit Loom**.
+
+### Upgrading from 0.1.0
+
+0.1.0 cannot update itself, so install 0.1.1 once with the install command for your platform (see [Install](https://github.com/raloonsoc/loom#install)). From then on, updates arrive inside Loom. On Windows the installer takes over the copy the 0.1.0 script installed, in the same folder. Your servers, settings and cache are kept.
+
+### Known limitations
+
+- Builds are not code signed yet. Downloading them in a browser triggers a Gatekeeper or SmartScreen warning; the install commands avoid it.
+- The portable Windows zip does not update itself. Use the installer to get in-app updates.
+- On Linux, in-app updates need write access to the folder Loom runs from, which is the case for the install script's `~/.local/bin`.
+
+## [0.1.0] - 2026-12-08
+
+The first public release of Loom: a native desktop client for Subsonic and OpenSubsonic servers such as Navidrome, Gonic and Airsonic, for macOS, Windows and Linux.
+
+### Your library
+
+- **Listen now** home page with a greeting, recently played albums, an album of the day, discovery shelves, albums released on this day, and mixes from your top artists.
+- **Albums** as a grid or a list, sortable, with cover art cached on disk and virtualized rows for large libraries.
+- **Album pages** with credited artists linked one by one, disc titles, release type and dates, and a **Filter songs** field.
+- **Artists** view and **artist pages** with biography, top songs and similar artists.
+- Browse by **genre**, by **decade or year**, and by **folder**, and limit the library to one music folder.
+- **Favorites**, **ratings** and starred artists, synced with your server.
+
+### Search
+
+- **Command palette** (<kbd>⌘</kbd> <kbd>K</kbd> / <kbd>Ctrl</kbd> <kbd>K</kbd>) that searches artists, albums and songs with a top result, filters by kind, works from the keyboard, and runs queue and radio actions.
+- **Lyrics search** across the lyrics of songs you have played.
+
+### Playback
+
+- Native audio engine with **ReplayGain** and seeking in transcoded streams.
+- **Streaming quality** setting, with OpenSubsonic transcoding negotiation and Opus by default.
+- **Play queue** with **Play next** and **Add to queue**, **shuffle and repeat**, synced with the server and restored on startup.
+- **Instant mixes**, library shuffle, random, similar and top songs.
+- **Now playing** sheet with an ambient backdrop drawn from the cover, animated track changes, **synced lyrics**, and the format of the playing track.
+- **Output device picker**, keyboard playback controls, and system media controls on every platform.
+- **Internet radio**, **podcasts**, and **bookmarks** that resume long tracks where you left them.
+
+### Playlists and sharing
+
+- Playlists in the sidebar, with create, reorder, delete and custom cover photos.
+- Add songs to playlists from album pages and the action menu.
+- **Share** an album or a track through your server.
+
+### Listening history
+
+- **Scrobbling** and now-playing reports to your server, with failed scrobbles kept and retried.
+
+### Servers and security
+
+- Sign in with salt and token authentication, or with an **OpenSubsonic API key**. Passwords are stored in the OS keyring.
+- See the server's **scan status** and start a library scan.
+
+### Look and feel
+
+- Light, dark or system theme, accent colors, window materials, and animations that follow your accessibility settings.
+- Page, hover and menu transitions, with decorative motion paused while the window is inactive.
+
+### Install
+
+- Release builds for macOS (universal), Windows (x86_64) and Linux (x86_64), with one-line install scripts.
+
+[Unreleased]: https://github.com/raloonsoc/loom/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/raloonsoc/loom/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/raloonsoc/loom/releases/tag/v0.1.0

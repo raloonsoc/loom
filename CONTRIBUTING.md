@@ -59,6 +59,7 @@ Logs are written to `logs/` in the Loom config folder; set `LOOM_LOG=debug` for 
 3. Keep the change scoped to the issue. Ask before large refactors, public renames, or crate boundary changes.
 4. Do not add, remove, or upgrade dependencies without agreeing on it in the issue first.
 5. Run the verification steps listed in [`AGENTS.md`](AGENTS.md#verification-before-finishing-a-task) for every crate you touched.
+6. If the change is visible to people using Loom, describe it under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md), in plain words about what they can now do or what was fixed, not how it was built. Releases publish that section as their notes.
 
 ## Commits
 
