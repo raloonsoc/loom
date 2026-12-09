@@ -106,7 +106,7 @@ On macOS this installs `Loom.app` in `~/Applications`. On Linux it installs `loo
 irm https://raw.githubusercontent.com/raloonsoc/loom/main/install.ps1 | iex
 ```
 
-This installs Loom in `%LOCALAPPDATA%\Programs\Loom` and adds it to the Start menu. No administrator rights are needed.
+This installs Loom in `%LOCALAPPDATA%\Programs\Loom` and adds it to the Start menu and the desktop. No administrator rights are needed.
 
 Run the same command again to update to the latest release. To uninstall:
 
