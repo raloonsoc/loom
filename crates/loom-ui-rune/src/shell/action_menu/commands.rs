@@ -21,7 +21,7 @@ const SHARE_LABEL: &str = "Share link";
 const REMOVE_LABEL: &str = "Remove from playlist";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum MenuCommand {
+pub(in crate::shell) enum MenuCommand {
     Play,
     PlayNext,
     AddToQueue,

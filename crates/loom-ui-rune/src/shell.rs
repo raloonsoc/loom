@@ -10,7 +10,8 @@ use thiserror::Error;
 use crate::app_menu::settings_item;
 use crate::background::{Background, Change, Executor, Task, ThreadExecutor};
 use crate::keymap::{
-    APP_SHELL_CONTEXT, OpenSettings, Quit, RefreshLibrary, ShowAlbums, ShowArtists, keymap,
+    APP_SHELL_CONTEXT, OpenCommandPalette, OpenSettings, Quit, RefreshLibrary, ShowAlbums,
+    ShowArtists, keymap,
 };
 use crate::theme::{FONT_FAMILIES, FONTS};
 use crate::window_material;
@@ -32,6 +33,7 @@ mod artist_grid;
 mod artist_links;
 mod artist_page;
 
+mod command_palette;
 mod connect;
 mod cover_thumb;
 mod favorites;
@@ -330,13 +332,8 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .key_context(APP_SHELL_CONTEXT)
         .w_full()
         .h_full()
-        .fill(theme.kit_background().into())
-        .on_action::<Shell, Quit>(on_quit)
-        .on_action::<Shell, OpenSettings>(on_open_settings)
-        .on_action::<Shell, ShowAlbums>(on_show_albums)
-        .on_action::<Shell, ShowArtists>(on_show_artists)
-        .on_action::<Shell, RefreshLibrary>(on_refresh_library);
-    root = player_bar::on_playback_keys(root);
+        .fill(theme.kit_background().into());
+    root = shell_keys(root);
     let material = shell.settings.window_material;
     root = root
         .children(window_material::layer(material))
@@ -355,7 +352,20 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     if let Some(notice) = &shell.notice {
         root = root.child(notice::render(notice, &theme, scale));
     }
-    root.children(action_menu::render(shell, cx, &theme))
+    root = root.children(action_menu::render(shell, cx, &theme));
+    root.children(command_palette::render(shell, &theme))
+}
+
+fn shell_keys(element: El) -> El {
+    player_bar::on_playback_keys(
+        element
+            .on_action::<Shell, Quit>(on_quit)
+            .on_action::<Shell, OpenSettings>(on_open_settings)
+            .on_action::<Shell, OpenCommandPalette>(command_palette::on_open_command_palette)
+            .on_action::<Shell, ShowAlbums>(on_show_albums)
+            .on_action::<Shell, ShowArtists>(on_show_artists)
+            .on_action::<Shell, RefreshLibrary>(on_refresh_library),
+    )
 }
 
 fn on_quit(shell: &mut Shell, tx: &mut Tx) -> bool {

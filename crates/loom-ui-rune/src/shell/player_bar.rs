@@ -270,6 +270,18 @@ impl Shell {
         }
     }
 
+    pub(in crate::shell) fn play_tracks_at(
+        &mut self,
+        tracks: Vec<Track>,
+        start: usize,
+        position: Duration,
+    ) {
+        self.play_tracks(tracks, start);
+        if !position.is_zero() {
+            self.send_playback(Command::Seek(position));
+        }
+    }
+
     pub fn shuffle_tracks(&mut self, tracks: Vec<Track>) {
         let Some(count) = u64::try_from(tracks.len()).ok().filter(|&count| count > 0) else {
             return;

@@ -17,7 +17,7 @@ use super::{PageId, Shell};
 
 pub(in crate::shell) use commands::{FAVORITE_LABEL, UNFAVORITE_LABEL};
 
-use commands::MenuCommand;
+pub(in crate::shell) use commands::MenuCommand;
 pub(super) use view::MENU_KEY;
 pub(super) use view::render;
 
