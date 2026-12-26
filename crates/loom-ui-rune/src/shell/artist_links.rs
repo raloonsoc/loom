@@ -30,6 +30,7 @@ pub(super) fn render(
                         Link::new(0..text.len(), link_id)
                             .hover(LinkPaint::new().underline(color.into())),
                     )
+                    .wheel_passes_below()
                     .focusable(false)
                     .on_link(move |shell: &mut Shell, _, _| {
                         shell.open_artist(id.clone());

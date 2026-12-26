@@ -1,15 +1,46 @@
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(not(target_os = "macos"))]
-mod traffic_lights;
-#[cfg(target_os = "windows")]
-mod windows;
+use rune::{Cx, El, el};
 
-#[cfg(target_os = "linux")]
-pub(super) use linux::{CONTROLS, LEADING_INSET, OWN_FRAME, window_controls};
-#[cfg(target_os = "macos")]
-pub(super) use macos::{CONTROLS, LEADING_INSET, OWN_FRAME, window_controls};
-#[cfg(target_os = "windows")]
-pub(super) use windows::{CONTROLS, LEADING_INSET, OWN_FRAME, window_controls};
+use crate::shell::Shell;
+
+mod traffic_lights;
+
+const MACOS_LEADING_INSET: f32 = 68.0;
+const OWN_CONTROLS_LEADING_INSET: f32 = 0.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::shell) enum WindowFrame {
+    Macos,
+    OwnControls,
+}
+
+impl WindowFrame {
+    pub(super) const fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::Macos
+        } else {
+            Self::OwnControls
+        }
+    }
+
+    pub(super) const fn leading_inset(self) -> f32 {
+        match self {
+            Self::Macos => MACOS_LEADING_INSET,
+            Self::OwnControls => OWN_CONTROLS_LEADING_INSET,
+        }
+    }
+
+    pub(super) const fn host_controls(self) -> bool {
+        matches!(self, Self::Macos)
+    }
+
+    pub(super) const fn own_frame(self) -> bool {
+        matches!(self, Self::OwnControls)
+    }
+
+    pub(super) fn window_controls(self, cx: &Cx<Shell>) -> El {
+        match self {
+            Self::Macos => el(),
+            Self::OwnControls => traffic_lights::render(cx),
+        }
+    }
+}

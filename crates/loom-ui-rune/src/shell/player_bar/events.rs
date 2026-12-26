@@ -12,7 +12,7 @@ use crate::shell::library::Browser;
 use crate::shell::scrobble_sync::ScrobbleSync;
 
 pub(in crate::shell) const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(16);
-const EVENTS_TASK: &str = "loom-playback-events";
+pub(crate) const EVENTS_TASK: &str = "loom-playback-events";
 
 impl Shell {
     pub(in crate::shell) fn start_player_listener(&mut self, owner: PageId) {
@@ -33,12 +33,17 @@ impl Shell {
     }
 
     fn poll_player(&mut self, owner: PageId, receiver: Receiver<PlaybackEvent>) {
-        let task = self.background.run_after(
+        let mut receiver = Some(receiver);
+        let task = self.background.run_after_when(
             EVENTS_TASK,
             EVENT_POLL_INTERVAL,
             move || {
-                let (events, open) = drain(&receiver);
-                (events, open.then_some(receiver))
+                let (events, open) = drain(receiver.as_ref()?);
+                if events.is_empty() && open {
+                    return None;
+                }
+                let receiver = open.then(|| receiver.take()).flatten();
+                Some((events, receiver))
             },
             move |shell, (events, receiver), _| {
                 let Some(browser) = shell.browser_owned_mut(owner) else {
@@ -95,6 +100,8 @@ impl Shell {
                         if let Some(page) = browser.playlist.as_mut() {
                             page.set_now_playing(after.clone());
                         }
+                        browser.favorites.set_now_playing(after.clone());
+                        browser.extras.folder_view.set_now_playing(after.clone());
                     }
                 }
                 if media_changed {
@@ -131,9 +138,6 @@ impl Player {
                 let changed = self.now.as_ref() != Some(&track);
                 self.begin_listening(&track, scrobbles);
                 self.now = Some(track);
-                if changed {
-                    self.hovered_artist = None;
-                }
                 self.show_position(Duration::ZERO);
                 changed
             }
@@ -182,11 +186,59 @@ impl Player {
 
 fn drain(receiver: &Receiver<PlaybackEvent>) -> (Vec<PlaybackEvent>, bool) {
     let mut events = Vec::new();
-    loop {
+    let open = loop {
         match receiver.try_recv() {
             Ok(event) => events.push(event),
-            Err(TryRecvError::Empty) => return (events, true),
-            Err(TryRecvError::Disconnected) => return (events, false),
+            Err(TryRecvError::Empty) => break true,
+            Err(TryRecvError::Disconnected) => break false,
         }
+    };
+    (events, open)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use loom_domain::{PlaybackEvent, PlaybackState};
+
+    use super::drain;
+
+    #[test]
+    fn every_progress_event_keeps_its_order() {
+        let (sender, receiver) = mpsc::channel();
+        let expected = vec![
+            PlaybackEvent::Progress {
+                position: Duration::from_secs(1),
+            },
+            PlaybackEvent::Progress {
+                position: Duration::from_secs(2),
+            },
+            PlaybackEvent::StateChanged(PlaybackState::Paused),
+            PlaybackEvent::Progress {
+                position: Duration::from_secs(3),
+            },
+        ];
+        for event in &expected {
+            assert!(sender.send(event.clone()).is_ok());
+        }
+        let (events, open) = drain(&receiver);
+        assert!(open);
+        assert_eq!(events, expected);
+    }
+
+    #[test]
+    fn progress_is_flushed_before_the_next_event() {
+        let (sender, receiver) = mpsc::channel();
+        let progress = PlaybackEvent::Progress {
+            position: Duration::from_secs(12),
+        };
+        let state = PlaybackEvent::StateChanged(PlaybackState::Paused);
+        assert!(sender.send(progress.clone()).is_ok());
+        assert!(sender.send(state.clone()).is_ok());
+        let (events, open) = drain(&receiver);
+        assert!(open);
+        assert_eq!(events, [progress, state]);
     }
 }

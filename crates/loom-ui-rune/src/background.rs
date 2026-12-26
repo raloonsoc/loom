@@ -133,6 +133,53 @@ impl<S: 'static> Background<S> {
     /// # Errors
     ///
     /// Returns an error when the executor cannot schedule the timer.
+    pub fn run_after_when<T: Send + 'static>(
+        &self,
+        name: &'static str,
+        delay: Duration,
+        work: impl FnMut() -> Option<T> + Send + 'static,
+        apply: impl FnOnce(&mut S, T, &mut Tx) -> Change + Send + 'static,
+    ) -> io::Result<Task> {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        schedule_when(
+            name,
+            delay,
+            Arc::clone(&cancelled),
+            self.handle.clone(),
+            &self.executor,
+            Arc::new(Mutex::new(work)),
+            Arc::new(Mutex::new(Some(apply))),
+        )?;
+        Ok(Task::new(cancelled))
+    }
+
+    /// # Errors
+    ///
+    /// Returns an error when the executor cannot schedule the listener.
+    pub fn listen<T: Send + 'static>(
+        &self,
+        name: &'static str,
+        interval: Duration,
+        receiver: Receiver<T>,
+        apply: impl FnMut(&mut S, Vec<T>, &mut Tx) -> Change + Send + 'static,
+    ) -> io::Result<Task> {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let listener = Arc::new(Listener {
+            handle: self.handle.clone(),
+            executor: Arc::clone(&self.executor),
+            name,
+            interval,
+            cancelled: Arc::clone(&cancelled),
+            receiver: Mutex::new(receiver),
+            apply: Mutex::new(apply),
+        });
+        schedule_listener(&listener)?;
+        Ok(Task::new(cancelled))
+    }
+
+    /// # Errors
+    ///
+    /// Returns an error when the executor cannot schedule the timer.
     pub fn after(
         &self,
         name: &'static str,
@@ -160,30 +207,6 @@ impl<S: 'static> Background<S> {
             &self.executor,
             tick,
         )?;
-        Ok(Task::new(cancelled))
-    }
-
-    /// # Errors
-    ///
-    /// Returns an error when the executor cannot schedule the listener.
-    pub fn listen<T: Send + 'static>(
-        &self,
-        name: &'static str,
-        interval: Duration,
-        receiver: Receiver<T>,
-        apply: impl FnMut(&mut S, Vec<T>, &mut Tx) -> Change + Send + 'static,
-    ) -> io::Result<Task> {
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let listener = Arc::new(Listener {
-            handle: self.handle.clone(),
-            executor: Arc::clone(&self.executor),
-            name,
-            interval,
-            cancelled: Arc::clone(&cancelled),
-            receiver: Mutex::new(receiver),
-            apply: Mutex::new(apply),
-        });
-        schedule_listener(&listener)?;
         Ok(Task::new(cancelled))
     }
 }
@@ -253,6 +276,64 @@ fn drain_channel<T>(receiver: &Receiver<T>) -> (Vec<T>, bool) {
             Err(TryRecvError::Disconnected) => return (messages, false),
         }
     }
+}
+
+fn schedule_when<S: 'static, T: Send + 'static, W, A>(
+    name: &'static str,
+    delay: Duration,
+    cancelled: Arc<AtomicBool>,
+    handle: AppHandle<S>,
+    executor: &Arc<dyn Executor>,
+    work: Arc<Mutex<W>>,
+    apply: Arc<Mutex<Option<A>>>,
+) -> io::Result<()>
+where
+    W: FnMut() -> Option<T> + Send + 'static,
+    A: FnOnce(&mut S, T, &mut Tx) -> Change + Send + 'static,
+{
+    let job_executor = Arc::clone(executor);
+    let job_handle = handle.clone();
+    executor.run_after(
+        name,
+        delay,
+        Box::new(move || {
+            if cancelled.load(Ordering::Acquire) {
+                return;
+            }
+            let value = {
+                let mut work = work.lock().unwrap_or_else(PoisonError::into_inner);
+                work()
+            };
+            let Some(value) = value else {
+                if cancelled.load(Ordering::Acquire) {
+                    return;
+                }
+                if let Err(error) = schedule_when(
+                    name,
+                    delay,
+                    Arc::clone(&cancelled),
+                    job_handle,
+                    &job_executor,
+                    work,
+                    apply,
+                ) {
+                    tracing::error!(%error, task = name, "could not reschedule waiting task");
+                }
+                return;
+            };
+            let apply = Arc::clone(&apply);
+            handle.update_if(move |state, tx| {
+                if cancelled.load(Ordering::Acquire) {
+                    return false;
+                }
+                let Some(apply) = apply.lock().unwrap_or_else(PoisonError::into_inner).take()
+                else {
+                    return false;
+                };
+                apply(state, value, tx).redraws()
+            });
+        }),
+    )
 }
 
 fn schedule_tick<S: 'static, T: FnMut(&mut S, &mut Tx) -> Tick + Send + 'static>(

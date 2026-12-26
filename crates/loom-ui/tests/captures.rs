@@ -32,6 +32,7 @@ const SHORT_PLAYLIST: (&str, usize) = ("sidebar-playlist", 1);
 const FIRST_TRACK: (&str, usize) = ("album-track", 0);
 const SEARCH_BUTTON: &str = "sidebar-search";
 const SETTINGS_BUTTON: &str = "sidebar-settings";
+const HOME_BUTTON: &str = "sidebar-home";
 const APPEARANCE_SETTINGS: &str = "settings-appearance";
 const EXPAND_ID: &str = "player-expand";
 const NO_HEADLESS_ADAPTER: &str = "No usable headless GPU adapter found";
@@ -70,6 +71,7 @@ fn navigate(
 ) -> TestResult {
     match screen {
         Screen::Connect | Screen::Albums | Screen::AlbumsList => {}
+        Screen::Home => click(cx, window, HOME_BUTTON)?,
         Screen::Album => click(cx, window, FIRST_ALBUM)?,
         Screen::Artist => click(cx, window, FIRST_ARTIST)?,
         Screen::Playlist => click(cx, window, SHORT_PLAYLIST)?,
@@ -77,6 +79,8 @@ fn navigate(
             click(cx, window, SETTINGS_BUTTON)?;
             click(cx, window, APPEARANCE_SETTINGS)?;
         }
+        Screen::Favorites => click(cx, window, "sidebar-favorites")?,
+        Screen::Folders => click(cx, window, "sidebar-folders")?,
         Screen::Radio => click(cx, window, "sidebar-radio")?,
         Screen::Podcasts => click(cx, window, "sidebar-podcasts")?,
         Screen::Search => {

@@ -9,7 +9,7 @@ use crate::{ActiveTheme, IconName, LOGO};
 
 mod album_layout;
 mod filter;
-mod window_frame;
+pub(super) mod window_frame;
 
 #[cfg(test)]
 pub(in crate::shell) use filter::FILTER_CLEAR_ID;
@@ -67,10 +67,11 @@ pub struct Breadcrumb {
 
 #[must_use]
 pub(super) const fn titlebar() -> rune::Titlebar {
+    let frame = window_frame::WindowFrame::current();
     rune::Titlebar::new(TITLE_BAR_HEIGHT)
         .traffic_lights(TRAFFIC_LIGHT_X, TRAFFIC_LIGHT_Y)
-        .controls(window_frame::CONTROLS)
-        .own_frame(window_frame::OWN_FRAME)
+        .controls(frame.host_controls())
+        .own_frame(frame.own_frame())
 }
 
 impl Shell {
@@ -144,6 +145,22 @@ impl Shell {
 }
 
 pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: f32) -> El {
+    render_on(
+        shell,
+        cx,
+        theme,
+        scale,
+        window_frame::WindowFrame::current(),
+    )
+}
+
+pub(super) fn render_on(
+    shell: &Shell,
+    cx: &Cx<Shell>,
+    theme: &ActiveTheme,
+    scale: f32,
+    frame: window_frame::WindowFrame,
+) -> El {
     let palette = &theme.palette;
     let bar = row()
         .key(TITLE_BAR_KEY)
@@ -151,7 +168,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
         .h(TITLE_BAR_HEIGHT)
         .items_center();
     match shell.breadcrumb() {
-        Some(breadcrumb) => bar.child(render_brand(theme, scale)).child(
+        Some(breadcrumb) => bar.child(render_brand(theme, scale, frame)).child(
             row()
                 .key(TITLE_BAR_MAIN_KEY)
                 .grow(1.0)
@@ -171,7 +188,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
                 .children(album_layout::render(shell, theme))
                 .children(shell.render_update_pill(theme, scale))
                 .children(shell.library_ready().then(|| render_refresh_button(theme)))
-                .child(render_window_controls(cx)),
+                .child(render_window_controls(cx, frame)),
         ),
         None => bar
             .fill(palette.page_background.into())
@@ -183,11 +200,11 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
                     .window_drag(),
             )
             .children(shell.render_update_pill(theme, scale))
-            .child(render_window_controls(cx)),
+            .child(render_window_controls(cx, frame)),
     }
 }
 
-fn render_brand(theme: &ActiveTheme, scale: f32) -> El {
+fn render_brand(theme: &ActiveTheme, scale: f32, frame: window_frame::WindowFrame) -> El {
     let palette = &theme.palette;
     row()
         .key(TITLE_BAR_BRAND_KEY)
@@ -201,7 +218,7 @@ fn render_brand(theme: &ActiveTheme, scale: f32) -> El {
             row()
                 .grow(1.0)
                 .h_full()
-                .pl(window_frame::LEADING_INSET + BRAND_PADDING_LEFT)
+                .pl(frame.leading_inset() + BRAND_PADDING_LEFT)
                 .items_center()
                 .gap(BRAND_GAP)
                 .window_drag()
@@ -316,7 +333,7 @@ fn render_refresh_button(theme: &ActiveTheme) -> El {
                 .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
                 .role("button")
                 .label(REFRESH_LABEL)
-                .on_press(|shell: &mut Shell, _: &mut Tx| shell.refresh_library())
+                .on_press(|shell: &mut Shell, tx: &mut Tx| shell.refresh_library_at(tx.wall_time()))
                 .child(
                     icon(IconName::Refresh.icon(), REFRESH_ICON_SIZE)
                         .color(Color::srgba(foreground)),
@@ -324,14 +341,14 @@ fn render_refresh_button(theme: &ActiveTheme) -> El {
         )
 }
 
-fn render_window_controls(cx: &Cx<Shell>) -> El {
+fn render_window_controls(cx: &Cx<Shell>, frame: window_frame::WindowFrame) -> El {
     row()
         .key(TITLE_BAR_CONTROLS_KEY)
         .h_full()
         .shrink_by(0.0)
         .pr(CONTROLS_PADDING_RIGHT)
         .items_center()
-        .child(window_frame::window_controls(cx))
+        .child(frame.window_controls(cx))
 }
 
 #[cfg(test)]

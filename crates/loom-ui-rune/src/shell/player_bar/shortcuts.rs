@@ -42,16 +42,19 @@ pub(in crate::shell) fn on_playback_keys(element: El) -> El {
             tx.live_only();
             true
         })
-        .on_action::<Shell, VolumeUp>(|shell, _| {
+        .on_action::<Shell, VolumeUp>(|shell, tx| {
             shell.step_volume(true);
+            tx.live_only();
             true
         })
-        .on_action::<Shell, VolumeDown>(|shell, _| {
+        .on_action::<Shell, VolumeDown>(|shell, tx| {
             shell.step_volume(false);
+            tx.live_only();
             true
         })
-        .on_action::<Shell, ToggleMute>(|shell, _| {
+        .on_action::<Shell, ToggleMute>(|shell, tx| {
             shell.toggle_playback_mute();
+            tx.live_only();
             true
         })
         .on_action::<Shell, ToggleShuffle>(|shell, _| {

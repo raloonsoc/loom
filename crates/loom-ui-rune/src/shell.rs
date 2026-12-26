@@ -34,6 +34,9 @@ mod artist_page;
 
 mod connect;
 mod cover_thumb;
+mod favorites;
+mod folder_view;
+mod instant_mix;
 mod library;
 mod library_refresh;
 mod library_scan;
@@ -67,6 +70,7 @@ pub use action_menu::{MenuTarget, PlaylistEntry};
 pub use album_page::AlbumPage;
 pub use artist_page::ArtistPage;
 pub use connect::{ConnectFailure, ConnectForm, ConnectStatus};
+pub use instant_mix::MixSeed;
 pub use library::{
     AlbumFilter, AlbumList, AlbumLoad, Browser, FilteredPage, LibraryExtras, PageId, ViewPage,
 };
@@ -375,8 +379,8 @@ fn on_show_artists(shell: &mut Shell, _: &mut Tx) -> bool {
     true
 }
 
-fn on_refresh_library(shell: &mut Shell, _: &mut Tx) -> bool {
-    shell.refresh_library();
+fn on_refresh_library(shell: &mut Shell, tx: &mut Tx) -> bool {
+    shell.refresh_library_at(tx.wall_time());
     true
 }
 

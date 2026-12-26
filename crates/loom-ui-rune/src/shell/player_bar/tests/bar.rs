@@ -5,14 +5,16 @@ use loom_domain::{
 };
 use rune::{Cx, El, Env, Runtime, ScrollSpec, col, el};
 
-use super::super::view::{BAR_KEY, NEXT_KEY, PREVIOUS_KEY, REPEAT_KEY, SHUFFLE_KEY, TOGGLE_KEY};
-use super::{default_tracks, element_label, play_first, player, runtime_with, tick};
+use super::super::view::{
+    BAR_KEY, EXPAND_KEY, NEXT_KEY, PREVIOUS_KEY, REPEAT_KEY, SHUFFLE_KEY, TOGGLE_KEY,
+};
+use super::{default_tracks, element_label, play_first, runtime_with, tick};
 use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::Executor;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, MemorySettings, saved_server};
-use crate::shell::test_support::{click, pump, settle};
+use crate::shell::test_support::{click, pump, reset_view_renders, settle, view_renders};
 use crate::shell::{INITIAL_SIZE, Shell, Startup, app_with_view};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -86,6 +88,28 @@ fn transport_controls_match_the_engine_state_and_send_commands() {
 }
 
 #[test]
+fn playback_controls_are_not_tab_stops() {
+    let (runtime, _, _) = super::started();
+    for key in [
+        SHUFFLE_KEY,
+        PREVIOUS_KEY,
+        TOGGLE_KEY,
+        NEXT_KEY,
+        REPEAT_KEY,
+        EXPAND_KEY,
+    ] {
+        let control = runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some(key));
+        let Some(control) = control else {
+            unreachable!("the {key} control is drawn");
+        };
+        assert!(!control.focusable, "the {key} control is not a Tab stop");
+    }
+}
+
+#[test]
 fn shuffle_and_repeat_controls_change_the_modes() {
     let (mut runtime, _, connector) = super::started();
     click(&mut runtime, SHUFFLE_KEY);
@@ -116,7 +140,7 @@ fn shuffle_and_repeat_controls_change_the_modes() {
 }
 
 #[test]
-fn artist_links_hover_and_open_the_artist_page() -> TestResult {
+fn artist_links_open_the_artist_page_and_are_not_tab_stops() -> TestResult {
     let connector = Arc::new(FakeConnector::default());
     let store = Arc::new(MemorySettings::default());
     let (mut runtime, executor) = runtime_with(&connector, &store, Settings::default(), None);
@@ -134,27 +158,35 @@ fn artist_links_hover_and_open_the_artist_page() -> TestResult {
     );
     let track_id = track.id.clone();
     runtime.update(move |shell, _| shell.play_tracks(tracks, 0));
-    connector.emit(PlaybackEvent::TrackStarted(track_id.clone()));
+    connector.emit(PlaybackEvent::TrackStarted(track_id));
     connector.emit(PlaybackEvent::StateChanged(PlaybackState::Playing));
     tick(&mut runtime, &executor);
     runtime.frame(0.0);
 
+    let links: Vec<_> = runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.key.as_deref() == Some("player-artist-link-0"))
+        .collect();
+    assert!(!links.is_empty(), "the artist link is drawn");
+    assert!(
+        links.iter().all(|link| !link.focusable),
+        "the artist link is not a Tab stop"
+    );
     let Some(([x, y, width, height], _)) = runtime.presented("player-artist-link-0") else {
         unreachable!("the artist link is presented");
     };
+    reset_view_renders();
     runtime.pointer_move(x + width / 2.0, y + height / 2.0);
     runtime.frame(0.0);
     assert_eq!(
-        player(&runtime).and_then(|player| player.hovered_artist.clone()),
-        Some((track_id, 0))
+        view_renders(),
+        0,
+        "hovering an artist link does not rebuild"
     );
     runtime.pointer_move(0.0, 0.0);
     runtime.frame(0.0);
-    assert_eq!(
-        player(&runtime).and_then(|player| player.hovered_artist.clone()),
-        None
-    );
-
+    assert_eq!(view_renders(), 0, "leaving an artist link does not rebuild");
     click(&mut runtime, "player-artist-link-0");
     let opened = runtime
         .state

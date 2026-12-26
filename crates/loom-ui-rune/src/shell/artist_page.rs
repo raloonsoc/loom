@@ -6,7 +6,7 @@ use loom_domain::{ArtistDetail, ArtistId, ArtistInfo, PlaybackState, Track, Trac
 use loom_subsonic::{SongCount, StarTarget, SubsonicError};
 use rune::{Cx, El, ScrollSpec, col};
 
-use super::action_menu::INSTANT_MIX_UNAVAILABLE;
+use super::instant_mix::MixSeed;
 use super::library::PageId;
 use super::{PageScroll, Shell};
 use crate::background::{Change, Task};
@@ -312,11 +312,12 @@ impl Shell {
         }) else {
             return;
         };
-        self.toggle_favorite(owner, StarTarget::Artist(artist), favorite);
+        let target = StarTarget::Artist(artist);
+        self.toggle_favorite(owner, &target, favorite);
     }
 
-    fn start_artist_mix(&mut self, _artist: ArtistId) {
-        self.show_notice(INSTANT_MIX_UNAVAILABLE);
+    fn start_artist_mix(&mut self, artist: ArtistId) {
+        self.start_mix(MixSeed::Artist(artist));
     }
 }
 

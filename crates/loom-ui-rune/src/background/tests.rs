@@ -189,6 +189,32 @@ fn silent_results_and_ticks_do_not_run_the_view() {
 }
 
 #[test]
+fn waiting_work_only_updates_the_ui_when_it_has_a_value() {
+    let (mut runtime, executor) = manual_runtime();
+    let ready = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = Arc::clone(&ready);
+    let task = started(runtime.state.background.run_after_when(
+        "poll",
+        DELAY,
+        move || flag.load(Ordering::SeqCst).then_some(7u32),
+        store_value,
+    ));
+    assert!(task.is_some());
+    let renders = runtime.state.renders.load(Ordering::SeqCst);
+    executor.advance(DELAY);
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.applied, Vec::<u32>::new());
+    assert_eq!(runtime.state.renders.load(Ordering::SeqCst), renders);
+    executor.advance(DELAY);
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.applied, Vec::<u32>::new());
+    ready.store(true, Ordering::SeqCst);
+    executor.advance(DELAY);
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.applied, vec![7]);
+}
+
+#[test]
 fn every_stops_when_its_tick_says_so() {
     let (mut runtime, executor) = manual_runtime();
     let task = started(runtime.state.background.every("tick", DELAY, |state, _| {
