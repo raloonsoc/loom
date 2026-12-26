@@ -2,6 +2,7 @@ use loom_domain::{ArtistId, Settings, StartView, Theme, WindowMaterial};
 use rune::Runtime;
 
 use super::ArtistGrid;
+use crate::CoverArea;
 use crate::fixtures::FAKE_ARTISTS;
 use crate::fixtures::FakeLibrary;
 use crate::shell::sidebar::LibraryView;
@@ -52,6 +53,30 @@ fn opened_artist(runtime: &Runtime<Shell>) -> Option<ArtistId> {
 
 fn scroll_y(runtime: &Runtime<Shell>, key: &str) -> f64 {
     runtime.scroll_offset_f64(key).map_or(0.0, |(_, y)| y)
+}
+
+const ARTIST_GRID_AREA: &str = "artist-grid";
+const WIDE_VIEW: (f32, f32) = (1280.0, 800.0);
+const NARROW_VIEW: (f32, f32) = (900.0, 800.0);
+const WIDE_COLUMNS: &str = "-5-";
+const NARROW_COLUMNS: &str = "-3-";
+
+fn row_keys(runtime: &Runtime<Shell>) -> Vec<String> {
+    let mut keys: Vec<_> = runtime
+        .elements()
+        .into_iter()
+        .filter_map(|element| element.key)
+        .filter(|key| key.starts_with("artist-grid-row-"))
+        .collect();
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
+fn tile_rect(runtime: &Runtime<Shell>, index: usize) -> Option<[f32; 4]> {
+    runtime
+        .presented(&format!("{TILE_PREFIX}-{index}"))
+        .map(|(rect, _)| rect)
 }
 
 #[test]
@@ -127,4 +152,156 @@ fn returning_to_the_artist_grid_restores_its_scroll() {
         saved,
         "the restore does not glide"
     );
+}
+
+#[test]
+fn leaving_the_artists_view_hides_its_cover_area() {
+    let Some((mut runtime, executor)) = open_artists(FakeLibrary::default()) else {
+        unreachable!("the test setup is available");
+    };
+    let Some(page) = browser(&runtime)
+        .and_then(|browser| browser.view_page(LibraryView::Artists))
+        .map(|page| page.id.value())
+    else {
+        unreachable!("the test setup is available");
+    };
+    let area = CoverArea::owned(ARTIST_GRID_AREA, page);
+    assert!(
+        browser(&runtime).is_some_and(|browser| browser.covers.shows(area)),
+        "the grid shows its cover area"
+    );
+    click(&mut runtime, &format!("{TILE_PREFIX}-0"));
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!(
+        !browser(&runtime).is_some_and(|browser| browser.covers.shows(area)),
+        "the artist page hides the grid covers"
+    );
+    click(&mut runtime, TITLE_BAR_ROOT);
+    settle(&mut runtime);
+    assert!(
+        browser(&runtime).is_some_and(|browser| browser.covers.shows(area)),
+        "returning to the grid restores its cover area"
+    );
+    click(&mut runtime, LibraryView::Favorites.entry_id());
+    settle(&mut runtime);
+    assert!(
+        !browser(&runtime).is_some_and(|browser| browser.covers.shows(area)),
+        "another library view hides the grid covers"
+    );
+}
+
+#[test]
+fn the_artist_grid_changes_its_column_count_on_resize() {
+    let Some((mut runtime, executor)) = open_artists(FakeLibrary::default()) else {
+        unreachable!("the test setup is available");
+    };
+    runtime.set_viewport(WIDE_VIEW, 1.0);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let wide_keys = row_keys(&runtime);
+    assert!(
+        wide_keys.iter().all(|key| key.contains(WIDE_COLUMNS)),
+        "the wide rows are keyed with their column count: {wide_keys:?}"
+    );
+    let (first, fourth) = (require_tile(&runtime, 0), require_tile(&runtime, 4));
+    assert_eq!(first[1], fourth[1], "five columns share the first row");
+    assert!(
+        require_tile(&runtime, 5)[1] > first[1],
+        "the sixth tile starts the second row"
+    );
+
+    runtime.set_viewport(NARROW_VIEW, 1.0);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let narrow_keys = row_keys(&runtime);
+    assert_ne!(wide_keys, narrow_keys);
+    assert!(
+        narrow_keys.iter().all(|key| key.contains(NARROW_COLUMNS)),
+        "the narrow rows are keyed with their column count: {narrow_keys:?}"
+    );
+    let first = require_tile(&runtime, 0);
+    assert_eq!(
+        first[1],
+        require_tile(&runtime, 2)[1],
+        "three columns share the first row"
+    );
+    assert!(
+        require_tile(&runtime, 3)[1] > first[1],
+        "the fourth tile starts the second row"
+    );
+}
+
+#[test]
+fn reloading_the_artists_requests_new_covers_without_losing_scroll() {
+    let Some((mut runtime, executor)) = open_artists(FakeLibrary::default()) else {
+        unreachable!("the test setup is available");
+    };
+    let Some(key) = browser(&runtime)
+        .and_then(|browser| browser.view_page(LibraryView::Artists))
+        .map(|page| page.scroll.key().to_owned())
+    else {
+        unreachable!("the test setup is available");
+    };
+    runtime.wheel(WHEEL_X, WHEEL_Y, -120.0);
+    runtime.frame(FRAME);
+    runtime.frame(SETTLE_FRAMES);
+    let saved = scroll_y(&runtime, &key);
+    assert!(saved > 0.0);
+    let before = row_keys(&runtime);
+    assert_ne!(before.len(), 0);
+
+    runtime.update(|shell, _| shell.load_artists());
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let after = row_keys(&runtime);
+    assert_ne!(before, after, "the refreshed rows carry a new revision");
+
+    assert_eq!(
+        scroll_y(&runtime, &key),
+        saved,
+        "a refresh keeps the grid scroll position"
+    );
+}
+
+#[test]
+fn choosing_a_music_folder_reloads_the_artist_grid_without_losing_scroll() {
+    let Some((mut runtime, executor)) = open_artists(FakeLibrary::with_music_folders()) else {
+        unreachable!("the test setup is available");
+    };
+    let Some(key) = browser(&runtime)
+        .and_then(|browser| browser.view_page(LibraryView::Artists))
+        .map(|page| page.scroll.key().to_owned())
+    else {
+        unreachable!("the test setup is available");
+    };
+    let Some(folder) =
+        browser(&runtime).and_then(|browser| browser.folders.choices().first().cloned())
+    else {
+        unreachable!("the test setup is available");
+    };
+    runtime.wheel(WHEEL_X, WHEEL_Y, -120.0);
+    runtime.frame(FRAME);
+    runtime.frame(SETTLE_FRAMES);
+    let saved = scroll_y(&runtime, &key);
+    assert!(saved > 0.0);
+    let before = row_keys(&runtime);
+
+    runtime.update(move |shell, _| shell.choose_music_folder(Some(folder.id)));
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let after = row_keys(&runtime);
+    assert_ne!(before, after, "the folder change reloads the artist rows");
+    assert_eq!(
+        scroll_y(&runtime, &key),
+        saved,
+        "a folder change keeps the grid scroll position"
+    );
+}
+
+fn require_tile(runtime: &Runtime<Shell>, index: usize) -> [f32; 4] {
+    let Some(rect) = tile_rect(runtime, index) else {
+        unreachable!("the artist tile is visible");
+    };
+    rect
 }

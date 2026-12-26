@@ -13,8 +13,11 @@ use crate::shell::action_menu::{FAVORITE_LABEL, MenuTarget, UNFAVORITE_LABEL};
 use crate::shell::album_tile::{
     AlbumSubtitle, COLUMN_GAP, Tile, TileShape, TileStyle, album_grid_layout, render_cover,
 };
+use crate::shell::library::PageId;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
-use crate::{ActiveTheme, Browser, IconName, Palette, Rgba, header_button, page_section};
+use crate::{
+    ActiveTheme, Browser, CoverArea, IconName, Palette, Rgba, header_button, page_section,
+};
 
 const BIOGRAPHY_HEADING: &str = "About";
 const TOP_SONGS_HEADING: &str = "Top songs";
@@ -35,9 +38,9 @@ const BIOGRAPHY_SIZE: f32 = 14.0;
 const BIOGRAPHY_MAX_WIDTH: f32 = 720.0;
 const ALBUM_SINGULAR: &str = "album";
 const ALBUM_PLURAL: &str = "albums";
-const ARTIST_PORTRAIT_AREA: &str = "artist-portrait";
-const ALBUMS_COVERS_AREA: &str = "artist-page-albums";
-const SIMILAR_COVERS_AREA: &str = "artist-page-similar";
+pub(super) const ARTIST_PORTRAIT_AREA: &str = "artist-portrait";
+pub(super) const ALBUMS_COVERS_AREA: &str = "artist-page-albums";
+pub(super) const SIMILAR_COVERS_AREA: &str = "artist-page-similar";
 const HEART_SIZE: f32 = 32.0;
 const HEART_RADIUS: f32 = 6.0;
 const HEART_BORDER: f32 = 1.0;
@@ -131,6 +134,7 @@ fn render_header(
     let cover = show_covers(
         cover,
         ARTIST_PORTRAIT_AREA,
+        page.id,
         detail.artist.cover_art.iter().cloned().collect(),
         page.detail_revision,
     );
@@ -268,6 +272,7 @@ fn render_section(
         ArtistSection::Albums => show_covers(
             body,
             ALBUMS_COVERS_AREA,
+            page.id,
             detail
                 .albums
                 .iter()
@@ -278,6 +283,7 @@ fn render_section(
         ArtistSection::SimilarArtists => show_covers(
             body,
             SIMILAR_COVERS_AREA,
+            page.id,
             page.info
                 .similar_artists
                 .iter()
@@ -287,7 +293,17 @@ fn render_section(
         ),
         ArtistSection::Biography | ArtistSection::TopSongs => body,
     };
-    page_section(section.heading(), body, palette, scale).key(section.key())
+    let section_el = page_section(section.heading(), body, palette, scale).key(section.key());
+    let owner = page.id;
+    match section {
+        ArtistSection::Albums => section_el.on_unmount(move |shell: &mut Shell, _| {
+            hide_covers(shell, ALBUMS_COVERS_AREA, owner);
+        }),
+        ArtistSection::SimilarArtists => section_el.on_unmount(move |shell: &mut Shell, _| {
+            hide_covers(shell, SIMILAR_COVERS_AREA, owner);
+        }),
+        ArtistSection::Biography | ArtistSection::TopSongs => section_el,
+    }
 }
 
 fn biography(biography: &str, palette: &Palette, scale: f32) -> El {
@@ -367,11 +383,32 @@ fn tile_style(cx: &Cx<Shell>, theme: &ActiveTheme) -> TileStyle {
     }
 }
 
-fn show_covers(el: El, area: &'static str, ids: HashSet<CoverArtId>, revision: u64) -> El {
-    el.key(format!("{area}-{revision}"))
+fn show_covers(
+    el: El,
+    name: &'static str,
+    page: PageId,
+    ids: HashSet<CoverArtId>,
+    revision: u64,
+) -> El {
+    el.key(format!("{name}-{revision}"))
         .on_mount(move |shell: &mut Shell, _| {
-            if let Some(browser) = shell.browser_mut() {
+            if shell.shown_page_id() != Some(page) {
+                return;
+            }
+            let Some(browser) = shell.browser_mut() else {
+                return;
+            };
+            let area = CoverArea::owned(name, page.value());
+            if ids.is_empty() {
+                browser.covers.hide(area);
+            } else {
                 browser.covers.show(area, ids.clone());
             }
         })
+}
+
+fn hide_covers(shell: &mut Shell, name: &'static str, page: PageId) {
+    if let Some(browser) = shell.browser_mut() {
+        browser.covers.hide(CoverArea::owned(name, page.value()));
+    }
 }

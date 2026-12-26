@@ -31,6 +31,12 @@ pub(in crate::shell) struct MenuLibrary {
     probing: Option<Task>,
 }
 
+impl MenuLibrary {
+    pub(in crate::shell) fn forget_settled_favorites(&mut self) {
+        self.favorites.retain(|_, update| update.pending.is_some());
+    }
+}
+
 impl Shell {
     pub(in crate::shell) fn probe_menu_sharing(&mut self) {
         let Some((owner, library)) = self.browser().map(|b| (b.id, Arc::clone(&b.library))) else {

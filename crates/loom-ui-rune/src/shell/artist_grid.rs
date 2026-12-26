@@ -11,7 +11,7 @@ use super::albums::{HEADER_BOTTOM, heading};
 use super::library::Browser;
 use super::{LibraryView, Shell};
 use crate::background::{Change, Task};
-use crate::{ActiveTheme, status_text};
+use crate::{ActiveTheme, CoverArea, status_text};
 
 const ARTISTS_TASK: &str = "loom-artists";
 const GRID_KEY: &str = "artist-grid";
@@ -36,6 +36,7 @@ enum ArtistLoad {
 pub(in crate::shell) struct ArtistGrid {
     artists: Vec<Artist>,
     load: ArtistLoad,
+    revision: u64,
     task: Option<Task>,
 }
 
@@ -89,6 +90,7 @@ impl Shell {
                     Ok(artists) => {
                         browser.artists.artists = artists;
                         browser.artists.load = ArtistLoad::Ready;
+                        browser.artists.revision += 1;
                     }
                     Err(error) => {
                         tracing::warn!(%error, "could not load the artists");
@@ -148,10 +150,12 @@ fn grid_body(browser: &Browser, view: LibraryView, cx: &Cx<Shell>, style: &TileS
         return rune::el();
     };
     let (page_id, scroll) = (page.id, &page.scroll);
+    let area = CoverArea::owned(GRID_KEY, page_id.value());
     let style = *style;
     let (columns, width) = grid_layout(cx.window_width(), MIN_TILE_WIDTH);
     let columns = usize::from(columns);
     let count = browser.artists.artists.len();
+    let revision = browser.artists.revision;
     let height = style.height(width) + ROW_GAP;
     let rows = col()
         .w_full()
@@ -163,12 +167,15 @@ fn grid_body(browser: &Browser, view: LibraryView, cx: &Cx<Shell>, style: &TileS
         .virtual_rows(
             count.div_ceil(columns),
             height,
-            |_: &Shell, index| Cow::Owned(format!("{ROW_KEY_PREFIX}-{index}")),
+            move |_: &Shell, index| {
+                Cow::Owned(format!("{ROW_KEY_PREFIX}-{revision}-{columns}-{index}"))
+            },
             move |shell: &Shell, index| {
                 render_row(shell, index * columns..(index + 1) * columns, &style, width)
             },
         )
         .virtual_row_heights(move |_: &Shell, _| height)
+        .virtual_rows_version((revision, columns))
         .on_visible_rows(move |shell: &mut Shell, visible: Range<usize>| {
             if shell.shown_page_id() != Some(page_id) {
                 return false;
@@ -185,8 +192,13 @@ fn grid_body(browser: &Browser, view: LibraryView, cx: &Cx<Shell>, style: &TileS
                 .flatten()
                 .filter_map(|artist| artist.cover_art.clone())
                 .collect();
-            browser.covers.show(GRID_KEY, visible_ids);
+            browser.covers.show(area, visible_ids);
             false
+        })
+        .on_unmount(move |shell: &mut Shell, _| {
+            if let Some(browser) = shell.browser_mut() {
+                browser.covers.hide(area);
+            }
         });
     let viewport = col()
         .w_full()

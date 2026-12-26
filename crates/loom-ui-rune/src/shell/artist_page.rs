@@ -11,7 +11,7 @@ use super::library::PageId;
 use super::{PageScroll, Shell};
 use crate::background::{Change, Task};
 use crate::status_text;
-use crate::{ActiveTheme, MusicLibrary, TableHeight, TrackTable};
+use crate::{ActiveTheme, CoverArea, MusicLibrary, TableHeight, TrackTable};
 
 pub(super) const PAGE_KEY: &str = "artist-page";
 pub(super) const ARTIST_HEART_ID: &str = "artist-heart";
@@ -157,7 +157,7 @@ impl Shell {
         artist: &ArtistId,
         result: Result<ArtistDetail, SubsonicError>,
     ) -> Change {
-        let name = {
+        let (name, refreshed) = {
             let Some(current) = self
                 .artist_page_mut(owner, page)
                 .filter(|current| &current.artist == artist)
@@ -171,17 +171,20 @@ impl Shell {
                     current.title = Some(name.clone());
                     current.state = ArtistState::Ready(detail);
                     current.detail_revision += 1;
-                    Some(name)
+                    (Some(name), true)
                 }
                 Err(error) => {
                     tracing::warn!(%error, "could not load the artist");
                     if !matches!(current.state, ArtistState::Ready(_)) {
                         current.state = ArtistState::Failed;
                     }
-                    None
+                    (None, false)
                 }
             }
         };
+        if refreshed && let Some(browser) = self.browser_owned_mut(owner) {
+            browser.menu_library.forget_settled_favorites();
+        }
         if let Some(name) = name {
             self.start_artist_top_songs(owner, page, &name);
         }
@@ -222,30 +225,13 @@ impl Shell {
         page: PageId,
         result: Result<Vec<Track>, SubsonicError>,
     ) -> Change {
-        let covers = {
-            let Some(current) = self.artist_page_mut(owner, page) else {
-                return Change::Silent;
-            };
-            current.top_songs_task = None;
-            match result {
-                Ok(tracks) => {
-                    let covers = tracks
-                        .iter()
-                        .filter_map(|track| track.cover_art.clone())
-                        .collect();
-                    current.top_songs.set_tracks(tracks);
-                    Some(covers)
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "could not load the artist's top songs");
-                    None
-                }
-            }
+        let Some(current) = self.artist_page_mut(owner, page) else {
+            return Change::Silent;
         };
-        if let Some(covers) = covers
-            && let Some(browser) = self.browser_owned_mut(owner)
-        {
-            browser.covers.show(TOP_SONGS_LIST_ID, covers);
+        current.top_songs_task = None;
+        match result {
+            Ok(tracks) => current.top_songs.set_tracks(tracks),
+            Err(error) => tracing::warn!(%error, "could not load the artist's top songs"),
         }
         Change::Visible
     }
@@ -342,7 +328,20 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, page: &
         .mount_whole()
         .fill(palette.surface.into())
         .child(content);
-    page.scroll.attach(viewport)
+    let owner = page.id;
+    page.scroll
+        .attach(viewport)
+        .on_unmount(move |shell: &mut Shell, _| {
+            if let Some(browser) = shell.browser_mut() {
+                for name in [
+                    sections::ARTIST_PORTRAIT_AREA,
+                    sections::ALBUMS_COVERS_AREA,
+                    sections::SIMILAR_COVERS_AREA,
+                ] {
+                    browser.covers.hide(CoverArea::owned(name, owner.value()));
+                }
+            }
+        })
 }
 
 #[cfg(test)]

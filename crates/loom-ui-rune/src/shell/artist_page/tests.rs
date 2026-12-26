@@ -16,6 +16,7 @@ use crate::shell::test_support::{click, open_library, pump, require_fixture, set
 use crate::shell::{Browser, LibraryView, PageId, Shell};
 
 mod loading;
+mod review;
 
 const ARTIST: &str = "artist-0";
 const SECOND_ARTIST: &str = "artist-1";
