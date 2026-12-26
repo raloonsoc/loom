@@ -139,11 +139,7 @@ impl Shell {
     }
 }
 
-fn action_row(
-    action: PaletteAction,
-    palette: &Palette,
-    scale: f32,
-) -> El {
+fn action_row(action: PaletteAction, palette: &Palette, scale: f32) -> El {
     row()
         .key(action.row_id())
         .h(ACTION_HEIGHT)
@@ -195,6 +191,10 @@ pub(super) fn render(
                             .color(palette.muted_text.into()),
                     ),
             )
-            .children(actions.iter().map(|action| action_row(*action, palette, scale))),
+            .children(
+                actions
+                    .iter()
+                    .map(|action| action_row(*action, palette, scale)),
+            ),
     )
 }

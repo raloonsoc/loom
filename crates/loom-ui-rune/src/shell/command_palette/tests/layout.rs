@@ -18,7 +18,10 @@ fn the_palette_fits_a_small_window_and_hugs_its_content() {
     let ([x, y, w, h], _) = require_fixture(opened.0.presented(PALETTE_ID));
 
     assert!(x > 0.0, "palette left edge inside the viewport");
-    assert!(x + w < SMALL_WIDTH, "palette right edge inside the viewport");
+    assert!(
+        x + w < SMALL_WIDTH,
+        "palette right edge inside the viewport"
+    );
     assert!(y + h < SMALL_HEIGHT, "palette bottom inside the viewport");
     assert!(
         h < SMALL_HEIGHT * IDLE_HEIGHT_SHARE,

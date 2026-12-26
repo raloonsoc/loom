@@ -5,8 +5,8 @@ use loom_cache::LyricsMatch;
 use loom_domain::{LibraryItems, RankedResults, SearchQuery, TrackCount};
 use loom_subsonic::{Page, PageError, SearchPages, SubsonicError};
 
-use super::entries::Found;
 use super::Results;
+use super::entries::Found;
 use crate::background::Change;
 use crate::shell::PageId;
 use crate::shell::Shell;

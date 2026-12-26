@@ -26,7 +26,10 @@ enum Results {
     #[default]
     Idle,
     Searching,
-    Ready { query: SearchQuery, found: Found },
+    Ready {
+        query: SearchQuery,
+        found: Found,
+    },
     Failed,
 }
 
@@ -49,7 +52,7 @@ enum Prepared {
     Play(Vec<Track>, usize),
     Album(AlbumId),
     Artist(ArtistId),
-    Lyrics(Track, Duration),
+    Lyrics(Box<Track>, Duration),
 }
 
 impl CommandPalette {
@@ -155,7 +158,11 @@ impl Shell {
         let Some(last) = browser.palette.entries().len().checked_sub(1) else {
             return;
         };
-        browser.palette.selected = browser.palette.selected.saturating_add_signed(step).min(last);
+        browser.palette.selected = browser
+            .palette
+            .selected
+            .saturating_add_signed(step)
+            .min(last);
         self.reveal_palette_selection(tx);
     }
 
@@ -164,18 +171,14 @@ impl Shell {
             return;
         };
         let palette = &browser.palette;
-        let Some(key) = palette
-            .lines()
-            .into_iter()
-            .find_map(|line| match line {
-                Line::Row {
-                    entry,
-                    top,
-                    position,
-                } if position == palette.selected => Some(rows::row_key(entry, top)),
-                _ => None,
-            })
-        else {
+        let Some(key) = palette.lines().into_iter().find_map(|line| match line {
+            Line::Row {
+                entry,
+                top,
+                position,
+            } if position == palette.selected => Some(rows::row_key(entry, top)),
+            _ => None,
+        }) else {
             return;
         };
         tx.scroll_into_view(key);
@@ -201,7 +204,11 @@ impl Shell {
             let ranked = &found.ranked;
             match entry {
                 Entry::Song(index) => Prepared::Play(
-                    ranked.tracks.iter().map(|ranked| ranked.item.clone()).collect(),
+                    ranked
+                        .tracks
+                        .iter()
+                        .map(|ranked| ranked.item.clone())
+                        .collect(),
                     index,
                 ),
                 Entry::Album(index) => {
@@ -220,7 +227,10 @@ impl Shell {
                     let Some(found) = found.lyrics.get(index) else {
                         return;
                     };
-                    Prepared::Lyrics(found.track.clone(), found.first.unwrap_or_default())
+                    Prepared::Lyrics(
+                        Box::new(found.track.clone()),
+                        found.first.unwrap_or_default(),
+                    )
                 }
             }
         };
@@ -229,7 +239,7 @@ impl Shell {
             Prepared::Play(tracks, index) => self.play_tracks(tracks, index),
             Prepared::Album(id) => self.open_album(id),
             Prepared::Artist(id) => self.open_artist(id),
-            Prepared::Lyrics(track, start) => self.play_tracks_at(vec![track], 0, start),
+            Prepared::Lyrics(track, start) => self.play_tracks_at(vec![*track], 0, start),
         }
     }
 }

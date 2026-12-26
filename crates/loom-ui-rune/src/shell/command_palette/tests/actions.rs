@@ -66,10 +66,7 @@ fn the_refresh_shortcut_refreshes_outside_the_palette_and_starts_radio_inside() 
     settle(&mut opened.0);
 
     assert_eq!(opened.2.library.album_requests().len(), refreshed);
-    assert!(
-        !is_open(&opened.0),
-        "starting a radio closes the palette"
-    );
+    assert!(!is_open(&opened.0), "starting a radio closes the palette");
     assert!(
         !opened.2.player.commands().is_empty(),
         "the radio starts playing"

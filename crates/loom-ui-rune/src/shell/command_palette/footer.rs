@@ -49,12 +49,7 @@ pub(super) fn stats_label(count: Option<TrackCount>, latency: Option<Duration>) 
     }
 }
 
-fn render_hint(
-    keys: &'static str,
-    label: &'static str,
-    palette: &Palette,
-    scale: f32,
-) -> El {
+fn render_hint(keys: &'static str, label: &'static str, palette: &Palette, scale: f32) -> El {
     row()
         .gap(KEY_GAP)
         .items_center()
@@ -77,9 +72,7 @@ pub(super) fn render(palette_state: &CommandPalette, theme: &ActiveTheme, scale:
     let hints = row()
         .gap(FOOTER_GAP)
         .items_center()
-        .children(
-            HINTS.map(|(keys, label)| render_hint(keys, label, palette, scale)),
-        );
+        .children(HINTS.map(|(keys, label)| render_hint(keys, label, palette, scale)));
     let stats = stats_label(palette_state.track_count, palette_state.latency).map(|stats| {
         row().key(STATS_ID).child(
             text(stats)

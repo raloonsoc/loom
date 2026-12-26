@@ -2,7 +2,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use loom_domain::{
-    AlbumId, LibraryItems, PlaybackEvent, PlaybackQueue, PlaybackState, SearchQuery, Settings, Track,
+    AlbumId, LibraryItems, PlaybackEvent, PlaybackQueue, PlaybackState, SearchQuery, Settings,
+    Track,
 };
 use rune::{Key, KeyEvent, KeyPlatform, Mods, Runtime};
 
@@ -104,7 +105,9 @@ pub(super) fn start_playing(opened: &mut Opened) -> Vec<Track> {
     let Some(tracks) = FakeLibrary::tracks(&album).ok() else {
         unreachable!("the fixture album loads its tracks");
     };
-    opened.0.update(|shell, _| shell.play_tracks(tracks.clone(), 0));
+    opened
+        .0
+        .update(|shell, _| shell.play_tracks(tracks.clone(), 0));
     let Some(first) = tracks.first().map(|track| track.id.clone()) else {
         unreachable!("the fixture album has a track");
     };
@@ -151,12 +154,12 @@ pub(super) fn shows(runtime: &mut Runtime<Shell>, key: &str) -> bool {
     runtime.find(key).is_some()
 }
 
-fn input_focused(runtime: &Runtime<Shell>) -> Option<bool> {
-    Some(runtime.presented_focus_key() == Some(PALETTE_INPUT_ID))
+fn input_focused(runtime: &Runtime<Shell>) -> bool {
+    runtime.presented_focus_key() == Some(PALETTE_INPUT_ID)
 }
 
-fn album_filter_focused(runtime: &Runtime<Shell>) -> Option<bool> {
-    Some(runtime.presented_focus_key() == Some(FILTER_ID))
+fn album_filter_focused(runtime: &Runtime<Shell>) -> bool {
+    runtime.presented_focus_key() == Some(FILTER_ID)
 }
 
 fn search_requests(connector: &FakeConnector) -> Vec<String> {
@@ -172,17 +175,17 @@ fn search_requests(connector: &FakeConnector) -> Vec<String> {
 fn the_search_shortcut_opens_the_palette_and_escape_returns_focus_to_the_page() {
     let mut opened = open_album_page_for_test();
     click(&mut opened.0, FILTER_ID);
-    assert_eq!(album_filter_focused(&opened.0), Some(true));
+    assert!(album_filter_focused(&opened.0));
 
     press(&mut opened.0, Key::Command('k'), Mods::CMD);
 
     assert!(is_open(&opened.0), "the shortcut opens the palette");
-    assert_eq!(input_focused(&opened.0), Some(true));
+    assert!(input_focused(&opened.0));
 
     press(&mut opened.0, Key::Escape, Mods::NONE);
 
     assert!(!is_open(&opened.0), "escape closes the palette");
-    assert_eq!(album_filter_focused(&opened.0), Some(true));
+    assert!(album_filter_focused(&opened.0));
 }
 
 #[test]
@@ -442,8 +445,9 @@ fn the_footer_shows_the_library_size_and_the_search_time() {
 
 #[test]
 fn a_server_without_scan_status_shows_no_track_count() {
-    let mut opened =
-        open_with_connector(FakeConnector::with_library(FakeLibrary::without_scan_status()));
+    let mut opened = open_with_connector(FakeConnector::with_library(
+        FakeLibrary::without_scan_status(),
+    ));
     search(&mut opened);
 
     let stats = footer_stats(&opened.0);
@@ -468,10 +472,10 @@ fn a_late_search_reply_after_switching_server_is_dropped() {
     let Some(old_owner) = opened.0.state.browser().map(|browser| browser.id) else {
         unreachable!("the library is open");
     };
-    if let Some(browser) = opened.0.state.browser_mut() {
-        if let Some(task) = browser.palette.pending.take() {
-            task.detach();
-        }
+    if let Some(browser) = opened.0.state.browser_mut()
+        && let Some(task) = browser.palette.pending.take()
+    {
+        task.detach();
     }
     let Ok(server) = saved_server() else {
         unreachable!("the fixture server is available");
@@ -495,10 +499,7 @@ fn a_late_search_reply_after_switching_server_is_dropped() {
     assert_ne!(new_owner, Some(old_owner));
     assert_eq!(search_requests(&opened.2), vec![FINAL_QUERY.to_owned()]);
     assert_eq!(shown_query(&opened.0), None);
-    assert_eq!(
-        palette(&opened.0).and_then(|palette| palette.latency),
-        None
-    );
+    assert_eq!(palette(&opened.0).and_then(|palette| palette.latency), None);
 }
 
 #[test]
@@ -509,10 +510,10 @@ fn a_late_track_count_after_switching_server_is_dropped() {
         let _ = shell.open_command_palette();
     });
     assert!(opened.1.pending_named(PALETTE_COUNT_TASK));
-    if let Some(browser) = opened.0.state.browser_mut() {
-        if let Some(task) = browser.palette.counting.take() {
-            task.detach();
-        }
+    if let Some(browser) = opened.0.state.browser_mut()
+        && let Some(task) = browser.palette.counting.take()
+    {
+        task.detach();
     }
     let Ok(server) = saved_server() else {
         unreachable!("the fixture server is available");

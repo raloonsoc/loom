@@ -16,12 +16,7 @@ const CHIP_WEIGHT: f32 = 400.0;
 const CHIP_BORDER: f32 = 1.0;
 const CHIP_RADIUS: f32 = CHIP_HEIGHT / 2.0;
 
-fn chip(
-    filter: Filter,
-    selected: bool,
-    palette: &Palette,
-    scale: f32,
-) -> El {
+fn chip(filter: Filter, selected: bool, palette: &Palette, scale: f32) -> El {
     let border = if selected {
         palette.accent
     } else {
@@ -62,11 +57,7 @@ fn chip(
     element
 }
 
-pub(super) fn render(
-    palette_state: &CommandPalette,
-    theme: &ActiveTheme,
-    scale: f32,
-) -> El {
+pub(super) fn render(palette_state: &CommandPalette, theme: &ActiveTheme, scale: f32) -> El {
     let palette = &theme.palette;
     let found = palette_state.found();
     let chips = Filter::ALL

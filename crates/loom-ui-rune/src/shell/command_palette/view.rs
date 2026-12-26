@@ -56,8 +56,7 @@ const INPUT_GAP: f32 = 6.0;
 const INPUT_SIZE: f32 = 14.0;
 const INPUT_LINE_HEIGHT: f32 = 20.0;
 
-const INPUT_FONT: TextStyle =
-    TextStyle::new(INPUT_SIZE, REGULAR_WEIGHT).lh(INPUT_LINE_HEIGHT);
+const INPUT_FONT: TextStyle = TextStyle::new(INPUT_SIZE, REGULAR_WEIGHT).lh(INPUT_LINE_HEIGHT);
 
 const fn section_heading(section: Section) -> &'static str {
     match section {
@@ -119,7 +118,9 @@ fn render_results(
     lines(found, palette_state.filter)
         .into_iter()
         .filter_map(|line| match line {
-            Line::Heading(section) => Some(render_heading(section_heading(section), palette, scale)),
+            Line::Heading(section) => {
+                Some(render_heading(section_heading(section), palette, scale))
+            }
             Line::Row {
                 entry,
                 top,
@@ -147,10 +148,7 @@ fn palette_input_mut(shell: &mut Shell) -> Option<&mut TextEdit> {
     Some(&mut browser.palette.input)
 }
 
-fn input_row(
-    palette_state: &CommandPalette,
-    theme: &ActiveTheme,
-) -> El {
+fn input_row(palette_state: &CommandPalette, theme: &ActiveTheme) -> El {
     let palette = &theme.palette;
     let colors = theme.input_colors();
     let field = text_field_opt(

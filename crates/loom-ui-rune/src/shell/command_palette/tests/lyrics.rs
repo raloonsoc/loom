@@ -35,31 +35,25 @@ fn synced() -> Lyrics {
     ))
 }
 
-fn played_with_lyrics() -> Option<super::Opened> {
-    let mut opened = open_with_connector(FakeConnector::with_library(
-        FakeLibrary::with_lyrics(synced()),
-    ));
+fn played_with_lyrics() -> super::Opened {
+    let mut opened = open_with_connector(FakeConnector::with_library(FakeLibrary::with_lyrics(
+        synced(),
+    )));
     let tracks = start_playing(&mut opened);
     let Some(track) = tracks.first().cloned() else {
         unreachable!("the fixture album has a track");
     };
     require_fixture(opened.2.lyrics.keep(&track, &synced()).ok());
-    Some(opened)
+    opened
 }
 
 fn first_lyrics_time(runtime: &rune::Runtime<Shell>) -> Option<Duration> {
-    palette(runtime)?
-        .found()?
-        .lyrics
-        .first()?
-        .first
+    palette(runtime)?.found()?.lyrics.first()?.first
 }
 
 #[test]
 fn a_word_from_a_played_songs_third_line_plays_it_from_that_line() {
-    let Some(mut opened) = played_with_lyrics() else {
-        unreachable!("a song with lyrics is prepared");
-    };
+    let mut opened = played_with_lyrics();
 
     search_for(&mut opened, THIRD_LINE_WORD);
 
@@ -85,9 +79,7 @@ fn a_word_from_a_played_songs_third_line_plays_it_from_that_line() {
 
 #[test]
 fn a_word_in_no_kept_lyrics_shows_no_lyrics_section() {
-    let Some(mut opened) = played_with_lyrics() else {
-        unreachable!("a song with lyrics is prepared");
-    };
+    let mut opened = played_with_lyrics();
 
     search_for(&mut opened, MISSING_WORD);
 
