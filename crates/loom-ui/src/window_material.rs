@@ -1,13 +1,17 @@
 #[cfg_attr(target_os = "macos", path = "window_material/macos.rs")]
-#[cfg_attr(windows, path = "window_material/windows.rs")]
+#[cfg_attr(target_os = "windows", path = "window_material/windows.rs")]
 #[cfg_attr(
-    not(any(target_os = "macos", windows)),
+    not(any(target_os = "macos", target_os = "windows")),
     path = "window_material/linux.rs"
 )]
 mod platform;
 
-use gpui_kit::{Window, WindowBackgroundAppearance};
 use loom_domain::WindowMaterial;
+use rune::{El, Tx, WindowBackdrop, el};
+
+use crate::Rgba;
+
+pub(super) const WINDOW_TINT_KEY: &str = "window-tint";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct SystemMaterials {
@@ -24,20 +28,9 @@ pub(crate) fn usable_material(material: WindowMaterial) -> WindowMaterial {
     material_on(material, system())
 }
 
-pub(crate) fn window_background(material: WindowMaterial) -> WindowBackgroundAppearance {
-    background_for(usable_material(material))
-}
-
-pub(crate) fn apply_material(window: &mut Window, material: WindowMaterial, dark: bool) {
-    let usable = usable_material(material);
-    platform::apply(window, background_for(usable), dark);
-}
-
 #[cfg(not(test))]
 fn system() -> SystemMaterials {
-    use std::sync::OnceLock;
-
-    static SYSTEM: OnceLock<SystemMaterials> = OnceLock::new();
+    static SYSTEM: std::sync::OnceLock<SystemMaterials> = std::sync::OnceLock::new();
     *SYSTEM.get_or_init(platform::system)
 }
 
@@ -62,11 +55,59 @@ const fn material_on(material: WindowMaterial, system: SystemMaterials) -> Windo
     }
 }
 
-const fn background_for(usable: WindowMaterial) -> WindowBackgroundAppearance {
-    match usable {
-        WindowMaterial::Opaque => WindowBackgroundAppearance::Opaque,
-        WindowMaterial::Blurred => WindowBackgroundAppearance::Blurred,
-        WindowMaterial::Glass => WindowBackgroundAppearance::Transparent,
+pub(super) const fn backdrop(material: WindowMaterial) -> WindowBackdrop {
+    platform::backdrop(material)
+}
+
+pub(super) const fn transparent(material: WindowMaterial) -> bool {
+    platform::transparent(material)
+}
+
+pub(super) fn layer(material: WindowMaterial) -> Option<El> {
+    platform::layer(material)
+}
+
+pub(super) fn tint(material: WindowMaterial, color: Rgba) -> Option<El> {
+    material.is_translucent().then(|| {
+        el().key(WINDOW_TINT_KEY)
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .fill(color.into())
+    })
+}
+
+pub(super) fn apply(material: WindowMaterial, tx: &mut Tx) {
+    platform::apply(material, tx);
+}
+
+pub(super) fn apply_dark(shell: &crate::Shell, dark: bool) {
+    platform::apply_dark(shell, dark);
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub(super) struct DarkMemo {
+    last: std::sync::Mutex<Option<(isize, bool)>>,
+}
+
+#[cfg(any(target_os = "windows", test))]
+impl DarkMemo {
+    pub(super) const fn new() -> Self {
+        Self {
+            last: std::sync::Mutex::new(None),
+        }
+    }
+
+    pub(super) fn claim(&self, hwnd: isize, dark: bool) -> bool {
+        let mut last = self
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *last == Some((hwnd, dark)) {
+            return false;
+        }
+        *last = Some((hwnd, dark));
+        true
     }
 }
 
@@ -118,18 +159,54 @@ mod tests {
     }
 
     #[test]
-    fn each_material_maps_to_its_window_background() {
+    fn the_shell_palette_and_window_use_the_usable_material() {
+        let mut runtime = crate::shell::test_support::runtime();
+        runtime.update(|shell, _| {
+            shell.settings.window_material = WindowMaterial::Blurred;
+        });
+        runtime.frame(0.0);
+        let blurred = runtime.state.active_theme(true);
+        assert!(blurred.palette.page_background.a < 1.0);
+
+        runtime.update(|shell, tx| shell.set_material(WindowMaterial::Opaque, tx));
+        runtime.frame(0.0);
+        let opaque = runtime.state.active_theme(true);
+        assert!((opaque.palette.page_background.a - 1.0).abs() < f32::EPSILON);
         assert_eq!(
-            background_for(WindowMaterial::Opaque),
-            WindowBackgroundAppearance::Opaque
+            usable_material(WindowMaterial::Glass),
+            WindowMaterial::Blurred
         );
-        assert_eq!(
-            background_for(WindowMaterial::Blurred),
-            WindowBackgroundAppearance::Blurred
+    }
+
+    #[test]
+    fn the_glass_setting_mounts_the_usable_layer_and_tint() {
+        let mut runtime = crate::shell::test_support::runtime();
+        runtime.update(|shell, _| {
+            shell.settings.window_material = WindowMaterial::Glass;
+        });
+        runtime.frame(0.0);
+
+        assert_ne!(
+            usable_material(WindowMaterial::Glass),
+            WindowMaterial::Glass
         );
-        assert_eq!(
-            background_for(WindowMaterial::Glass),
-            WindowBackgroundAppearance::Transparent
+        assert!(
+            runtime
+                .elements()
+                .iter()
+                .any(|element| { element.key.as_deref() == Some(WINDOW_TINT_KEY) })
+        );
+
+        runtime.update(|shell, _| {
+            shell.settings.window_material = WindowMaterial::Opaque;
+        });
+        runtime.frame(0.0);
+        crate::shell::test_support::settle(&mut runtime);
+        assert!(
+            runtime
+                .elements()
+                .iter()
+                .all(|element| { element.key.as_deref() != Some(WINDOW_TINT_KEY) })
         );
     }
 
@@ -152,5 +229,18 @@ mod tests {
             offered.contains(&WindowMaterial::Glass),
             cfg!(target_os = "macos")
         );
+    }
+
+    #[test]
+    fn dark_is_applied_only_when_the_window_or_dark_mode_changes() {
+        let memo = super::DarkMemo::new();
+
+        assert!(memo.claim(10, false));
+        assert!(!memo.claim(10, false));
+        assert!(memo.claim(10, true));
+        assert!(!memo.claim(10, true));
+        assert!(memo.claim(11, true));
+        assert!(!memo.claim(11, true));
+        assert!(memo.claim(11, false));
     }
 }

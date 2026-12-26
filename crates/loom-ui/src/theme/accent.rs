@@ -1,6 +1,6 @@
-use gpui_kit::Rgba;
 use loom_domain::{AccentColor, Hue};
 
+use super::color::Rgba;
 use super::contrast::readable_on;
 use super::palette::{Palette, hex};
 
@@ -19,7 +19,8 @@ fn tint(color: Rgba, base: Rgba, amount: f32) -> Rgba {
     }
 }
 
-pub(crate) const fn hue_color(hue: Hue) -> Rgba {
+#[must_use]
+pub const fn hue_color(hue: Hue) -> Rgba {
     hex(match hue {
         Hue::Blue => 0x408c_ffff,
         Hue::Purple => 0x9b6b_f2ff,
@@ -32,7 +33,8 @@ pub(crate) const fn hue_color(hue: Hue) -> Rgba {
     })
 }
 
-pub(crate) const fn accent_color(accent: AccentColor) -> Option<Rgba> {
+#[must_use]
+pub const fn accent_color(accent: AccentColor) -> Option<Rgba> {
     match accent {
         AccentColor::Theme => None,
         AccentColor::Swatch(hue) => Some(hue_color(hue)),
@@ -40,7 +42,8 @@ pub(crate) const fn accent_color(accent: AccentColor) -> Option<Rgba> {
     }
 }
 
-pub(super) fn with_accent(palette: &Palette, accent: AccentColor) -> Palette {
+#[must_use]
+pub fn with_accent(palette: &Palette, accent: AccentColor) -> Palette {
     let Some(color) = accent_color(accent) else {
         return *palette;
     };

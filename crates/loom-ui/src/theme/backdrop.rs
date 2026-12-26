@@ -1,5 +1,4 @@
-use gpui_kit::Rgba;
-
+use super::color::Rgba;
 use super::contrast::{contrast, mix};
 use super::palette::Palette;
 
@@ -7,21 +6,25 @@ const READABLE: f32 = 4.5;
 const CHROME_OVER_BACKDROP: f32 = 0.3;
 const FAINT_VEIL: f32 = 0.08;
 const STRONG_VEIL: f32 = 0.16;
+const FADE_STEPS: u8 = 20;
+const FADE_STEP: f32 = 1.0 / FADE_STEPS as f32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Veil {
+pub enum Veil {
     Faint,
     Strong,
 }
 
-pub(crate) fn over_backdrop(color: Rgba, level: f32) -> Rgba {
+#[must_use]
+pub fn over_backdrop(color: Rgba, level: f32) -> Rgba {
     Rgba {
         a: color.a * (1.0 - level * (1.0 - CHROME_OVER_BACKDROP)),
         ..color
     }
 }
 
-pub(crate) fn veil(palette: &Palette, veil: Veil) -> Rgba {
+#[must_use]
+pub fn veil(palette: &Palette, veil: Veil) -> Rgba {
     Rgba {
         a: match veil {
             Veil::Faint => FAINT_VEIL,
@@ -30,10 +33,9 @@ pub(crate) fn veil(palette: &Palette, veil: Veil) -> Rgba {
         ..palette.text
     }
 }
-const FADE_STEPS: u8 = 20;
-const FADE_STEP: f32 = 1.0 / FADE_STEPS as f32;
 
-pub(crate) fn backdrop_tone(color: Rgba, palette: &Palette) -> Rgba {
+#[must_use]
+pub fn backdrop_tone(color: Rgba, palette: &Palette) -> Rgba {
     let surface = Rgba {
         a: color.a,
         ..palette.sheet_surface

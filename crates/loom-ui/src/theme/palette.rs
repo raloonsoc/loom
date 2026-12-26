@@ -1,43 +1,43 @@
-use gpui_kit::Rgba;
+use super::color::Rgba;
 
 const CHANNEL_MAX: f32 = 255.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Palette {
-    pub(crate) page_background: Rgba,
-    pub(crate) surface: Rgba,
-    pub(crate) border: Rgba,
-    pub(crate) icon_surface: Rgba,
-    pub(crate) text: Rgba,
-    pub(crate) muted_text: Rgba,
-    pub(crate) danger: Rgba,
-    pub(crate) danger_surface: Rgba,
-    pub(crate) danger_border: Rgba,
-    pub(crate) danger_text: Rgba,
-    pub(crate) sidebar_background: Rgba,
-    pub(crate) selected_background: Rgba,
-    pub(crate) hover_background: Rgba,
-    pub(crate) playing_accent: Rgba,
-    pub(crate) positive_surface: Rgba,
-    pub(crate) raised_surface: Rgba,
-    pub(crate) sheet_surface: Rgba,
-    pub(crate) sheet_panel: Rgba,
-    pub(crate) switch_on: Rgba,
-    pub(crate) switch_off: Rgba,
-    pub(crate) switch_knob: Rgba,
-    pub(crate) glass_top: Rgba,
-    pub(crate) glass_bottom: Rgba,
-    pub(crate) glass_edge: Rgba,
-    pub(crate) glass_highlight: Rgba,
-    pub(crate) shadow: Rgba,
-    pub(crate) shadow_near: Rgba,
-    pub(crate) line_track: Rgba,
-    pub(crate) muted_control: Rgba,
-    pub(crate) accent: Rgba,
-    pub(crate) on_accent: Rgba,
+pub struct Palette {
+    pub page_background: Rgba,
+    pub surface: Rgba,
+    pub border: Rgba,
+    pub icon_surface: Rgba,
+    pub text: Rgba,
+    pub muted_text: Rgba,
+    pub danger: Rgba,
+    pub danger_surface: Rgba,
+    pub danger_border: Rgba,
+    pub danger_text: Rgba,
+    pub sidebar_background: Rgba,
+    pub selected_background: Rgba,
+    pub hover_background: Rgba,
+    pub playing_accent: Rgba,
+    pub positive_surface: Rgba,
+    pub raised_surface: Rgba,
+    pub sheet_surface: Rgba,
+    pub sheet_panel: Rgba,
+    pub switch_on: Rgba,
+    pub switch_off: Rgba,
+    pub switch_knob: Rgba,
+    pub glass_top: Rgba,
+    pub glass_bottom: Rgba,
+    pub glass_edge: Rgba,
+    pub glass_highlight: Rgba,
+    pub shadow: Rgba,
+    pub shadow_near: Rgba,
+    pub line_track: Rgba,
+    pub muted_control: Rgba,
+    pub accent: Rgba,
+    pub on_accent: Rgba,
 }
 
-pub(crate) const LIGHT: Palette = Palette {
+pub const LIGHT: Palette = Palette {
     page_background: hex(0xf7f6_f3ff),
     surface: hex(0xffff_ffff),
     border: hex(0xebeb_ebff),
@@ -71,7 +71,7 @@ pub(crate) const LIGHT: Palette = Palette {
     on_accent: hex(0xffff_ffff),
 };
 
-pub(crate) const DARK: Palette = Palette {
+pub const DARK: Palette = Palette {
     page_background: hex(0x0d0d_0fff),
     surface: hex(0x1717_1aff),
     border: hex(0x2626_2bff),
@@ -106,7 +106,8 @@ pub(crate) const DARK: Palette = Palette {
 };
 
 impl Palette {
-    pub(crate) const fn translucent(self, shell: f32, pane: f32) -> Self {
+    #[must_use]
+    pub const fn translucent(self, shell: f32, pane: f32) -> Self {
         let mut palette = self;
         palette.page_background.a = shell;
         palette.sidebar_background.a = pane;
@@ -115,6 +116,7 @@ impl Palette {
     }
 }
 
+#[must_use]
 pub(super) const fn hex(rgba: u32) -> Rgba {
     let [r, g, b, a] = rgba.to_be_bytes();
     Rgba {
@@ -131,8 +133,6 @@ const fn channel(value: u8) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::rgba;
-
     use super::*;
     use crate::theme::contrast::{contrast, luminance};
 
@@ -156,9 +156,21 @@ mod tests {
     }
 
     #[test]
-    fn hex_matches_the_gpui_colour_parser() {
-        assert_eq!(hex(WHITE), rgba(WHITE));
-        assert_eq!(hex(TRANSLUCENT_GREY), rgba(TRANSLUCENT_GREY));
+    fn hex_encodes_each_byte_as_a_unit_channel() {
+        assert_eq!(
+            hex(WHITE),
+            Rgba {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            }
+        );
+        let grey = hex(TRANSLUCENT_GREY);
+        assert!((grey.r - f32::from(0x71_u8) / CHANNEL_MAX).abs() < f32::EPSILON);
+        assert!((grey.g - f32::from(0x71_u8) / CHANNEL_MAX).abs() < f32::EPSILON);
+        assert!((grey.b - f32::from(0x7a_u8) / CHANNEL_MAX).abs() < f32::EPSILON);
+        assert!((grey.a - f32::from(0x80_u8) / CHANNEL_MAX).abs() < f32::EPSILON);
     }
 
     #[test]
