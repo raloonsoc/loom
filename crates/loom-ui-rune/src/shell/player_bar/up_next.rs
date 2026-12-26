@@ -1,4 +1,6 @@
 use std::borrow::Cow;
+use std::collections::HashSet;
+use std::ops::Range;
 
 use loom_domain::Track;
 use rune::{Cursor, Cx, El, GrowthSpec, ScrollSpec, Spring, SurfaceFit, Tx, col, el, row, text};
@@ -8,10 +10,11 @@ use super::{Player, Shell, format_duration};
 use crate::keymap::{ADD_TO_QUEUE_KEYS, FOCUS_SEARCH_KEYS, shortcut_label};
 use crate::theme::gpui_text_style;
 use crate::visual::playing_mark;
-use crate::{Palette, Rgba};
+use crate::{CoverArea, Palette, Rgba};
 
 pub(super) const ROW_ID_PREFIX: &str = "up-next-row";
 const LIST_ID: &str = "up-next-list";
+pub(super) const COVER_AREA: CoverArea = CoverArea::new(LIST_ID);
 const NOW_PLAYING_HEADING: &str = "NOW PLAYING";
 const NEXT_FROM_HEADING: &str = "NEXT FROM";
 const NEXT_UP_HEADING: &str = "NEXT UP";
@@ -88,7 +91,31 @@ pub(super) fn render(
             move |shell, index| render_row(shell, index, &palette, scale),
         )
         .virtual_rows_version(revision)
-        .no_scroll_anchor();
+        .no_scroll_anchor()
+        .on_visible_rows(move |shell: &mut Shell, visible: Range<usize>| {
+            let covers = shell
+                .player()
+                .map(|player| {
+                    player
+                        .upcoming
+                        .get(visible)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|id| player.tracks.get(id))
+                        .filter_map(|track| track.cover_art.clone())
+                        .collect::<HashSet<_>>()
+                })
+                .unwrap_or_default();
+            if let Some(browser) = shell.browser_mut() {
+                browser.covers.show(COVER_AREA, covers);
+            }
+            false
+        })
+        .on_unmount(|shell: &mut Shell, _| {
+            if let Some(browser) = shell.browser_mut() {
+                browser.covers.hide(COVER_AREA);
+            }
+        });
     let viewport = col()
         .w_full()
         .grow(1.0)

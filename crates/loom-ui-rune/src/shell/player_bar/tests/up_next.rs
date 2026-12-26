@@ -5,6 +5,7 @@ use loom_domain::{PlaybackEvent, PlaybackState, Settings, TrackId};
 use rune::{Cx, El, Env, KeyPlatform, Runtime, row};
 
 use super::super::side_panel::{LYRICS_TAB_ID, UP_NEXT_TAB_ID};
+use super::super::up_next::COVER_AREA;
 use super::{default_tracks, deliver, last_command, other_tracks, play_first, text_present, tick};
 use crate::background::Executor;
 use crate::background::manual::ManualExecutor;
@@ -175,6 +176,67 @@ fn next_from_names_a_single_album_until_another_album_follows() {
 
     assert!(text_present(&runtime, NEXT_UP_HEADING));
     assert!(!text_present(&runtime, NEXT_FROM_HEADING));
+}
+
+#[test]
+fn up_next_tracks_its_visible_covers_in_its_own_area() {
+    let (mut runtime, executor, connector) = panel_runtime(FakeLibrary::with_track_covers());
+    let mut tracks = default_tracks();
+    let mut covers = Vec::new();
+    for track in &mut tracks {
+        let Some(cover) = FakeLibrary::track_cover(&track.id).ok() else {
+            unreachable!("the fixture track cover id is valid");
+        };
+        track.cover_art = Some(cover.clone());
+        covers.push(cover);
+    }
+    let Some(first) = tracks.first().map(|track| track.id.clone()) else {
+        unreachable!("the fixture album has a track");
+    };
+    let Some(upcoming) = tracks.get(1).map(|track| track.id.clone()) else {
+        unreachable!("the fixture album has a second track");
+    };
+    let Some(upcoming_cover) = covers.get(1).cloned() else {
+        unreachable!("the fixture album has a second cover");
+    };
+    runtime.update(move |shell, _| shell.play_tracks(tracks, 0));
+    connector.emit(PlaybackEvent::TrackStarted(first));
+    connector.emit(PlaybackEvent::StateChanged(PlaybackState::Playing));
+    tick(&mut runtime, &executor);
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::QueueChanged {
+            played: Vec::new(),
+            upcoming: vec![upcoming],
+        }],
+    );
+
+    assert!(
+        runtime
+            .state
+            .browser()
+            .is_some_and(|browser| browser.covers.shows(COVER_AREA)),
+        "the up next list owns its cover area"
+    );
+    assert!(
+        runtime
+            .state
+            .browser()
+            .is_some_and(|browser| { browser.covers.shows_cover(COVER_AREA, &upcoming_cover) }),
+        "the visible row cover is shown in the area"
+    );
+
+    click(&mut runtime, LYRICS_TAB_ID);
+    settle(&mut runtime);
+    assert!(
+        runtime
+            .state
+            .browser()
+            .is_some_and(|browser| !browser.covers.shows(COVER_AREA)),
+        "leaving up next releases the area"
+    );
 }
 
 #[test]
