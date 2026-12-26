@@ -31,6 +31,8 @@ const ALBUM_SCENE: &str = "album";
 const FIRST_ALBUM: &str = "album-0";
 const CAPTURE_ARTIST_ID: &str = "artist-0";
 const PLAYLIST_TO_OPEN: &str = "playlist-1";
+const SEARCH_SCENE: &str = "search";
+const SEARCH_QUERY: &str = "track";
 pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (PLAYER_BAR.name, player_bar),
@@ -40,6 +42,7 @@ pub(super) const SCENES: &[SceneRoute] = &[
     (ALBUM_SCENE, album),
     (ARTIST.name, artist),
     (PLAYLIST.name, playlist),
+    (SEARCH_SCENE, search),
     (FAVORITES.name, favorites),
     (FOLDERS.name, folders),
     (RADIO.name, radio),
@@ -195,6 +198,11 @@ fn playlist(shell: &mut Shell) {
     if let Ok(id) = loom_domain::PlaylistId::try_from(PLAYLIST_TO_OPEN) {
         shell.open_playlist(id);
     }
+}
+
+fn search(shell: &mut Shell) {
+    open_albums(shell);
+    shell.capture_palette_search(SEARCH_QUERY);
 }
 
 fn radio(shell: &mut Shell) {

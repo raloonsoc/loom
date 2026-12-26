@@ -160,7 +160,10 @@ mod tests {
         });
         runtime.frame(0.0);
 
-        assert!(usable_material(WindowMaterial::Glass) != WindowMaterial::Glass);
+        assert_ne!(
+            usable_material(WindowMaterial::Glass),
+            WindowMaterial::Glass
+        );
         assert!(
             runtime
                 .elements()

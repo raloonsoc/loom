@@ -112,7 +112,7 @@ fn choosing_a_window_material_applies_window_transparency_at_once() {
                 .runtime
                 .host
                 .window_backdrop_request
-                .is_some_and(|backdrop| backdrop.is_active())
+                .is_some_and(rune::WindowBackdrop::is_active)
     );
     assert!(active_theme(&opened, false).palette.page_background.a < 1.0);
     crate::shell::test_support::settle(&mut opened.runtime);
@@ -127,7 +127,7 @@ fn choosing_a_window_material_applies_window_transparency_at_once() {
             .runtime
             .host
             .window_backdrop_request
-            .is_some_and(|backdrop| backdrop.is_active())
+            .is_some_and(rune::WindowBackdrop::is_active)
     );
     assert_eq!(active_theme(&opened, false).palette.page_background.a, 1.0);
     crate::shell::test_support::settle(&mut opened.runtime);
