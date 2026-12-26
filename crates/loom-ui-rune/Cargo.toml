@@ -1,0 +1,17 @@
+[package]
+name = "loom-ui-rune"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+loom-audio.workspace = true
+loom-cache.workspace = true
+loom-domain.workspace = true
+loom-os.workspace = true
+loom-subsonic.workspace = true
+loom-update.workspace = true
+rune.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

@@ -1,6 +1,6 @@
 # 0001. Library stack
 
-- Status: Accepted
+- Status: Accepted, `gpui-kit` superseded by [ADR 0007](0007-rune-ui-toolkit.md)
 - Date: 2026-12-04
 
 ## Context

@@ -12,11 +12,11 @@ lint:
 gpui-boundary:
     #!/usr/bin/env bash
     set -euo pipefail
-    graph="$(cargo tree --workspace --exclude loom-ui --exclude loom-app --edges normal --target all --prefix none --format '{p}')"
-    offenders="$(sed -nE 's/^(gpui[^ ]* v[^ ]*).*/\1/p' <<<"${graph}" | sort -u)"
+    graph="$(cargo tree --workspace --exclude loom-ui --exclude loom-ui-rune --exclude loom-app --edges normal --target all --prefix none --format '{p}')"
+    offenders="$(sed -nE 's/^((gpui[^ ]*|rune|rune-[^ ]*) v[^ ]*).*/\1/p' <<<"${graph}" | sort -u)"
     if [[ -n "${offenders}" ]]; then
         printf '%s\n' "${offenders}"
-        echo "error: gpui may only reach loom-ui and loom-app" >&2
+        echo "error: gpui and rune may only reach loom-ui, loom-ui-rune, and loom-app" >&2
         exit 1
     fi
 

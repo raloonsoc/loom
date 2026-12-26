@@ -17,6 +17,7 @@ Virtual Cargo workspace: the root `Cargo.toml` has no `[package]`, only `[worksp
 | `loom-os` | Operating system integration: native media controls (MPRIS on Linux, SMTC on Windows, NowPlaying on macOS via `souvlaki`) and system media keys. |
 | `loom-update` | Self-update from GitHub releases: checks the latest release, downloads the platform asset, verifies its published SHA-256 digest, swaps the installed copy (or runs the Windows installer), and relaunches Loom. |
 | `loom-ui` | All GPUI views, elements, actions, light/dark themes, per-platform keymap (`keymap.rs`), virtualized lists for large libraries, and the persistent player bar. |
+| `loom-ui-rune` | Temporary home of the Rune port (ADR 0007); takes over the `loom-ui` name at the cutover. |
 | `loom-app` | Main binary (`loom`): bootstrap, manual dependency injection, `tracing` setup, background thread wiring, and GPUI window creation. Kept thin. |
 
 ### Dependency Rules (Mandatory)
@@ -25,7 +26,8 @@ Virtual Cargo workspace: the root `Cargo.toml` has no `[package]`, only `[worksp
 - `loom-app -> {loom-subsonic, loom-audio, loom-cache, loom-os, loom-update}` (instantiates concrete adapters and injects them into the UI/coordinator).
 - `loom-subsonic`, `loom-audio`, `loom-cache`, `loom-os`, and `loom-update` depend only on `loom-domain`. They never depend on each other.
 - `loom-domain` depends on **no workspace crate** and on none of `gpui`, `symphonia`, `cpal`, `reqwest`, or `tokio`.
-- **`gpui` is only allowed in `loom-ui` and `loom-app`.** No other crate may import it.
+- `loom-ui-rune` has the same allowed edges as `loom-ui`, never depends on `loom-ui`, and is reached only from `loom-app` (a dev-dependency until the cutover).
+- **`gpui` is only allowed in `loom-ui` and `loom-app`; `rune` is only allowed in `loom-ui-rune` and `loom-app`.** No other crate may import either.
 - No extra edges, no dependency cycles.
 
 ### Internal Structure of `loom-ui`
