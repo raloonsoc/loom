@@ -63,6 +63,7 @@ pub(super) fn submit_button(connecting: bool, theme: &ActiveTheme, styles: &Styl
         .cursor(Cursor::Default)
         .focusable(true)
         .keyboard_focus_only()
+        .preserve_focus_on_press(true)
         .tab_always(true)
         .press_on_return()
         .role("button")

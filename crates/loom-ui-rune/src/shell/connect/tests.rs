@@ -415,7 +415,7 @@ fn escape_and_a_click_on_the_button_keep_the_focus_in_the_field() {
     runtime.frame(0.0);
     assert_eq!(runtime.presented_focus_key(), Some(URL_INPUT_ID));
     click(&mut runtime, SUBMIT_BUTTON_ID);
-    assert_ne!(runtime.presented_focus_key(), Some(SUBMIT_BUTTON_ID));
+    assert_eq!(runtime.presented_focus_key(), Some(URL_INPUT_ID));
 }
 
 #[test]
