@@ -25,6 +25,7 @@ use super::album_page::AlbumPage;
 use super::annotation_sync::AnnotationSync;
 use super::artist_grid::ArtistGrid;
 use super::artist_page::ArtistPage;
+use super::command_palette::CommandPalette;
 use super::favorites::FavoritesView;
 use super::instant_mix::InstantMix;
 use super::library_scan::LibraryScan;
@@ -169,6 +170,7 @@ pub struct Browser {
     pub folders: MusicFolders,
     pub extras: LibraryExtras,
     pub(crate) favorites: FavoritesView,
+    pub(crate) palette: CommandPalette,
     pub(crate) mix: InstantMix,
     pub(super) genres: browse::Genres,
     pub(super) artists: ArtistGrid,
@@ -231,6 +233,7 @@ impl Browser {
             ),
             extras: LibraryExtras::new(),
             favorites: FavoritesView::new(),
+            palette: CommandPalette::default(),
             mix: InstantMix::default(),
             genres: browse::Genres::default(),
             artists: ArtistGrid::default(),

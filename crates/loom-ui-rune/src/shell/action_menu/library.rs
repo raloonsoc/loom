@@ -23,7 +23,7 @@ impl Shell {
 }
 
 impl Shell {
-    pub(super) fn play_menu_target(&mut self, target: MenuTarget, command: super::MenuCommand) {
+    pub(in crate::shell) fn play_menu_target(&mut self, target: MenuTarget, command: super::MenuCommand) {
         use super::MenuCommand;
 
         let apply: fn(&mut Self, Vec<loom_domain::Track>) = match command {

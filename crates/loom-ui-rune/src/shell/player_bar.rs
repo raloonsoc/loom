@@ -243,6 +243,18 @@ impl Shell {
         }
     }
 
+    pub(in crate::shell) fn play_tracks_at(
+        &mut self,
+        tracks: Vec<Track>,
+        start: usize,
+        position: Duration,
+    ) {
+        self.play_tracks(tracks, start);
+        if !position.is_zero() {
+            self.send_playback(Command::Seek(position));
+        }
+    }
+
     pub fn play_next(&mut self, tracks: Vec<Track>) {
         if let Some(player) = self.player_mut() {
             player.insert(tracks, QueuePlacement::Next);
