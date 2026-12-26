@@ -41,17 +41,14 @@ pub(super) fn render(cx: &Cx<Shell>) -> El {
 
 #[cfg(test)]
 mod tests {
-    use loom_domain::WindowMaterial;
     use rune::Env;
 
-    use super::TITLE_BAR_KEY;
-    use crate::app;
-    use crate::shell::INITIAL_SIZE;
+    use super::{TITLE_BAR_HEIGHT, TITLE_BAR_KEY};
+    use crate::shell::test_support::{runtime, runtime_in, startup};
 
     #[test]
     fn title_bar_is_presented_at_the_top_of_the_window() {
-        let mut runtime =
-            app(WindowMaterial::Opaque, None).headless_runtime(INITIAL_SIZE, Env::default());
+        let mut runtime = runtime();
         runtime.frame(0.0);
         assert_eq!(
             runtime.presented(TITLE_BAR_KEY).map(|(rect, _)| rect),
@@ -64,13 +61,16 @@ mod tests {
         use crate::theme::{DARK, LIGHT};
 
         for (dark, palette) in [(false, LIGHT), (true, DARK)] {
-            let mut runtime = app(WindowMaterial::Opaque, None)
-                .headless_runtime(INITIAL_SIZE, Env::new(dark, 1.0));
+            let mut runtime = runtime_in(startup(), Env::new(dark, 1.0));
             runtime.frame(0.0);
             let elements = runtime.elements();
             let filled: Vec<_> = elements
                 .iter()
-                .filter(|element| element.fill.a > 0.0)
+                .filter(|element| {
+                    element.fill.a > 0.0
+                        && element.rect[1] < TITLE_BAR_HEIGHT
+                        && element.rect[1] + element.rect[3] > 0.0
+                })
                 .map(|element| element.fill)
                 .collect();
             assert_eq!(

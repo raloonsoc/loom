@@ -91,52 +91,48 @@ fn light(button: WindowButton, active: bool) -> El {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc;
-    use std::time::{Duration, Instant};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use loom_domain::WindowMaterial;
-    use rune::{Env, Runtime, Shell as RuneShell};
+    use loom_cache::CacheError;
+    use loom_domain::{MusicFolderId, OutputDeviceId, ServerId, Settings, Theme};
+    use rune::{Runtime, Shell as RuneShell};
 
     use super::{LIGHT_SIZE, WindowButton};
-    use crate::app;
+    use crate::fixtures::FakeConnector;
+    use crate::shell::Shell;
+    use crate::shell::test_support::{manual_runtime, runtime as shell_runtime, startup};
     use crate::shell::window_close::{Closing, QUIT_SAVE_TIMEOUT};
-    use crate::shell::{INITIAL_SIZE, SaveJob, Shell};
+    use crate::{ServerConnector, SettingsStore};
 
     const FRAME_STEP: f64 = 1.0 / 60.0;
-    const POLL_INTERVAL: Duration = Duration::from_millis(5);
-    const PRE_RELEASE_SETTLE: Duration = Duration::from_millis(100);
-    const SIGNAL_DEADLINE: Duration = Duration::from_secs(1);
-    const EARLY_QUIT_DEADLINE: Duration = Duration::from_millis(500);
 
-    fn runtime(save: Option<SaveJob>) -> Runtime<Shell> {
-        app(WindowMaterial::Opaque, save).headless_runtime(INITIAL_SIZE, Env::default())
+    #[derive(Default)]
+    struct CountingStore {
+        saves: Arc<AtomicUsize>,
     }
 
-    fn wait_for_shell_request(
-        runtime: &mut Runtime<Shell>,
-        deadline: Duration,
-    ) -> Option<RuneShell> {
-        let until = Instant::now() + deadline;
-        while Instant::now() < until {
-            runtime.frame(FRAME_STEP);
-            if let Some(request) = runtime.take_shell_request() {
-                return Some(request);
-            }
-            std::thread::sleep(POLL_INTERVAL);
+    impl SettingsStore for CountingStore {
+        fn save(&self, _: &Settings) -> Result<(), CacheError> {
+            self.saves.fetch_add(1, Ordering::SeqCst);
+            Ok(())
         }
-        None
+
+        fn save_output_device(&self, _: Option<&OutputDeviceId>) -> Result<(), CacheError> {
+            Ok(())
+        }
+
+        fn save_music_folder(
+            &self,
+            _: &ServerId,
+            _: Option<&MusicFolderId>,
+        ) -> Result<(), CacheError> {
+            Ok(())
+        }
     }
 
-    fn settle_without_shell_request(runtime: &mut Runtime<Shell>, span: Duration) -> bool {
-        let until = Instant::now() + span;
-        while Instant::now() < until {
-            runtime.frame(FRAME_STEP);
-            if runtime.take_shell_request().is_some() {
-                return false;
-            }
-            std::thread::sleep(POLL_INTERVAL);
-        }
-        true
+    fn runtime() -> Runtime<Shell> {
+        shell_runtime()
     }
 
     #[test]
@@ -145,7 +141,7 @@ mod tests {
             WindowButton::ALL.map(WindowButton::id),
             ["window-minimize", "window-maximize", "window-close"],
         );
-        let mut runtime = runtime(None);
+        let mut runtime = runtime();
         runtime.frame(0.0);
         let mut previous = f32::NEG_INFINITY;
         for button in WindowButton::ALL {
@@ -165,7 +161,7 @@ mod tests {
 
     #[test]
     fn close_light_closes_an_idle_window() {
-        let mut runtime = runtime(None);
+        let mut runtime = runtime();
         runtime.frame(0.0);
         assert!(runtime.try_click(WindowButton::Close.id()).is_ok());
         assert_eq!(runtime.take_shell_request(), Some(RuneShell::Close));
@@ -174,52 +170,36 @@ mod tests {
 
     #[test]
     fn close_light_waits_for_a_slow_save_before_quitting() {
-        let (started, save_started) = mpsc::channel::<()>();
-        let (release, wait) = mpsc::channel::<()>();
-        let (finished, save_finished) = mpsc::channel::<()>();
-        let save: SaveJob = Box::new(move || {
-            started.send(()).unwrap_or(());
-            wait.recv().unwrap_or(());
-            finished.send(()).unwrap_or(());
-        });
-        let mut runtime = runtime(Some(save));
+        let store = Arc::new(CountingStore::default());
+        let settings_store: Arc<dyn SettingsStore> = store.clone();
+        let connector: Arc<dyn ServerConnector> = Arc::new(FakeConnector::default());
+        let (mut runtime, executor) = manual_runtime(startup(), connector, settings_store);
         runtime.frame(0.0);
-        let started_at = Instant::now();
+        runtime.update(|shell, _| shell.change_settings(|settings| settings.theme = Theme::Dark));
         assert!(runtime.try_click(WindowButton::Close.id()).is_ok());
-        assert!(
-            save_started.recv_timeout(SIGNAL_DEADLINE).is_ok(),
-            "the save job started"
-        );
         assert_eq!(runtime.state.closing, Closing::Saving);
         assert!(
             runtime.take_shell_request().is_none(),
             "the close is deferred"
         );
-        assert!(
-            settle_without_shell_request(&mut runtime, PRE_RELEASE_SETTLE),
-            "nothing quits before the save is released"
-        );
+        assert_eq!(store.saves.load(Ordering::SeqCst), 0);
+        runtime.frame(FRAME_STEP);
         assert_eq!(runtime.state.closing, Closing::Saving);
+        assert!(runtime.take_shell_request().is_none());
 
-        assert!(release.send(()).is_ok());
-        assert!(
-            save_finished.recv_timeout(SIGNAL_DEADLINE).is_ok(),
-            "the save job finished"
-        );
-        assert_eq!(
-            wait_for_shell_request(&mut runtime, EARLY_QUIT_DEADLINE),
-            Some(RuneShell::Quit)
-        );
-        assert!(
-            started_at.elapsed() < QUIT_SAVE_TIMEOUT,
-            "the save quits before the timeout"
-        );
+        executor.run_pending();
+        assert_eq!(store.saves.load(Ordering::SeqCst), 1);
+        runtime.frame(FRAME_STEP);
+        assert_eq!(runtime.take_shell_request(), Some(RuneShell::Quit));
         assert_eq!(runtime.state.closing, Closing::Closed);
+        executor.advance(QUIT_SAVE_TIMEOUT);
+        runtime.frame(FRAME_STEP);
+        assert_eq!(runtime.take_shell_request(), None);
     }
 
     #[test]
     fn minimize_light_requests_a_minimize() {
-        let mut runtime = runtime(None);
+        let mut runtime = runtime();
         runtime.frame(0.0);
         assert!(!runtime.core().host.minimize.field());
         assert!(runtime.try_click(WindowButton::Minimize.id()).is_ok());
@@ -232,7 +212,7 @@ mod tests {
 
     #[test]
     fn maximize_light_requests_a_maximize() {
-        let mut runtime = runtime(None);
+        let mut runtime = runtime();
         runtime.frame(0.0);
         assert!(!runtime.take_toggle_maximized());
         assert!(runtime.try_click(WindowButton::Maximize.id()).is_ok());

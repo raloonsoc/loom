@@ -9,6 +9,8 @@ mod page_section;
 mod page_transition;
 mod playing_mark;
 mod rating_stars;
+mod segmented;
+mod shadow;
 
 pub use entrance::menu_entrance;
 pub use glass::glass_surface;
@@ -20,3 +22,5 @@ pub use page_section::{page_section, status_text};
 pub use page_transition::page_transition;
 pub use playing_mark::playing_mark;
 pub use rating_stars::rating_stars;
+pub use segmented::{Choice, segmented};
+pub use shadow::{shadow_layer, shadow_md, shadow_sm};

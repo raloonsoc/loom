@@ -45,12 +45,15 @@ pub use shared::server_connector::{ConnectError, ServerConnector, Session, Subso
 pub use shared::settings_store::SettingsStore;
 pub use shared::system_media::{MediaSessionPort, SystemMedia};
 pub use shared::updater::Updater;
-pub use shell::{NativeWindowError, SaveJob, Shell, app};
+pub use shell::{
+    ConnectFailure, ConnectForm, ConnectStatus, LibraryContent, NativeWindowError, Notice, Screen,
+    Shell, Startup, app,
+};
 pub use text_field::text_field;
 pub use theme::{
-    ActiveTheme, Appearance, ButtonColors, DARK, FONT_FAMILIES, FONTS, LIGHT, MONO_FONT_FAMILY,
-    Palette, Rgba, UI_FONT_FAMILY, Veil, accent_color, backdrop_tone, contrast, darken, hue_color,
-    lighten, luminance, mix, over_backdrop, readable_on, veil, with_accent,
+    ActiveTheme, Appearance, ButtonColors, DARK, FONT_FAMILIES, FONTS, InputColors, LIGHT,
+    MONO_FONT_FAMILY, Palette, Rgba, UI_FONT_FAMILY, Veil, accent_color, backdrop_tone, contrast,
+    darken, hue_color, lighten, luminance, mix, over_backdrop, readable_on, veil, with_accent,
 };
 
 pub use visual::*;

@@ -36,18 +36,17 @@ pub(super) fn apply(material: WindowMaterial, tx: &mut Tx) {
 #[cfg(test)]
 mod tests {
     use loom_domain::WindowMaterial;
-    use rune::{Env, MacVisualEffectMaterial, SystemMaterial};
+    use rune::{MacVisualEffectMaterial, SystemMaterial};
 
-    use crate::app;
     use crate::shell::INITIAL_SIZE;
+    use crate::shell::test_support::runtime_with_material;
 
     const FRAME_STEP: f64 = 1.0 / 60.0;
     const WINDOW_RECT: [f32; 4] = [0.0, 0.0, INITIAL_SIZE.0, INITIAL_SIZE.1];
 
     #[test]
     fn shell_material_switch_replaces_the_system_material_layer() {
-        let mut runtime =
-            app(WindowMaterial::Opaque, None).headless_runtime(INITIAL_SIZE, Env::default());
+        let mut runtime = runtime_with_material(WindowMaterial::Opaque);
         runtime.frame(0.0);
         assert_eq!(runtime.system_materials(), []);
 

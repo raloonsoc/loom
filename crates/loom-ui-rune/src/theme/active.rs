@@ -3,9 +3,26 @@ use loom_domain::{AccentColor, Theme, WindowMaterial};
 use super::accent::with_accent;
 use super::color::{Rgba, TRANSPARENT};
 use super::contrast::{darken, lighten};
-use super::palette::{DARK, LIGHT, Palette};
+use super::palette::{DARK, LIGHT, Palette, hex};
 
 const PRESS_SHADE: f32 = 0.1;
+
+const LIGHT_INPUT_BACKGROUND: Rgba = hex(0xffff_ffff);
+const LIGHT_INPUT_BORDER: Rgba = hex(0xe5e5_e5ff);
+const LIGHT_INPUT_FOREGROUND: Rgba = hex(0x0a0a_0aff);
+const LIGHT_INPUT_PLACEHOLDER: Rgba = hex(0x7373_73ff);
+const LIGHT_INPUT_RING: Rgba = hex(0xa3a3_a3ff);
+
+const DARK_INPUT_BACKGROUND: Rgba = Rgba {
+    r: 47.0 / 255.0,
+    g: 47.0 / 255.0,
+    b: 47.0 / 255.0,
+    a: 0.3,
+};
+const DARK_INPUT_BORDER: Rgba = hex(0x2f2f_2fff);
+const DARK_INPUT_FOREGROUND: Rgba = hex(0xfafa_faff);
+const DARK_INPUT_PLACEHOLDER: Rgba = hex(0xa3a3_a3ff);
+const DARK_INPUT_RING: Rgba = hex(0x7373_73ff);
 
 const PANE: f32 = 0.28;
 const BLURRED_SHELL: f32 = 0.85;
@@ -47,6 +64,15 @@ pub struct ButtonColors {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InputColors {
+    pub background: Rgba,
+    pub border: Rgba,
+    pub foreground: Rgba,
+    pub placeholder: Rgba,
+    pub ring: Rgba,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ActiveTheme {
     pub appearance: Appearance,
     pub material: WindowMaterial,
@@ -82,6 +108,26 @@ impl ActiveTheme {
             hover: lighten(accent, PRESS_SHADE),
             active: darken(accent, PRESS_SHADE),
             label: self.palette.on_accent,
+        }
+    }
+
+    #[must_use]
+    pub const fn input_colors(&self) -> InputColors {
+        match self.appearance {
+            Appearance::Light => InputColors {
+                background: LIGHT_INPUT_BACKGROUND,
+                border: LIGHT_INPUT_BORDER,
+                foreground: LIGHT_INPUT_FOREGROUND,
+                placeholder: LIGHT_INPUT_PLACEHOLDER,
+                ring: LIGHT_INPUT_RING,
+            },
+            Appearance::Dark => InputColors {
+                background: DARK_INPUT_BACKGROUND,
+                border: DARK_INPUT_BORDER,
+                foreground: DARK_INPUT_FOREGROUND,
+                placeholder: DARK_INPUT_PLACEHOLDER,
+                ring: DARK_INPUT_RING,
+            },
         }
     }
 }

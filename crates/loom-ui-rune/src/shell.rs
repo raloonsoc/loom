@@ -1,27 +1,38 @@
 use std::sync::Arc;
 
-use loom_domain::WindowMaterial;
+use loom_domain::{OutputDeviceId, Server, Settings, WindowMaterial};
 use rune::raw_window_handle::WindowHandle as RawWindowHandle;
 use rune::{App, AppSpec, CloseResponse, Cx, El, Tx, WindowHandle, col};
 use thiserror::Error;
 
 use crate::app_menu::settings_item;
-use crate::background::{Background, Executor, Task, ThreadExecutor};
-use crate::keymap::{APP_SHELL_CONTEXT, Quit, keymap};
-use crate::theme::{DARK, FONT_FAMILIES, FONTS, LIGHT};
+use crate::background::{Background, Change, Executor, Task, ThreadExecutor};
+use crate::keymap::{APP_SHELL_CONTEXT, OpenSettings, Quit, keymap};
+use crate::theme::{FONT_FAMILIES, FONTS};
 use crate::window_material;
 use window_close::Closing;
 
 #[cfg(test)]
 mod captures;
+mod connect;
+mod notice;
+mod output_device;
+mod saves;
+mod screen;
+mod settings;
+#[cfg(test)]
+pub(crate) mod test_support;
 mod title_bar;
 mod window_close;
+
+pub use connect::{ConnectFailure, ConnectForm, ConnectStatus};
+pub use notice::Notice;
+pub use screen::{LibraryContent, Screen};
 
 const APP_NAME: &str = "Loom";
 pub(crate) const INITIAL_SIZE: (f32, f32) = (1280.0, 800.0);
 const SHELL_KEY: &str = "app-shell";
-
-pub type SaveJob = Box<dyn FnOnce() + Send>;
+const RESUME_TASK: &str = "loom-resume-server";
 
 #[derive(Debug, PartialEq, Eq, Error)]
 pub enum NativeWindowError {
@@ -31,26 +42,44 @@ pub enum NativeWindowError {
     HandleUnavailable(String),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Startup {
+    pub saved_server: Option<Server>,
+    pub settings: Settings,
+    pub output_device: Option<OutputDeviceId>,
+}
+
 pub struct Shell {
     background: Background<Shell>,
-    window: Option<WindowHandle>,
-    pub material: WindowMaterial,
+    connector: Arc<dyn crate::ServerConnector>,
+    settings_store: Arc<dyn crate::SettingsStore>,
+    pub settings: Settings,
+    pub screen: Screen,
+    pub notice: Option<Notice>,
+    pub output_device: Option<OutputDeviceId>,
+    saves: saves::Saves,
     closing: Closing,
-    save: Option<SaveJob>,
     close_timeout: Option<Task>,
+    window: Option<WindowHandle>,
 }
 
 #[must_use]
-pub fn app(material: WindowMaterial, save: Option<SaveJob>) -> App<Shell> {
-    app_with_executor(material, save, Arc::new(ThreadExecutor))
+pub fn app(
+    startup: Startup,
+    connector: Arc<dyn crate::ServerConnector>,
+    settings_store: Arc<dyn crate::SettingsStore>,
+) -> App<Shell> {
+    app_with_executor(startup, connector, settings_store, Arc::new(ThreadExecutor))
 }
 
 #[must_use]
 pub(crate) fn app_with_executor(
-    material: WindowMaterial,
-    save: Option<SaveJob>,
+    startup: Startup,
+    connector: Arc<dyn crate::ServerConnector>,
+    settings_store: Arc<dyn crate::SettingsStore>,
     executor: Arc<dyn Executor>,
 ) -> App<Shell> {
+    let material = startup.settings.window_material;
     let app = App::new(AppSpec {
         #[cfg(test)]
         scenes: captures::SCENES,
@@ -58,16 +87,43 @@ pub(crate) fn app_with_executor(
         families: FONT_FAMILIES,
         ..AppSpec::without_init(APP_NAME, INITIAL_SIZE, view)
     });
-    let handle = app.handle();
+    let background_handle = app.handle();
+    let saves_handle = app.handle();
     let window_handle = app.handle();
     let released_handle = app.handle();
-    app.init(move || Shell {
-        background: Background::new(handle, executor),
-        window: None,
-        material,
-        closing: Closing::Open,
-        save,
-        close_timeout: None,
+    let saves_executor = Arc::clone(&executor);
+    app.init(move || {
+        let background = Background::new(background_handle, executor);
+        let saves = saves::Saves::new(saves_handle, saves_executor);
+        let Startup {
+            saved_server,
+            settings,
+            output_device,
+        } = startup;
+        let screen = match &saved_server {
+            Some(server) => Screen::Library {
+                server: server.clone(),
+                content: LibraryContent::Connecting,
+            },
+            None => Screen::Connect(Box::default()),
+        };
+        let mut shell = Shell {
+            background,
+            connector,
+            settings_store,
+            settings,
+            screen,
+            notice: None,
+            output_device,
+            saves,
+            closing: Closing::Open,
+            close_timeout: None,
+            window: None,
+        };
+        if let Some(server) = saved_server {
+            shell.resume_saved_server(server);
+        }
+        shell
     })
     .srgb_blend(true)
     .centered()
@@ -87,8 +143,44 @@ pub(crate) fn app_with_executor(
 
 impl Shell {
     pub fn set_material(&mut self, material: WindowMaterial, tx: &mut Tx) {
-        self.material = material;
+        if self.settings.window_material == material {
+            return;
+        }
+        self.change_settings(|settings| settings.window_material = material);
         window_material::apply(material, tx);
+    }
+
+    pub(super) fn resume_saved_server(&mut self, server: Server) {
+        let connector = Arc::clone(&self.connector);
+        match self.background.run(
+            RESUME_TASK,
+            move || connector.resume(server),
+            |shell, result, _| shell.finish_resume(result),
+        ) {
+            Ok(task) => task.detach(),
+            Err(error) => {
+                tracing::warn!(%error, "could not start connecting to the saved server");
+                if let Screen::Library { content, .. } = &mut self.screen
+                    && matches!(content, LibraryContent::Connecting)
+                {
+                    *content = LibraryContent::Failed(crate::ConnectError::Unreachable);
+                }
+            }
+        }
+    }
+
+    fn finish_resume(&mut self, result: Result<crate::Session, crate::ConnectError>) -> Change {
+        let Screen::Library { content, .. } = &mut self.screen else {
+            return Change::Silent;
+        };
+        if !matches!(content, LibraryContent::Connecting) {
+            return Change::Silent;
+        }
+        *content = match result {
+            Ok(session) => LibraryContent::Ready(Box::new(session)),
+            Err(error) => LibraryContent::Failed(error),
+        };
+        Change::Visible
     }
 
     /// # Errors
@@ -108,20 +200,34 @@ impl Shell {
 }
 
 fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
+    let theme = shell.active_theme(cx.system_dark());
+    let reduced = shell.reduces_motion(cx.system_reduced_motion());
+    let scale = cx.env().scale;
+    cx.foreground(theme.palette.text.into());
+    cx.reduced_motion(reduced);
+
     let mut root = col()
         .key(SHELL_KEY)
         .key_context(APP_SHELL_CONTEXT)
         .w_full()
         .h_full()
-        .on_action::<Shell, Quit>(on_quit);
-    if let Some(layer) = window_material::layer(shell.material) {
+        .fill(theme.kit_background().into())
+        .on_action::<Shell, Quit>(on_quit)
+        .on_action::<Shell, OpenSettings>(on_open_settings);
+    if let Some(layer) = window_material::layer(shell.settings.window_material) {
         root = root.child(layer);
     }
-    if shell.material == WindowMaterial::Opaque {
-        let palette = if cx.system_dark() { DARK } else { LIGHT };
-        root = root.fill(palette.page_background.into());
+    let content = match &shell.screen {
+        Screen::Connect(_) => connect::render(shell, &theme, scale),
+        Screen::Library { .. } => screen::render_library(shell, &theme, scale),
+    };
+    root = root
+        .child(title_bar::render(cx))
+        .child(col().grow(1.0).min_h(0.0).w_full().child(content));
+    if let Some(notice) = &shell.notice {
+        root = root.child(notice::render(notice, &theme, scale));
     }
-    root.child(title_bar::render(cx))
+    root
 }
 
 fn on_quit(shell: &mut Shell, tx: &mut Tx) -> bool {
@@ -131,17 +237,18 @@ fn on_quit(shell: &mut Shell, tx: &mut Tx) -> bool {
     true
 }
 
+fn on_open_settings(_: &mut Shell, _: &mut Tx) -> bool {
+    true
+}
+
 #[cfg(test)]
 mod tests {
-    use loom_domain::WindowMaterial;
-    use rune::Env;
-
-    use super::{INITIAL_SIZE, NativeWindowError, SHELL_KEY, app};
+    use super::test_support::runtime;
+    use super::{INITIAL_SIZE, NativeWindowError, SHELL_KEY};
 
     #[test]
     fn the_shell_fills_the_window() {
-        let mut runtime =
-            app(WindowMaterial::Opaque, None).headless_runtime(INITIAL_SIZE, Env::default());
+        let mut runtime = runtime();
         runtime.frame(0.0);
         assert_eq!(
             runtime.presented(SHELL_KEY).map(|(rect, _)| rect),
@@ -151,8 +258,7 @@ mod tests {
 
     #[test]
     fn native_window_access_is_unavailable_before_the_window_opens() {
-        let mut runtime =
-            app(WindowMaterial::Opaque, None).headless_runtime(INITIAL_SIZE, Env::default());
+        let mut runtime = runtime();
         runtime.frame(0.0);
         assert!(matches!(
             runtime.state.with_native_window(|_| ()),

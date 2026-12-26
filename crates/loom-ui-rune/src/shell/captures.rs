@@ -10,14 +10,15 @@ use rune::image::{encode_png_rgba8, png_rgba8};
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
 use rune::{App, Env};
 
-use super::{Shell, app_with_executor};
+use super::{Shell, Startup, app_with_executor};
 use crate::ServerConnector;
+use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
     CONNECT, Capture, GPUI, PAIRS, PNG, RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels,
     connector,
 };
-use crate::fixtures::{FIRST_ALBUM_TITLE, saved_server};
+use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type SceneRoute = (&'static str, fn(&mut Shell));
@@ -37,9 +38,17 @@ fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
 
 fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
     let executor = Arc::new(ManualExecutor::new());
+    let startup = Startup {
+        saved_server: None,
+        settings: capture.settings(),
+        output_device: None,
+    };
+    let server_connector: Arc<dyn ServerConnector> = Arc::new(connector());
+    let settings_store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
     let app = app_with_executor(
-        capture.settings().window_material,
-        None,
+        startup,
+        server_connector,
+        settings_store,
         Arc::clone(&executor) as Arc<dyn crate::Executor>,
     );
     (app, executor)

@@ -1,5 +1,7 @@
 use loom_domain::Rating;
-use loom_ui_rune::{DARK, LineSlider, LineSliderEvent, SliderRange, rating_stars};
+use loom_ui_rune::{
+    Choice, DARK, LIGHT, LineSlider, LineSliderEvent, SliderRange, rating_stars, segmented,
+};
 use rune::{App, AppSpec, Cx, El, Env, Key, KeyEvent, Mods, col};
 
 const SIZE: (f32, f32) = (100.0, 100.0);
@@ -165,4 +167,73 @@ fn accessible_slider_adjustments_and_cancellation_keep_the_last_valid_value()
         Some(&LineSliderEvent::Release(60.0))
     );
     Ok(())
+}
+
+#[test]
+fn segmented_control_selects_choices_through_keyed_segments() {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    enum Mode {
+        Alpha,
+        Beta,
+    }
+
+    #[derive(Default)]
+    struct Picker {
+        mode: Option<Mode>,
+        clicks: Vec<Mode>,
+    }
+
+    fn view(state: &Picker, _: &mut Cx<Picker>) -> El {
+        let selected = state.mode.unwrap_or(Mode::Alpha);
+        col().child(segmented::<Picker, Mode>(
+            [
+                Choice {
+                    value: Mode::Alpha,
+                    id: "seg-alpha",
+                    label: "Alpha",
+                },
+                Choice {
+                    value: Mode::Beta,
+                    id: "seg-beta",
+                    label: "Beta",
+                },
+            ],
+            selected,
+            &LIGHT,
+            1.0,
+            |state: &mut Picker, mode, _| {
+                state.mode = Some(mode);
+                state.clicks.push(mode);
+            },
+        ))
+    }
+
+    let mut runtime = App::new(AppSpec::without_init("segmented", (200.0, 60.0), view))
+        .with_state(Picker::default())
+        .headless_runtime((200.0, 60.0), Env::default());
+    runtime.frame(0.0);
+    assert_eq!(
+        runtime.presented("seg-alpha").map(|(rect, _)| rect[3]),
+        Some(26.0)
+    );
+    runtime
+        .try_click("seg-beta")
+        .map_err(|_| "beta segment is missing")
+        .unwrap_or(());
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.mode, Some(Mode::Beta));
+    assert_eq!(runtime.state.clicks, [Mode::Beta]);
+    let beta_fill = runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some("seg-beta"))
+        .map(|element| element.fill);
+    assert_eq!(beta_fill, Some(LIGHT.raised_surface.into()));
+    runtime
+        .try_click("seg-alpha")
+        .map_err(|_| "alpha segment is missing")
+        .unwrap_or(());
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.mode, Some(Mode::Alpha));
+    assert_eq!(runtime.state.clicks, [Mode::Beta, Mode::Alpha]);
 }
