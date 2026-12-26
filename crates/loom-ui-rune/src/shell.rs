@@ -1,8 +1,10 @@
 use loom_domain::WindowMaterial;
 use rune::raw_window_handle::WindowHandle as RawWindowHandle;
-use rune::{App, AppHandle, AppSpec, Cx, El, Tx, WindowHandle, col};
+use rune::{App, AppHandle, AppSpec, CloseResponse, Cx, El, Tx, WindowHandle, col};
 use thiserror::Error;
 
+use crate::app_menu::add_app_menu;
+use crate::keymap::{APP_SHELL_CONTEXT, Quit, keymap};
 use crate::window_material;
 use window_close::Closing;
 
@@ -37,24 +39,26 @@ pub fn app(material: WindowMaterial, save: Option<SaveJob>) -> App<Shell> {
     let handle = app.handle();
     let window_handle = app.handle();
     let released_handle = app.handle();
-    app.init(move || Shell {
-        handle,
-        window: None,
-        material,
-        closing: Closing::Open,
-        save,
-    })
-    .centered()
-    .transparent(window_material::transparent(material))
-    .window_backdrop(window_material::backdrop(material))
-    .titlebar(title_bar::titlebar())
-    .on_window(move |window| {
-        let window = window.clone();
-        window_handle.update(move |shell, _| shell.window = Some(window));
-    })
-    .on_window_released(move |_| released_handle.update(|shell, _| shell.window = None))
-    .on_close_request(window_close::on_close_request)
-    .on_quit_request(window_close::on_quit_request)
+    let app = app
+        .init(move || Shell {
+            handle,
+            window: None,
+            material,
+            closing: Closing::Open,
+            save,
+        })
+        .centered()
+        .transparent(window_material::transparent(material))
+        .window_backdrop(window_material::backdrop(material))
+        .titlebar(title_bar::titlebar())
+        .on_window(move |window| {
+            let window = window.clone();
+            window_handle.update(move |shell, _| shell.window = Some(window));
+        })
+        .on_window_released(move |_| released_handle.update(|shell, _| shell.window = None))
+        .on_close_request(window_close::on_close_request)
+        .on_quit_request(window_close::on_quit_request);
+    add_app_menu(app).keymap(keymap())
 }
 
 impl Shell {
@@ -80,11 +84,23 @@ impl Shell {
 }
 
 fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
-    let mut root = col().key(SHELL_KEY).w_full().h_full();
+    let mut root = col()
+        .key(SHELL_KEY)
+        .key_context(APP_SHELL_CONTEXT)
+        .w_full()
+        .h_full()
+        .on_action::<Shell, Quit>(on_quit);
     if let Some(layer) = window_material::layer(shell.material) {
         root = root.child(layer);
     }
     root.child(title_bar::render(cx))
+}
+
+fn on_quit(shell: &mut Shell, tx: &mut Tx) -> bool {
+    if shell.close_requested() == CloseResponse::Close {
+        tx.quit();
+    }
+    true
 }
 
 #[cfg(test)]
