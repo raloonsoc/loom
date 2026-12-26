@@ -153,7 +153,7 @@ impl TrackTable {
         let revision = self.revision;
         let area = CoverArea::owned(id, self.instance);
         let list = col()
-            .key(id)
+            .key(format!("{id}-table-{}", self.instance))
             .w_full()
             .min_h(0.0)
             .growth(GrowthSpec::default())
@@ -190,6 +190,12 @@ impl TrackTable {
         } else {
             list
         };
+        let table = col()
+            .key(id)
+            .w_full()
+            .min_h(0.0)
+            .growth(GrowthSpec::default())
+            .child(list);
         match self.height {
             TableHeight::Fill => {
                 let viewport = col()
@@ -198,7 +204,7 @@ impl TrackTable {
                     .min_h(0.0)
                     .scroll(ScrollSpec::default())
                     .no_scroll_anchor()
-                    .child(list);
+                    .child(table);
                 if editable {
                     viewport.scroll_drag_auto_scroll(rune::DragAutoScroll::default())
                 } else {
@@ -207,7 +213,7 @@ impl TrackTable {
             }
             TableHeight::Content => {
                 let rows = f32::from(u16::try_from(len).unwrap_or(u16::MAX));
-                list.h(ROW_HEIGHT * rows).shrink_by(0.0)
+                table.h(ROW_HEIGHT * rows).shrink_by(0.0)
             }
         }
     }
