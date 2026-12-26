@@ -157,7 +157,7 @@ impl Home {
             .shelves
             .get(&HomeShelf::Random)
             .map_or_default(Vec::as_slice);
-        self.featured = featured_album(&forgotten, fallback, &day).cloned();
+        self.featured = featured_album(&forgotten, fallback, &day);
         let featured_id = self.featured.as_ref().map(|album| album.id.clone());
         self.rediscover = forgotten
             .into_iter()

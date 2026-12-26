@@ -365,14 +365,3 @@ pub(super) fn secondary_click(runtime: &mut Runtime<Shell>, key: &str) {
     runtime.secondary_up(x + w * 0.5, y + h * 0.5);
     settle(runtime);
 }
-
-#[test]
-fn right_clicking_recent_or_mix_does_not_open_the_album_menu() {
-    let (mut runtime, _, _) =
-        require_fixture(open_library(FakeLibrary::default(), Settings::default()));
-    for key in [format!("{ROW_PREFIX}-0"), "home-mix-0".to_owned()] {
-        secondary_click(&mut runtime, key.as_str());
-        assert!(home_browser(&runtime).album.is_none());
-        assert!(runtime.state.action_menu.is_none());
-    }
-}

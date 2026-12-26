@@ -143,6 +143,175 @@ fn an_arrow_pages_by_the_visible_covers() {
     );
 }
 
+const ENABLED_ARROW_OPACITY: f64 = 1.0;
+const DISABLED_ARROW_OPACITY: f64 = 0.35;
+const LIVE_SCROLL_STEP: f32 = 40.0;
+const SCROLLED_START_X: f32 = 200.0;
+const WIDE_WINDOW: (f32, f32) = (1300.0, 800.0);
+const NARROW_WINDOW: (f32, f32) = (760.0, 800.0);
+
+fn arrow_opacity(runtime: &Runtime<Shell>, key: &str) -> f64 {
+    let (_, opacity) = require_fixture(runtime.presented(key));
+    f64::from(opacity)
+}
+
+#[test]
+fn horizontal_scroll_without_arrow_change_does_not_rebuild_the_view() {
+    const SCROLL_FRAMES: usize = 10;
+    const FRAME_DT: f64 = 1.0 / 60.0;
+    let step_frames = |runtime: &mut Runtime<Shell>| {
+        for _ in 0..SCROLL_FRAMES {
+            runtime.frame(FRAME_DT);
+        }
+    };
+    let library = FakeLibrary::with_albums(40);
+    let (mut runtime, executor, _) = require_fixture(open_library(library, Settings::default()));
+    let home_row = HomeRow::Shelf(DiscoveryShelf::RecentlyAdded);
+    let row_key = home_row.row_id();
+    let next_key = Direction::Next.key(home_row);
+    let previous_key = Direction::Previous.key(home_row);
+
+    runtime.update_if(|_, tx| {
+        tx.scroll_into_view(next_key.clone());
+        false
+    });
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+
+    runtime.update_if(move |_, tx| {
+        tx.scroll_to_instant(row_key, SCROLLED_START_X, 0.0);
+        false
+    });
+    step_frames(&mut runtime);
+
+    let max_x = require_fixture(runtime.scroll_max_f64(row_key)).0;
+    let offset_x = scroll_pair(&runtime, row_key).0;
+    assert!(
+        offset_x > 0.0 && offset_x < max_x - 200.0,
+        "mid-row scroll {offset_x} of {max_x}"
+    );
+    assert!(
+        (arrow_opacity(&runtime, &previous_key) - ENABLED_ARROW_OPACITY).abs() < SCROLL_EPSILON
+    );
+    assert!((arrow_opacity(&runtime, &next_key) - ENABLED_ARROW_OPACITY).abs() < SCROLL_EPSILON);
+
+    runtime.check_live_only(false);
+    let commits_before = runtime.present_view_commits();
+    for step in [2.0_f32, 3.0, 4.0, 5.0] {
+        let x = SCROLLED_START_X + LIVE_SCROLL_STEP * step;
+        runtime.update_if(move |_, tx| {
+            tx.scroll_to_instant(row_key, x, 0.0);
+            false
+        });
+        step_frames(&mut runtime);
+    }
+    assert_eq!(
+        runtime.present_view_commits(),
+        commits_before,
+        "horizontal scrolling with unchanged arrow states must not rebuild the view"
+    );
+    assert!(
+        (arrow_opacity(&runtime, &previous_key) - ENABLED_ARROW_OPACITY).abs() < SCROLL_EPSILON
+    );
+    assert!((arrow_opacity(&runtime, &next_key) - ENABLED_ARROW_OPACITY).abs() < SCROLL_EPSILON);
+
+    runtime.update_if(move |_, tx| {
+        tx.scroll_to_instant(row_key, 0.0, 0.0);
+        false
+    });
+    step_frames(&mut runtime);
+    assert!(
+        (arrow_opacity(&runtime, &previous_key) - DISABLED_ARROW_OPACITY).abs() < SCROLL_EPSILON,
+        "returning to the start disables the previous arrow"
+    );
+    assert!(
+        runtime.present_view_commits() > commits_before,
+        "changing an arrow enabled state commits the view"
+    );
+}
+
+#[test]
+fn arrows_page_and_enable_correctly_after_a_window_resize() {
+    let library = FakeLibrary::with_albums(40);
+    let (mut runtime, executor, _) = require_fixture(open_library(library, Settings::default()));
+    let home_row = HomeRow::Shelf(DiscoveryShelf::RecentlyAdded);
+    let row_key = home_row.row_id();
+    let next_key = Direction::Next.key(home_row);
+    let previous_key = Direction::Previous.key(home_row);
+
+    runtime.update(|_, tx| tx.scroll_into_view(next_key.clone()));
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+
+    assert!(
+        (arrow_opacity(&runtime, &previous_key) - DISABLED_ARROW_OPACITY).abs() < SCROLL_EPSILON
+    );
+    assert!((arrow_opacity(&runtime, &next_key) - ENABLED_ARROW_OPACITY).abs() < SCROLL_EPSILON);
+    click(&mut runtime, &previous_key);
+    settle(&mut runtime);
+    assert!(scroll_pair(&runtime, row_key).0.abs() < SCROLL_EPSILON);
+
+    let narrow_initial_width = home_browser(&runtime).home.row_metrics[home_row.index()].width;
+    runtime.set_viewport(WIDE_WINDOW, 1.0);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let wide_metrics = home_browser(&runtime).home.row_metrics[home_row.index()];
+    let wide_width = wide_metrics.width;
+    assert!(wide_width > narrow_initial_width && wide_width < wide_metrics.max);
+
+    click(&mut runtime, &next_key);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let after_wide_next = scroll_pair(&runtime, row_key).0;
+    assert!(
+        (after_wide_next - f64::from(wide_width)).abs() < SCROLL_EPSILON,
+        "after widening, next pages by the new visible width {wide_width}: got {after_wide_next}"
+    );
+    assert!(
+        (arrow_opacity(&runtime, &previous_key) - ENABLED_ARROW_OPACITY).abs() < SCROLL_EPSILON
+    );
+    assert!((arrow_opacity(&runtime, &next_key) - ENABLED_ARROW_OPACITY).abs() < SCROLL_EPSILON);
+
+    runtime.set_viewport(NARROW_WINDOW, 1.0);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let narrow_width = home_browser(&runtime).home.row_metrics[home_row.index()].width;
+    assert!(narrow_width > 0.0 && narrow_width < wide_width);
+    assert!(
+        after_wide_next + f64::from(narrow_width)
+            < runtime.scroll_max_f64(row_key).map_or(0.0, |m| m.0)
+    );
+
+    click(&mut runtime, &next_key);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let after_narrow_next = scroll_pair(&runtime, row_key).0;
+    assert!(
+        (after_narrow_next - after_wide_next - f64::from(narrow_width)).abs() < SCROLL_EPSILON,
+        "after narrowing, next pages by the narrower visible width {narrow_width}: {after_wide_next} -> {after_narrow_next}"
+    );
+
+    let max_x = home_browser(&runtime).home.row_metrics[home_row.index()].max;
+    runtime.update(move |_, tx| tx.scroll_to_instant(row_key, max_x, 0.0));
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!((arrow_opacity(&runtime, &next_key) - DISABLED_ARROW_OPACITY).abs() < SCROLL_EPSILON);
+
+    click(&mut runtime, &next_key);
+    settle(&mut runtime);
+    assert!((scroll_pair(&runtime, row_key).0 - f64::from(max_x)).abs() < SCROLL_EPSILON);
+
+    click(&mut runtime, &previous_key);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let after_end_previous = scroll_pair(&runtime, row_key).0;
+    assert!(
+        (after_end_previous - f64::from(max_x - narrow_width)).abs() < SCROLL_EPSILON,
+        "previous pages back from the end by the visible width"
+    );
+    assert!((arrow_opacity(&runtime, &next_key) - ENABLED_ARROW_OPACITY).abs() < SCROLL_EPSILON);
+}
+
 fn assert_uniform_section_gaps(library: FakeLibrary) {
     let (runtime, _, _) = require_fixture(open_library(library, Settings::default()));
     let mut keys = vec![

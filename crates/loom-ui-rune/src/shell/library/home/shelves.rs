@@ -6,7 +6,7 @@ use rune::{Cursor, Cx, El, Image, ScrollPos, Spring, Tx, col, row, text};
 
 use super::Home;
 use super::render::cover_scope;
-use super::row_arrows::{RowMetrics, render_row_arrows};
+use super::row_arrows::{Direction, RowMetrics, can_page, render_row_arrows};
 use crate::shell::Shell;
 use crate::shell::action_menu::MenuTarget;
 use crate::shell::album_tile::{AlbumSubtitle, COLUMN_GAP, Tile, TileStyle};
@@ -194,15 +194,13 @@ pub(super) fn render_row(args: RowArgs, metrics: RowMetrics, ctx: &RowContext<'_
                 max: pos.max[0],
                 width: pos.viewport[0],
             };
-            let changed = shell.browser_owned_mut(owner).is_some_and(|browser| {
-                if browser.home.row_metrics[index] == next {
-                    false
-                } else {
-                    browser.home.row_metrics[index] = next;
-                    true
-                }
-            });
-            if !changed {
+            let arrows_changed = [Direction::Previous, Direction::Next]
+                .into_iter()
+                .any(|direction| can_page(direction, metrics) != can_page(direction, next));
+            if let Some(browser) = shell.browser_owned_mut(owner) {
+                browser.home.row_metrics[index] = next;
+            }
+            if !arrows_changed {
                 tx.live_only();
             }
         })

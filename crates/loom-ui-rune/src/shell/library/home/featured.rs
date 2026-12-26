@@ -46,6 +46,8 @@ const BUTTON_PADDING_X: f32 = 10.0;
 const BUTTON_RADIUS: f32 = 6.0;
 const BUTTON_GAP: f32 = 8.0;
 const BUTTON_BORDER: f32 = 1.0;
+const OUTLINE_HOVER_ALPHA: f32 = 0.5;
+const OUTLINE_ACTIVE_ALPHA: f32 = 0.7;
 const BUTTON_ICON_SIZE: f32 = 16.0;
 const BUTTON_FONT_SIZE: f32 = 14.0;
 const BUTTON_LINE_FACTOR: f32 = 1.25;
@@ -90,23 +92,28 @@ pub(super) fn forgotten_favorites<'a>(
     forgotten
 }
 
-pub(super) fn featured_album<'a>(
-    favorites: &'a [Album],
-    fallback: &'a [Album],
+pub(super) fn featured_album(
+    favorites: &[Album],
+    fallback: &[Album],
     day: &FeaturedDay<'_>,
-) -> Option<&'a Album> {
-    let candidates = if favorites.is_empty() {
+) -> Option<Album> {
+    let source = if favorites.is_empty() {
         fallback
     } else {
         favorites
     };
+    let mut candidates: Vec<Album> = source.to_vec();
+    candidates.sort_by(|left, right| left.id.cmp(&right.id));
+    candidates.dedup_by(|left, right| left.id == right.id);
     if candidates.is_empty() {
         return None;
     }
     let seed = day.seed();
-    let count = u64::try_from(candidates.len()).unwrap_or(1);
+    let count = u64::try_from(candidates.len())
+        .ok()
+        .filter(|&count| count > 0)?;
     let index = usize::try_from(seed % count).ok()?;
-    candidates.get(index)
+    candidates.into_iter().nth(index)
 }
 
 pub(super) fn render_featured(
@@ -218,17 +225,26 @@ fn action_button(primary: bool, theme: &ActiveTheme, scale: f32) -> El {
             .on_press(|shell: &mut Shell, _: &mut Tx| shell.play_featured(false))
     } else {
         let input = theme.input_colors();
+        let hover = crate::Rgba {
+            a: input.border.a * OUTLINE_HOVER_ALPHA,
+            ..input.border
+        };
+        let active = crate::Rgba {
+            a: input.border.a * OUTLINE_ACTIVE_ALPHA,
+            ..input.border
+        };
         base.border_layout()
             .border(BUTTON_BORDER, input.border.into())
             .fill(input.background.into())
-            .hover_fill(input.background.into())
-            .press_fill(input.background.into())
+            .hover_fill(hover.into())
+            .press_fill(active.into())
+            .color(input.foreground.into())
             .on_press(|shell: &mut Shell, _: &mut Tx| shell.play_featured(true))
     };
     let tint = if primary {
         colors.label
     } else {
-        theme.palette.text
+        theme.input_colors().foreground
     };
     button
         .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(tint.into()))
@@ -308,6 +324,25 @@ mod tests {
         assert!(first.is_some());
         assert_eq!(pick(&favorites, &[], 4, &server)?, first);
         assert_eq!(pick(&shuffled, &[], 4, &server)?, first);
+
+        Ok(())
+    }
+
+    #[test]
+    fn fallback_order_and_duplicates_do_not_change_the_featured_pick() -> Result<(), Box<dyn Error>>
+    {
+        let server = ServerId::try_from("server-1")?;
+        let fallback = favorites()?;
+        let mut reversed = fallback.clone();
+        reversed.reverse();
+        let duplicated = [&fallback[..], &fallback[..2]].concat();
+
+        for day in 1..=28 {
+            let expected = pick(&[], &fallback, day, &server)?;
+            assert!(expected.is_some());
+            assert_eq!(pick(&[], &reversed, day, &server)?, expected);
+            assert_eq!(pick(&[], &duplicated, day, &server)?, expected);
+        }
 
         Ok(())
     }
