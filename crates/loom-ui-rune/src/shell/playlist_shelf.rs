@@ -1,18 +1,22 @@
-use loom_domain::{Playlist, PlaylistId};
+use std::collections::HashSet;
+
+use loom_domain::{CoverArtId, Playlist, PlaylistId};
 use rune::{
     Align, Cursor, El, Key, KeyEvent, Mods, Spring, TextEdit, TextStyle, Tx, col, row, text,
 };
 
 use super::Shell;
-use super::cover_thumb::{cover_image, thumbnail};
+use super::cover_thumb::{cover_image, cover_key, thumbnail};
 use super::playlist_button::{Look, Variant, button};
 use crate::text_field::text_field_opt;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
-use crate::{ActiveTheme, IconName};
+use crate::{ActiveTheme, CoverArea, IconName};
 
 const SECTION_LABEL: &str = "Playlists";
 const ENTRY_ID_PREFIX: &str = "sidebar-playlist";
 const COVER_ID_PREFIX: &str = "sidebar-playlist-cover";
+const SHELF_COVERS_KEY: &str = "sidebar-playlist-covers";
+pub(super) const COVER_AREA: &str = "sidebar-playlist";
 pub(super) const NEW_PLAYLIST_ID: &str = "sidebar-new-playlist";
 pub(super) const NEW_PLAYLIST_NAME_ID: &str = "sidebar-new-playlist-name";
 const NEW_PLAYLIST_PLACEHOLDER: &str = "Playlist name";
@@ -64,15 +68,41 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
         return col();
     };
     let state = &browser.playlist_shelf;
+    let owner = browser.id;
+    let area = CoverArea::owned(COVER_AREA, owner.value());
+    let mut visible = Vec::new();
+    for playlist in &browser.playlists.entries {
+        let custom = shell
+            .custom_covers
+            .as_ref()
+            .is_some_and(|covers| covers.has_custom(&playlist.id));
+        if !custom && let Some(cover) = playlist.cover_art.clone() {
+            visible.push(cover);
+        }
+    }
+    let mut entries = col().w_full().gap(ENTRY_GAP);
+    for (position, playlist) in browser.playlists.entries.iter().enumerate() {
+        let selected = state.selected.as_ref() == Some(&playlist.id);
+        entries = entries.child(entry(shell, position, playlist, selected, theme, scale));
+    }
+    let visible_set: HashSet<CoverArtId> = visible.iter().cloned().collect();
+    let entries = entries
+        .key(format!("{SHELF_COVERS_KEY}-{}", cover_key(&visible)))
+        .on_mount(move |shell: &mut Shell, _| {
+            if let Some(browser) = shell.browser_owned_mut(owner) {
+                browser.covers.show(area, visible_set.clone());
+            }
+        })
+        .on_unmount(move |shell: &mut Shell, _| {
+            if let Some(browser) = shell.browser_owned_mut(owner) {
+                browser.covers.hide(area);
+            }
+        });
     let mut list = col().w_full().gap(ENTRY_GAP).child(header(theme, scale));
     if state.naming {
         list = list.child(name_field(browser, theme));
     }
-    for (position, playlist) in browser.playlists.entries.iter().enumerate() {
-        let selected = state.selected.as_ref() == Some(&playlist.id);
-        list = list.child(entry(shell, position, playlist, selected, theme, scale));
-    }
-    list
+    list.child(entries)
 }
 
 fn header(theme: &ActiveTheme, scale: f32) -> El {

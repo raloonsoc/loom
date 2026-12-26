@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use loom_domain::{CoverArtId, PlaylistId, Track};
@@ -5,15 +6,19 @@ use rune::{Color, Cursor, El, FileDialogOptions, Spring, SurfaceFit, Tx, col, ro
 
 use super::{LoadedPlaylist, PlaylistPage};
 use crate::ActiveTheme;
+use crate::CoverArea;
 use crate::IconName;
+use crate::PageId;
 use crate::Palette;
 use crate::shell::Shell;
-use crate::shell::cover_thumb::{cover_image, thumbnail};
+use crate::shell::cover_thumb::{cover_image, cover_key, thumbnail};
 use crate::shell::playlist_button::{Look, Variant, button};
 use crate::theme::gpui_text_style;
 
 pub(super) const COVER_ID: &str = "playlist-cover";
 pub(super) const REMOVE_PHOTO_ID: &str = "playlist-remove-photo";
+pub(super) const COVER_AREA: &str = "playlist-cover";
+const ART_KEY_PREFIX: &str = "playlist-cover-art";
 const CHOOSE_PHOTO_LABEL: &str = "Choose photo";
 const CHOOSE_PHOTO_PROMPT: &str = "Choose a playlist photo";
 const REMOVE_PHOTO_LABEL: &str = "Remove photo";
@@ -49,17 +54,41 @@ pub(super) fn cover_art(
     scale: f32,
 ) -> El {
     let palette = &theme.palette;
-    let art = if let Some(image) = shell
+    let custom = shell
         .custom_covers
         .as_ref()
-        .and_then(|covers| covers.image(&page.playlist))
-    {
+        .and_then(|covers| covers.image(&page.playlist));
+    let covers = if custom.is_some() {
+        Vec::new()
+    } else if let Some(id) = loaded.playlist.cover_art.clone() {
+        vec![id]
+    } else {
+        mosaic_covers(page.tracks.tracks())
+    };
+    let art = if let Some(image) = custom {
         cover_image(image, IconName::Playlist, COVER_SIZE, palette)
     } else if let Some(id) = loaded.playlist.cover_art.as_ref() {
         thumbnail(shell, Some(id), IconName::Playlist, COVER_SIZE, palette)
     } else {
         render_mosaic(shell, page, palette)
     };
+    let owner = shell.browser().map(|browser| browser.id);
+    let page_id = page.id;
+    let area = CoverArea::owned(COVER_AREA, page_id.value());
+    let visible: HashSet<CoverArtId> = covers.iter().cloned().collect();
+    let mut picture = col()
+        .key(format!("{ART_KEY_PREFIX}-{}", cover_key(&covers)))
+        .size(COVER_SIZE, COVER_SIZE)
+        .shrink_by(0.0);
+    if let Some(owner) = owner {
+        let shown = visible.clone();
+        picture = picture
+            .on_mount(move |shell: &mut Shell, _| {
+                show_cover_area(shell, owner, page_id, area, shown.clone());
+            })
+            .on_unmount(move |shell: &mut Shell, _| hide_cover_area(shell, owner, area));
+    }
+    let art = picture.child(art);
     let request = page.playlist.clone();
     let playlist = page.playlist.clone();
     let overlay = col()
@@ -147,7 +176,7 @@ fn mosaic_tile(
     tile_size: f32,
     palette: &Palette,
 ) -> El {
-    let mut tile = row()
+    let tile = row()
         .key(format!("{TILE_KEY_PREFIX}-{position}-{}", id.as_ref()))
         .size(tile_size, tile_size)
         .shrink_by(0.0)
@@ -157,8 +186,33 @@ fn mosaic_tile(
     if let Some(image) = shell.browser().and_then(|browser| browser.covers.image(id)) {
         return tile.pixels_fit(image.pixels(), SurfaceFit::Fill);
     }
-    let _ = id;
     tile
+}
+
+fn show_cover_area(
+    shell: &mut Shell,
+    owner: PageId,
+    page_id: PageId,
+    area: CoverArea,
+    covers: HashSet<CoverArtId>,
+) {
+    let Some(browser) = shell.browser_owned_mut(owner) else {
+        return;
+    };
+    if browser
+        .playlist
+        .as_ref()
+        .is_none_or(|page| page.id != page_id)
+    {
+        return;
+    }
+    browser.covers.show(area, covers);
+}
+
+fn hide_cover_area(shell: &mut Shell, owner: PageId, area: CoverArea) {
+    if let Some(browser) = shell.browser_owned_mut(owner) {
+        browser.covers.hide(area);
+    }
 }
 
 pub(super) fn remove_photo_button(

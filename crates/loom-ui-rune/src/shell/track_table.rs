@@ -125,6 +125,11 @@ impl TrackTable {
             .is_some_and(|(playing, _)| self.tracks.iter().any(|track| &track.id == playing));
     }
 
+    #[must_use]
+    pub(super) fn cover_area(&self) -> CoverArea {
+        CoverArea::owned(self.id, self.instance)
+    }
+
     pub fn play_from(&self, shell: &mut Shell, index: usize) {
         if index < self.tracks.len() {
             shell.play_tracks(self.tracks.to_vec(), index);
@@ -167,7 +172,7 @@ impl TrackTable {
         let editable = playlist_edit.is_some();
         let revisions = Arc::clone(&self.row_revisions);
         let revision = self.revision;
-        let area = CoverArea::owned(id, self.instance);
+        let area = self.cover_area();
         let list = col()
             .key(format!("{id}-table-{}", self.instance))
             .w_full()

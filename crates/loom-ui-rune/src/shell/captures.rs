@@ -87,7 +87,7 @@ fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
     })
 }
 
-fn app(capture: Capture) -> TestResult<(App<Shell>, Arc<ManualExecutor>)> {
+fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
     let executor = Arc::new(ManualExecutor::new());
     let saved_server = if [CONNECT.name, ALBUMS.name, ALBUMS_LIST.name, PLAYLIST.name]
         .contains(&capture.scene.name)
@@ -113,11 +113,11 @@ fn app(capture: Capture) -> TestResult<(App<Shell>, Arc<ManualExecutor>)> {
         settings_store,
         Arc::clone(&executor) as Arc<dyn crate::Executor>,
     );
-    Ok((app, executor))
+    (app, executor)
 }
 
 fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
-    let (app, executor) = app(capture)?;
+    let (app, executor) = app(capture);
     let mut runtime = app.headless_runtime(
         (f32::from(capture.width), f32::from(capture.height)),
         Env::new(capture.appearance == Theme::Dark, f32::from(capture.scale)),
@@ -137,12 +137,20 @@ fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
 }
 
 fn normalize_page_ids(tree: &str) -> String {
+    let tree = normalize_numbered(tree, "page-");
+    normalize_numbered(&tree, "-table-")
+}
+
+fn normalize_numbered(tree: &str, marker: &str) -> String {
     let mut normalized = String::with_capacity(tree.len());
     let mut rest = tree;
-    while let Some(position) = rest.find("page-") {
-        normalized.push_str(&rest[..position + 5]);
-        rest = &rest[position + 5..];
-        if let Some(scrolled) = rest.strip_prefix("scroll-") {
+    while let Some(position) = rest.find(marker) {
+        let start = position + marker.len();
+        normalized.push_str(&rest[..start]);
+        rest = &rest[start..];
+        if marker == "page-"
+            && let Some(scrolled) = rest.strip_prefix("scroll-")
+        {
             normalized.push_str("scroll-");
             rest = scrolled;
         }
@@ -168,7 +176,7 @@ fn pixels(
         .scale(f32::from(capture.scale))
         .dark(capture.appearance == Theme::Dark)
         .scene(capture.scene.name);
-    let (app, executor) = app(capture)?;
+    let (app, executor) = app(capture);
     let mut stepper = match HeadlessStepper::new(app, config) {
         Ok(stepper) => stepper,
         Err(error)

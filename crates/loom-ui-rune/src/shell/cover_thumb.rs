@@ -27,6 +27,13 @@ pub(super) fn thumbnail(
         })
 }
 
+pub(super) fn cover_key(covers: &[CoverArtId]) -> String {
+    let mut keys: Vec<&str> = covers.iter().map(AsRef::as_ref).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    keys.join(",")
+}
+
 pub(super) fn cover_image(
     image: &Image,
     placeholder: IconName,

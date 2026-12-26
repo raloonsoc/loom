@@ -125,3 +125,76 @@ fn an_empty_name_does_not_create_a_playlist() {
     assert!(shelf(&runtime).is_some_and(|shelf| !shelf.naming));
     assert_eq!(stored_names(&runtime), vec!["Playlist 0", "Playlist 1"]);
 }
+
+thread_local! {
+    static SHELF_SHOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+fn shelf_view(shell: &Shell, cx: &mut rune::Cx<Shell>) -> rune::El {
+    let theme = shell.active_theme(cx.system_dark());
+    if SHELF_SHOWN.with(std::cell::Cell::get) {
+        rune::col()
+            .size(800.0, 600.0)
+            .child(super::render(shell, &theme, cx.env().scale))
+    } else {
+        rune::col().size(800.0, 600.0)
+    }
+}
+
+fn shelf_runtime() -> (
+    Runtime<Shell>,
+    std::sync::Arc<crate::background::manual::ManualExecutor>,
+    std::sync::Arc<crate::fixtures::FakeConnector>,
+) {
+    let connector = std::sync::Arc::new(crate::fixtures::FakeConnector::with_library(
+        FakeLibrary::default().with_playlist_covers(),
+    ));
+    let executor = std::sync::Arc::new(crate::background::manual::ManualExecutor::new());
+    let app = crate::shell::app_with_view(
+        crate::shell::Startup {
+            saved_server: Some(require_fixture(crate::fixtures::saved_server().ok())),
+            settings: Settings::default(),
+            output_device: None,
+            updater: None,
+        },
+        std::sync::Arc::clone(&connector) as std::sync::Arc<dyn crate::ServerConnector>,
+        std::sync::Arc::new(crate::fixtures::MemorySettings::default()),
+        std::sync::Arc::clone(&executor) as std::sync::Arc<dyn crate::Executor>,
+        shelf_view,
+    );
+    let mut runtime = app.headless_runtime((800.0, 600.0), rune::Env::default());
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    (runtime, executor, connector)
+}
+
+#[test]
+fn the_shelf_uses_a_cover_area_owned_by_the_browser() {
+    SHELF_SHOWN.with(|shown| shown.set(true));
+    let (mut runtime, _executor, connector) = shelf_runtime();
+    let area = {
+        let browser = require_fixture(runtime.state.browser());
+        let area = crate::CoverArea::owned(super::COVER_AREA, browser.id.value());
+        assert!(browser.covers.shows(area), "the shelf shows its cover area");
+        for detail in connector.library.stored_playlists() {
+            if let Some(cover) = detail.playlist.cover_art {
+                assert!(
+                    browser.covers.shows_cover(area, &cover),
+                    "the playlist cover {cover} belongs to the shelf area"
+                );
+            }
+        }
+        area
+    };
+
+    SHELF_SHOWN.with(|shown| shown.set(false));
+    runtime.update(|_, _| {});
+    settle(&mut runtime);
+    assert!(
+        !runtime
+            .state
+            .browser()
+            .is_some_and(|browser| browser.covers.shows(area)),
+        "the shelf hides its cover area when it unmounts"
+    );
+}

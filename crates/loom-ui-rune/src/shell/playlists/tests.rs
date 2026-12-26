@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use loom_domain::{AlbumId, Settings};
+use loom_domain::Settings;
 use rune::{Key, KeyEvent, KeyPlatform, Mods, Runtime};
 
-use super::{TrackSource, move_entry};
+use super::move_entry;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary};
 use crate::shell::playlist_page::{CONFIRM_DELETE_ID, DELETE_ID, TRACKS_LIST_ID};
@@ -81,18 +81,19 @@ fn editing_a_new_playlist_keeps_the_order_shown_on_screen() {
         stored_titles(&connector, NEW_PLAYLIST_NAME),
         Some(Vec::new())
     );
-    let playlist = require_fixture(
-        runtime
-            .state
-            .browser()
-            .and_then(|browser| browser.playlist.as_ref())
-            .map(|page| page.playlist.clone()),
-    );
-
-    let album = require_fixture(AlbumId::try_from("album-0").ok());
-    runtime.update(move |shell, _| {
-        shell.add_to_playlist(playlist, TrackSource::Album(album));
-    });
+    click(&mut runtime, LibraryView::Albums.entry_id());
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let (x, y) = center(&runtime, "album-0");
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(&mut runtime);
+    assert!(runtime.find(crate::shell::action_menu::MENU_KEY).is_some());
+    click(&mut runtime, "action-menu-command-3");
+    click(&mut runtime, "action-menu-playlist-2");
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    click(&mut runtime, &entry_id(NEW_PLAYLIST));
     pump(&mut runtime, &executor);
     settle(&mut runtime);
 

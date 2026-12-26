@@ -1,3 +1,4 @@
+mod areas;
 mod cover;
 mod editing;
 
