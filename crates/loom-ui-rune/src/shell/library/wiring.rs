@@ -38,6 +38,7 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
         shell.start_album_load(owner, AlbumSlot::View(LibraryView::Albums), page);
     }
     shell.load_genres();
+    shell.load_artists();
     shell.load_library_scan();
     shell.reload_menu_playlists();
     shell.load_music_folders();

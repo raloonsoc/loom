@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
-use loom_domain::{AlbumId, PlaybackEvent, PlaybackState, Theme};
+use loom_domain::{AlbumId, ArtistId, PlaybackEvent, PlaybackState, Theme};
 use loom_subsonic::{AlbumListType, Page};
 use rune::image::{encode_png_rgba8, png_rgba8};
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
@@ -16,7 +16,7 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    ALBUMS, ALBUMS_LIST, CONNECT, Capture, GPUI, PAIRS, PLAYER_BAR, PNG, PODCASTS, RADIO,
+    ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, GPUI, PAIRS, PLAYER_BAR, PNG, PODCASTS, RADIO,
     RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
@@ -24,11 +24,17 @@ use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type SceneRoute = (&'static str, fn(&mut Shell));
 
+const LOAD_ROUNDS: usize = 8;
+const ALBUM_SCENE: &str = "album";
+const FIRST_ALBUM: &str = "album-0";
+const CAPTURE_ARTIST_ID: &str = "artist-0";
 pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (PLAYER_BAR.name, player_bar),
     (ALBUMS.name, albums),
     (ALBUMS_LIST.name, albums),
+    (ALBUM_SCENE, album),
+    (ARTIST.name, artist),
     (RADIO.name, radio),
     (PODCASTS.name, podcasts),
 ];
@@ -86,7 +92,7 @@ fn settle_stepper(stepper: &mut HeadlessStepper<Shell>, executor: &ManualExecuto
     for _ in 1..=4 {
         let interval = super::player_bar::EVENT_POLL_INTERVAL;
         executor.advance(interval);
-        for _ in 0..8 {
+        for _ in 0..LOAD_ROUNDS {
             executor.run_pending();
             stepper.step_by(0.0).map_err(io::Error::other)?;
         }
@@ -94,7 +100,7 @@ fn settle_stepper(stepper: &mut HeadlessStepper<Shell>, executor: &ManualExecuto
     Ok(())
 }
 
-fn albums(shell: &mut Shell) {
+fn open_albums(shell: &mut Shell) {
     let Ok(server) = saved_server() else {
         unreachable!("the fixture server is available");
     };
@@ -107,6 +113,26 @@ fn albums(shell: &mut Shell) {
         super::Page::Library(super::LibraryView::Albums),
         UNIX_EPOCH,
     );
+}
+
+fn albums(shell: &mut Shell) {
+    open_albums(shell);
+}
+
+fn album(shell: &mut Shell) {
+    open_albums(shell);
+    let Ok(id) = AlbumId::try_from(FIRST_ALBUM) else {
+        unreachable!("the fixture album id is valid");
+    };
+    shell.open_album(id);
+}
+
+fn artist(shell: &mut Shell) {
+    open_albums(shell);
+    let Ok(id) = ArtistId::try_from(CAPTURE_ARTIST_ID) else {
+        unreachable!("the fixture artist is available");
+    };
+    shell.open_artist(id);
 }
 
 fn radio(shell: &mut Shell) {
@@ -174,16 +200,21 @@ fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
             io::Error::other(format!("{}: empty Rune element tree", capture.name())).into(),
         );
     }
-    Ok(normalize_page_ids(&format!("{elements:#?}\n")))
+    let formatted = format!("{elements:#?}\n");
+    Ok(normalize_numbered(
+        &normalize_numbered(&formatted, "page-", true),
+        "table-",
+        false,
+    ))
 }
 
-fn normalize_page_ids(tree: &str) -> String {
+fn normalize_numbered(tree: &str, marker: &str, scroll: bool) -> String {
     let mut normalized = String::with_capacity(tree.len());
     let mut rest = tree;
-    while let Some(position) = rest.find("page-") {
-        normalized.push_str(&rest[..position + 5]);
-        rest = &rest[position + 5..];
-        if let Some(scrolled) = rest.strip_prefix("scroll-") {
+    while let Some(position) = rest.find(marker) {
+        normalized.push_str(&rest[..position + marker.len()]);
+        rest = &rest[position + marker.len()..];
+        if scroll && let Some(scrolled) = rest.strip_prefix("scroll-") {
             normalized.push_str("scroll-");
             rest = scrolled;
         }

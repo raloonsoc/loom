@@ -15,12 +15,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use jiff::tz::TimeZone;
-use loom_domain::{Album, AlbumId, AlbumLayout, AlbumSort, ArtistId, PlaylistId, Settings};
+use loom_domain::{AlbumLayout, AlbumSort, PlaylistId, Settings};
 use loom_subsonic::AlbumListType;
 use rune::ImageCache;
 
 pub(crate) use super::LibraryContent;
 use super::action_menu::MenuLibrary;
+use super::album_page::AlbumPage;
+use super::annotation_sync::AnnotationSync;
+use super::artist_grid::ArtistGrid;
+use super::artist_page::ArtistPage;
 use super::library_scan::LibraryScan;
 use super::music_folders::MusicFolders;
 use super::page_scroll::PageScroll;
@@ -72,20 +76,6 @@ pub struct ViewPage {
     pub id: PageId,
     pub scroll: PageScroll,
     pub albums: Option<AlbumList>,
-}
-
-pub struct AlbumPage {
-    pub id: PageId,
-    pub album: AlbumId,
-    pub title: String,
-    pub scroll: PageScroll,
-}
-
-pub struct ArtistPage {
-    pub id: PageId,
-    pub artist: ArtistId,
-    pub title: String,
-    pub scroll: PageScroll,
 }
 
 pub struct FilteredPage {
@@ -166,6 +156,7 @@ pub struct Browser {
     pub(super) player: Option<Player>,
     pub(crate) menu_playback_task: Option<Task>,
     pub(super) menu_library: MenuLibrary,
+    pub(super) annotations: AnnotationSync,
     pub backlog: Arc<dyn ScrobbleBacklog>,
     pub lyrics: Arc<dyn LyricsIndex>,
     pub playlist_covers: Arc<dyn PlaylistCovers>,
@@ -178,6 +169,7 @@ pub struct Browser {
     pub folders: MusicFolders,
     pub extras: LibraryExtras,
     pub(super) genres: browse::Genres,
+    pub(super) artists: ArtistGrid,
     decades: browse::Decades,
     views: ViewPages,
     refresh_task: Option<Task>,
@@ -215,6 +207,7 @@ impl Browser {
             player: playback.map(|playback| Player::new(playback, settings)),
             menu_playback_task: None,
             menu_library: MenuLibrary::default(),
+            annotations: AnnotationSync::default(),
             backlog,
             lyrics,
             playlist_covers,
@@ -234,6 +227,7 @@ impl Browser {
             ),
             extras: LibraryExtras::new(),
             genres: browse::Genres::default(),
+            artists: ArtistGrid::default(),
             decades: browse::Decades::default(),
             refresh_task: None,
             shuffle_task: None,
@@ -300,23 +294,6 @@ impl Browser {
                 (filtered.id == page).then_some(&mut filtered.albums)
             }
         }
-    }
-
-    pub(crate) fn album_title(&self, id: &AlbumId) -> String {
-        let from_list = |list: &AlbumList| -> Option<Album> {
-            list.albums.iter().find(|album| &album.id == id).cloned()
-        };
-        let listed = self
-            .filtered
-            .as_ref()
-            .and_then(|page| from_list(&page.albums))
-            .or_else(|| {
-                self.views
-                    .get(LibraryView::Albums)
-                    .and_then(|page| page.albums.as_ref())
-                    .and_then(from_list)
-            });
-        listed.map_or_else(|| id.as_ref().to_owned(), |album| album.name)
     }
 }
 

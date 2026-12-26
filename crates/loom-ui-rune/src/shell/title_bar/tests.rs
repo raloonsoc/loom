@@ -132,7 +132,7 @@ fn the_library_title_bar_uses_the_sidebar_and_surface_colours() {
 
 #[test]
 fn the_title_bar_names_the_open_album_and_returns_to_the_grid() {
-    let Some((mut runtime, _executor, _connector)) =
+    let Some((mut runtime, executor, _connector)) =
         open_library(FakeLibrary::default(), albums_settings())
     else {
         unreachable!("the test setup is available");
@@ -141,6 +141,7 @@ fn the_title_bar_names_the_open_album_and_returns_to_the_grid() {
         unreachable!("the test setup is available");
     };
     click(&mut runtime, &album);
+    pump(&mut runtime, &executor);
     settle(&mut runtime);
 
     assert_eq!(

@@ -131,14 +131,14 @@ fn ready_body(
             .as_ref()
             .filter(|page| page.id == id)
             .map_or_else(el, |page| {
-                super::pages::title_page(&page.title, &page.scroll, theme, scale)
+                super::super::album_page::render(browser, page, cx, theme, scale)
             }),
         ShownPage::Artist(id) => browser
             .artist
             .as_ref()
             .filter(|page| page.id == id)
             .map_or_else(el, |page| {
-                super::pages::title_page(&page.title, &page.scroll, theme, scale)
+                crate::shell::artist_page::render(shell, cx, theme, page)
             }),
         ShownPage::Filtered(id) => browser
             .filtered
@@ -183,6 +183,8 @@ fn ready_body(
                 )
             } else if matches!(view, LibraryView::Years | LibraryView::Genres) {
                 super::browse::render(browser, view, &page.scroll, cx, theme)
+            } else if view == LibraryView::Artists {
+                crate::shell::artist_grid::render(browser, view, cx, theme)
             } else {
                 match view {
                     LibraryView::Radio => {
