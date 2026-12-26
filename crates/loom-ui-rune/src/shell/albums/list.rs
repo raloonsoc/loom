@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use rune::{Cursor, El, Spring, col, el, row, text};
 
-use super::{Location, Shell, TileStyle, cover};
+use super::{Location, Shell, TileStyle, cover, with_menu};
 use crate::theme::gpui_text_style;
 use crate::{IconName, TileShape, render_cover};
 
@@ -32,7 +32,7 @@ pub(super) fn render_row(shell: &Shell, location: Location, index: usize, style:
         }))
     };
     let id = album.id.clone();
-    let content = row()
+    let content = with_menu(row(), album)
         .key(id.as_ref())
         .h(ROW_HEIGHT)
         .px(ROW_PADDING_X)

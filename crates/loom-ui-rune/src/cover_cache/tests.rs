@@ -482,3 +482,34 @@ fn an_error_from_the_library_makes_the_cover_and_its_tint_unavailable()
     );
     Ok(())
 }
+
+#[test]
+fn covers_of_one_area_stay_while_another_area_scrolls() -> Result<(), Box<dyn std::error::Error>> {
+    let table = CoverArtId::try_from("table")?;
+    let grid = CoverArtId::try_from("grid")?;
+    let next = CoverArtId::try_from("next")?;
+    let (mut runtime, executor, _) = open(|id| {
+        Ok(match id.as_ref() {
+            "table" => PNG,
+            "grid" => WEBP,
+            _ => JPEG,
+        }
+        .to_vec())
+    });
+    if let Some(cache) = select(&mut runtime.state) {
+        cache.decoded_budget = 0;
+    }
+    for (area, id) in [("table", &table), ("grid", &grid), ("grid", &next)] {
+        runtime.update(|state, _| {
+            if let Some(cache) = select(state) {
+                cache.show(area, HashSet::from([id.clone()]));
+            }
+        });
+        settle(&mut runtime, &executor);
+    }
+    let cache = select(&mut runtime.state).ok_or("the cache is available")?;
+    assert!(cache.image(&table).is_some());
+    assert!(cache.image(&grid).is_none());
+    assert!(cache.image(&next).is_some());
+    Ok(())
+}

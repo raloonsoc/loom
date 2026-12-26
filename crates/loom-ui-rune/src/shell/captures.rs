@@ -218,6 +218,10 @@ fn rune_element_trees_are_reproducible() -> TestResult {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "the Windows software GPU can crash the test process"
+)]
 fn rune_pixels_are_reproducible() -> TestResult {
     for (capture, _) in captures() {
         let Some(first) = pixels(capture, true)? else {

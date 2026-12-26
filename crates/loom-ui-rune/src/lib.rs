@@ -48,9 +48,10 @@ pub use shared::updater::Updater;
 pub use shell::{
     AlbumFilter, AlbumList, AlbumLoad, AlbumPage, AlbumSubtitle, ArtistPage, Breadcrumb, Browser,
     ConnectFailure, ConnectForm, ConnectStatus, FilteredPage, LIBRARY_REFRESH_INTERVAL,
-    LibraryContent, LibraryExtras, LibraryScan, LibraryView, MusicFolders, NativeWindowError,
-    Notice, Page, PageId, PageScroll, PlaylistPage, SCAN_POLL_INTERVAL, Screen, SettingsSection,
-    Shell, Startup, Tile, TileShape, TileStyle, ViewPage, app, render_cover, tile_width,
+    LibraryContent, LibraryExtras, LibraryScan, LibraryView, MenuTarget, MusicFolders,
+    NativeWindowError, Notice, Page, PageId, PageScroll, PlaylistEntry, PlaylistPage, RowEditing,
+    SCAN_POLL_INTERVAL, Screen, SettingsSection, Shell, Startup, TableEdit, TableHeight, Tile,
+    TileShape, TileStyle, TrackTable, ViewPage, app, render_cover, tile_width,
 };
 pub use text_field::text_field;
 pub use theme::{

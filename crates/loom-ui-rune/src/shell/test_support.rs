@@ -110,3 +110,10 @@ pub(crate) fn manual_runtime(
     let (app, executor) = manual_app(startup, connector, store);
     (app.headless_runtime(INITIAL_SIZE, Env::default()), executor)
 }
+
+pub(crate) fn require_fixture<T>(value: Option<T>) -> T {
+    let Some(value) = value else {
+        unreachable!("the test setup is available");
+    };
+    value
+}

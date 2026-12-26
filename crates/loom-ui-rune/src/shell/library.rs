@@ -20,6 +20,7 @@ use loom_subsonic::AlbumListType;
 use rune::ImageCache;
 
 pub(crate) use super::LibraryContent;
+use super::action_menu::MenuLibrary;
 use super::library_scan::LibraryScan;
 use super::music_folders::MusicFolders;
 use super::page_scroll::PageScroll;
@@ -162,6 +163,9 @@ pub struct Browser {
     pub library: Arc<dyn MusicLibrary>,
     pub covers: CoverCache<Shell>,
     pub playback: Option<Playback>,
+    pub(crate) playback_state: loom_domain::PlaybackState,
+    pub(crate) menu_playback_task: Option<Task>,
+    pub(super) menu_library: MenuLibrary,
     pub backlog: Arc<dyn ScrobbleBacklog>,
     pub lyrics: Arc<dyn LyricsIndex>,
     pub playlist_covers: Arc<dyn PlaylistCovers>,
@@ -208,6 +212,9 @@ impl Browser {
             id: PageId::next(),
             covers,
             playback,
+            playback_state: loom_domain::PlaybackState::Stopped,
+            menu_playback_task: None,
+            menu_library: MenuLibrary::default(),
             backlog,
             lyrics,
             playlist_covers,

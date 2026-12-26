@@ -11,6 +11,7 @@ use crate::fixtures::captures::{
 use crate::fixtures::{
     FakeConnector, FakeLibrary, MIX_ARTIST_PREFIX, MIX_SONGS, MemorySettings, saved_server,
 };
+use crate::shell::action_menu::MENU_KEY;
 use crate::shell::test_support::{click, manual_runtime, pump, settle};
 use crate::shell::{AlbumFilter, Startup};
 
@@ -240,4 +241,29 @@ fn grid_fetches_visible_covers_and_reuses_them_after_scrolling_back() {
             .values()
             .all(|count| *count == 1)
     );
+}
+
+#[test]
+fn a_right_click_on_an_album_opens_its_menu_in_both_layouts() {
+    let Some((mut runtime, executor, _)) = open_albums(FakeLibrary::default()) else {
+        unreachable!("the test setup is available");
+    };
+    for button in [GRID_BUTTON, LIST_BUTTON] {
+        click(&mut runtime, button);
+        pump(&mut runtime, &executor);
+        let Some(([x, y, w, h], _)) = runtime.presented("album-0") else {
+            unreachable!("the first album is visible");
+        };
+        runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+        runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+        settle(&mut runtime);
+        assert!(runtime.presented(MENU_KEY).is_some(), "{button}");
+        runtime.key(KeyEvent {
+            key: Key::Escape,
+            mods: Mods::default(),
+        });
+        settle(&mut runtime);
+        assert!(runtime.presented(MENU_KEY).is_none());
+        assert!(runtime.state.browser().is_some_and(|b| b.album.is_none()));
+    }
 }

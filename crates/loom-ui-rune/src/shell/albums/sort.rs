@@ -160,7 +160,7 @@ pub(in crate::shell) fn on_key(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx)
 
 fn close(shell: &mut Shell, tx: &mut Tx) {
     shell.album_sort_menu = None;
-    tx.focus(SORT_BUTTON_ID, false);
+    tx.blur();
 }
 
 fn choose(shell: &mut Shell, sort: AlbumSort, tx: &mut Tx) {

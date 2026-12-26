@@ -14,7 +14,7 @@ use super::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, album_grid_layout};
 use super::library::{AlbumList, AlbumLoad, AlbumSlot, Browser, PageId};
 use super::{PageScroll, Shell};
 use crate::theme::gpui_text_style;
-use crate::{ActiveTheme, AlbumSubtitle, Palette, Tile, TileStyle};
+use crate::{ActiveTheme, AlbumSubtitle, MenuTarget, Palette, Tile, TileStyle};
 
 const GRID_KEY: &str = "album-grid";
 const LIST_KEY: &str = "album-list";
@@ -60,10 +60,7 @@ impl Location {
             .flatten()
             .filter_map(|album| album.cover_art.clone())
             .collect();
-        browser.covers.retain_visible(&visible);
-        for id in &visible {
-            browser.covers.cover(id);
-        }
+        browser.covers.show(GRID_KEY, visible);
     }
 }
 
@@ -247,12 +244,12 @@ fn render_grid_row(
             subtitle
         };
         let id = album.id.clone();
-        Some(
-            tile.render_with_subtitle(width, style, artist_line)
-                .key(id.as_ref())
-                .on_press(move |shell: &mut Shell| shell.open_album(id.clone()))
-                .focusable(false),
-        )
+        let card = tile
+            .render_with_subtitle(width, style, artist_line)
+            .key(id.as_ref())
+            .on_press(move |shell: &mut Shell| shell.open_album(id.clone()))
+            .focusable(false);
+        Some(with_menu(card, album))
     });
     row()
         .w_full()
@@ -262,6 +259,13 @@ fn render_grid_row(
         .pb(ROW_GAP)
         .motion(Spring::NONE)
         .children(cards)
+}
+
+fn with_menu(card: El, album: &Album) -> El {
+    let target = MenuTarget::Album(Box::new(album.clone()));
+    card.on_secondary_press(move |shell: &mut Shell, point, tx| {
+        shell.open_action_menu(target.clone(), (point.x, point.y), tx);
+    })
 }
 
 fn cover<'a>(browser: &'a Browser, album: &Album) -> Option<&'a rune::Image> {

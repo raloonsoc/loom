@@ -65,6 +65,7 @@ pub struct CoverCache<S: 'static> {
     background: Background<S>,
     select: fn(&mut S) -> Option<&mut Self>,
     covers: HashMap<CoverArtId, Cover>,
+    shown: HashMap<&'static str, HashSet<CoverArtId>>,
     waiting: VecDeque<CoverArtId>,
     downloads: usize,
     colors: HashMap<CoverArtId, Option<CoverColors>>,
@@ -101,6 +102,7 @@ impl<S: 'static> CoverCache<S> {
             background,
             select,
             covers: HashMap::new(),
+            shown: HashMap::new(),
             waiting: VecDeque::new(),
             downloads: 0,
             colors: HashMap::new(),
@@ -258,7 +260,16 @@ impl<S: 'static> CoverCache<S> {
         );
     }
 
-    pub fn retain_visible(&mut self, visible: &HashSet<CoverArtId>) {
+    pub fn show(&mut self, area: &'static str, ids: HashSet<CoverArtId>) {
+        self.shown.insert(area, ids.clone());
+        let visible = self.shown.values().flatten().cloned().collect();
+        self.retain_visible(&visible);
+        for id in &ids {
+            self.cover(id);
+        }
+    }
+
+    fn retain_visible(&mut self, visible: &HashSet<CoverArtId>) {
         self.covers.retain(|id, cover| {
             visible.contains(id)
                 || !matches!(
