@@ -5,6 +5,7 @@ mod keymap;
 mod shell;
 mod text_field;
 mod theme;
+mod visual;
 mod window_material;
 
 #[path = "../../loom-ui/src"]
@@ -42,3 +43,5 @@ pub use theme::{
     Palette, Rgba, UI_FONT_FAMILY, Veil, accent_color, backdrop_tone, contrast, darken, hue_color,
     lighten, luminance, mix, over_backdrop, readable_on, veil, with_accent,
 };
+
+pub use visual::*;
