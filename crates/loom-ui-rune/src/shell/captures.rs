@@ -26,15 +26,20 @@ type SceneRoute = (&'static str, fn(&mut Shell));
 
 const LOAD_ROUNDS: usize = 8;
 const ALBUM_SCENE: &str = "album";
+const NOW_PLAYING_SCENE: &str = "now-playing";
+const LYRICS_SCENE: &str = "lyrics";
 const FIRST_ALBUM: &str = "album-0";
 const CAPTURE_ARTIST_ID: &str = "artist-0";
 const PLAYLIST_TO_OPEN: &str = "playlist-1";
+const TRACK_POSITION: Duration = Duration::from_secs(36);
 pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (PLAYER_BAR.name, player_bar),
     (ALBUMS.name, albums),
     (ALBUMS_LIST.name, albums),
     (ALBUM_SCENE, album),
+    (NOW_PLAYING_SCENE, now_playing),
+    (LYRICS_SCENE, lyrics),
     (ARTIST.name, artist),
     (PLAYLIST.name, playlist),
     (RADIO.name, radio),
@@ -64,6 +69,51 @@ fn player_bar(shell: &mut Shell) {
     connector.emit(PlaybackEvent::Progress {
         position: Duration::from_secs(36),
     });
+}
+
+fn now_playing(shell: &mut Shell) {
+    playback_sheet(shell, false);
+}
+
+fn lyrics(shell: &mut Shell) {
+    playback_sheet(shell, true);
+}
+
+fn playback_sheet(shell: &mut Shell, with_upcoming: bool) {
+    let connector = connector();
+    let Ok((session, album, tracks)) = fixture_playback(&connector) else {
+        unreachable!("the playback capture fixture opens");
+    };
+    let Some(track) = tracks.first().map(|track| track.id.clone()) else {
+        unreachable!("the playback capture fixture has a track");
+    };
+    let upcoming = if with_upcoming {
+        tracks.iter().skip(1).map(|track| track.id.clone()).collect()
+    } else {
+        Vec::new()
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Albums),
+        UNIX_EPOCH,
+    );
+    shell.open_album(album);
+    shell.play_tracks(tracks, 0);
+    connector.emit(PlaybackEvent::QueueChanged {
+        played: Vec::new(),
+        upcoming,
+    });
+    connector.emit(PlaybackEvent::TrackStarted(track));
+    connector.emit(PlaybackEvent::StateChanged(PlaybackState::Paused));
+    connector.emit(PlaybackEvent::Progress {
+        position: TRACK_POSITION,
+    });
+    shell.open_sheet_at(UNIX_EPOCH);
+    if with_upcoming {
+        let mut tx = rune::Tx::default();
+        shell.show_panel(super::player_bar::PanelTab::Lyrics, &mut tx);
+    }
 }
 
 fn fixture_playback(

@@ -38,6 +38,8 @@ use crate::{CoverArea, Marquee, Playback, PlaybackControl, Task};
 pub(super) use events::EVENT_POLL_INTERVAL;
 pub(in crate::shell) use sheet::NOW_PLAYING_LABEL;
 #[cfg(test)]
+pub(in crate::shell) use side_panel::PanelTab;
+#[cfg(test)]
 pub(in crate::shell) use sheet::{
     COLLAPSE_KEY, SHEET_KEY, SHEET_SLIDE, TRACK_REVEAL, TRACK_REVEAL_KEY,
 };

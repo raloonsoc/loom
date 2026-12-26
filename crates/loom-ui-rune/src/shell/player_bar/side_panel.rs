@@ -47,7 +47,7 @@ impl PanelTab {
 }
 
 impl Shell {
-    pub(super) fn show_panel(&mut self, tab: PanelTab, tx: &mut Tx) {
+    pub(in crate::shell) fn show_panel(&mut self, tab: PanelTab, tx: &mut Tx) {
         let Some(owner) = self.browser().map(|browser| browser.id) else {
             return;
         };
