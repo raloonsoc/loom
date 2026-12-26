@@ -23,6 +23,7 @@ pub fn header_button<S: 'static>(
     let button = row()
         .key(key.into())
         .h(BUTTON_HEIGHT)
+        .shrink_by(0.0)
         .px(BUTTON_PADDING_X)
         .items_center()
         .gap(BUTTON_GAP)

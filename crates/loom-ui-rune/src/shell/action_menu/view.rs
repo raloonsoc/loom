@@ -64,7 +64,7 @@ pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveThem
     let menu = shell.current_menu()?;
     let browser = shell.browser_owned(menu.owner)?;
     let playlists = &browser.menu_library.playlists;
-    let commands = MenuCommand::available(&menu.target, browser.menu_library.sharing);
+    let commands = MenuCommand::available(&menu.target, browser.extras.shares.available());
     let palette = &theme.palette;
     let scale = cx.env().scale;
     let body_height = match menu.page {

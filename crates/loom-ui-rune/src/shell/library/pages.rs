@@ -1,12 +1,14 @@
 use std::borrow::Cow;
 
 use loom_domain::Album;
-use rune::{Color, Cursor, El, GrowthSpec, ScrollSpec, Spring, TextStyle, col, el, row, text};
+use rune::{Color, Cursor, Cx, El, GrowthSpec, ScrollSpec, Spring, TextStyle, col, el, row, text};
 
 use super::{AlbumSlot, PageId};
 use crate::ActiveTheme;
 use crate::shell::Shell;
 use crate::shell::page_scroll::PageScroll;
+use crate::shell::podcast_view;
+use crate::shell::radio_view;
 use crate::theme::gpui_text_style;
 
 const PAGE_PADDING: f32 = 40.0;
@@ -107,6 +109,25 @@ fn album_row(name: String, style: TextStyle, on_press: impl Fn(&mut Shell) + 'st
         .motion(Spring::NONE)
         .on_press(move |shell: &mut Shell| on_press(shell))
         .child(text(name).font(style))
+}
+
+pub(super) fn radio_page(
+    shell: &Shell,
+    scroll: &PageScroll,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    radio_view::render(shell, scroll, theme, scale)
+}
+
+pub(super) fn podcasts_page(
+    shell: &Shell,
+    cx: &Cx<Shell>,
+    scroll: &PageScroll,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    podcast_view::render(shell, scroll, cx, theme, scale)
 }
 
 pub(super) fn title_page(title: &str, scroll: &PageScroll, theme: &ActiveTheme, scale: f32) -> El {
