@@ -1,6 +1,7 @@
 use rune::{Cx, El, Titlebar, row};
 
-use super::Shell;
+use super::{Screen, Shell};
+use crate::Palette;
 
 mod window_frame;
 
@@ -17,8 +18,8 @@ pub(super) const fn titlebar() -> Titlebar {
         .own_frame(window_frame::OWN_FRAME)
 }
 
-pub(super) fn render(cx: &Cx<Shell>) -> El {
-    row()
+pub(super) fn render(screen: &Screen, palette: &Palette, cx: &Cx<Shell>) -> El {
+    let bar = row()
         .key(TITLE_BAR_KEY)
         .w_full()
         .h(TITLE_BAR_HEIGHT)
@@ -36,7 +37,11 @@ pub(super) fn render(cx: &Cx<Shell>) -> El {
                 .items_center()
                 .pr(CONTROLS_PADDING_RIGHT)
                 .child(window_frame::window_controls(cx)),
-        )
+        );
+    match screen {
+        Screen::Connect(_) => bar.fill(palette.page_background.into()),
+        Screen::Library { .. } => bar,
+    }
 }
 
 #[cfg(test)]
@@ -81,6 +86,32 @@ mod tests {
                 !filled.contains(&palette.surface.into()),
                 "nothing covers the page background"
             );
+        }
+    }
+
+    #[test]
+    fn translucent_windows_keep_the_theme_tint_over_the_material() {
+        use loom_domain::{AccentColor, WindowMaterial};
+
+        use crate::window_material::WINDOW_TINT_KEY;
+        use crate::{ActiveTheme, Appearance};
+
+        for material in [WindowMaterial::Blurred, WindowMaterial::Glass] {
+            let mut startup = startup();
+            startup.settings.window_material = material;
+            let theme = ActiveTheme::new(Appearance::Dark, material, AccentColor::Theme);
+            let tint = theme.palette.page_background.into();
+            let mut runtime = runtime_in(startup, Env::new(true, 1.0));
+            runtime.frame(0.0);
+            let elements = runtime.elements();
+            for key in [WINDOW_TINT_KEY, TITLE_BAR_KEY] {
+                assert!(
+                    elements
+                        .iter()
+                        .any(|element| element.key.as_deref() == Some(key) && element.fill == tint),
+                    "{material:?}: {key}"
+                );
+            }
         }
     }
 }

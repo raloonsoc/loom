@@ -63,17 +63,11 @@ fn manual_runtime(store: Arc<RecordingStore>) -> (Runtime<Shell>, Arc<ManualExec
     (runtime, executor)
 }
 
-fn device() -> Option<OutputDeviceId> {
-    OutputDeviceId::try_from("headphones").ok()
-}
-
 #[test]
-fn saves_run_strictly_in_order() {
+fn saves_run_strictly_in_order() -> Result<(), Box<dyn std::error::Error>> {
     let store = Arc::new(RecordingStore::default());
     let (mut runtime, executor) = manual_runtime(Arc::clone(&store));
-    let Some(device) = device() else {
-        return;
-    };
+    let device = OutputDeviceId::try_from("headphones")?;
     runtime.update(|shell, _| shell.change_settings(|settings| settings.theme = Theme::Light));
     runtime.update(|shell, _| shell.remember_output_device(Some(device.clone())));
     runtime.update(|shell, _| shell.change_settings(|settings| settings.theme = Theme::Dark));
@@ -89,6 +83,7 @@ fn saves_run_strictly_in_order() {
             "settings:Dark".to_owned()
         ]
     );
+    Ok(())
 }
 
 #[test]

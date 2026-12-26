@@ -27,7 +27,8 @@ mod tests {
     use crate::shell::test_support::{manual_runtime, startup};
 
     #[test]
-    fn remembering_an_output_device_applies_it_and_saves_it() {
+    fn remembering_an_output_device_applies_it_and_saves_it()
+    -> Result<(), Box<dyn std::error::Error>> {
         let store = Arc::new(MemorySettings::default());
         let settings_store: Arc<dyn SettingsStore> = store.clone();
         let (mut runtime, executor) = manual_runtime(
@@ -36,14 +37,13 @@ mod tests {
             settings_store,
         );
         runtime.frame(0.0);
-        let Ok(device) = OutputDeviceId::try_from("headphones") else {
-            return;
-        };
+        let device = OutputDeviceId::try_from("headphones")?;
         runtime.update(|shell, _| shell.remember_output_device(Some(device.clone())));
         assert_eq!(runtime.state.output_device, Some(device.clone()));
         assert_eq!(store.saved_output_device(), None);
         executor.run_pending();
         runtime.frame(0.0);
         assert_eq!(store.saved_output_device(), Some(device));
+        Ok(())
     }
 }

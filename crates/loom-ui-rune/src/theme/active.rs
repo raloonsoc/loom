@@ -24,6 +24,9 @@ const DARK_INPUT_FOREGROUND: Rgba = hex(0xfafa_faff);
 const DARK_INPUT_PLACEHOLDER: Rgba = hex(0xa3a3_a3ff);
 const DARK_INPUT_RING: Rgba = hex(0x7373_73ff);
 
+const DISABLED_INPUT_OPACITY: f32 = 0.4;
+const DISABLED_TEXT_OPACITY: f32 = 0.5;
+
 const PANE: f32 = 0.28;
 const BLURRED_SHELL: f32 = 0.85;
 const GLASS_DARK_SHELL: f32 = 0.65;
@@ -112,6 +115,17 @@ impl ActiveTheme {
     }
 
     #[must_use]
+    pub fn disabled_input_colors(&self) -> InputColors {
+        let colors = self.input_colors();
+        InputColors {
+            background: faded(colors.border, DISABLED_INPUT_OPACITY),
+            foreground: faded(colors.foreground, DISABLED_TEXT_OPACITY),
+            placeholder: faded(colors.placeholder, DISABLED_TEXT_OPACITY),
+            ..colors
+        }
+    }
+
+    #[must_use]
     pub const fn input_colors(&self) -> InputColors {
         match self.appearance {
             Appearance::Light => InputColors {
@@ -129,6 +143,13 @@ impl ActiveTheme {
                 ring: DARK_INPUT_RING,
             },
         }
+    }
+}
+
+fn faded(color: Rgba, opacity: f32) -> Rgba {
+    Rgba {
+        a: color.a * opacity,
+        ..color
     }
 }
 
@@ -244,6 +265,16 @@ mod tests {
         assert_eq!(opaque.kit_background(), DARK.page_background);
         assert_eq!(blurred.kit_background(), TRANSPARENT);
         assert_eq!(glass.kit_background(), TRANSPARENT);
+    }
+
+    #[test]
+    fn a_disabled_input_dims_like_gpui() {
+        let theme = ActiveTheme::new(Appearance::Dark, WindowMaterial::Opaque, AccentColor::Theme);
+        let colors = theme.disabled_input_colors();
+
+        assert_eq!(colors.background, faded(DARK_INPUT_BORDER, 0.4));
+        assert_eq!(colors.foreground, faded(DARK_INPUT_FOREGROUND, 0.5));
+        assert_eq!(colors.border, DARK_INPUT_BORDER);
     }
 
     #[test]

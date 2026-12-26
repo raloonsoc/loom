@@ -34,7 +34,7 @@ impl ManualExecutor {
     }
 
     pub(crate) fn refuse(&self, name: &'static str) {
-        self.lock().refused = Some(name);
+        self.lock().refused.push(name);
     }
 
     pub(crate) fn release(&self) {
@@ -70,7 +70,7 @@ impl ManualExecutor {
 impl Executor for ManualExecutor {
     fn run_after(&self, name: &'static str, delay: Duration, job: Job) -> io::Result<()> {
         let mut state = self.lock();
-        if state.refused == Some(name) {
+        if state.refused.contains(&name) {
             return Err(io::Error::other(REFUSED));
         }
         let due = state.now + delay;
@@ -91,7 +91,7 @@ struct Schedule {
     now: Duration,
     next_sequence: u64,
     held: Option<&'static str>,
-    refused: Option<&'static str>,
+    refused: Vec<&'static str>,
     queue: Vec<Scheduled>,
 }
 

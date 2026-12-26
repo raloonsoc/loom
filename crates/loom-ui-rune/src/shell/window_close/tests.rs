@@ -255,6 +255,17 @@ fn the_window_waits_for_the_timeout_when_the_save_worker_cannot_start() {
 }
 
 #[test]
+fn the_window_closes_when_neither_the_save_nor_its_timeout_can_start() {
+    let store = Arc::new(CountingStore::default());
+    let (mut runtime, executor) = manual_runtime(Arc::clone(&store));
+    executor.refuse(SAVE_WORKER_TASK);
+    executor.refuse(CLOSE_TIMEOUT_TASK);
+    queue_change(&mut runtime);
+    assert_eq!(runtime.request_close(), CloseResponse::Close);
+    assert_eq!(runtime.state.closing, Closing::Closed);
+}
+
+#[test]
 fn a_setting_changed_just_before_closing_is_saved() {
     let store = Arc::new(MemorySettings::default());
     let (mut runtime, executor) = manual_runtime_with_store(store.clone());

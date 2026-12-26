@@ -214,15 +214,19 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .fill(theme.kit_background().into())
         .on_action::<Shell, Quit>(on_quit)
         .on_action::<Shell, OpenSettings>(on_open_settings);
-    if let Some(layer) = window_material::layer(shell.settings.window_material) {
-        root = root.child(layer);
-    }
+    let material = shell.settings.window_material;
+    root = root
+        .children(window_material::layer(material))
+        .children(window_material::tint(
+            material,
+            theme.palette.page_background,
+        ));
     let content = match &shell.screen {
         Screen::Connect(_) => connect::render(shell, &theme, scale),
         Screen::Library { .. } => screen::render_library(shell, &theme, scale),
     };
     root = root
-        .child(title_bar::render(cx))
+        .child(title_bar::render(&shell.screen, &theme.palette, cx))
         .child(col().grow(1.0).min_h(0.0).w_full().child(content));
     if let Some(notice) = &shell.notice {
         root = root.child(notice::render(notice, &theme, scale));

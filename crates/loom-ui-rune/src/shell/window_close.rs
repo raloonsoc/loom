@@ -37,7 +37,8 @@ impl Shell {
             Closing::Saving => return CloseResponse::Defer,
             Closing::Open => {}
         }
-        if let Err(error) = self.saves.ensure_worker() {
+        let worker = self.saves.ensure_worker();
+        if let Err(error) = &worker {
             tracing::warn!(%error, "could not start saving queued changes before closing");
         }
         if self.saves.is_idle() {
@@ -53,6 +54,10 @@ impl Shell {
             Ok(task) => self.close_timeout = Some(task),
             Err(error) => {
                 tracing::warn!(%error, "could not limit waiting for queued saves to finish");
+                if worker.is_err() {
+                    self.closing = Closing::Closed;
+                    return CloseResponse::Close;
+                }
             }
         }
         CloseResponse::Defer
