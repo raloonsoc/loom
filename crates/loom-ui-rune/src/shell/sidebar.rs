@@ -141,6 +141,7 @@ struct SidebarEntry {
 impl Shell {
     pub fn show_view(&mut self, view: LibraryView) {
         self.album_sort_menu = None;
+        self.close_action_menu();
         let Screen::Library { page, .. } = &mut self.screen else {
             return;
         };

@@ -10,9 +10,9 @@ use loom_ui::{
     AppAssets, AppShell, ServerConnector, SettingsStore, Startup, SystemMedia, Updater, bind_keys,
     register_fonts, set_app_menus, shell_window_options,
 };
-use loom_update::{AppVersion, SelfUpdate};
 use raw_window_handle::HasWindowHandle;
 
+use crate::self_update::self_update;
 use crate::storage::Storage;
 
 const INITIAL_WIDTH: f32 = 1280.0;
@@ -58,7 +58,7 @@ fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
         settings,
         output_device,
     };
-    let updater = self_update();
+    let updater = self_update().map(|updater| Arc::new(updater) as Arc<dyn Updater>);
     let window_bounds =
         WindowBounds::centered(None, size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)), cx);
 
@@ -102,33 +102,5 @@ fn system_media(window: &Window, artwork: Arc<CoverArtStore>) -> SystemMedia {
         session: Box::new(session),
         requests,
         artwork,
-    }
-}
-
-fn self_update() -> Option<Arc<dyn Updater>> {
-    if cfg!(debug_assertions) {
-        tracing::debug!("update checks are off in debug builds");
-        return None;
-    }
-    let current = match env!("CARGO_PKG_VERSION").parse::<AppVersion>() {
-        Ok(current) => current,
-        Err(error) => {
-            tracing::warn!(%error, "update checks are off");
-            return None;
-        }
-    };
-    let executable = match std::env::current_exe() {
-        Ok(executable) => executable,
-        Err(error) => {
-            tracing::warn!(%error, "update checks are off: the running executable is unknown");
-            return None;
-        }
-    };
-    match SelfUpdate::new(current, &executable) {
-        Ok(updater) => Some(Arc::new(updater)),
-        Err(error) => {
-            tracing::info!(%error, "update checks are off");
-            None
-        }
     }
 }

@@ -54,9 +54,10 @@ pub(super) fn menu_keys(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> boo
             }
         }
         Key::Text(letter) => {
-            if let Some(command) = commands.iter().find(|command| command.key().keys == letter) {
-                shell.run_menu_command(*command);
-            }
+            let Some(command) = commands.iter().find(|command| command.key().keys == letter) else {
+                return false;
+            };
+            shell.run_menu_command(*command);
         }
         Key::Backspace => shell.run_menu_command(MenuCommand::RemoveFromPlaylist),
         Key::Tab => {}

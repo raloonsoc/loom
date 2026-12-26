@@ -11,7 +11,7 @@ fn a_drop_lands_on_the_row_below_the_pointer() {
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use loom_domain::{AlbumId, PlaylistId, Settings, Track};
+use loom_domain::{AlbumId, PlaybackState, PlaylistId, Settings, Track};
 use loom_subsonic::StarTarget;
 use rune::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, ScrollSpec, Tx, col};
 
@@ -75,6 +75,7 @@ fn table_runtime(
             saved_server: Some(require_fixture(saved_server().ok())),
             settings: Settings::default(),
             output_device: None,
+            updater: None,
         },
         Arc::clone(&connector) as Arc<dyn crate::ServerConnector>,
         Arc::new(MemorySettings::default()),
@@ -255,4 +256,85 @@ fn clicking_a_row_plays_the_table_from_it() {
     assert_eq!(commands.len(), 2);
     assert!(matches!(&commands[0], Command::Play(queue) if queue.current() == Some(&tracks[0])));
     assert!(matches!(&commands[1], Command::Play(queue) if queue.current() == Some(&tracks[1])));
+}
+
+#[test]
+fn a_second_right_click_moves_the_menu_to_that_track() {
+    let (mut runtime, executor, connector) = table_runtime(
+        FakeLibrary::default(),
+        TableHeight::Fill,
+        RowEditing::Locked,
+    );
+    runtime.set_viewport((600.0, 900.0), 1.0);
+    settle(&mut runtime);
+    let tracks = fixture_tracks();
+    for index in [2, 0] {
+        let (x, y) = center(&runtime, index);
+        runtime.secondary_down(x, y);
+        runtime.secondary_up(x, y);
+        settle(&mut runtime);
+        assert!(runtime.find(action_menu::MENU_KEY).is_some());
+    }
+    press(&mut runtime, Key::Text("l".into()));
+    pump(&mut runtime, &executor);
+    let changed: Vec<_> = connector
+        .library
+        .favorite_changes()
+        .into_iter()
+        .map(|(target, _)| target)
+        .collect();
+    assert_eq!(changed, [StarTarget::Track(tracks[0].id.clone())]);
+}
+
+#[test]
+fn changing_the_view_closes_the_menu() {
+    let (mut runtime, _, _) = table_runtime(
+        FakeLibrary::default(),
+        TableHeight::Fill,
+        RowEditing::Locked,
+    );
+    let track = fixture_tracks().remove(0);
+    for navigate in [
+        (|shell: &mut Shell| shell.show_view(crate::LibraryView::Artists)) as fn(&mut Shell),
+        |shell| shell.open_settings(crate::SettingsSection::General),
+    ] {
+        runtime.update(|shell, tx| {
+            shell.open_action_menu(MenuTarget::track(track.clone()), (10.0, 10.0), tx);
+        });
+        settle(&mut runtime);
+        runtime.update(|shell, _| navigate(shell));
+        settle(&mut runtime);
+        assert!(runtime.find(action_menu::MENU_KEY).is_none());
+    }
+}
+
+#[test]
+fn only_a_listed_playing_track_animates_the_mark() {
+    let (mut runtime, _, _) = table_runtime(
+        FakeLibrary::default(),
+        TableHeight::Fill,
+        RowEditing::Locked,
+    );
+    runtime.window_focus(true);
+    let tracks = fixture_tracks();
+    let playing = Some((tracks[0].id.clone(), PlaybackState::Playing));
+    for (listed, now_playing, animated) in [
+        (&tracks[1..], playing.clone(), false),
+        (&tracks[..], playing, true),
+        (
+            &tracks[..],
+            Some((tracks[0].id.clone(), PlaybackState::Paused)),
+            false,
+        ),
+    ] {
+        runtime.update(|_, _| {
+            TABLE.with_borrow_mut(|table| {
+                let table = require_fixture(table.as_mut());
+                table.set_now_playing(now_playing);
+                table.set_tracks(listed.to_vec());
+            });
+        });
+        settle(&mut runtime);
+        assert_eq!(runtime.next_wake().is_some(), animated);
+    }
 }
