@@ -1,10 +1,14 @@
+use std::sync::Arc;
+
 use loom_domain::WindowMaterial;
 use rune::raw_window_handle::WindowHandle as RawWindowHandle;
-use rune::{App, AppHandle, AppSpec, CloseResponse, Cx, El, Tx, WindowHandle, col};
+use rune::{App, AppSpec, CloseResponse, Cx, El, Tx, WindowHandle, col};
 use thiserror::Error;
 
-use crate::app_menu::add_app_menu;
+use crate::app_menu::settings_item;
+use crate::background::{Background, Executor, Task, ThreadExecutor};
 use crate::keymap::{APP_SHELL_CONTEXT, Quit, keymap};
+use crate::theme::{FONT_FAMILIES, FONTS};
 use crate::window_material;
 use window_close::Closing;
 
@@ -26,39 +30,55 @@ pub enum NativeWindowError {
 }
 
 pub struct Shell {
-    handle: AppHandle<Shell>,
+    background: Background<Shell>,
     window: Option<WindowHandle>,
     pub material: WindowMaterial,
     closing: Closing,
     save: Option<SaveJob>,
+    close_timeout: Option<Task>,
 }
 
 #[must_use]
 pub fn app(material: WindowMaterial, save: Option<SaveJob>) -> App<Shell> {
-    let app = App::new(AppSpec::without_init(APP_NAME, INITIAL_SIZE, view));
+    app_with_executor(material, save, Arc::new(ThreadExecutor))
+}
+
+#[must_use]
+pub(crate) fn app_with_executor(
+    material: WindowMaterial,
+    save: Option<SaveJob>,
+    executor: Arc<dyn Executor>,
+) -> App<Shell> {
+    let app = App::new(AppSpec {
+        fonts: FONTS,
+        families: FONT_FAMILIES,
+        ..AppSpec::without_init(APP_NAME, INITIAL_SIZE, view)
+    });
     let handle = app.handle();
     let window_handle = app.handle();
     let released_handle = app.handle();
-    let app = app
-        .init(move || Shell {
-            handle,
-            window: None,
-            material,
-            closing: Closing::Open,
-            save,
-        })
-        .centered()
-        .transparent(window_material::transparent(material))
-        .window_backdrop(window_material::backdrop(material))
-        .titlebar(title_bar::titlebar())
-        .on_window(move |window| {
-            let window = window.clone();
-            window_handle.update(move |shell, _| shell.window = Some(window));
-        })
-        .on_window_released(move |_| released_handle.update(|shell, _| shell.window = None))
-        .on_close_request(window_close::on_close_request)
-        .on_quit_request(window_close::on_quit_request);
-    add_app_menu(app).keymap(keymap())
+    app.init(move || Shell {
+        background: Background::new(handle, executor),
+        window: None,
+        material,
+        closing: Closing::Open,
+        save,
+        close_timeout: None,
+    })
+    .srgb_blend(true)
+    .centered()
+    .transparent(window_material::transparent(material))
+    .window_backdrop(window_material::backdrop(material))
+    .titlebar(title_bar::titlebar())
+    .on_window(move |window| {
+        let window = window.clone();
+        window_handle.update(move |shell, _| shell.window = Some(window));
+    })
+    .on_window_released(move |_| released_handle.update(|shell, _| shell.window = None))
+    .on_close_request(window_close::on_close_request)
+    .on_quit_request(window_close::on_quit_request)
+    .menu_item(settings_item())
+    .keymap(keymap())
 }
 
 impl Shell {

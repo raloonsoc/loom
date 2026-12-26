@@ -5,15 +5,17 @@ pub(super) enum Place {
     PalettePlain,
     PaletteField,
     Menu,
+    Outside,
 }
 
 impl Place {
-    pub(super) const ALL: [Self; 5] = [
+    pub(super) const ALL: [Self; 6] = [
         Self::Shell,
         Self::Field,
         Self::PalettePlain,
         Self::PaletteField,
         Self::Menu,
+        Self::Outside,
     ];
 
     pub(super) const fn focus_key(self) -> &'static str {
@@ -23,11 +25,18 @@ impl Place {
             Self::PalettePlain => "palette-focus",
             Self::PaletteField => "palette-field",
             Self::Menu => "menu-focus",
+            Self::Outside => "outside-focus",
         }
     }
 }
 
-const ALL_PLACES: &[Place] = &Place::ALL;
+const SHELL_PLACES: &[Place] = &[
+    Place::Shell,
+    Place::Field,
+    Place::PalettePlain,
+    Place::PaletteField,
+    Place::Menu,
+];
 const SHELL_FIELD_MENU: &[Place] = &[Place::Shell, Place::Field, Place::Menu];
 const PALETTE_PLACES: &[Place] = &[Place::PalettePlain, Place::PaletteField];
 const PALETTE_FIELD_ONLY: &[Place] = &[Place::PaletteField];
@@ -44,32 +53,32 @@ const EXPECTED: [ExpectedRow; 40] = [
     ExpectedRow {
         key: "mod+1",
         action: "loom.show-albums",
-        places: ALL_PLACES,
+        places: SHELL_PLACES,
     },
     ExpectedRow {
         key: "mod+2",
         action: "loom.show-artists",
-        places: ALL_PLACES,
+        places: SHELL_PLACES,
     },
     ExpectedRow {
         key: "mod+comma",
         action: "loom.open-settings",
-        places: ALL_PLACES,
+        places: SHELL_PLACES,
     },
     ExpectedRow {
         key: "mod+q",
         action: "loom.quit",
-        places: ALL_PLACES,
+        places: SHELL_PLACES,
     },
     ExpectedRow {
         key: "mod+k",
         action: "loom.open-command-palette",
-        places: ALL_PLACES,
+        places: SHELL_PLACES,
     },
     ExpectedRow {
         key: "f5",
         action: "loom.refresh-library",
-        places: ALL_PLACES,
+        places: SHELL_PLACES,
     },
     ExpectedRow {
         key: "mod+r",

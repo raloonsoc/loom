@@ -35,29 +35,26 @@ fn gpui_const_names(source: &'static str, suffix: &str) -> Vec<&'static str> {
         .collect()
 }
 
-fn gpui_menu_keys(source: &'static str) -> Vec<(&'static str, &'static str)> {
-    let mut result = Vec::new();
-    let mut current = None;
-    for line in source.lines() {
-        let trimmed = line.trim();
-        let const_rest = trimmed
-            .strip_prefix("pub(crate) const ")
-            .or_else(|| trimmed.strip_prefix("const "));
-        if let Some(rest) = const_rest
-            && let Some(name) = rest.strip_suffix(": MenuKey = MenuKey {")
-        {
-            current = Some(name);
-            continue;
-        }
-        if let Some(name) = current
-            && let Some(rest) = trimmed.strip_prefix("keys: \"")
-            && let Some(value) = rest.strip_suffix("\",")
-        {
-            result.push((name, value));
-            current = None;
-        }
-    }
-    result
+fn gpui_menu_keys(source: &'static str) -> Vec<(&'static str, Option<MenuKey>)> {
+    source
+        .split("pub(crate) const ")
+        .filter_map(|item| {
+            let (name, body) = item.split_once(": MenuKey = MenuKey {")?;
+            Some((name, menu_key(body)))
+        })
+        .collect()
+}
+
+fn menu_key(body: &'static str) -> Option<MenuKey> {
+    Some(MenuKey {
+        keys: quoted(body, "keys: \"")?,
+        cap: quoted(body, "cap: \"")?,
+    })
+}
+
+fn quoted(body: &'static str, marker: &str) -> Option<&'static str> {
+    let (_, rest) = body.split_once(marker)?;
+    rest.split_once('"').map(|(value, _)| value)
 }
 
 fn translate_keys(keys: &str) -> String {
@@ -150,9 +147,8 @@ fn menu_keys_match_the_gpui_keymap() {
     let entries = gpui_menu_keys(GPUI_KEYMAP);
     assert_eq!(entries.len(), 10);
     for (name, gpui_value) in entries {
-        let expected = translate_keys(gpui_value);
-        let actual = ported_menu_key(name).map(|key| key.keys);
-        assert_eq!(actual, Some(expected.as_str()), "menu key {name}");
+        assert!(gpui_value.is_some(), "could not read GPUI menu key {name}");
+        assert_eq!(ported_menu_key(name), gpui_value, "menu key {name}");
     }
 }
 

@@ -1,10 +1,9 @@
-use rune::{Action as _, App, MenuItem, Shortcut, Tx};
+use rune::{Action as _, MenuItem, Shortcut, Tx};
 
-use crate::keymap::OpenSettings;
+use crate::keymap::{OPEN_SETTINGS_KEYS, OpenSettings};
 use crate::shell::Shell;
 
 pub const SETTINGS_LABEL: &str = "Settings…";
-pub const SETTINGS_SHORTCUT: &str = "cmd+,";
 
 fn dispatch_open_settings(_: &mut Shell, tx: &mut Tx) {
     tx.dispatch_typed_action::<OpenSettings>();
@@ -15,38 +14,62 @@ pub fn settings_item() -> MenuItem<Shell> {
     let item = MenuItem::new(SETTINGS_LABEL, dispatch_open_settings)
         .id(OpenSettings::ID)
         .keys_first();
-    match SETTINGS_SHORTCUT.parse::<Shortcut>() {
+    match OPEN_SETTINGS_KEYS.parse::<Shortcut>() {
         Ok(shortcut) => item.key_equivalent(shortcut),
         Err(error) => {
-            tracing::warn!(%error, shortcut = SETTINGS_SHORTCUT, "the settings shortcut could not be parsed");
+            tracing::warn!(%error, shortcut = OPEN_SETTINGS_KEYS, "the settings shortcut could not be parsed");
             item
         }
     }
 }
 
-#[must_use]
-pub fn add_app_menu(app: App<Shell>) -> App<Shell> {
-    app.menu_item(settings_item())
-}
-
 #[cfg(test)]
 mod tests {
-    use rune::{Action as _, Shortcut};
+    use loom_domain::WindowMaterial;
+    use rune::{Action as _, Env, Runtime, Shortcut, Tx, el};
 
-    use super::{SETTINGS_LABEL, SETTINGS_SHORTCUT, settings_item};
+    use super::{OPEN_SETTINGS_KEYS, SETTINGS_LABEL, settings_item};
     use crate::keymap::OpenSettings;
+    use crate::shell::{INITIAL_SIZE, app};
 
     #[test]
     fn the_app_menu_offers_settings() {
         let item = settings_item();
-        assert_eq!(item.title(), SETTINGS_LABEL);
         assert_eq!(SETTINGS_LABEL, "Settings…");
+        assert_eq!(item.title(), SETTINGS_LABEL);
         assert_eq!(item.item_id(), OpenSettings::ID);
         assert!(item.is_keys_first());
-        let parsed = SETTINGS_SHORTCUT.parse::<Shortcut>();
-        assert!(parsed.is_ok(), "settings shortcut parses: {parsed:?}");
-        if let Ok(shortcut) = parsed {
-            assert_eq!(item.key_equivalent_shortcut(), Some(&shortcut));
+        let shortcut = OPEN_SETTINGS_KEYS.parse::<Shortcut>().ok();
+        assert!(shortcut.is_some());
+        assert_eq!(item.key_equivalent_shortcut(), shortcut.as_ref());
+    }
+
+    #[test]
+    fn choosing_settings_dispatches_its_action() {
+        struct Menu {
+            shell: Runtime<crate::shell::Shell>,
+            opened: usize,
         }
+        let state = Menu {
+            shell: app(WindowMaterial::Opaque, None).headless_runtime(INITIAL_SIZE, Env::default()),
+            opened: 0,
+        };
+        let mut runtime = Runtime::new(
+            state,
+            |_, _| {
+                el().on_action::<Menu, OpenSettings>(|menu, _| {
+                    menu.opened += 1;
+                    true
+                })
+            },
+            INITIAL_SIZE,
+            Env::default(),
+        );
+        runtime.frame(0.0);
+        runtime.update(|menu, tx: &mut Tx| {
+            settings_item().invoke(&mut menu.shell.state, tx);
+        });
+        runtime.frame(0.0);
+        assert_eq!(runtime.state.opened, 1);
     }
 }

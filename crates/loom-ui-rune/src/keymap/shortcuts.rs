@@ -323,35 +323,36 @@ mod tests {
     }
 
     #[test]
-    fn shortcut_sections_keep_the_gpui_labels_and_order() {
-        let library: Vec<&str> = SHORTCUTS.iter().map(|shortcut| shortcut.label).collect();
+    fn shortcut_sections_keep_the_gpui_entries_and_order() {
+        let entries = |shortcuts: &[super::Shortcut]| -> Vec<_> {
+            shortcuts
+                .iter()
+                .map(|shortcut| (shortcut.label, shortcut.keys))
+                .collect()
+        };
         assert_eq!(
-            library,
+            entries(&SHORTCUTS),
             [
-                "Search music",
-                "Show albums",
-                "Show artists",
-                "Refresh library",
-                "Open settings",
+                ("Search music", "mod+k"),
+                ("Show albums", "mod+1"),
+                ("Show artists", "mod+2"),
+                ("Refresh library", "f5"),
+                ("Open settings", "mod+comma"),
             ]
         );
-        let playback: Vec<&str> = PLAYBACK_SHORTCUTS
-            .iter()
-            .map(|shortcut| shortcut.label)
-            .collect();
         assert_eq!(
-            playback,
+            entries(&PLAYBACK_SHORTCUTS),
             [
-                "Play or pause",
-                "Next track",
-                "Previous track",
-                "Seek forward",
-                "Seek backward",
-                "Volume up",
-                "Volume down",
-                "Mute",
-                "Shuffle",
-                "Repeat",
+                ("Play or pause", "space"),
+                ("Next track", "mod+right"),
+                ("Previous track", "mod+left"),
+                ("Seek forward", "shift+right"),
+                ("Seek backward", "shift+left"),
+                ("Volume up", "mod+up"),
+                ("Volume down", "mod+down"),
+                ("Mute", "mod+shift+m"),
+                ("Shuffle", "mod+s"),
+                ("Repeat", "mod+shift+r"),
             ]
         );
     }

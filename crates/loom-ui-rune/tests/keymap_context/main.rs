@@ -77,8 +77,8 @@ fn focusable(key: &str) -> El {
 }
 
 fn matrix_view(state: &MatrixState, _: &mut Cx<MatrixState>) -> El {
-    let mut root = col()
-        .key("root")
+    let shell = col()
+        .key("shell")
         .key_context(APP_SHELL_CONTEXT)
         .size(WINDOW_SIZE.0, WINDOW_SIZE.1)
         .child(focusable("shell-focus"))
@@ -114,6 +114,10 @@ fn matrix_view(state: &MatrixState, _: &mut Cx<MatrixState>) -> El {
                 .key_context(ACTION_MENU_CONTEXT)
                 .child(focusable("menu-focus")),
         );
+    let mut root = col()
+        .key("root")
+        .child(focusable("outside-focus"))
+        .child(shell);
     for id in ACTION_IDS {
         root = root.on_action_id(id, move |state: &mut MatrixState, _| {
             state.recorded.push(id);
