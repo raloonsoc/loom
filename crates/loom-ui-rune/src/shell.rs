@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -38,6 +39,7 @@ mod connect;
 mod cover_thumb;
 mod favorites;
 mod folder_view;
+mod immersive;
 mod instant_mix;
 mod library;
 mod library_refresh;
@@ -127,6 +129,7 @@ pub struct Shell {
     action_menu: Option<action_menu::OpenMenu>,
     track_drop_hover: Option<(&'static str, usize)>,
     custom_covers: Option<crate::CustomCovers<Shell>>,
+    motion_reduced: Cell<bool>,
     media: Option<MediaBridge>,
     artwork: Option<Arc<CoverArtStore>>,
 }
@@ -211,6 +214,7 @@ fn app_with_view(
             action_menu: None,
             track_drop_hover: None,
             custom_covers: None,
+            motion_reduced: Cell::new(false),
             media: None,
             artwork,
         };
@@ -323,9 +327,13 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     test_support::record_view();
     let theme = shell.active_theme(cx.system_dark());
     let reduced = shell.reduces_motion(cx.system_reduced_motion());
+    shell.motion_reduced.set(reduced);
     let scale = cx.env().scale;
     cx.foreground(theme.palette.text.into());
     cx.reduced_motion(reduced);
+    let window_active = cx.window_focused();
+    let now = cx.wall_time();
+    let immersion = immersive::update(shell, cx, window_active, reduced, now);
 
     let mut root = col()
         .key(SHELL_KEY)
@@ -340,14 +348,16 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .children(window_material::tint(
             material,
             theme.palette.page_background,
-        ));
+        ))
+        .children(immersive::render_backdrop(shell, cx, &theme, immersion));
     let content = match &shell.screen {
         Screen::Connect(_) => connect::render(shell, &theme, scale),
-        Screen::Library { .. } => library::render(shell, cx, &theme, scale),
+        Screen::Library { .. } => library::render(shell, cx, &theme, scale, immersion),
     };
     root = root
-        .child(title_bar::render(shell, cx, &theme, scale))
+        .child(title_bar::render(shell, cx, &theme, scale, immersion))
         .child(col().grow(1.0).min_h(0.0).w_full().child(content));
+    root = root.children(shell.render_playback_output_menu(&theme, scale));
     root = root.children(albums::sort::menu(shell, &theme.palette, scale));
     if let Some(notice) = &shell.notice {
         root = root.child(notice::render(notice, &theme, scale));
@@ -375,18 +385,18 @@ fn on_quit(shell: &mut Shell, tx: &mut Tx) -> bool {
     true
 }
 
-fn on_open_settings(shell: &mut Shell, _: &mut Tx) -> bool {
-    shell.open_settings(SettingsSection::default());
+fn on_open_settings(shell: &mut Shell, tx: &mut Tx) -> bool {
+    shell.open_settings(SettingsSection::default(), tx);
     true
 }
 
-fn on_show_albums(shell: &mut Shell, _: &mut Tx) -> bool {
-    shell.show_view(LibraryView::Albums);
+fn on_show_albums(shell: &mut Shell, tx: &mut Tx) -> bool {
+    shell.show_view(LibraryView::Albums, tx);
     true
 }
 
-fn on_show_artists(shell: &mut Shell, _: &mut Tx) -> bool {
-    shell.show_view(LibraryView::Artists);
+fn on_show_artists(shell: &mut Shell, tx: &mut Tx) -> bool {
+    shell.show_view(LibraryView::Artists, tx);
     true
 }
 

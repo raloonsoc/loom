@@ -39,7 +39,8 @@ fn search_pages() -> Result<SearchPages, PageError> {
 impl Shell {
     #[cfg(test)]
     pub(in crate::shell) fn capture_palette_search(&mut self, query: &str) {
-        self.open_command_palette();
+        let mut tx = rune::Tx::default();
+        self.open_command_palette(&mut tx);
         let Some(browser) = self.browser_mut() else {
             return;
         };

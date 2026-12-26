@@ -262,6 +262,12 @@ impl Browser {
         self.views.get(view)
     }
 
+    pub(super) fn sheet(&self) -> super::player_bar::Sheet {
+        self.player
+            .as_ref()
+            .map_or(super::player_bar::Sheet::Closed, |player| player.sheet)
+    }
+
     pub(super) fn new_page(&mut self) -> (PageId, PageScroll) {
         let id = PageId::scoped(&mut self.next_page);
         (id, page_scroll(id))

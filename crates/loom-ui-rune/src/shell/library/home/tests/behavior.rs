@@ -486,7 +486,7 @@ fn shelf_covers_use_their_own_cover_area_and_are_forgotten_off_screen() {
     let distinct: HashSet<CoverArea> = areas.iter().map(|(area, _)| *area).collect();
     assert_eq!(distinct.len(), areas.len(), "each shelf has its own area");
 
-    runtime.update(|shell, _| shell.show_view(LibraryView::Albums));
+    runtime.update(|shell, tx| shell.show_view(LibraryView::Albums, tx));
     pump(&mut runtime, &executor);
     settle(&mut runtime);
     for (area, ids) in areas {

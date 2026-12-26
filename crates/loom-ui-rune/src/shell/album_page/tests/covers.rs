@@ -135,7 +135,7 @@ fn leaving_the_album_page_hides_its_covers() {
             .browser()
             .is_some_and(|browser| browser.covers.shows(area))
     );
-    runtime.update(|shell, _| shell.show_view(LibraryView::Favorites));
+    runtime.update(|shell, tx| shell.show_view(LibraryView::Favorites, tx));
     settle(&mut runtime);
     assert!(
         !runtime

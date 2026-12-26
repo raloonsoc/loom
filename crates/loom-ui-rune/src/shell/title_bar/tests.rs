@@ -223,7 +223,7 @@ fn the_settings_breadcrumb_names_the_section_and_the_root_returns_to_general() {
     else {
         unreachable!("the test setup is available");
     };
-    runtime.update(|shell, _| shell.open_settings(SettingsSection::Appearance));
+    runtime.update(|shell, tx| shell.open_settings(SettingsSection::Appearance, tx));
     settle(&mut runtime);
     assert_eq!(
         breadcrumb(&runtime),
@@ -260,7 +260,7 @@ fn the_refresh_button_is_only_in_the_ready_library() {
     pump(&mut runtime, &executor);
     settle(&mut runtime);
     assert!(runtime.presented(REFRESH_ID).is_some());
-    runtime.update(|shell, _| shell.open_settings(SettingsSection::General));
+    runtime.update(|shell, tx| shell.open_settings(SettingsSection::General, tx));
     settle(&mut runtime);
     assert!(runtime.presented(REFRESH_ID).is_none());
 }

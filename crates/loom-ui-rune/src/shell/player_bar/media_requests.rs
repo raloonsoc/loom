@@ -22,29 +22,50 @@ impl Player {
 }
 
 impl Shell {
-    pub(in crate::shell) fn handle_media_request(&mut self, request: MediaControlRequest) {
+    pub(in crate::shell) fn handle_media_request(&mut self, request: MediaControlRequest) -> bool {
         match request {
-            MediaControlRequest::Play => self.send_playback(Command::Resume),
-            MediaControlRequest::Pause => self.send_playback(Command::Pause),
-            MediaControlRequest::Toggle => self.toggle_playback(),
-            MediaControlRequest::Stop => self.send_playback(Command::Stop),
-            MediaControlRequest::Next => self.send_playback(Command::Next),
-            MediaControlRequest::Previous => self.send_playback(Command::Previous),
+            MediaControlRequest::Play => {
+                self.send_playback(Command::Resume);
+                false
+            }
+            MediaControlRequest::Pause => {
+                self.send_playback(Command::Pause);
+                false
+            }
+            MediaControlRequest::Toggle => {
+                self.toggle_playback();
+                false
+            }
+            MediaControlRequest::Stop => {
+                self.send_playback(Command::Stop);
+                false
+            }
+            MediaControlRequest::Next => {
+                self.send_playback(Command::Next);
+                false
+            }
+            MediaControlRequest::Previous => {
+                self.send_playback(Command::Previous);
+                false
+            }
             MediaControlRequest::SeekTo(position) => {
                 let target = self
                     .player()
                     .and_then(Player::duration)
                     .map_or(position, |duration| position.min(duration));
-                self.seek_from_system(target);
+                self.seek_from_system(target)
             }
             MediaControlRequest::SeekBy(offset) => {
                 let Some(player) = self.player() else {
-                    return;
+                    return false;
                 };
                 let target = offset.apply(player.position, player.duration());
-                self.seek_from_system(target);
+                self.seek_from_system(target)
             }
-            MediaControlRequest::SetVolume(volume) => self.set_playback_volume(volume),
+            MediaControlRequest::SetVolume(volume) => {
+                self.set_playback_volume(volume);
+                false
+            }
         }
     }
 
@@ -56,17 +77,18 @@ impl Shell {
         }
     }
 
-    fn seek_from_system(&mut self, target: Duration) {
-        {
+    fn seek_from_system(&mut self, target: Duration) -> bool {
+        let moved_line = {
             let Some(player) = self.player_mut() else {
-                return;
+                return false;
             };
             if player.current().is_none_or(Track::is_live) {
-                return;
+                return false;
             }
             player.send(Command::Seek(target));
-            player.show_position(target);
-        }
+            player.show_position(target)
+        };
         self.media_changed();
+        moved_line
     }
 }

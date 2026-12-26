@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use loom_domain::{MotionPreference, Settings};
+use rune::Tx;
 
 use super::screen::Page;
 use super::{PageScroll, Screen, Shell};
@@ -74,7 +75,7 @@ impl Shell {
         });
     }
 
-    pub fn open_settings(&mut self, section: SettingsSection) {
+    pub fn open_settings(&mut self, section: SettingsSection, tx: &mut Tx) {
         self.close_album_sort_menu();
         self.close_action_menu();
         let Screen::Library { page, .. } = &mut self.screen else {
@@ -84,6 +85,7 @@ impl Shell {
             self.settings_scroll = section_scroll(section);
         }
         *page = Page::Settings(section);
+        self.collapse_now_playing(tx);
     }
 
     pub(super) fn active_theme(&self, system_dark: bool) -> ActiveTheme {
@@ -100,5 +102,9 @@ impl Shell {
             MotionPreference::Always => false,
             MotionPreference::Reduced => true,
         }
+    }
+
+    pub(super) fn motion_reduced(&self) -> bool {
+        self.motion_reduced.get()
     }
 }

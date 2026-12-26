@@ -79,7 +79,7 @@ fn the_timed_refresh_keeps_the_open_view() {
     let Some((mut runtime, executor, _connector)) = open_albums(FakeLibrary::default()) else {
         unreachable!("the test setup is available");
     };
-    runtime.update(|shell, _| shell.show_view(LibraryView::Genres));
+    runtime.update(|shell, tx| shell.show_view(LibraryView::Genres, tx));
     settle(&mut runtime);
     let page = runtime.state.shown_page_id();
     assert!(page.is_some());
@@ -99,7 +99,7 @@ fn a_refresh_keeps_the_open_playlist() {
     let Ok(playlist) = PlaylistId::try_from("playlist-0") else {
         unreachable!("the test setup is available");
     };
-    runtime.update(|shell, _| shell.open_playlist(playlist));
+    runtime.update(|shell, tx| shell.open_playlist(playlist, tx));
     settle(&mut runtime);
     let page = runtime.state.shown_page_id();
     assert!(page.is_some());
@@ -147,11 +147,11 @@ fn switching_view_closes_the_album_and_keeps_the_albums_scroll() {
     assert!(saved > 0.0);
     open_every_layer(&mut runtime, &executor);
 
-    runtime.update(|shell, _| shell.show_view(LibraryView::Genres));
+    runtime.update(|shell, tx| shell.show_view(LibraryView::Genres, tx));
     settle(&mut runtime);
     assert_eq!(layers(&runtime), (None, None, None));
 
-    runtime.update(|shell, _| shell.show_view(LibraryView::Albums));
+    runtime.update(|shell, tx| shell.show_view(LibraryView::Albums, tx));
     runtime.frame(0.0);
     assert_eq!(albums_scroll_key(&runtime), Some(key.clone()));
     assert_eq!(scroll_y(&runtime, &key), saved);
@@ -163,7 +163,7 @@ fn opening_settings_keeps_the_open_layers() {
         unreachable!("the test setup is available");
     };
     let opened = open_every_layer(&mut runtime, &executor);
-    runtime.update(|shell, _| shell.open_settings(SettingsSection::General));
+    runtime.update(|shell, tx| shell.open_settings(SettingsSection::General, tx));
     settle(&mut runtime);
     assert_eq!(layers(&runtime), opened);
 }
@@ -173,9 +173,9 @@ fn every_settings_section_starts_at_the_top() {
     let Some((mut runtime, _executor, _connector)) = open_albums(FakeLibrary::default()) else {
         unreachable!("the test setup is available");
     };
-    runtime.update(|shell, _| shell.open_settings(SettingsSection::General));
+    runtime.update(|shell, tx| shell.open_settings(SettingsSection::General, tx));
     let general = runtime.state.settings_scroll.key().to_owned();
-    runtime.update(|shell, _| shell.open_settings(SettingsSection::Playback));
+    runtime.update(|shell, tx| shell.open_settings(SettingsSection::Playback, tx));
     assert_ne!(runtime.state.settings_scroll.key(), general);
 }
 
@@ -184,7 +184,7 @@ fn settings_do_not_replay_their_entrance_when_the_server_connects() {
     let Some((mut runtime, executor, _connector)) = manual_albums(FakeLibrary::default()) else {
         unreachable!("the test setup is available");
     };
-    runtime.update(|shell, _| shell.open_settings(SettingsSection::General));
+    runtime.update(|shell, tx| shell.open_settings(SettingsSection::General, tx));
     settle(&mut runtime);
     let settled = runtime.presented(PAGE_KEY);
     assert!(settled.is_some());

@@ -109,14 +109,15 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> Option<El> {
 }
 
 pub(in crate::shell) fn on_open_command_palette(shell: &mut Shell, tx: &mut Tx) -> bool {
-    if shell.open_command_palette() {
+    if shell.open_command_palette(tx) {
         tx.focus(PALETTE_INPUT_ID, false);
     }
     true
 }
 
 impl Shell {
-    pub(in crate::shell) fn open_command_palette(&mut self) -> bool {
+    pub(in crate::shell) fn open_command_palette(&mut self, tx: &mut Tx) -> bool {
+        self.collapse_now_playing(tx);
         self.close_action_menu();
         let Some(browser) = self.browser_mut() else {
             return false;

@@ -1,6 +1,7 @@
 use loom_domain::StartView;
 use rune::{Color, Cursor, El, Spring, Tx, col, icon, row, text};
 
+use super::immersive::Immersion;
 use super::screen::Page;
 use super::settings::SettingsSection;
 use super::{LibraryContent, Screen, Shell};
@@ -139,7 +140,7 @@ struct SidebarEntry {
 }
 
 impl Shell {
-    pub fn show_view(&mut self, view: LibraryView) {
+    pub fn show_view(&mut self, view: LibraryView, tx: &mut Tx) {
         self.close_album_sort_menu();
         self.close_action_menu();
         let Screen::Library { page, .. } = &mut self.screen else {
@@ -147,6 +148,7 @@ impl Shell {
         };
         let unchanged = *page == Page::Library(view);
         *page = Page::Library(view);
+        self.collapse_now_playing(tx);
         self.close_details();
         if view != LibraryView::Playlists {
             self.close_playlist();
@@ -180,6 +182,7 @@ pub(super) fn render(
     content: &LibraryContent,
     theme: &ActiveTheme,
     scale: f32,
+    immersion: Immersion,
 ) -> El {
     let palette = &theme.palette;
     let section = col()
@@ -208,7 +211,7 @@ pub(super) fn render(
                             label: view.label(),
                             selected: page == Page::Library(view),
                         },
-                        move |shell: &mut Shell, _: &mut Tx| shell.show_view(view),
+                        move |shell: &mut Shell, tx: &mut Tx| shell.show_view(view, tx),
                         theme,
                         scale,
                     )
@@ -221,7 +224,7 @@ pub(super) fn render(
         .shrink_by(0.0)
         .padding(SIDEBAR_PADDING)
         .gap(SECTION_GAP)
-        .fill(palette.sidebar_background.into())
+        .fill(immersion.chrome(palette.sidebar_background).into())
         .border_layout()
         .border_sides(SIDEBAR_BORDER_SIDES, palette.border.into());
     if matches!(content, LibraryContent::Ready(_)) {
@@ -243,7 +246,7 @@ pub(super) fn render(
             label: SETTINGS_LABEL,
             selected: matches!(page, Page::Settings(_)),
         },
-        |shell: &mut Shell, _: &mut Tx| shell.open_settings(SettingsSection::default()),
+        |shell: &mut Shell, tx: &mut Tx| shell.open_settings(SettingsSection::default(), tx),
         theme,
         scale,
     ))
