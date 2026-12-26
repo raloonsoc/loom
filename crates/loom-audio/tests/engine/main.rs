@@ -1,6 +1,7 @@
 mod fakes;
 mod output_switch;
 mod queue_insert;
+mod stream_health;
 
 use std::{
     error::Error,

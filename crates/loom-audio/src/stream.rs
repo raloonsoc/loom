@@ -28,7 +28,7 @@ use ureq::{
 const READER_THREAD_NAME: &str = "loom-audio-stream";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(15);
-const READ_STALL_TIMEOUT: Duration = Duration::from_secs(30);
+const READ_STALL_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ReadState {
