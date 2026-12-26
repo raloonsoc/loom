@@ -10,9 +10,7 @@ use super::{FakeConnector, FakeLibrary};
 
 pub const SETTLED: Duration = Duration::from_secs(2);
 pub const RGBA_CHANNELS: usize = 4;
-pub const GPUI: &str = "gpui";
 pub const RUNE: &str = "rune";
-pub const PAIRS: &str = "pairs";
 pub const PNG: &str = "png";
 pub const TREE: &str = "tree.txt";
 

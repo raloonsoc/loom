@@ -1,6 +1,6 @@
-use gpui_kit::Rgba;
 use loom_domain::{AccentColor, Hue};
 
+use super::color::Rgba;
 use super::contrast::readable_on;
 use super::palette::{Palette, hex};
 
@@ -19,7 +19,8 @@ fn tint(color: Rgba, base: Rgba, amount: f32) -> Rgba {
     }
 }
 
-pub(crate) const fn hue_color(hue: Hue) -> Rgba {
+#[must_use]
+pub const fn hue_color(hue: Hue) -> Rgba {
     hex(match hue {
         Hue::Blue => 0x408c_ffff,
         Hue::Purple => 0x9b6b_f2ff,
@@ -32,7 +33,8 @@ pub(crate) const fn hue_color(hue: Hue) -> Rgba {
     })
 }
 
-pub(crate) const fn accent_color(accent: AccentColor) -> Option<Rgba> {
+#[must_use]
+pub const fn accent_color(accent: AccentColor) -> Option<Rgba> {
     match accent {
         AccentColor::Theme => None,
         AccentColor::Swatch(hue) => Some(hue_color(hue)),
@@ -40,7 +42,8 @@ pub(crate) const fn accent_color(accent: AccentColor) -> Option<Rgba> {
     }
 }
 
-pub(super) fn with_accent(palette: &Palette, accent: AccentColor) -> Palette {
+#[must_use]
+pub fn with_accent(palette: &Palette, accent: AccentColor) -> Palette {
     let Some(color) = accent_color(accent) else {
         return *palette;
     };
@@ -63,6 +66,24 @@ mod tests {
     use crate::theme::palette::{DARK, LIGHT};
 
     const READABLE: f32 = 4.5;
+
+    #[test]
+    fn hues_and_highlight_tint_keep_their_exact_values() {
+        let expected = [
+            (Hue::Blue, 0x408c_ffff),
+            (Hue::Purple, 0x9b6b_f2ff),
+            (Hue::Pink, 0xe85d_9cff),
+            (Hue::Red, 0xe54d_4dff),
+            (Hue::Orange, 0xf08a_3cff),
+            (Hue::Yellow, 0xe6b8_29ff),
+            (Hue::Green, 0x3fb9_6bff),
+            (Hue::Teal, 0x26b0_b0ff),
+        ];
+        for (hue, rgba) in expected {
+            assert_eq!(hue_color(hue), hex(rgba), "{hue}");
+        }
+        assert!((HIGHLIGHT_TINT - 0.2).abs() < f32::EPSILON);
+    }
 
     #[test]
     fn the_theme_accent_leaves_the_palette_as_designed() {

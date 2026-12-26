@@ -1,4 +1,4 @@
-use gpui_kit::Rgba;
+use super::color::Rgba;
 
 const WHITE: Rgba = Rgba {
     r: 1.0,
@@ -22,7 +22,7 @@ const GREEN_WEIGHT: f32 = 0.7152;
 const BLUE_WEIGHT: f32 = 0.0722;
 const FLARE: f32 = 0.05;
 
-fn linear(channel: f32) -> f32 {
+pub(super) fn linear(channel: f32) -> f32 {
     if channel <= LINEAR_THRESHOLD {
         channel / LINEAR_SLOPE
     } else {
@@ -30,16 +30,19 @@ fn linear(channel: f32) -> f32 {
     }
 }
 
-pub(super) fn luminance(color: Rgba) -> f32 {
+#[must_use]
+pub fn luminance(color: Rgba) -> f32 {
     RED_WEIGHT * linear(color.r) + GREEN_WEIGHT * linear(color.g) + BLUE_WEIGHT * linear(color.b)
 }
 
-pub(crate) fn contrast(first: Rgba, second: Rgba) -> f32 {
+#[must_use]
+pub fn contrast(first: Rgba, second: Rgba) -> f32 {
     let (first, second) = (luminance(first), luminance(second));
     (first.max(second) + FLARE) / (first.min(second) + FLARE)
 }
 
-pub(super) fn readable_on(background: Rgba) -> Rgba {
+#[must_use]
+pub fn readable_on(background: Rgba) -> Rgba {
     if contrast(WHITE, background) >= contrast(BLACK, background) {
         WHITE
     } else {
@@ -47,7 +50,8 @@ pub(super) fn readable_on(background: Rgba) -> Rgba {
     }
 }
 
-pub(super) fn mix(from: Rgba, to: Rgba, share: f32) -> Rgba {
+#[must_use]
+pub fn mix(from: Rgba, to: Rgba, share: f32) -> Rgba {
     let blend = |from: f32, to: f32| from + (to - from) * share;
     Rgba {
         r: blend(from.r, to.r),
@@ -57,34 +61,36 @@ pub(super) fn mix(from: Rgba, to: Rgba, share: f32) -> Rgba {
     }
 }
 
-pub(super) fn lighten(color: Rgba, share: f32) -> Rgba {
+#[must_use]
+pub fn lighten(color: Rgba, share: f32) -> Rgba {
     mix(color, WHITE, share)
 }
 
-pub(super) fn darken(color: Rgba, share: f32) -> Rgba {
+#[must_use]
+pub fn darken(color: Rgba, share: f32) -> Rgba {
     mix(color, BLACK, share)
 }
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::rgb;
-
     use super::*;
+    use crate::theme::palette::hex;
 
-    const YELLOW: u32 = 0x00e6_b829;
-    const NAVY: u32 = 0x0010_2060;
+    const YELLOW: u32 = 0xe6b8_29ff;
+    const NAVY: u32 = 0x1020_60ff;
     const MAXIMUM_CONTRAST: f32 = 21.0;
+    const CONTRAST_TOLERANCE: f32 = 0.01;
 
     #[test]
     fn black_and_white_are_as_far_apart_as_colors_go() {
-        assert!((contrast(WHITE, BLACK) - MAXIMUM_CONTRAST).abs() < 0.01);
-        assert!((contrast(BLACK, WHITE) - MAXIMUM_CONTRAST).abs() < 0.01);
+        assert!((contrast(WHITE, BLACK) - MAXIMUM_CONTRAST).abs() < CONTRAST_TOLERANCE);
+        assert!((contrast(BLACK, WHITE) - MAXIMUM_CONTRAST).abs() < CONTRAST_TOLERANCE);
     }
 
     #[test]
     fn labels_on_a_light_color_turn_black_and_on_a_dark_one_white() {
-        assert_eq!(readable_on(rgb(YELLOW)), BLACK);
-        assert_eq!(readable_on(rgb(NAVY)), WHITE);
+        assert_eq!(readable_on(hex(YELLOW)), BLACK);
+        assert_eq!(readable_on(hex(NAVY)), WHITE);
     }
 
     #[test]

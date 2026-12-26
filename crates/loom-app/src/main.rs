@@ -15,7 +15,7 @@ fn main() -> Result<()> {
     tracing::debug!("debug logging is enabled");
 
     let storage = storage::open()?;
-    window::run(storage);
+    window::run(storage)?;
 
     Ok(())
 }

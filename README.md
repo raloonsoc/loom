@@ -13,7 +13,7 @@
 <p align="center">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-18181b?style=flat-square">
   <img alt="Rust nightly" src="https://img.shields.io/badge/rust-nightly-18181b?style=flat-square&logo=rust">
-  <img alt="Built with GPUI" src="https://img.shields.io/badge/built%20with-GPUI-18181b?style=flat-square">
+  <img alt="Built with Rune" src="https://img.shields.io/badge/built%20with-Rune-18181b?style=flat-square">
   <img alt="OpenSubsonic" src="https://img.shields.io/badge/API-Subsonic%20%7C%20OpenSubsonic-a3e635?style=flat-square">
 </p>
 
@@ -30,7 +30,7 @@
 
 Loom is a desktop client for self-hosted music servers that speak the **Subsonic** or **OpenSubsonic** API, such as [Navidrome](https://www.navidrome.org/), [Gonic](https://github.com/sentriz/gonic) and [Airsonic](https://airsonic.github.io/). It puts your albums, artwork and lyrics first, and stays out of the way while the music plays.
 
-It is written in Rust and drawn with [GPUI](https://www.gpui.rs/), the GPU-accelerated UI framework behind Zed. Audio is decoded natively with [Symphonia](https://github.com/pdeljanov/Symphonia) and `libopus`, played through `cpal`, and wired into the media controls of macOS, Windows and Linux. No Electron, no web view.
+It is written in Rust and drawn with [Rune](https://github.com/anomalyco/rune), a GPU-accelerated UI toolkit. Audio is decoded natively with [Symphonia](https://github.com/pdeljanov/Symphonia) and `libopus`, played through `cpal`, and wired into the media controls of macOS, Windows and Linux. No Electron, no web view.
 
 <p align="center">
   <img src="docs/screenshots/nowplaying.png" width="100%" alt="Loom's Now playing sheet with album artwork, transport controls and the Up next queue">
@@ -126,7 +126,7 @@ Every [release](https://github.com/raloonsoc/loom/releases/latest) has a downloa
 
 | Platform | Download |
 |---|---|
-| macOS | `Loom-macos-universal.tar.gz` |
+| macOS (13 or later) | `Loom-macos-universal.tar.gz` |
 | Windows | `Loom-windows-x86_64-setup.exe` (installer) or `Loom-windows-x86_64.zip` (portable) |
 | Linux | `Loom-linux-x86_64.tar.gz` |
 
@@ -140,11 +140,10 @@ A browser marks what it downloads, and the system refuses or warns about unsigne
 - **Rust** through [`rustup`](https://rustup.rs/). The nightly toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml) and installs automatically.
 - [`just`](https://github.com/casey/just) and [`taplo`](https://taplo.tamasfe.dev/) for the development tasks.
 - [`cmake`](https://cmake.org/download/) and a C compiler on your `PATH`: `loom-audio` builds the bundled `libopus` from source.
-- On **Linux**, the GPUI and ALSA development packages. On Debian or Ubuntu:
+- On **Linux**, the windowing and ALSA development packages. On Debian or Ubuntu:
 
   ```bash
-  sudo apt-get install pkg-config libfontconfig-dev libfreetype-dev libwayland-dev \
-    libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev libasound2-dev
+  sudo apt-get install pkg-config libwayland-dev libxkbcommon-dev libasound2-dev
   ```
 
 ```bash
@@ -180,7 +179,7 @@ flowchart LR
     Audio["loom-audio<br/>stream · decode · output"]
     Cache["loom-cache<br/>SQLite · covers · keyring"]
     OS["loom-os<br/>media controls"]
-    UI["loom-ui<br/>GPUI views"]
+    UI["loom-ui<br/>Rune views"]
     App["loom-app<br/>bootstrap"]
 
     Server -- "library, lyrics, cover art" --> Subsonic
@@ -196,7 +195,7 @@ flowchart LR
 
 ## Architecture
 
-Loom is a virtual Cargo workspace with one responsibility per crate. `gpui` is only allowed in `loom-ui` and `loom-app`, and CI fails if it reaches any other crate.
+Loom is a virtual Cargo workspace with one responsibility per crate. No `gpui` crate is allowed anywhere in the dependency graph, `rune` is only allowed in `loom-ui` and `loom-app`, and CI fails if that boundary is broken.
 
 | Crate | Responsibility |
 |---|---|
@@ -205,7 +204,7 @@ Loom is a virtual Cargo workspace with one responsibility per crate. `gpui` is o
 | `loom-audio` | Native audio engine: HTTP streaming into a ring buffer, Symphonia and `libopus` decoding, resampling and `cpal` output. |
 | `loom-cache` | SQLite cache with versioned migrations, disk cover art cache and OS keyring credentials. |
 | `loom-os` | System media controls: Now Playing on macOS, SMTC on Windows, MPRIS on Linux. |
-| `loom-ui` | GPUI views, themes, keymap, virtualized lists and the persistent player bar. |
+| `loom-ui` | Rune views, themes, keymap, virtualized lists and the persistent player bar. |
 | `loom-app` | The `loom` binary: bootstrap, dependency wiring, logging and window creation. |
 
 Architectural decisions are recorded in [`docs/adr/`](docs/adr/).

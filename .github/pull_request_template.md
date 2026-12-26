@@ -16,6 +16,6 @@ Closes #
 - [ ] `just format-check` passes with the pinned nightly
 - [ ] `just lint` passes with zero warnings
 - [ ] `cargo test` passes for every touched crate
-- [ ] `taplo fmt` applied and `gpui` reaches only `loom-ui` and `loom-app` (only if a `Cargo.toml` changed)
+- [ ] `taplo fmt` applied and no `gpui` crate remains; `rune` reaches only `loom-ui` and `loom-app` (only if a `Cargo.toml` changed)
 - [ ] No secrets, tokens, personal server URLs, or absolute user paths
 - [ ] Commits follow `[#<N>] - <Imperative description>`
