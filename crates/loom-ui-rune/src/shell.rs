@@ -28,6 +28,10 @@ mod notice;
 mod output_device;
 mod page_scroll;
 mod playback_commands;
+mod playlist_button;
+mod playlist_page;
+mod playlist_shelf;
+mod playlists;
 mod saves;
 mod screen;
 mod settings;
@@ -42,13 +46,14 @@ pub use action_menu::{MenuTarget, PlaylistEntry};
 pub use connect::{ConnectFailure, ConnectForm, ConnectStatus};
 pub use library::{
     AlbumFilter, AlbumList, AlbumLoad, AlbumPage, ArtistPage, Browser, FilteredPage, LibraryExtras,
-    PageId, PlaylistPage, ViewPage,
+    PageId, ViewPage,
 };
 pub use library_refresh::LIBRARY_REFRESH_INTERVAL;
 pub use library_scan::{LibraryScan, SCAN_POLL_INTERVAL};
 pub use music_folders::MusicFolders;
 pub use notice::Notice;
 pub use page_scroll::PageScroll;
+pub use playlist_page::PlaylistPage;
 pub use screen::{LibraryContent, Page, Screen};
 pub use settings::SettingsSection;
 pub use sidebar::LibraryView;
@@ -90,6 +95,7 @@ pub struct Shell {
     window: Option<WindowHandle>,
     action_menu: Option<action_menu::OpenMenu>,
     track_drop_hover: Option<(&'static str, usize)>,
+    custom_covers: Option<crate::CustomCovers<Shell>>,
 }
 
 #[must_use]
@@ -162,6 +168,7 @@ fn app_with_view(
             window: None,
             action_menu: None,
             track_drop_hover: None,
+            custom_covers: None,
         };
         if let Some(server) = saved_server {
             shell.resume_saved_server(server);
@@ -292,7 +299,7 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         ));
     let content = match &shell.screen {
         Screen::Connect(_) => connect::render(shell, &theme, scale),
-        Screen::Library { .. } => library::render(shell, &theme, scale),
+        Screen::Library { .. } => library::render(shell, cx, &theme, scale),
     };
     root = root
         .child(title_bar::render(shell, cx, &theme, scale))

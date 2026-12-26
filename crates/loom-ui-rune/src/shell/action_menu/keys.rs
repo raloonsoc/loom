@@ -15,7 +15,7 @@ pub(super) fn menu_keys(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> boo
         return event.key == Key::Tab;
     }
     let commands = MenuCommand::available(&menu.target, browser.menu_library.sharing);
-    let playlists = &browser.menu_library.playlists;
+    let playlists = &browser.playlists.entries;
     let (prefix, length) = match menu.page {
         MenuPage::Actions => (COMMAND_PREFIX, commands.len()),
         MenuPage::Playlists => (PLAYLIST_PREFIX, playlists.len()),

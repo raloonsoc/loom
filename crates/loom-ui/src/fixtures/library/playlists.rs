@@ -8,6 +8,7 @@ use loom_domain::{
 };
 use loom_subsonic::{ErrorCode, PlaylistChanges, SubsonicError};
 use std::sync::PoisonError;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 impl FakeLibrary {
@@ -101,6 +102,12 @@ impl FakeLibrary {
         id: &PlaylistId,
         edit: impl FnOnce(&mut PlaylistDetail) -> Result<(), SubsonicError>,
     ) -> Result<(), SubsonicError> {
+        if self.rejecting_playlist_edits.load(Ordering::SeqCst) {
+            return Err(SubsonicError::Server {
+                code: ErrorCode::Generic,
+                message: None,
+            });
+        }
         let mut playlists = self
             .playlists
             .lock()

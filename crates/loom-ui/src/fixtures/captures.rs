@@ -35,13 +35,14 @@ pub struct Scene {
 }
 
 pub const CONNECT: Scene = Scene::new("connect", Screen::Connect);
+pub const PLAYLIST: Scene = Scene::new("playlist", Screen::Playlist);
 
 pub const SCENES: &[Scene] = &[
     CONNECT,
     Scene::new("albums", Screen::Albums),
     Scene::new("album", Screen::Album),
     Scene::new("artist", Screen::Artist),
-    Scene::new("playlist", Screen::Playlist),
+    PLAYLIST,
     Scene::new("search", Screen::Search),
     Scene::new("queue", Screen::Queue),
     Scene::new("now-playing", Screen::NowPlaying),

@@ -1,19 +1,16 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use loom_domain::{Favorite, Playlist, PlaylistId};
-use loom_subsonic::{PlaylistChanges, StarTarget};
+use loom_domain::{Favorite, PlaylistId};
+use loom_subsonic::StarTarget;
 
 use super::{MenuPage, MenuTarget};
 use crate::background::{Change, Task};
 use crate::shell::Shell;
 
-const LOAD_PLAYLISTS: &str = "loom-menu-playlists";
 const PROBE_SHARING: &str = "loom-menu-sharing";
-const ADD_TRACKS: &str = "loom-menu-add-tracks";
 const SET_FAVORITE: &str = "loom-menu-set-favorite";
 const FAVORITE_FAILED: &str = "Could not update favorites";
-const ADD_FAILED: &str = "Could not add tracks to playlist";
 
 struct FavoriteUpdate {
     confirmed: Favorite,
@@ -24,9 +21,7 @@ struct FavoriteUpdate {
 #[derive(Default)]
 pub(in crate::shell) struct MenuLibrary {
     pub(super) sharing: bool,
-    pub(super) playlists: Vec<Playlist>,
     favorites: HashMap<StarTarget, FavoriteUpdate>,
-    loading: Option<Task>,
     probing: Option<Task>,
 }
 
@@ -57,62 +52,6 @@ impl Shell {
         }
     }
 
-    pub(in crate::shell) fn reload_menu_playlists(&mut self) {
-        let Some((owner, library)) = self.browser().map(|b| (b.id, Arc::clone(&b.library))) else {
-            return;
-        };
-        let result = self.background.run(
-            LOAD_PLAYLISTS,
-            move || library.playlists(),
-            move |shell, result, _| {
-                let Some(browser) = shell.browser_owned_mut(owner) else {
-                    return Change::Silent;
-                };
-                browser.menu_library.loading = None;
-                match result {
-                    Ok(playlists) => {
-                        let highlighted = shell
-                            .action_menu
-                            .as_ref()
-                            .filter(|menu| menu.page == MenuPage::Playlists)
-                            .and_then(|menu| menu.highlighted);
-                        let Some(browser) = shell.browser_owned_mut(owner) else {
-                            return Change::Silent;
-                        };
-                        let selected = highlighted
-                            .and_then(|index| browser.menu_library.playlists.get(index))
-                            .and_then(|prior| {
-                                playlists
-                                    .iter()
-                                    .position(|playlist| playlist.id == prior.id)
-                            });
-                        browser.menu_library.playlists = playlists;
-                        if let Some(menu) = shell
-                            .action_menu
-                            .as_mut()
-                            .filter(|menu| menu.page == MenuPage::Playlists)
-                        {
-                            menu.highlighted = selected;
-                        }
-                        Change::Visible
-                    }
-                    Err(error) => {
-                        tracing::warn!(%error, "could not load playlists for the action menu");
-                        Change::Silent
-                    }
-                }
-            },
-        );
-        match result {
-            Ok(task) => {
-                if let Some(browser) = self.browser_owned_mut(owner) {
-                    browser.menu_library.loading = Some(task);
-                }
-            }
-            Err(error) => tracing::warn!(%error, "could not schedule the playlist load"),
-        }
-    }
-
     pub(super) fn add_to_menu_playlist(&mut self, playlist: PlaylistId) {
         let Some(menu) = self
             .current_menu()
@@ -120,54 +59,9 @@ impl Shell {
         else {
             return;
         };
-        let Some(browser) = self.browser_owned(menu.owner) else {
-            return;
-        };
-        let owner = browser.id;
-        let library = Arc::clone(&browser.library);
-        let target = menu.target.clone();
+        let source = menu.target.source();
         self.close_action_menu();
-        let result = self.background.run(
-            ADD_TRACKS,
-            move || {
-                let added = match target {
-                    MenuTarget::Track { track, .. } => vec![track.id],
-                    MenuTarget::Album(album) => library
-                        .album(&album.id)?
-                        .tracks
-                        .into_iter()
-                        .map(|track| track.id)
-                        .collect(),
-                };
-                library.update_playlist(
-                    &playlist,
-                    &PlaylistChanges {
-                        added,
-                        ..PlaylistChanges::default()
-                    },
-                )
-            },
-            move |shell, result, _| {
-                if shell.browser_owned(owner).is_none() {
-                    return Change::Silent;
-                }
-                match result {
-                    Ok(()) => shell.reload_menu_playlists(),
-                    Err(error) => {
-                        tracing::warn!(%error, "the server did not apply the playlist edit");
-                        shell.show_notice(ADD_FAILED);
-                    }
-                }
-                Change::Visible
-            },
-        );
-        match result {
-            Ok(task) => task.detach(),
-            Err(error) => {
-                tracing::warn!(%error, "could not schedule the playlist edit");
-                self.show_notice(ADD_FAILED);
-            }
-        }
+        self.add_to_playlist(playlist, source);
     }
 
     #[must_use]

@@ -15,17 +15,25 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    CONNECT, Capture, GPUI, PAIRS, PNG, RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels,
-    connector,
+    CONNECT, Capture, GPUI, PAIRS, PLAYLIST, PNG, RGBA_CHANNELS, RUNE, SETTLED,
+    Screen as CaptureScreen, TREE, compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type SceneRoute = (&'static str, fn(&mut Shell));
 
-pub(super) const SCENES: &[SceneRoute] = &[(CONNECT.name, connect)];
+const PLAYLIST_TO_OPEN: &str = "playlist-1";
+
+pub(super) const SCENES: &[SceneRoute] = &[(CONNECT.name, connect), (PLAYLIST.name, playlist)];
 
 fn connect(_shell: &mut Shell) {}
+
+fn playlist(shell: &mut Shell) {
+    if let Ok(id) = loom_domain::PlaylistId::try_from(PLAYLIST_TO_OPEN) {
+        shell.open_playlist(id);
+    }
+}
 
 fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
     Capture::all().filter_map(|capture| {
@@ -36,10 +44,15 @@ fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
     })
 }
 
-fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
+fn app(capture: Capture) -> TestResult<(App<Shell>, Arc<ManualExecutor>)> {
     let executor = Arc::new(ManualExecutor::new());
+    let saved_server = if capture.scene.screen == CaptureScreen::Connect {
+        None
+    } else {
+        Some(saved_server()?)
+    };
     let startup = Startup {
-        saved_server: None,
+        saved_server,
         settings: capture.settings(),
         output_device: None,
     };
@@ -51,20 +64,24 @@ fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
         settings_store,
         Arc::clone(&executor) as Arc<dyn crate::Executor>,
     );
-    (app, executor)
+    Ok((app, executor))
 }
 
 fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
-    let (app, executor) = app(capture);
+    let (app, executor) = app(capture)?;
     let mut runtime = app.headless_runtime(
         (f32::from(capture.width), f32::from(capture.height)),
         Env::new(capture.appearance == Theme::Dark, f32::from(capture.scale)),
     );
-    route(&mut runtime.state);
     runtime.set_wall_time(UNIX_EPOCH);
     executor.run_pending();
     runtime.frame(0.0);
+    route(&mut runtime.state);
+    executor.run_pending();
+    runtime.frame(0.0);
     executor.advance(SETTLED);
+    runtime.frame(SETTLED.as_secs_f64());
+    executor.run_pending();
     runtime.frame(SETTLED.as_secs_f64());
     let elements = runtime.elements();
     if elements.is_empty() {
@@ -75,13 +92,16 @@ fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
     Ok(format!("{elements:#?}\n"))
 }
 
-fn pixels(capture: Capture, may_skip: bool) -> TestResult<Option<RgbaFrame>> {
+fn pixels(
+    capture: Capture,
+    route: fn(&mut Shell),
+    may_skip: bool,
+) -> TestResult<Option<RgbaFrame>> {
     let config = HeadlessStepperConfig::default()
         .size(f32::from(capture.width), f32::from(capture.height))
         .scale(f32::from(capture.scale))
-        .dark(capture.appearance == Theme::Dark)
-        .scene(capture.scene.name);
-    let (app, executor) = app(capture);
+        .dark(capture.appearance == Theme::Dark);
+    let (app, executor) = app(capture)?;
     let mut stepper = match HeadlessStepper::new(app, config) {
         Ok(stepper) => stepper,
         Err(error)
@@ -97,8 +117,13 @@ fn pixels(capture: Capture, may_skip: bool) -> TestResult<Option<RgbaFrame>> {
     stepper.runtime_mut().set_wall_time(UNIX_EPOCH);
     executor.run_pending();
     stepper.step_frame()?;
+    route(stepper.state_mut());
+    executor.run_pending();
+    stepper.step_frame()?;
     executor.advance(SETTLED);
     stepper.seek_to_time(SETTLED.as_secs_f64())?;
+    executor.run_pending();
+    stepper.step_frame()?;
     let frame = stepper.read_rgba_buffer()?;
     assert_eq!(frame.size(), capture.dimensions(), "{}", capture.name());
     Ok(Some(frame))
@@ -185,12 +210,12 @@ fn rune_element_trees_are_reproducible() -> TestResult {
     ignore = "the Windows software GPU can crash the test process"
 )]
 fn rune_pixels_are_reproducible() -> TestResult {
-    for (capture, _) in captures() {
-        let Some(first) = pixels(capture, true)? else {
+    for (capture, route) in captures() {
+        let Some(first) = pixels(capture, route, true)? else {
             return Ok(());
         };
-        let second =
-            pixels(capture, false)?.ok_or_else(|| io::Error::other("missing repeated frame"))?;
+        let second = pixels(capture, route, false)?
+            .ok_or_else(|| io::Error::other("missing repeated frame"))?;
         compare_pixels(capture, &first.bytes, &second.bytes)?;
     }
     Ok(())
@@ -201,8 +226,8 @@ fn rune_pixels_are_reproducible() -> TestResult {
 fn write_rune_captures() -> TestResult {
     for (capture, route) in captures() {
         write(&capture.path(RUNE, TREE), tree(capture, route)?.as_bytes())?;
-        let frame =
-            pixels(capture, false)?.ok_or_else(|| io::Error::other("missing capture frame"))?;
+        let frame = pixels(capture, route, false)?
+            .ok_or_else(|| io::Error::other("missing capture frame"))?;
         write(
             &capture.path(RUNE, PNG),
             &encode_png_rgba8(frame.width, frame.height, &frame.bytes)?,

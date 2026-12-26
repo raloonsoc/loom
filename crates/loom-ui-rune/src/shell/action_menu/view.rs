@@ -61,7 +61,7 @@ const FRAME_EXTENT: f32 = (PADDING + BORDER) * 2.0;
 pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme) -> Option<El> {
     let menu = shell.current_menu()?;
     let browser = shell.browser_owned(menu.owner)?;
-    let playlists = &browser.menu_library.playlists;
+    let playlists = &browser.playlists.entries;
     let commands = MenuCommand::available(&menu.target, browser.menu_library.sharing);
     let palette = &theme.palette;
     let scale = cx.env().scale;

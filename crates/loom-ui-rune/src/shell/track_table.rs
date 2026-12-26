@@ -10,6 +10,7 @@ use std::sync::Arc;
 use loom_domain::{PlaybackState, PlaylistId, Track, TrackId};
 use rune::{Cx, El, GrowthSpec, ScrollSpec, Tx, col};
 
+use super::page_scroll::PageScroll;
 use super::{MenuTarget, PlaylistEntry, Shell};
 use crate::ActiveTheme;
 use crate::visual::playing_heights;
@@ -79,6 +80,11 @@ impl TrackTable {
         self.tracks = tracks.into();
     }
 
+    #[must_use]
+    pub fn tracks(&self) -> &[Track] {
+        &self.tracks
+    }
+
     pub fn set_now_playing(&mut self, now_playing: Option<(TrackId, PlaybackState)>) {
         self.now_playing = now_playing;
     }
@@ -91,6 +97,16 @@ impl TrackTable {
 
     #[must_use]
     pub fn render(&self, cx: &Cx<Shell>, theme: &ActiveTheme) -> El {
+        self.render_with_scroll(cx, theme, None)
+    }
+
+    #[must_use]
+    pub(super) fn render_with_scroll(
+        &self,
+        cx: &Cx<Shell>,
+        theme: &ActiveTheme,
+        scroll: Option<&PageScroll>,
+    ) -> El {
         let id = self.id;
         let len = self.tracks.len();
         let playlist_edit = match self.editing {
@@ -133,10 +149,14 @@ impl TrackTable {
                     .scroll(ScrollSpec::default())
                     .no_scroll_anchor()
                     .child(list);
-                if editable {
+                let viewport = if editable {
                     viewport.scroll_drag_auto_scroll(rune::DragAutoScroll::default())
                 } else {
                     viewport
+                };
+                match scroll {
+                    Some(scroll) => scroll.attach(viewport),
+                    None => viewport,
                 }
             }
             TableHeight::Content => {

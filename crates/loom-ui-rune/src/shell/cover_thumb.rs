@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use loom_domain::CoverArtId;
-use rune::{El, ImageCache, SurfaceFit, icon, row};
+use rune::{El, Image, ImageCache, SurfaceFit, icon, row};
 
 use super::Shell;
 use crate::{CoverCache, IconName, Palette};
@@ -44,8 +44,20 @@ pub(super) fn thumbnail(
         .child(icon(placeholder.icon(), PLACEHOLDER_SIZE).color(palette.muted_text.into()))
 }
 
+pub(super) fn cover_image(image: &Image, size: f32, palette: &Palette) -> El {
+    row()
+        .size(size, size)
+        .shrink_by(0.0)
+        .items_center()
+        .justify_center()
+        .radius(COVER_RADIUS)
+        .clip_rounded(COVER_RADIUS)
+        .fill(palette.icon_surface.into())
+        .pixels_fit(image.pixels(), SurfaceFit::Fill)
+}
+
 impl Shell {
-    fn request_track_cover(&mut self, id: &CoverArtId) {
+    pub(super) fn request_track_cover(&mut self, id: &CoverArtId) {
         let background = self.background.clone();
         let Some(browser) = self.browser_mut() else {
             return;

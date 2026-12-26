@@ -10,6 +10,8 @@ use loom_domain::{Album, AlbumId, ArtistId, CoverArtId, Favorite, PlaylistId, Sh
 use loom_subsonic::StarTarget;
 use rune::Tx;
 
+use super::playlists::TrackSource;
+use super::track_table::TableEdit;
 use super::{PageId, Shell};
 
 use commands::MenuCommand;
@@ -87,6 +89,13 @@ impl MenuTarget {
         match self {
             Self::Track { track, .. } => track.cover_art.as_ref(),
             Self::Album(album) => album.cover_art.as_ref(),
+        }
+    }
+
+    fn source(&self) -> TrackSource {
+        match self {
+            Self::Track { track, .. } => TrackSource::Tracks(vec![track.id.clone()]),
+            Self::Album(album) => TrackSource::Album(album.id.clone()),
         }
     }
 }
@@ -183,7 +192,7 @@ impl Shell {
             MenuCommand::Share => self.share_menu_target(target.share_target()),
             MenuCommand::RemoveFromPlaylist => {
                 if let Some(entry) = target.entry() {
-                    self.remove_menu_playlist_entry(entry.clone());
+                    self.remove_menu_playlist_entry(entry);
                 }
             }
             MenuCommand::AddToPlaylist => {}
@@ -198,7 +207,14 @@ impl Shell {
         self.show_notice("Sharing is not available yet");
     }
 
-    fn remove_menu_playlist_entry(&mut self, _entry: PlaylistEntry) {
-        self.show_notice("Removing tracks from playlists is not available yet");
+    fn remove_menu_playlist_entry(&mut self, entry: &PlaylistEntry) {
+        let open = self
+            .browser()
+            .and_then(|browser| browser.playlist.as_ref())
+            .map(|page| page.playlist.clone());
+        if open.as_ref() != Some(&entry.playlist) {
+            return;
+        }
+        self.edit_open_playlist(TableEdit::Remove(entry.index));
     }
 }
