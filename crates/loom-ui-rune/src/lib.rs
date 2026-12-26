@@ -1,5 +1,7 @@
 mod app_menu;
 mod background;
+mod cover_cache;
+mod custom_covers;
 mod icons;
 mod keymap;
 mod shell;
@@ -24,6 +26,8 @@ pub(crate) use shared::{lyrics_index, music_library, playback, playlist_covers, 
 
 pub use app_menu::{SETTINGS_LABEL, settings_item};
 pub use background::{Background, Change, Executor, Job, Task, ThreadExecutor, Tick};
+pub use cover_cache::{CoverCache, CoverColors, CoverTint, MOST_COLORS};
+pub use custom_covers::{CoverRejected, CustomCovers};
 pub use icons::{IconName, LOGO};
 pub use keymap::*;
 pub use shared::lyrics_index::{LyricsIndex, ServerLyricsIndex};
