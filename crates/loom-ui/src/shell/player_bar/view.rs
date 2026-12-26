@@ -5,6 +5,7 @@ use loom_domain::{PlaybackState, RepeatMode, ShuffleMode, Track};
 use rune::{Cursor, Cx, El, Spring, SurfaceFit, Tx, col, el, icon, row, text};
 
 use super::super::library::Browser;
+use super::stream_status::{self, STREAM_STATUS_KEY, StatusPlacement};
 use super::volume::MAX_VOLUME_PERCENT;
 use super::{Player, Shell, format_duration};
 use crate::theme::gpui_text_style;
@@ -26,6 +27,7 @@ pub(super) const VOLUME_KEY: &str = "player-volume";
 const BAR_INSET: f32 = 16.0;
 const BAR_HEIGHT: f32 = 60.0;
 const BAR_RADIUS: f32 = 16.0;
+const STATUS_BAR_GAP: f32 = 8.0;
 const BAR_PADDING_LEFT: f32 = 8.0;
 const BAR_PADDING_RIGHT: f32 = 12.0;
 const BAR_GAP: f32 = 20.0;
@@ -81,8 +83,8 @@ pub(in crate::shell) fn render(
     let palette = &theme.palette;
     let bar = row()
         .key(BAR_KEY)
-        .pin(Some(BAR_INSET), None, Some(BAR_INSET), Some(BAR_INSET))
         .h(BAR_HEIGHT)
+        .w_full()
         .pl(BAR_PADDING_LEFT)
         .pr(BAR_PADDING_RIGHT)
         .items_center()
@@ -90,17 +92,32 @@ pub(in crate::shell) fn render(
         .hit()
         .wheel_passes_below()
         .on_background_press(|_: &mut Shell, tx: &mut Tx| tx.live_only());
-    Some(
-        glass_surface(bar, BAR_RADIUS, palette)
-            .child(render_track(browser, player, track, cx, palette, scale))
-            .child(render_controls(player, palette, BAR_CONTROLS, false))
-            .child(render_progress(player, palette, scale))
-            .children(super::bookmarks::render_resume_offer(
-                player, palette, scale,
-            ))
-            .child(render_volume(player, palette))
-            .child(render_expand(palette)),
-    )
+    let bar = glass_surface(bar, BAR_RADIUS, palette)
+        .child(render_track(browser, player, track, cx, palette, scale))
+        .child(render_controls(player, palette, BAR_CONTROLS, false))
+        .child(render_progress(player, palette, scale))
+        .children(super::bookmarks::render_resume_offer(
+            player, palette, scale,
+        ))
+        .child(render_volume(player, palette))
+        .child(render_expand(palette));
+    match stream_status::render(
+        player,
+        STREAM_STATUS_KEY,
+        StatusPlacement::Bar,
+        palette,
+        scale,
+    ) {
+        Some(status) => Some(
+            col()
+                .pin(Some(BAR_INSET), None, Some(BAR_INSET), Some(BAR_INSET))
+                .items_center()
+                .gap(STATUS_BAR_GAP)
+                .child(status)
+                .child(bar),
+        ),
+        None => Some(bar.pin(Some(BAR_INSET), None, Some(BAR_INSET), Some(BAR_INSET))),
+    }
 }
 
 fn render_track(

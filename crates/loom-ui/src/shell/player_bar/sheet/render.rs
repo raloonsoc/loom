@@ -3,6 +3,7 @@ use rune::{
     text,
 };
 
+use super::super::stream_status::{self, SHEET_STREAM_STATUS_KEY, StatusPlacement};
 use super::super::view::{self, ControlSizes, PROGRESS_KEY, TABULAR_FEATURES, VOLUME_KEY};
 use super::super::{Player, Sheet};
 use super::{COLLAPSE_KEY, PLAYING_COLUMN_KEY, SHEET_KEY, TRACK_REVEAL, TRACK_REVEAL_KEY};
@@ -36,6 +37,8 @@ const BOLD: f32 = 700.0;
 const SUBTITLE_SIZE: f32 = 15.0;
 const NORMAL: f32 = 400.0;
 const SUBTITLE_TOP: f32 = 2.0;
+const BADGE_ROW_TOP: f32 = 10.0;
+const BADGE_ROW_GAP: f32 = 8.0;
 const PROGRESS_TOP: f32 = 24.0;
 const TIME_SIZE: f32 = 11.0;
 const CONTROLS_TOP: f32 = 24.0;
@@ -159,6 +162,22 @@ fn render_playing_column(
         &TRACK_RISE_BEATS,
     );
     let format = shell.render_playback_format(theme, scale, immersion.backdrop);
+    let stream_status = stream_status::render(
+        player,
+        SHEET_STREAM_STATUS_KEY,
+        StatusPlacement::Sheet,
+        palette,
+        scale,
+    );
+    let badges = (format.is_some() || stream_status.is_some()).then(|| {
+        row()
+            .pt(BADGE_ROW_TOP)
+            .flex_wrap()
+            .items_center()
+            .gap(BADGE_ROW_GAP)
+            .children(format)
+            .children(stream_status)
+    });
     let controls = el()
         .pt(CONTROLS_TOP)
         .px(CONTROLS_PADDING_X)
@@ -178,7 +197,7 @@ fn render_playing_column(
                     .max_w_full()
                     .transition(Transition::none())
                     .child(reveal)
-                    .children(format)
+                    .children(badges)
                     .child(render_progress(player, palette, scale))
                     .child(controls)
                     .child(render_volume(shell, player, theme, scale)),

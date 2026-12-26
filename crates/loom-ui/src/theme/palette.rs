@@ -14,6 +14,10 @@ pub struct Palette {
     pub danger_surface: Rgba,
     pub danger_border: Rgba,
     pub danger_text: Rgba,
+    pub warning: Rgba,
+    pub warning_surface: Rgba,
+    pub warning_border: Rgba,
+    pub warning_text: Rgba,
     pub sidebar_background: Rgba,
     pub selected_background: Rgba,
     pub hover_background: Rgba,
@@ -48,6 +52,10 @@ pub const LIGHT: Palette = Palette {
     danger_surface: hex(0xfef2_f2ff),
     danger_border: hex(0xfeca_caff),
     danger_text: hex(0xb91c_1cff),
+    warning: hex(0xd977_06ff),
+    warning_surface: hex(0xfffb_ebff),
+    warning_border: hex(0xfde6_8aff),
+    warning_text: hex(0x9240_0eff),
     sidebar_background: hex(0xfafa_faff),
     selected_background: hex(0xebeb_ebff),
     hover_background: hex(0xf1f1_f2ff),
@@ -82,6 +90,10 @@ pub const DARK: Palette = Palette {
     danger_surface: hex(0x3115_15ff),
     danger_border: hex(0x6b1f_1fff),
     danger_text: hex(0xfca5_a5ff),
+    warning: hex(0xfbbf_24ff),
+    warning_surface: hex(0x2b1f_0bff),
+    warning_border: hex(0x6b4a_11ff),
+    warning_text: hex(0xfde6_8aff),
     sidebar_background: hex(0x1212_14ff),
     selected_background: hex(0x2c2c_32ff),
     hover_background: hex(0x1d1d_21ff),
@@ -170,6 +182,10 @@ mod tests {
                 danger_surface: hex(0xfef2_f2ff),
                 danger_border: hex(0xfeca_caff),
                 danger_text: hex(0xb91c_1cff),
+                warning: hex(0xd977_06ff),
+                warning_surface: hex(0xfffb_ebff),
+                warning_border: hex(0xfde6_8aff),
+                warning_text: hex(0x9240_0eff),
                 sidebar_background: hex(0xfafa_faff),
                 selected_background: hex(0xebeb_ebff),
                 hover_background: hex(0xf1f1_f2ff),
@@ -206,6 +222,10 @@ mod tests {
                 danger_surface: hex(0x3115_15ff),
                 danger_border: hex(0x6b1f_1fff),
                 danger_text: hex(0xfca5_a5ff),
+                warning: hex(0xfbbf_24ff),
+                warning_surface: hex(0x2b1f_0bff),
+                warning_border: hex(0x6b4a_11ff),
+                warning_text: hex(0xfde6_8aff),
                 sidebar_background: hex(0x1212_14ff),
                 selected_background: hex(0x2c2c_32ff),
                 hover_background: hex(0x1d1d_21ff),
@@ -295,5 +315,13 @@ mod tests {
     #[test]
     fn the_dark_selection_stands_out_from_hover() {
         assert!(contrast(DARK.selected_background, DARK.hover_background) >= SELECTION_OVER_HOVER);
+    }
+
+    #[test]
+    fn warning_and_danger_labels_stay_readable_on_their_surfaces() {
+        for palette in [LIGHT, DARK] {
+            assert!(contrast(palette.warning_text, palette.warning_surface) >= SECONDARY_CONTRAST);
+            assert!(contrast(palette.danger_text, palette.danger_surface) >= SECONDARY_CONTRAST);
+        }
     }
 }

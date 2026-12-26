@@ -80,6 +80,10 @@ impl Shell {
 
     pub(in crate::shell) fn toggle_playback(&self) {
         if let Some(player) = self.player() {
+            if player.stream_status.health.is_interrupted() {
+                player.send(Command::Retry);
+                return;
+            }
             player.send(match player.state {
                 PlaybackState::Playing | PlaybackState::Loading => Command::Pause,
                 PlaybackState::Paused | PlaybackState::Stopped => Command::Resume,

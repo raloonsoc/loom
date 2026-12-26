@@ -82,18 +82,17 @@ impl Shell {
             .and_then(|player| player.now.clone());
         let before = browser.player.as_ref().and_then(Player::now_playing);
         let media_before = browser.player.as_ref().map(Player::media_key);
-        let mut visible = false;
-        {
-            let Browser {
-                player, scrobbles, ..
-            } = browser;
-            if let Some(player) = player.as_mut() {
-                for event in events {
-                    visible |= player.receive(event, scrobbles);
-                }
-                player.sync_queue();
-            }
+        let (mut visible, health_events) = drain_into_player(browser, events);
+        for health in health_events {
+            visible |= self.on_stream_health(owner, health);
         }
+        let Some(browser) = self.browser_owned(owner) else {
+            return if visible {
+                Change::Visible
+            } else {
+                Change::Silent
+            };
+        };
         let after = browser.player.as_ref().and_then(Player::now_playing);
         let track_changed = browser
             .player
@@ -171,6 +170,7 @@ impl Player {
                 self.leave_bookmarked_track();
                 self.begin_listening(&track, scrobbles);
                 self.now = Some(track);
+                self.requested = None;
                 let moved_line = self.show_position(Duration::ZERO);
                 self.remaining.set(self.remaining_label());
                 self.offer_resume();
@@ -196,6 +196,7 @@ impl Player {
                 self.stream_format = Some(stream);
                 changed
             }
+            PlaybackEvent::StreamHealthChanged(_) => false,
             PlaybackEvent::Progress { position } => {
                 self.count_listened(position, scrobbles);
                 self.show_position(position)
@@ -217,6 +218,8 @@ impl Player {
                 let changed = self.now.take().is_some()
                     || !self.played.is_empty()
                     || !self.upcoming.is_empty();
+                self.requested = None;
+                self.stream_status.clear();
                 self.played.clear();
                 self.upcoming.clear();
                 self.queue_revision = self.queue_revision.wrapping_add(1);
@@ -226,6 +229,28 @@ impl Player {
             }
         }
     }
+}
+
+fn drain_into_player(
+    browser: &mut Browser,
+    events: Vec<PlaybackEvent>,
+) -> (bool, Vec<loom_domain::StreamHealth>) {
+    let mut visible = false;
+    let mut health_events = Vec::new();
+    let Browser {
+        player, scrobbles, ..
+    } = browser;
+    if let Some(player) = player.as_mut() {
+        for event in events {
+            if let PlaybackEvent::StreamHealthChanged(health) = event {
+                health_events.push(health);
+            } else {
+                visible |= player.receive(event, scrobbles);
+            }
+        }
+        player.sync_queue();
+    }
+    (visible, health_events)
 }
 
 fn drain(receiver: &Receiver<PlaybackEvent>) -> (Vec<PlaybackEvent>, bool) {

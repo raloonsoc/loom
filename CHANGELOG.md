@@ -4,6 +4,10 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+### Added
+
+- **Stream stall and connection drop indicators.** The player bar and Now Playing sheet now show when playback is buffering, stalled, reconnecting, or interrupted (connection lost, timed out, or server unreachable), with one-click retry and a brief **Stream resumed** confirmation when playback recovers.
+
 ### Changed
 
 - **Rune UI toolkit.** Loom now renders its desktop interface with Rune instead of GPUI, keeping the same layout, themes, shortcuts, settings, server data, and self-update behavior.

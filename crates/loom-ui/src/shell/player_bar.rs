@@ -11,6 +11,7 @@ mod scrobbling;
 mod sheet;
 mod shortcuts;
 mod side_panel;
+mod stream_status;
 mod up_next;
 mod view;
 mod volume;
@@ -125,7 +126,9 @@ pub(super) struct Player {
     owner: PageId,
     tracks: HashMap<TrackId, Track>,
     now: Option<TrackId>,
+    requested: Option<TrackId>,
     state: PlaybackState,
+    stream_status: stream_status::StreamStatus,
     position: Duration,
     played: Vec<TrackId>,
     upcoming: Vec<TrackId>,
@@ -192,7 +195,9 @@ impl Player {
             owner,
             tracks: HashMap::new(),
             now: None,
+            requested: None,
             state: PlaybackState::Stopped,
+            stream_status: stream_status::StreamStatus::default(),
             position: Duration::ZERO,
             played: Vec::new(),
             upcoming: Vec::new(),
@@ -264,7 +269,14 @@ impl Player {
     }
 
     fn current(&self) -> Option<&Track> {
-        self.now.as_ref().and_then(|id| self.tracks.get(id))
+        let id = self.now.as_ref().or_else(|| {
+            self.stream_status
+                .health
+                .is_disrupted()
+                .then_some(self.requested.as_ref())
+                .flatten()
+        })?;
+        self.tracks.get(id)
     }
 
     #[must_use]
@@ -334,6 +346,8 @@ impl Player {
             .into_iter()
             .map(|track| (track.id.clone(), track))
             .collect();
+        self.requested = queue.current().map(|track| track.id.clone());
+        self.stream_status.clear();
         self.restore_task = None;
         queue.set_repeat(self.repeat);
         if self.shuffle == ShuffleMode::On {
