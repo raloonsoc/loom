@@ -33,11 +33,12 @@ use super::playlist_shelf::PlaylistShelf;
 use super::playlists::Playlists;
 use super::saves::Saves;
 use super::screen::Page;
+use super::scrobble_sync::ScrobbleSync;
 use super::sidebar::LibraryView;
 use super::{Screen, Shell};
 use crate::CoverCache;
 use crate::background::{Background, Task};
-use crate::{LyricsIndex, MusicLibrary, ScrobbleBacklog, SettingsStore};
+use crate::{LyricsIndex, MusicLibrary, SettingsStore};
 
 pub use album_filter::AlbumFilter;
 pub(crate) use album_list::AlbumSlot;
@@ -151,7 +152,7 @@ pub struct Browser {
     pub(super) player: Option<Player>,
     pub(crate) menu_playback_task: Option<Task>,
     pub(super) annotations: AnnotationSync,
-    pub backlog: Arc<dyn ScrobbleBacklog>,
+    pub(super) scrobbles: ScrobbleSync,
     pub lyrics: Arc<dyn LyricsIndex>,
     pub(super) playlists: Playlists,
     pub(super) playlist_shelf: PlaylistShelf,
@@ -192,6 +193,8 @@ impl Browser {
         let sort = settings.album_sort;
         let mut next_page = 0;
         let views = ViewPages::new(sort, &mut next_page);
+        let id = PageId::browser();
+        let scrobbles = ScrobbleSync::new(Arc::clone(&library), backlog, id, background.clone());
         let covers = CoverCache::new(
             Arc::clone(&library),
             Arc::new(ImageCache::new(Arc::new(|| {}))),
@@ -199,12 +202,12 @@ impl Browser {
             |shell: &mut Shell| Some(&mut shell.browser_mut()?.covers),
         );
         let mut browser = Self {
-            id: PageId::browser(),
+            id,
             covers,
             player: playback.map(|playback| Player::new(playback, settings)),
             menu_playback_task: None,
             annotations: AnnotationSync::default(),
-            backlog,
+            scrobbles,
             lyrics,
             playlists: Playlists::new(),
             playlist_shelf: PlaylistShelf::new(),

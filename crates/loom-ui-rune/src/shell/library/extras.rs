@@ -150,6 +150,7 @@ mod tests {
             settings: Settings::default(),
             output_device: None,
             updater: None,
+            media: None,
         };
         let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
         let (mut runtime, executor) = manual_runtime(startup, connection, store);

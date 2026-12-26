@@ -33,6 +33,7 @@ pub(crate) fn startup() -> Startup {
         settings: Settings::default(),
         output_device: None,
         updater: None,
+        media: None,
     }
 }
 
@@ -56,6 +57,7 @@ pub(crate) fn library_runtime(
         settings,
         output_device: None,
         updater: None,
+        media: None,
     };
     let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
     Some(manual_runtime(startup, connector, store))

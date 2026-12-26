@@ -1,12 +1,14 @@
 mod events;
 mod format_badge;
+mod media_requests;
 mod output_picker;
+mod scrobbling;
 mod shortcuts;
 mod view;
 mod volume;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
@@ -24,6 +26,7 @@ use rune::{Live, LiveText};
 
 use super::Shell;
 use crate::{CoverArea, Marquee, Playback, PlaybackControl, Task};
+use scrobbling::Listening;
 
 #[cfg(test)]
 pub(super) use events::EVENT_POLL_INTERVAL;
@@ -90,6 +93,7 @@ pub(super) struct Player {
     output: output_picker::OutputPicker,
     marquee: Marquee,
     hovered_artist: Option<(TrackId, usize)>,
+    listening: Option<Listening>,
 }
 
 impl Player {
@@ -125,6 +129,7 @@ impl Player {
             output: output_picker::OutputPicker::default(),
             marquee: Marquee::new(TITLE_MARQUEE_KEY),
             hovered_artist: None,
+            listening: None,
         };
         if volume != Volume::default() {
             player.send(Command::SetVolume(volume));
