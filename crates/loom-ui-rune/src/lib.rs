@@ -1,3 +1,6 @@
+#[cfg(test)]
+pub use shared::fixtures;
+
 mod app_menu;
 mod background;
 mod icons;
@@ -10,6 +13,8 @@ mod window_material;
 
 #[path = "../../loom-ui/src"]
 mod shared {
+    #[cfg(test)]
+    pub mod fixtures;
     pub(crate) mod lyrics_index;
     pub(crate) mod music_library;
     pub(crate) mod playback;

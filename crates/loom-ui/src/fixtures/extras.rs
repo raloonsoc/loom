@@ -1,62 +1,42 @@
-use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+mod podcasts;
 
-use jiff::Timestamp;
+pub use podcasts::PODCAST_CHANNEL;
+
+use std::sync::{Mutex, PoisonError};
 
 use loom_domain::{
     AlbumId, Bookmark, DirectoryId, Folder, FolderContents, IdError, MusicFolder, MusicFolderId,
-    PodcastChannel, PodcastChannelId, PodcastEpisode, PodcastEpisodeId, RadioStation,
-    RadioStationId, ScanPermission, ScanStatus, Share, ShareId, ShareTarget, StationUrl,
-    TrackCount, TrackId,
+    RadioStation, RadioStationId, ScanPermission, ScanStatus, Share, ShareId, ShareTarget,
+    StationUrl, TrackCount, TrackId,
 };
 use loom_subsonic::{ErrorCode, SubsonicError};
 
 use super::FakeLibrary;
 
 const MUSIC_FOLDER: &str = "1";
-pub(in crate::app_shell) const AUDIOBOOKS_FOLDER: &str = "2";
+pub const AUDIOBOOKS_FOLDER: &str = "2";
 const MUSIC_FOLDER_NAME: &str = "Music";
 const AUDIOBOOKS_FOLDER_NAME: &str = "Audiobooks";
 const FOLDERS_SHARING_ALBUMS: usize = 2;
-pub(in crate::app_shell) const ARTIST_DIRECTORY: &str = "Joni Mitchell";
-pub(in crate::app_shell) const ALBUM_DIRECTORY: &str = "Blue";
-pub(in crate::app_shell) const LOOSE_TRACKS: usize = 2;
+pub const ARTIST_DIRECTORY: &str = "Joni Mitchell";
+pub const ALBUM_DIRECTORY: &str = "Blue";
+pub const LOOSE_TRACKS: usize = 2;
 const ARTIST_DIRECTORY_ID: &str = "dir-joni";
 const ALBUM_DIRECTORY_ID: &str = "dir-blue";
 const LOOSE_TRACKS_ALBUM: &str = "album-1";
 const DIRECTORY_ALBUM: &str = "album-0";
-pub(in crate::app_shell) const PLS_STATION: &str = "Jazz FM";
-pub(in crate::app_shell) const PLS_STATION_URL: &str = "https://ice.example.com/jazz.pls";
+pub const PLS_STATION: &str = "Jazz FM";
+pub const PLS_STATION_URL: &str = "https://ice.example.com/jazz.pls";
 const PLS_STATION_ID: &str = "st-jazz";
 const DIRECT_STATION: &str = "News Radio";
 const DIRECT_STATION_ID: &str = "st-news";
 const DIRECT_STATION_URL: &str = "http://news.example.com:8000/live.mp3";
-pub(in crate::app_shell) const SCAN_POLLS: u64 = 2;
-pub(in crate::app_shell) const SCANNED_PER_POLL: u64 = 500;
+pub const SCAN_POLLS: u64 = 2;
+pub const SCANNED_PER_POLL: u64 = 500;
 const SHARE_URL_PREFIX: &str = "https://music.example.com/share/sh-";
 const SHARE_ID_PREFIX: &str = "sh-";
-pub(in crate::app_shell) const PODCAST_CHANNEL: &str = "Tech Weekly";
-const PODCAST_CHANNEL_ID: &str = "pc-tech";
-const PODCAST_EPISODE_ALBUM: &str = "album-0";
-const PODCAST_EPISODE_LENGTH: Duration = Duration::from_mins(30);
-const PODCAST_EPISODES: [(&str, &str, i64, Option<&str>); 3] = [
-    (
-        "ep-old",
-        "Episode 1: Origins",
-        1_767_225_600,
-        Some("stream-old"),
-    ),
-    (
-        "ep-new",
-        "Episode 3: Futures",
-        1_772_323_200,
-        Some("stream-new"),
-    ),
-    ("ep-pending", "Episode 2: Present", 1_769_904_000, None),
-];
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::app_shell) enum Refused {
+pub enum Refused {
     FolderBrowsing,
     Radio,
     Podcasts,
@@ -64,14 +44,14 @@ pub(in crate::app_shell) enum Refused {
     Sharing,
 }
 
-pub(in crate::app_shell) struct FakeExtras {
-    pub(super) folders: Vec<MusicFolder>,
+pub struct FakeExtras {
+    pub folders: Vec<MusicFolder>,
     chosen_folder: Mutex<Option<MusicFolderId>>,
-    pub(super) refused: Vec<Refused>,
+    pub refused: Vec<Refused>,
     bookmarks: Mutex<Vec<Bookmark>>,
     shared: Mutex<Vec<ShareTarget>>,
     scan_polls_left: Mutex<Option<u64>>,
-    pub(super) scan_permission: ScanPermission,
+    pub scan_permission: ScanPermission,
 }
 
 impl Default for FakeExtras {
@@ -105,7 +85,7 @@ impl FakeExtras {
         })
     }
 
-    pub(in crate::app_shell) fn chosen_folder(&self) -> Option<MusicFolderId> {
+    pub fn chosen_folder(&self) -> Option<MusicFolderId> {
         self.chosen_folder
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -178,71 +158,6 @@ impl FakeExtras {
         .collect()
     }
 
-    fn podcasts_refused(&self) -> Result<(), SubsonicError> {
-        if self.refused.contains(&Refused::Podcasts) {
-            return Err(SubsonicError::Server {
-                code: ErrorCode::Generic,
-                message: None,
-            });
-        }
-        Ok(())
-    }
-
-    pub(super) fn podcast_channels(&self) -> Result<Vec<PodcastChannel>, SubsonicError> {
-        self.podcasts_refused()?;
-        Ok(vec![PodcastChannel {
-            id: PodcastChannelId::try_from(PODCAST_CHANNEL_ID)?,
-            title: PODCAST_CHANNEL.to_owned(),
-            description: None,
-            cover_art: None,
-        }])
-    }
-
-    pub(super) fn podcast_episodes(
-        &self,
-        id: &PodcastChannelId,
-    ) -> Result<Vec<PodcastEpisode>, SubsonicError> {
-        self.podcasts_refused()?;
-        if id.as_ref() != PODCAST_CHANNEL_ID {
-            return Err(SubsonicError::Server {
-                code: ErrorCode::NotFound,
-                message: None,
-            });
-        }
-        let mut episodes = PODCAST_EPISODES
-            .into_iter()
-            .map(podcast_episode)
-            .collect::<Result<Vec<_>, _>>()?;
-        PodcastEpisode::sort_newest_first(&mut episodes);
-        Ok(episodes)
-    }
-
-    pub(super) fn newest_podcast_episodes(
-        &self,
-        count: u16,
-    ) -> Result<Vec<PodcastEpisode>, SubsonicError> {
-        let channel = PodcastChannelId::try_from(PODCAST_CHANNEL_ID)?;
-        Ok(self
-            .podcast_episodes(&channel)?
-            .into_iter()
-            .take(usize::from(count))
-            .collect())
-    }
-
-    pub(super) fn podcast_episode(
-        &self,
-        id: &PodcastEpisodeId,
-    ) -> Result<PodcastEpisode, SubsonicError> {
-        let channel = PodcastChannelId::try_from(PODCAST_CHANNEL_ID)?;
-        self.podcast_episodes(&channel)?
-            .into_iter()
-            .find(|episode| &episode.id == id)
-            .ok_or(SubsonicError::Server {
-                code: ErrorCode::NotFound,
-                message: None,
-            })
-    }
-
     fn bookmarks_refused(&self) -> Result<(), SubsonicError> {
         if self.refused.contains(&Refused::Bookmarks) {
             return Err(SubsonicError::Server {
@@ -253,7 +168,7 @@ impl FakeExtras {
         Ok(())
     }
 
-    pub(in crate::app_shell) fn saved_bookmarks(&self) -> Vec<Bookmark> {
+    pub fn saved_bookmarks(&self) -> Vec<Bookmark> {
         self.bookmarks
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -289,7 +204,7 @@ impl FakeExtras {
         Ok(())
     }
 
-    pub(in crate::app_shell) fn shared(&self) -> Vec<ShareTarget> {
+    pub fn shared(&self) -> Vec<ShareTarget> {
         self.shared
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -373,35 +288,8 @@ impl FakeExtras {
     }
 }
 
-fn podcast_episode(
-    (id, title, published, stream): (&str, &str, i64, Option<&str>),
-) -> Result<PodcastEpisode, SubsonicError> {
-    let track = stream
-        .map(|stream| -> Result<_, SubsonicError> {
-            let mut track = FakeLibrary::tracks(&AlbumId::try_from(PODCAST_EPISODE_ALBUM)?)?
-                .into_iter()
-                .next()
-                .ok_or(SubsonicError::Server {
-                    code: ErrorCode::NotFound,
-                    message: None,
-                })?;
-            track.id = TrackId::try_from(stream)?;
-            track.title = title.to_owned();
-            track.duration = Some(PODCAST_EPISODE_LENGTH);
-            Ok(track)
-        })
-        .transpose()?;
-    Ok(PodcastEpisode {
-        id: PodcastEpisodeId::try_from(id)?,
-        channel: Some(PodcastChannelId::try_from(PODCAST_CHANNEL_ID)?),
-        title: title.to_owned(),
-        published: Timestamp::from_second(published).ok(),
-        duration: Some(PODCAST_EPISODE_LENGTH),
-        track,
-    })
-}
-
-pub(in crate::app_shell) fn share_url(index: usize) -> String {
+#[must_use]
+pub fn share_url(index: usize) -> String {
     format!("{SHARE_URL_PREFIX}{index}")
 }
 

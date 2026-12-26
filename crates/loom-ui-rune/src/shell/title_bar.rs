@@ -58,4 +58,29 @@ mod tests {
             Some([0.0, 0.0, 1280.0, 52.0]),
         );
     }
+
+    #[test]
+    fn the_opaque_title_bar_shows_the_page_background_like_gpui() {
+        use crate::theme::{DARK, LIGHT};
+
+        for (dark, palette) in [(false, LIGHT), (true, DARK)] {
+            let mut runtime = app(WindowMaterial::Opaque, None)
+                .headless_runtime(INITIAL_SIZE, Env::new(dark, 1.0));
+            runtime.frame(0.0);
+            let elements = runtime.elements();
+            let filled: Vec<_> = elements
+                .iter()
+                .filter(|element| element.fill.a > 0.0)
+                .map(|element| element.fill)
+                .collect();
+            assert_eq!(
+                filled.first().copied(),
+                Some(palette.page_background.into())
+            );
+            assert!(
+                !filled.contains(&palette.surface.into()),
+                "nothing covers the page background"
+            );
+        }
+    }
 }
