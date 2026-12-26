@@ -210,11 +210,7 @@ impl BrowseTile {
 
     fn render(&self, width: f32, scale: f32) -> El {
         let filter = self.filter.clone();
-        let hash = self.title.bytes().fold(0_usize, |hash, byte| {
-            hash.wrapping_mul(HASH_MULTIPLIER)
-                .wrapping_add(usize::from(byte))
-        });
-        let (start, end) = TILE_COLORS[hash % TILE_COLORS.len()];
+        let (start, end) = tile_colors(&self.title);
         let body = col()
             .size(width, width * TILE_ASPECT)
             .shrink_by(0.0)
@@ -250,6 +246,14 @@ impl BrowseTile {
             .focusable(false)
             .child(body)
     }
+}
+
+fn tile_colors(title: &str) -> (u32, u32) {
+    let hash = title.bytes().fold(0_usize, |hash, byte| {
+        hash.wrapping_mul(HASH_MULTIPLIER)
+            .wrapping_add(usize::from(byte))
+    });
+    TILE_COLORS[hash % TILE_COLORS.len()]
 }
 
 fn counted(count: usize, nouns: (&str, &str)) -> String {
@@ -339,4 +343,42 @@ fn grid(tiles: Arc<[BrowseTile]>, scroll: &PageScroll, width: f32, scale: f32) -
                 .virtual_row_heights(move |_: &Shell, _| height),
         );
     scroll.attach(viewport)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::{TILE_COLORS, tile_colors};
+
+    #[test]
+    fn tile_colors_are_stable_for_a_title_and_spread_across_titles() {
+        assert_eq!(tile_colors("Ambient"), tile_colors("Ambient"));
+        assert_eq!(tile_colors("1990s"), tile_colors("1990s"));
+        let titles = [
+            "Ambient",
+            "Blues",
+            "Classical",
+            "Country",
+            "Electronic",
+            "Folk",
+            "Funk",
+            "Hip-Hop",
+            "Indie",
+            "Jazz",
+            "Metal",
+            "Pop",
+            "Punk",
+            "Reggae",
+            "Rock",
+            "Soul",
+        ];
+        let used: HashSet<_> = titles.into_iter().map(tile_colors).collect();
+        assert!(
+            used.len() >= TILE_COLORS.len() / 2,
+            "expected varied tile colors, got {} distinct",
+            used.len()
+        );
+        assert!(used.iter().all(|pair| TILE_COLORS.contains(pair)));
+    }
 }

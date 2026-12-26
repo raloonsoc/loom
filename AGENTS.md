@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Engineering guide for agents working on **Loom**, a native desktop music client (GPUI) compatible with Subsonic and OpenSubsonic servers (such as Navidrome, Gonic, and Airsonic). `CLAUDE.md` points here; this is the single source of these rules.
+Engineering guide for agents working on **Loom**, a native desktop music client (Rune) compatible with Subsonic and OpenSubsonic servers (such as Navidrome, Gonic, and Airsonic). `CLAUDE.md` points here; this is the single source of these rules.
 
 ---
 
@@ -10,7 +10,7 @@ Virtual Cargo workspace: the root `Cargo.toml` has no `[package]`, only `[worksp
 
 | Crate | Responsibility |
 |---|---|
-| `loom-domain` | Pure domain: typed IDs (`TrackId`, `AlbumId`, `ArtistId`, `PlaylistId`, `ServerId`), library models (artists, albums, tracks, cover art references, synced/unsynced LRC lyrics), playback queue, repeat/shuffle modes, playback state, settings, and typed app events. **No GPUI, audio, or I/O dependencies.** |
+| `loom-domain` | Pure domain: typed IDs (`TrackId`, `AlbumId`, `ArtistId`, `PlaylistId`, `ServerId`), library models (artists, albums, tracks, cover art references, synced/unsynced LRC lyrics), playback queue, repeat/shuffle modes, playback state, settings, and typed app events. **No Rune, audio, or I/O dependencies.** |
 | `loom-subsonic` | REST client for **Subsonic / OpenSubsonic** over `reqwest`: authentication (*salt + MD5 token* and legacy fallback), OpenSubsonic extension negotiation (`getOpenSubsonicExtensions`), library browsing, search, cover art fetching, synced lyrics, stream URL building, and scrobbling (`scrobble` / `nowPlaying`). |
 | `loom-audio` | Native audio engine (`symphonia` + `cpal` or `libmpv`): HTTP streaming with ring buffering, gapless playback, crossfade, volume/ReplayGain handling, and bounded channel emission of playback state and progress events. |
 | `loom-cache` | Local disk persistence: SQLite database (`rusqlite`/`sqlx`) for metadata caching, persisted playback queues, offline history, disk cover art cache (`blake3` hashing), and secure credential storage via the OS keyring (with config-folder fallback). |
@@ -77,7 +77,7 @@ The root view lives in `shell.rs` and each functional concern is a child module 
 - **Traits only at real boundaries:** create a trait only when there is an I/O seam replaced in tests or at least two real implementations. No interfaces "just in case".
 - **Manual dependency injection:** pass dependencies through constructors and wire everything in `loom-app`. No DI frameworks, service locators, or global mutable singletons.
 - **Borrow in, own out:** take `&str`, `&[T]`, `&Path`, `impl AsRef<Path>`; return owned values.
-- **Ownership over cloning:** do not sprinkle `.clone()`, `Rc<RefCell<_>>`, or `Arc<Mutex<_>>` to silence the borrow checker; redesign using IDs + maps, message passing, or GPUI entities (`Entity<T>`).
+- **Ownership over cloning:** do not sprinkle `.clone()`, `Rc<RefCell<_>>`, or `Arc<Mutex<_>>` to silence the borrow checker; redesign using IDs + maps, message passing, or `Shell` state owned by the Rune runtime.
 - **Forbidden: `Mutex<()>` and `Arc<Mutex<()>>`.** A lock must explicitly guard the state it wraps.
 - **Guard clauses** instead of nested `if` blocks; keep the happy path unindented.
 - **Iterators and combinators** over index loops when clearer; `Cow<'_, str>` when heap allocation is only conditionally needed.
@@ -95,11 +95,11 @@ The root view lives in `shell.rs` and each functional concern is a child module 
 - **Run independent work concurrently** (`futures::join!`, parallel background tasks) rather than sequentially.
 - **Stream, don't buffer:** remote audio streams and large payloads are consumed incrementally through bounded channels.
 
-### GPUI and Performance
+### Rune and Performance
 
-- Follow `gpui-component` / `gpui-kit` guidelines for entity ownership (`Entity<T>`), `Context<T>` usage, and view composition.
 - Keep Rune types out of `loom-domain`, `loom-subsonic`, `loom-audio`, `loom-cache`, and `loom-os`.
-- Keep `render` and `paint` free of avoidable allocations, I/O, and locks; use virtualized lists (`uniform_list`) for large track/album libraries and cache decoded cover art textures.
+- Only depend on `rune` (not `rune-kit`) and keep views driven by `Shell` state with background work scheduled through `Background` (keeping the returned `Task` and checking owners before applying late results).
+- Keep view functions free of avoidable allocations, I/O, and locks; use `virtual_rows` for large track/album libraries and `CoverCache` for decoded cover art textures.
 - Never claim a performance improvement without measuring before and after (FPS monitor, traces, or benchmarks).
 
 ### Unsafe and Platform Code

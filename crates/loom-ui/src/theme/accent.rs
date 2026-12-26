@@ -68,6 +68,24 @@ mod tests {
     const READABLE: f32 = 4.5;
 
     #[test]
+    fn hues_and_highlight_tint_keep_their_exact_values() {
+        let expected = [
+            (Hue::Blue, 0x408c_ffff),
+            (Hue::Purple, 0x9b6b_f2ff),
+            (Hue::Pink, 0xe85d_9cff),
+            (Hue::Red, 0xe54d_4dff),
+            (Hue::Orange, 0xf08a_3cff),
+            (Hue::Yellow, 0xe6b8_29ff),
+            (Hue::Green, 0x3fb9_6bff),
+            (Hue::Teal, 0x26b0_b0ff),
+        ];
+        for (hue, rgba) in expected {
+            assert_eq!(hue_color(hue), hex(rgba), "{hue}");
+        }
+        assert!((HIGHLIGHT_TINT - 0.2).abs() < f32::EPSILON);
+    }
+
+    #[test]
     fn the_theme_accent_leaves_the_palette_as_designed() {
         assert_eq!(with_accent(&DARK, AccentColor::Theme), DARK);
         assert_eq!(with_accent(&LIGHT, AccentColor::Theme), LIGHT);

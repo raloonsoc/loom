@@ -358,6 +358,31 @@ mod tests {
     }
 
     #[test]
+    fn menu_keys_keep_their_exact_caps() {
+        use super::{
+            MENU_ADD_TO_PLAYLIST_KEY, MENU_ADD_TO_QUEUE_KEY, MENU_FAVORITE_KEY,
+            MENU_GO_TO_ALBUM_KEY, MENU_GO_TO_ARTIST_KEY, MENU_PLAY_KEY, MENU_PLAY_NEXT_KEY,
+            MENU_SHARE_KEY, MENU_START_MIX_KEY,
+        };
+        let expected = [
+            (MENU_PLAY_KEY, "p", "P"),
+            (MENU_PLAY_NEXT_KEY, "n", "N"),
+            (MENU_ADD_TO_QUEUE_KEY, "q", "Q"),
+            (MENU_ADD_TO_PLAYLIST_KEY, "a", "A"),
+            (MENU_FAVORITE_KEY, "l", "L"),
+            (MENU_GO_TO_ALBUM_KEY, "g", "G"),
+            (MENU_GO_TO_ARTIST_KEY, "r", "R"),
+            (MENU_START_MIX_KEY, "m", "M"),
+            (MENU_SHARE_KEY, "s", "S"),
+            (MENU_REMOVE_KEY, "backspace", "⌫"),
+        ];
+        for (menu_key, keys, cap) in expected {
+            assert_eq!(menu_key.keys, keys, "{cap}");
+            assert_eq!(menu_key.cap, cap, "{keys}");
+        }
+    }
+
+    #[test]
     fn shortcut_label_formats_for_the_current_platform() {
         assert_eq!(
             shortcut_label(FOCUS_SEARCH_KEYS),

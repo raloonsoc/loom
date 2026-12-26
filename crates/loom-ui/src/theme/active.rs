@@ -180,6 +180,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn active_theme_constants_keep_their_exact_values() {
+        assert!((PRESS_SHADE - 0.1).abs() < f32::EPSILON);
+        assert!((PANE - 0.28).abs() < f32::EPSILON);
+        assert!((BLURRED_SHELL - 0.85).abs() < f32::EPSILON);
+        assert!((GLASS_DARK_SHELL - 0.65).abs() < f32::EPSILON);
+        assert!((GLASS_LIGHT_SHELL - 0.8).abs() < f32::EPSILON);
+    }
+
+    #[test]
     fn the_system_theme_follows_the_window_appearance() {
         assert_eq!(Appearance::resolve(Theme::System, true), Appearance::Dark);
         assert_eq!(Appearance::resolve(Theme::System, false), Appearance::Light);

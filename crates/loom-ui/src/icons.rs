@@ -145,6 +145,61 @@ mod tests {
     }
 
     #[test]
+    fn every_icon_keeps_its_exact_file() {
+        let expected = [
+            (IconName::Play, "play.svg"),
+            (IconName::Pause, "pause.svg"),
+            (IconName::Next, "next.svg"),
+            (IconName::Previous, "previous.svg"),
+            (IconName::Shuffle, "shuffle.svg"),
+            (IconName::Repeat, "repeat.svg"),
+            (IconName::Volume, "volume-high.svg"),
+            (IconName::Search, "search-01.svg"),
+            (IconName::Home, "home-01.svg"),
+            (IconName::Album, "disc-3.svg"),
+            (IconName::Artist, "user-02.svg"),
+            (IconName::Playlist, "playlist-01.svg"),
+            (IconName::Queue, "queue-01.svg"),
+            (IconName::Settings, "settings-02.svg"),
+            (IconName::Server, "server.svg"),
+            (IconName::MusicNote, "music-note-01.svg"),
+            (IconName::Keyboard, "keyboard.svg"),
+            (IconName::PaintBoard, "paint-board.svg"),
+            (IconName::Expand, "arrow-up-01.svg"),
+            (IconName::Collapse, "arrow-down-01.svg"),
+            (IconName::Clock, "clock-01.svg"),
+            (IconName::Heart, "favourite.svg"),
+            (IconName::HeartFilled, "favourite-filled.svg"),
+            (IconName::Star, "star.svg"),
+            (IconName::StarFilled, "star-filled.svg"),
+            (IconName::Add, "add-01.svg"),
+            (IconName::Delete, "delete-02.svg"),
+            (IconName::Refresh, "refresh.svg"),
+            (IconName::More, "more-horizontal.svg"),
+            (IconName::AddToQueue, "play-list-add.svg"),
+            (IconName::ChevronRight, "arrow-right-01.svg"),
+            (IconName::ChevronLeft, "arrow-left-01.svg"),
+            (IconName::Sort, "arrow-up-down.svg"),
+            (IconName::Check, "tick-02.svg"),
+            (IconName::GridView, "grid-view.svg"),
+            (IconName::ListView, "list-view.svg"),
+            (IconName::Speaker, "speaker.svg"),
+            (IconName::Laptop, "laptop.svg"),
+            (IconName::Headphones, "headphones.svg"),
+            (IconName::Monitor, "monitor.svg"),
+            (IconName::Folder, "folder-01.svg"),
+            (IconName::Radio, "radio-01.svg"),
+            (IconName::Podcast, "mic-01.svg"),
+            (IconName::Share, "share-08.svg"),
+        ];
+        let actual: Vec<_> = IconName::ALL
+            .iter()
+            .map(|&name| (name, name.file()))
+            .collect();
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
     fn every_icon_is_drawn_as_its_file() -> Result<(), ImageError> {
         for name in IconName::ALL {
             assert_draws_the_whole_svg(name.file(), name.icon())?;

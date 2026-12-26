@@ -81,6 +81,15 @@ mod tests {
     }
 
     #[test]
+    fn backdrop_constants_keep_their_exact_values() {
+        assert!((READABLE - 4.5).abs() < f32::EPSILON);
+        assert!((CHROME_OVER_BACKDROP - 0.3).abs() < f32::EPSILON);
+        assert!((FAINT_VEIL - 0.08).abs() < f32::EPSILON);
+        assert!((STRONG_VEIL - 0.16).abs() < f32::EPSILON);
+        assert_eq!(FADE_STEPS, 20);
+    }
+
+    #[test]
     fn text_stays_readable_over_any_cover_colour() {
         for palette in [DARK, LIGHT] {
             for color in samples() {

@@ -156,6 +156,82 @@ mod tests {
     }
 
     #[test]
+    fn light_and_dark_keep_their_exact_colors() {
+        assert_eq!(
+            LIGHT,
+            Palette {
+                page_background: hex(0xf7f6_f3ff),
+                surface: hex(0xffff_ffff),
+                border: hex(0xebeb_ebff),
+                icon_surface: hex(0xf4f4_f5ff),
+                text: hex(0x1818_1bff),
+                muted_text: hex(0x6868_6fff),
+                danger: hex(0xef44_44ff),
+                danger_surface: hex(0xfef2_f2ff),
+                danger_border: hex(0xfeca_caff),
+                danger_text: hex(0xb91c_1cff),
+                sidebar_background: hex(0xfafa_faff),
+                selected_background: hex(0xebeb_ebff),
+                hover_background: hex(0xf1f1_f2ff),
+                playing_accent: hex(0x5a9e_1aff),
+                positive_surface: hex(0xecfd_f0ff),
+                raised_surface: hex(0xffff_ffff),
+                sheet_surface: hex(0xffff_ffff),
+                sheet_panel: hex(0xfafa_faff),
+                switch_on: hex(0x1818_1bff),
+                switch_off: hex(0xe4e4_e7ff),
+                switch_knob: hex(0xffff_ffff),
+                glass_top: hex(0xffff_ffeb),
+                glass_bottom: hex(0xf4f4_f6de),
+                glass_edge: hex(0x0000_0012),
+                glass_highlight: hex(0xffff_fff2),
+                shadow: hex(0x0000_001c),
+                shadow_near: hex(0x0000_000f),
+                line_track: hex(0x1818_1b1f),
+                muted_control: hex(0x7171_7aff),
+                accent: hex(0x1818_1bff),
+                on_accent: hex(0xffff_ffff),
+            }
+        );
+        assert_eq!(
+            DARK,
+            Palette {
+                page_background: hex(0x0d0d_0fff),
+                surface: hex(0x1717_1aff),
+                border: hex(0x2626_2bff),
+                icon_surface: hex(0x2222_26ff),
+                text: hex(0xf5f5_f7ff),
+                muted_text: hex(0xa8a8_b1ff),
+                danger: hex(0xf871_71ff),
+                danger_surface: hex(0x3115_15ff),
+                danger_border: hex(0x6b1f_1fff),
+                danger_text: hex(0xfca5_a5ff),
+                sidebar_background: hex(0x1212_14ff),
+                selected_background: hex(0x2c2c_32ff),
+                hover_background: hex(0x1d1d_21ff),
+                playing_accent: hex(0x8bd1_4aff),
+                positive_surface: hex(0x1a2b_17ff),
+                raised_surface: hex(0x2f2f_35ff),
+                sheet_surface: hex(0x1111_13ff),
+                sheet_panel: hex(0x1616_19ff),
+                switch_on: hex(0x8bd1_4aff),
+                switch_off: hex(0x3a3a_41ff),
+                switch_knob: hex(0xffff_ffff),
+                glass_top: hex(0x2626_2be6),
+                glass_bottom: hex(0x1b1b_1fdb),
+                glass_edge: hex(0xffff_ff17),
+                glass_highlight: hex(0xffff_ff12),
+                shadow: hex(0x0000_0080),
+                shadow_near: hex(0x0000_004d),
+                line_track: hex(0xffff_ff26),
+                muted_control: hex(0xa8a8_b1ff),
+                accent: hex(0xf5f5_f7ff),
+                on_accent: hex(0x0d0d_0fff),
+            }
+        );
+    }
+
+    #[test]
     fn hex_encodes_each_byte_as_a_unit_channel() {
         assert_eq!(
             hex(WHITE),

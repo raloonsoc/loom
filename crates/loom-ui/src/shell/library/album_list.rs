@@ -248,3 +248,47 @@ impl Shell {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use loom_domain::Settings;
+    use loom_subsonic::{AlbumListType, MAX_PAGE_SIZE};
+
+    use super::AlbumLoad;
+    use crate::fixtures::{ALBUM_GENRES, FakeLibrary};
+    use crate::shell::AlbumFilter;
+    use crate::shell::test_support::{open_library, pump, settle};
+
+    #[test]
+    fn a_genre_filter_loads_every_page_for_thousands_of_albums() {
+        let page_size = usize::from(MAX_PAGE_SIZE);
+        let folk_albums = page_size * 2 + 7;
+        let total = folk_albums * ALBUM_GENRES.len();
+        let Some((mut runtime, executor, connector)) =
+            open_library(FakeLibrary::with_albums(total), Settings::default())
+        else {
+            unreachable!("the test setup is available");
+        };
+        pump(&mut runtime, &executor);
+        let before = connector.library.album_requests().len();
+        runtime.update(|shell, _| {
+            shell.open_album_filter(AlbumFilter::Genre("Folk".into()));
+        });
+        pump(&mut runtime, &executor);
+        settle(&mut runtime);
+        let Some(filtered) = runtime
+            .state
+            .browser()
+            .and_then(|browser| browser.filtered.as_ref())
+        else {
+            unreachable!("the filtered page is present");
+        };
+        assert_eq!(filtered.albums.load, AlbumLoad::Complete);
+        assert_eq!(filtered.albums.albums.len(), folk_albums);
+        let genre_requests = connector.library.album_requests()[before..]
+            .iter()
+            .filter(|list| **list == AlbumListType::ByGenre("Folk".into()))
+            .count();
+        assert_eq!(genre_requests, 3);
+    }
+}

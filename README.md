@@ -13,7 +13,7 @@
 <p align="center">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-18181b?style=flat-square">
   <img alt="Rust nightly" src="https://img.shields.io/badge/rust-nightly-18181b?style=flat-square&logo=rust">
-  <img alt="Built with GPUI" src="https://img.shields.io/badge/built%20with-GPUI-18181b?style=flat-square">
+  <img alt="Built with Rune" src="https://img.shields.io/badge/built%20with-Rune-18181b?style=flat-square">
   <img alt="OpenSubsonic" src="https://img.shields.io/badge/API-Subsonic%20%7C%20OpenSubsonic-a3e635?style=flat-square">
 </p>
 
@@ -126,7 +126,7 @@ Every [release](https://github.com/raloonsoc/loom/releases/latest) has a downloa
 
 | Platform | Download |
 |---|---|
-| macOS | `Loom-macos-universal.tar.gz` |
+| macOS (13 or later) | `Loom-macos-universal.tar.gz` |
 | Windows | `Loom-windows-x86_64-setup.exe` (installer) or `Loom-windows-x86_64.zip` (portable) |
 | Linux | `Loom-linux-x86_64.tar.gz` |
 
