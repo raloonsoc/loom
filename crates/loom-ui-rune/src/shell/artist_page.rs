@@ -2,7 +2,7 @@ mod sections;
 
 use std::sync::Arc;
 
-use loom_domain::{ArtistDetail, ArtistId, ArtistInfo, Track};
+use loom_domain::{ArtistDetail, ArtistId, ArtistInfo, PlaybackState, Track, TrackId};
 use loom_subsonic::{SongCount, StarTarget, SubsonicError};
 use rune::{Cx, El, ScrollSpec, col};
 
@@ -51,6 +51,10 @@ enum ArtistState {
 }
 
 impl ArtistPage {
+    pub fn set_now_playing(&mut self, now_playing: Option<(TrackId, PlaybackState)>) {
+        self.top_songs.set_now_playing(now_playing);
+    }
+
     pub(super) fn new(artist: ArtistId, id: PageId, scroll: PageScroll) -> Self {
         Self {
             id,

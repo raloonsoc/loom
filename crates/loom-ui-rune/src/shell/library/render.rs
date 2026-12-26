@@ -50,7 +50,12 @@ pub(crate) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
         .border_layout()
         .border_sides(PAGE_AREA_BORDER_SIDES, palette.border.into())
         .clip_corners([0.0; 4])
-        .child(main);
+        .child(main)
+        .children(
+            shell
+                .browser()
+                .and_then(|browser| super::super::player_bar::render(browser, cx, theme, scale)),
+        );
     row()
         .w_full()
         .h_full()

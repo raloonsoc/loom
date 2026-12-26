@@ -24,6 +24,7 @@ const PLACEHOLDER_ICON_SIZE: f32 = 32.0;
 const NAME_SIZE: f32 = 14.0;
 const SUBTITLE_SIZE: f32 = 13.0;
 const TEXT_WEIGHT: f32 = 400.0;
+pub(super) const PLAYING_MARK_GAP: f32 = 6.0;
 
 pub(super) fn grid_layout(window_width: f32, min_card_width: f32) -> (u16, f32) {
     let available = window_width - SIDEBAR_WIDTH - 2.0 * PAGE_PADDING;
@@ -115,7 +116,45 @@ impl<'a> Tile<'a> {
     }
 
     pub(super) fn render_with_subtitle(self, width: f32, style: &TileStyle, subtitle: El) -> El {
+        let title = style.name(self.name);
+        self.render_card(width, style, title, subtitle, None)
+    }
+
+    pub(super) fn render_album_card(
+        self,
+        width: f32,
+        style: &TileStyle,
+        subtitle: El,
+        mark: Option<El>,
+        cover_overlay: Option<El>,
+    ) -> El {
+        let title = row()
+            .w_full()
+            .min_w(0.0)
+            .items_center()
+            .gap(PLAYING_MARK_GAP)
+            .children(mark)
+            .child(style.name(self.name));
+        self.render_card(width, style, title, subtitle, cover_overlay)
+    }
+
+    fn render_card(
+        self,
+        width: f32,
+        style: &TileStyle,
+        title: El,
+        subtitle: El,
+        cover_overlay: Option<El>,
+    ) -> El {
         let cover_size = width - 2.0 * CARD_INSET;
+        let cover = render_cover_with_overlay(
+            self.cover,
+            self.placeholder,
+            cover_size,
+            self.shape,
+            &style.palette,
+            cover_overlay,
+        );
         let card = col()
             .size(width, style.height(width))
             .shrink_by(0.0)
@@ -123,18 +162,8 @@ impl<'a> Tile<'a> {
             .gap(CARD_TEXT_GAP)
             .radius(CARD_RADIUS)
             .cursor(Cursor::Pointer)
-            .child(
-                render_cover(
-                    self.cover,
-                    self.placeholder,
-                    cover_size,
-                    self.shape,
-                    &style.palette,
-                )
-                .key("card-cover")
-                .mb(COVER_TEXT_GAP),
-            )
-            .child(style.name(self.name))
+            .child(cover.key("card-cover").mb(COVER_TEXT_GAP))
+            .child(title)
             .child(subtitle);
         hover_card_with_motion(
             card,
@@ -187,6 +216,17 @@ pub fn render_cover(
     shape: TileShape,
     palette: &Palette,
 ) -> El {
+    render_cover_with_overlay(cover, placeholder, size, shape, palette, None)
+}
+
+fn render_cover_with_overlay(
+    cover: Option<&Image>,
+    placeholder: IconName,
+    size: f32,
+    shape: TileShape,
+    palette: &Palette,
+    overlay: Option<El>,
+) -> El {
     let radius = match shape {
         TileShape::Square => COVER_RADIUS,
         TileShape::Round => size / 2.0,
@@ -198,12 +238,13 @@ pub fn render_cover(
         .motion(Spring::NONE)
         .radius(radius)
         .fill(palette.icon_surface.into());
-    match cover {
+    let frame = match cover {
         Some(image) => frame.pixels_fit(image.pixels(), SurfaceFit::Fill),
         None => frame.child(
             icon(placeholder.icon(), PLACEHOLDER_ICON_SIZE).color(palette.muted_text.into()),
         ),
-    }
+    };
+    frame.children(overlay)
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 mod areas;
 mod cover;
 mod editing;
+mod playing;
 
 use loom_audio::Command;
 use loom_domain::{PlaylistId, Settings, TrackId};

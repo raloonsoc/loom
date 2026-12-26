@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use loom_domain::{Folder, FolderContents};
+use loom_domain::{Folder, FolderContents, PlaybackState, TrackId};
 use loom_subsonic::SubsonicError;
 
 use super::Shell;
@@ -43,6 +43,10 @@ pub(crate) struct FolderView {
 }
 
 impl FolderView {
+    pub fn set_now_playing(&mut self, now_playing: Option<(TrackId, PlaybackState)>) {
+        self.tracks.set_now_playing(now_playing);
+    }
+
     pub(super) fn new() -> Self {
         Self {
             tracks: TrackTable::new(TRACKS_LIST_ID, TableHeight::Content).with_covers(),

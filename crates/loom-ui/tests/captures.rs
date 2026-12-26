@@ -90,7 +90,7 @@ fn navigate(
                 window.input(QUERY, cx);
             })?;
         }
-        Screen::Queue | Screen::NowPlaying | Screen::Lyrics => {
+        Screen::PlayerBar | Screen::Queue | Screen::NowPlaying | Screen::Lyrics => {
             click(cx, window, FIRST_ALBUM)?;
             click(cx, window, FIRST_TRACK)?;
             let queue = connector
@@ -124,7 +124,9 @@ fn navigate(
             });
             cx.advance_clock(EVENT_POLL);
             cx.run_until_parked();
-            click(cx, window, EXPAND_ID)?;
+            if screen != Screen::PlayerBar {
+                click(cx, window, EXPAND_ID)?;
+            }
             if screen == Screen::Lyrics {
                 settle(cx, window)?;
                 click(cx, window, LYRICS_TAB)?;

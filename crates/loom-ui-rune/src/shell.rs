@@ -41,7 +41,7 @@ mod navigation;
 mod notice;
 mod output_device;
 mod page_scroll;
-mod playback_commands;
+mod player_bar;
 mod playlist_button;
 mod playlist_page;
 mod playlist_shelf;
@@ -317,6 +317,7 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .on_action::<Shell, ShowAlbums>(on_show_albums)
         .on_action::<Shell, ShowArtists>(on_show_artists)
         .on_action::<Shell, RefreshLibrary>(on_refresh_library);
+    root = player_bar::on_playback_keys(root);
     let material = shell.settings.window_material;
     root = root
         .children(window_material::layer(material))

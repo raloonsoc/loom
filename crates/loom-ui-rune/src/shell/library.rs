@@ -30,6 +30,7 @@ use super::instant_mix::InstantMix;
 use super::library_scan::LibraryScan;
 use super::music_folders::MusicFolders;
 use super::page_scroll::PageScroll;
+use super::player_bar::Player;
 use super::playlist_page::PlaylistPage;
 use super::playlist_shelf::PlaylistShelf;
 use super::playlists::Playlists;
@@ -39,7 +40,7 @@ use super::sidebar::LibraryView;
 use super::{Screen, Shell};
 use crate::CoverCache;
 use crate::background::{Background, Task};
-use crate::{LyricsIndex, MusicLibrary, Playback, ScrobbleBacklog, SettingsStore};
+use crate::{LyricsIndex, MusicLibrary, ScrobbleBacklog, SettingsStore};
 
 pub use album_filter::AlbumFilter;
 pub(crate) use album_list::AlbumSlot;
@@ -150,8 +151,7 @@ pub struct Browser {
     pub(crate) id: PageId,
     pub library: Arc<dyn MusicLibrary>,
     pub covers: CoverCache<Shell>,
-    pub playback: Option<Playback>,
-    pub(crate) playback_state: loom_domain::PlaybackState,
+    pub(super) player: Option<Player>,
     pub(crate) menu_playback_task: Option<Task>,
     pub(super) annotations: AnnotationSync,
     pub backlog: Arc<dyn ScrobbleBacklog>,
@@ -206,8 +206,7 @@ impl Browser {
         let mut browser = Self {
             id: PageId::browser(),
             covers,
-            playback,
-            playback_state: loom_domain::PlaybackState::Stopped,
+            player: playback.map(|playback| Player::new(playback, settings)),
             menu_playback_task: None,
             annotations: AnnotationSync::default(),
             backlog,

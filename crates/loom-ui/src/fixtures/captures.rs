@@ -26,6 +26,7 @@ pub enum Screen {
     Artist,
     Playlist,
     Search,
+    PlayerBar,
     Queue,
     NowPlaying,
     Lyrics,
@@ -53,8 +54,11 @@ pub const PLAYLIST: Scene = Scene::new("playlist", Screen::Playlist);
 pub const RADIO: Scene = Scene::new("radio", Screen::Radio);
 pub const PODCASTS: Scene = Scene::new("podcasts", Screen::Podcasts);
 
+pub const PLAYER_BAR: Scene = Scene::new("player-bar", Screen::PlayerBar);
+
 pub const SCENES: &[Scene] = &[
     CONNECT,
+    PLAYER_BAR,
     ALBUMS,
     ALBUMS_LIST,
     LISTEN_NOW,

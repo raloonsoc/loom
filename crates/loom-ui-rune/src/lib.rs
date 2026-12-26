@@ -20,6 +20,7 @@ mod shared {
     pub(crate) mod lyrics_index;
     pub(crate) mod music_library;
     pub(crate) mod playback;
+    pub(crate) mod playback_format;
     pub(crate) mod playlist_covers;
     pub(crate) mod scrobble_backlog;
     pub(crate) mod server_connector;

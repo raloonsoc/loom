@@ -1,0 +1,136 @@
+use std::time::Duration;
+
+use loom_audio::Command;
+use loom_domain::{
+    PlaybackState, RepeatMode, SeekDirection, SeekOffset, ShuffleMode, Track, Volume,
+};
+use rune::El;
+
+use super::{Shell, random_seed};
+use crate::keymap::{
+    CycleRepeat, NextTrack, PreviousTrack, SeekBackward, SeekForward, ToggleMute, TogglePlayback,
+    ToggleShuffle, VolumeDown, VolumeUp,
+};
+
+const SEEK_STEP: Duration = Duration::from_secs(5);
+const VOLUME_STEP: u8 = 5;
+
+pub(in crate::shell) fn on_playback_keys(element: El) -> El {
+    element
+        .on_action::<Shell, TogglePlayback>(|shell, tx| {
+            shell.toggle_playback();
+            tx.live_only();
+            true
+        })
+        .on_action::<Shell, NextTrack>(|shell, tx| {
+            shell.send_playback(Command::Next);
+            tx.live_only();
+            true
+        })
+        .on_action::<Shell, PreviousTrack>(|shell, tx| {
+            shell.send_playback(Command::Previous);
+            tx.live_only();
+            true
+        })
+        .on_action::<Shell, SeekForward>(|shell, tx| {
+            shell.seek_relative(SeekDirection::Forward);
+            tx.live_only();
+            true
+        })
+        .on_action::<Shell, SeekBackward>(|shell, tx| {
+            shell.seek_relative(SeekDirection::Backward);
+            tx.live_only();
+            true
+        })
+        .on_action::<Shell, VolumeUp>(|shell, tx| {
+            shell.step_volume(true);
+            tx.live_only();
+            true
+        })
+        .on_action::<Shell, VolumeDown>(|shell, tx| {
+            shell.step_volume(false);
+            tx.live_only();
+            true
+        })
+        .on_action::<Shell, ToggleMute>(|shell, tx| {
+            shell.toggle_playback_mute();
+            tx.live_only();
+            true
+        })
+        .on_action::<Shell, ToggleShuffle>(|shell, _| {
+            shell.toggle_shuffle();
+            true
+        })
+        .on_action::<Shell, CycleRepeat>(|shell, _| {
+            shell.cycle_repeat();
+            true
+        })
+}
+
+impl Shell {
+    pub(super) fn send_playback(&self, command: Command) {
+        if let Some(player) = self.player() {
+            player.send(command);
+        }
+    }
+
+    pub(in crate::shell) fn toggle_playback(&self) {
+        if let Some(player) = self.player() {
+            player.send(match player.state {
+                PlaybackState::Playing | PlaybackState::Loading => Command::Pause,
+                PlaybackState::Paused | PlaybackState::Stopped => Command::Resume,
+            });
+        }
+    }
+
+    fn seek_relative(&mut self, direction: SeekDirection) {
+        let Some(player) = self.player_mut() else {
+            return;
+        };
+        if player.current().is_none_or(Track::is_live) {
+            return;
+        }
+        let offset = SeekOffset {
+            direction,
+            amount: SEEK_STEP,
+        };
+        let target = offset.apply(player.position, player.duration());
+        player.send(Command::Seek(target));
+        player.show_position(target);
+    }
+
+    fn step_volume(&mut self, louder: bool) {
+        let Some(player) = self.player() else { return };
+        let percent = player.volume.percent();
+        let volume = if louder {
+            Volume::try_from(percent.saturating_add(VOLUME_STEP)).unwrap_or(Volume::FULL)
+        } else {
+            Volume::try_from(percent.saturating_sub(VOLUME_STEP)).unwrap_or(Volume::MUTED)
+        };
+        self.set_playback_volume(volume);
+    }
+
+    pub(super) fn toggle_shuffle(&mut self) {
+        if let Some(player) = self.player_mut() {
+            let (mode, command) = match player.shuffle {
+                ShuffleMode::Off => (ShuffleMode::On, Command::EnableShuffle(random_seed())),
+                ShuffleMode::On => (ShuffleMode::Off, Command::DisableShuffle),
+            };
+            player.shuffle = mode;
+            player.send(command);
+            self.save_playback_modes();
+        }
+    }
+
+    pub(super) fn cycle_repeat(&mut self) {
+        if let Some(player) = self.player_mut() {
+            player.repeat = match player.repeat {
+                RepeatMode::Off => RepeatMode::All,
+                RepeatMode::All => RepeatMode::One,
+                RepeatMode::One => RepeatMode::Off,
+            };
+            player.send(Command::SetRepeat(player.repeat));
+            self.save_playback_modes();
+        }
+    }
+}

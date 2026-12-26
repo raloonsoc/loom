@@ -38,6 +38,8 @@ const COVER_GRID: &str = "album-grid";
 const COVER_LIST: &str = "album-list";
 const ALBUMS: usize = 40;
 
+mod playing;
+
 #[test]
 fn the_sort_menu_loads_and_displays_all_five_gpui_orders() {
     let connector = Arc::new(FakeConnector::with_library(library_with_album_orders()));

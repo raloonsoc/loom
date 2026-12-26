@@ -11,7 +11,7 @@ fn a_drop_lands_on_the_row_below_the_pointer() {
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
-use loom_domain::{AlbumId, CoverArtId, PlaybackState, PlaylistId, Settings, Track};
+use loom_domain::{AlbumId, CoverArtId, PlaybackEvent, PlaybackState, PlaylistId, Settings, Track};
 use loom_subsonic::StarTarget;
 use rune::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, ScrollSpec, Tx, col};
 
@@ -19,6 +19,7 @@ use super::{RowEditing, TableHeight, TrackTable};
 use crate::CoverArea;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
+use crate::shell::player_bar::EVENT_POLL_INTERVAL;
 use crate::shell::test_support::{pump, require_fixture, settle};
 use crate::shell::{MenuTarget, Shell, Startup, action_menu, app_with_view};
 
@@ -29,6 +30,7 @@ thread_local! {
     static TABLE: RefCell<Option<TrackTable>> = const { RefCell::new(None) };
     static EDITS: RefCell<Vec<TableEdit>> = const { RefCell::new(Vec::new()) };
     static SHOWN: Cell<bool> = const { Cell::new(true) };
+    static FOLLOW: Cell<bool> = const { Cell::new(false) };
 }
 
 const TRIGGER_KEY: &str = "test-trigger";
@@ -43,6 +45,13 @@ fn fixture_tracks() -> Vec<Track> {
 
 fn table_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     let theme = shell.active_theme(cx.system_dark());
+    if FOLLOW.with(Cell::get) {
+        TABLE.with_borrow_mut(|table| {
+            if let Some(table) = table.as_mut() {
+                table.set_now_playing(shell.now_playing());
+            }
+        });
+    }
     let table = SHOWN
         .with(Cell::get)
         .then(|| TABLE.with_borrow(|table| require_fixture(table.as_ref()).render(cx, &theme)));
@@ -107,6 +116,36 @@ fn table_runtime_with(
     }
     TABLE.set(Some(table));
     SHOWN.set(true);
+    FOLLOW.set(false);
+    EDITS.with_borrow_mut(Vec::clear);
+    let connector = Arc::new(FakeConnector::with_library(library));
+    let executor = Arc::new(ManualExecutor::new());
+    let app = app_with_view(
+        Startup {
+            saved_server: Some(require_fixture(saved_server().ok())),
+            settings: Settings::default(),
+            output_device: None,
+            updater: None,
+        },
+        Arc::clone(&connector) as Arc<dyn crate::ServerConnector>,
+        Arc::new(MemorySettings::default()),
+        Arc::clone(&executor) as Arc<dyn crate::Executor>,
+        table_view,
+    );
+    let mut runtime = app.headless_runtime(VIEWPORT, Env::default());
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    (runtime, executor, connector)
+}
+
+fn following_table_runtime(
+    library: FakeLibrary,
+) -> (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>) {
+    let mut table = TrackTable::new(TABLE_ID, TableHeight::Fill);
+    table.set_tracks(fixture_tracks());
+    TABLE.set(Some(table));
+    SHOWN.set(true);
+    FOLLOW.set(true);
     EDITS.with_borrow_mut(Vec::clear);
     let connector = Arc::new(FakeConnector::with_library(library));
     let executor = Arc::new(ManualExecutor::new());
@@ -346,6 +385,59 @@ fn changing_the_view_closes_the_menu() {
         settle(&mut runtime);
         assert!(runtime.find(action_menu::MENU_KEY).is_none());
     }
+}
+
+#[test]
+fn a_table_follows_the_player_when_created_and_on_every_change() {
+    let (mut runtime, executor, connector) = following_table_runtime(FakeLibrary::default());
+    runtime.window_focus(true);
+    assert!(
+        runtime.find("playing-mark").is_none(),
+        "nothing is playing when the table is created"
+    );
+    let tracks = fixture_tracks();
+    let Some(first) = tracks.first().cloned() else {
+        unreachable!("the fixture album has a track");
+    };
+    runtime.update(|shell, _| shell.play_tracks(tracks.clone(), 0));
+    connector.emit(PlaybackEvent::TrackStarted(first.id.clone()));
+    connector.emit(PlaybackEvent::StateChanged(PlaybackState::Playing));
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(
+        runtime.state.now_playing(),
+        Some((first.id.clone(), PlaybackState::Playing))
+    );
+    assert!(
+        runtime.find("playing-mark").is_some(),
+        "the table shows the playing track while playing"
+    );
+    assert!(
+        runtime.next_wake().is_some(),
+        "the mark animates while playing"
+    );
+
+    runtime.update(|_, _| {
+        let mut replacement = TrackTable::new(TABLE_ID, TableHeight::Fill);
+        replacement.set_tracks(tracks.clone());
+        TABLE.set(Some(replacement));
+    });
+    settle(&mut runtime);
+    assert!(
+        runtime.find("playing-mark").is_some(),
+        "a table created while a track plays shows the mark"
+    );
+
+    connector.emit(PlaybackEvent::StateChanged(PlaybackState::Paused));
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!(
+        runtime.find("playing-mark").is_some(),
+        "the table still marks the paused track"
+    );
+    assert!(runtime.next_wake().is_none(), "the mark rests while paused");
 }
 
 #[test]

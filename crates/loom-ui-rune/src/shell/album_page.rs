@@ -301,6 +301,6 @@ impl Shell {
         let Some(tracks) = self.album_tracks(owner, page) else {
             return;
         };
-        self.play_tracks_shuffled(tracks);
+        self.shuffle_tracks(tracks);
     }
 }

@@ -162,7 +162,7 @@ impl Shell {
 
     pub(super) fn play_featured(&mut self, shuffled: bool) {
         let Some((owner, album_id, library)) = self.browser().and_then(|browser| {
-            browser.playback.as_ref()?;
+            browser.player.as_ref()?;
             let album = browser.home.featured.as_ref()?;
             Some((browser.id, album.id.clone(), Arc::clone(&browser.library)))
         }) else {
@@ -176,7 +176,7 @@ impl Shell {
                     return Change::Silent;
                 }
                 match result {
-                    Ok(tracks) if shuffled => shell.play_tracks_shuffled(tracks),
+                    Ok(tracks) if shuffled => shell.shuffle_tracks(tracks),
                     Ok(tracks) => shell.play_tracks(tracks, ZERO_START),
                     Err(error) => {
                         tracing::warn!(%error, "could not load the featured album's tracks");
@@ -199,7 +199,7 @@ impl Shell {
 
     pub(super) fn play_mix(&mut self, position: usize) {
         let tracks = self.browser().and_then(|browser| {
-            browser.playback.as_ref()?;
+            browser.player.as_ref()?;
             browser
                 .home
                 .mixes
