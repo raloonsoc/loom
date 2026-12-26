@@ -181,3 +181,69 @@ fn the_playing_mark_moves_when_another_album_starts() {
     assert_ne!(first, second, "the mark moves to the playing album");
     assert!(runtime.presented(NOW_PLAYING_TOGGLE_KEY).is_some());
 }
+
+#[test]
+fn the_playing_album_mark_stops_waking_when_scrolled_offscreen() {
+    let Some((mut runtime, executor, connector)) = open_albums(FakeLibrary::with_albums(40)) else {
+        unreachable!("the test setup is available");
+    };
+    runtime.window_focus(true);
+    start_playing_album(&mut runtime, &executor, &connector, PLAYING_ALBUM);
+    assert!(
+        runtime.next_wake().is_some(),
+        "the visible playing album card animates its mark"
+    );
+
+    let scroll_key = require_fixture(
+        runtime
+            .state
+            .browser()
+            .and_then(|browser| browser.view_page(crate::shell::LibraryView::Albums))
+            .map(|page| page.scroll.key().to_owned()),
+    );
+    runtime.update(|_, tx| tx.scroll_to_instant(scroll_key.clone(), 0.0, 2000.0));
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    assert!(
+        runtime.presented(PLAYING_ALBUM).is_none(),
+        "the playing album card scrolled out of view"
+    );
+    assert!(
+        runtime.next_wake().is_none(),
+        "the offscreen playing album card stops waking the view"
+    );
+
+    runtime.update(|_, tx| tx.scroll_to_instant(scroll_key.clone(), 0.0, 0.0));
+    settle(&mut runtime);
+    assert!(
+        runtime.next_wake().is_some(),
+        "the playing album card animates again when back in view"
+    );
+
+    click(&mut runtime, LIST_BUTTON);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!(
+        runtime.next_wake().is_some(),
+        "the visible playing album list row animates its mark"
+    );
+
+    runtime.update(|_, tx| tx.scroll_to_instant(scroll_key.clone(), 0.0, 2000.0));
+    settle(&mut runtime);
+    runtime.frame(1.0);
+    assert!(
+        runtime.presented(PLAYING_ALBUM).is_none(),
+        "the playing album list row scrolled out of view"
+    );
+    assert!(
+        runtime.next_wake().is_none(),
+        "the offscreen playing album list row stops waking the view"
+    );
+
+    runtime.update(|_, tx| tx.scroll_to_instant(scroll_key, 0.0, 0.0));
+    settle(&mut runtime);
+    assert!(
+        runtime.next_wake().is_some(),
+        "the playing album list row animates again when back in view"
+    );
+}

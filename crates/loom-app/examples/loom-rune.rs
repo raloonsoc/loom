@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use loom_cache::{PasswordStore, PlaylistCoverStore};
-use loom_domain::WindowMaterial;
 use loom_ui_rune::{
     MediaSource, ServerConnector, SettingsStore, Startup, SubsonicConnector, Updater, app,
 };
@@ -16,7 +15,6 @@ mod storage;
 
 const CREDENTIALS_DIRECTORY: &str = "credentials";
 const PLAYLIST_COVERS_DIRECTORY: &str = "playlist-covers";
-const MATERIAL_SHORTCUT: char = 'k';
 
 fn main() -> Result<()> {
     let logs_directory = logging::logs_directory()?;
@@ -51,19 +49,6 @@ fn main() -> Result<()> {
         updater: self_update::self_update().map(|updater| Arc::new(updater) as Arc<dyn Updater>),
         media: Some(MediaSource::Native(artwork)),
     };
-    app(startup, connector, settings_store)
-        .on_key_capture(|shell, event, tx| {
-            if !event.is_command(MATERIAL_SHORTCUT) {
-                return false;
-            }
-            let next = match shell.settings.window_material {
-                WindowMaterial::Opaque => WindowMaterial::Blurred,
-                WindowMaterial::Blurred => WindowMaterial::Glass,
-                WindowMaterial::Glass => WindowMaterial::Opaque,
-            };
-            shell.set_material(next, tx);
-            true
-        })
-        .run();
+    app(startup, connector, settings_store).run();
     Ok(())
 }

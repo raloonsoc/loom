@@ -274,3 +274,67 @@ fn the_sheet_title_stays_inside_a_narrow_playing_column() {
         }
     }
 }
+
+#[test]
+fn the_sheet_cover_keeps_its_shadow_and_rounded_corners() -> Result<(), Box<dyn std::error::Error>>
+{
+    use rune::image::encode_png_rgba8;
+    use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
+    use rune::{App, AppSpec, Color, Image, ImageCache, el};
+
+    const COVER_SIZE: f32 = 100.0;
+    const COVER_MARGIN: f32 = 80.0;
+    const COVER_CANVAS: f32 = COVER_SIZE + COVER_MARGIN * 2.0;
+
+    struct CoverState(Option<Image>);
+
+    fn cover_view(state: &CoverState, _: &mut rune::Cx<CoverState>) -> rune::El {
+        el().w_full()
+            .h_full()
+            .fill(Color::WHITE)
+            .padding(COVER_MARGIN)
+            .child(super::render::render_cover(state.0.as_ref(), &crate::LIGHT))
+    }
+
+    let png = encode_png_rgba8(1, 1, &[20, 120, 200, 255])?;
+    let Some(cover_pixels) =
+        crate::cover_cache::format::decode(&ImageCache::new(Arc::new(|| {})), Arc::from(png))
+    else {
+        unreachable!("the test cover image decodes");
+    };
+    for with_cover in [false, true] {
+        let cover = CoverState(with_cover.then(|| cover_pixels.clone()));
+        let app = App::new(AppSpec::without_init(
+            "sheet-cover-shadow",
+            (COVER_CANVAS, COVER_CANVAS),
+            cover_view,
+        ))
+        .init(move || cover);
+        let config = HeadlessStepperConfig::default()
+            .size(COVER_CANVAS, COVER_CANVAS)
+            .scale(1.0);
+        let mut stepper = HeadlessStepper::new(app, config)?;
+        stepper.step_by(0.0)?;
+        let frame = stepper.read_rgba_buffer()?;
+        let pixel = |x: usize, y: usize| -> [u8; 4] {
+            let i = (y * usize::try_from(frame.width).unwrap_or_default() + x) * 4;
+            [
+                frame.bytes[i],
+                frame.bytes[i + 1],
+                frame.bytes[i + 2],
+                frame.bytes[i + 3],
+            ]
+        };
+        let below = pixel(130, 195);
+        assert!(
+            below[0] < 255 && below[1] < 255 && below[2] < 255,
+            "with_cover={with_cover}: expected drop shadow below cover, got {below:?}"
+        );
+        let corner = pixel(81, 81);
+        assert!(
+            corner[0] > 240 && corner[1] > 240 && corner[2] > 240,
+            "with_cover={with_cover}: expected rounded top-left corner, got {corner:?}"
+        );
+    }
+    Ok(())
+}

@@ -69,6 +69,52 @@ fn releasing_the_window_drops_the_media_session() {
 }
 
 #[test]
+fn closing_the_window_releases_the_media_session() {
+    let (media, _probe) = fake_media();
+    let dropped = Arc::new(AtomicBool::new(false));
+    let (mut runtime, _executor) = prepared_runtime(SystemMedia {
+        session: Box::new(DropSession(Arc::clone(&dropped))),
+        ..media
+    });
+    assert!(!dropped.load(Ordering::SeqCst));
+
+    assert_eq!(runtime.request_close(), rune::CloseResponse::Close);
+    assert!(dropped.load(Ordering::SeqCst));
+}
+
+#[test]
+fn window_released_hook_drops_native_media_synchronously() {
+    let startup = Startup {
+        saved_server: None,
+        settings: Settings::default(),
+        output_device: None,
+        updater: None,
+        media: None,
+    };
+    let connector: Arc<dyn ServerConnector> = Arc::new(FakeConnector::default());
+    let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
+    let executor: Arc<dyn crate::Executor> = Arc::new(ManualExecutor::new());
+    let mut app = crate::shell::app_with_executor(startup, connector, store, executor);
+    let Some(mut on_released) = app.on_window_released.take() else {
+        unreachable!("the shell registers on_window_released");
+    };
+    let runtime = app.headless_runtime(crate::shell::INITIAL_SIZE, rune::Env::default());
+    let shell = &runtime.state;
+    shell
+        .native_media
+        .0
+        .replace(Some(loom_os::MediaSession::disabled()));
+    assert!(!shell.native_media.is_empty());
+
+    let dummy = rune::WindowHandle::new("test");
+    on_released(&dummy);
+    assert!(
+        shell.native_media.is_empty(),
+        "on_window_released must release native media synchronously"
+    );
+}
+
+#[test]
 fn artwork_for_a_previous_server_is_not_used_for_the_new_one() {
     let (media, probe) = fake_media();
     let (mut runtime, executor) = prepared_runtime(media);

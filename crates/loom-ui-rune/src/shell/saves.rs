@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::io;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use rune::AppHandle;
 
@@ -18,9 +18,11 @@ struct SaveQueue {
     draining: bool,
 }
 
+type SharedQueue = (Mutex<SaveQueue>, Condvar);
+
 #[derive(Clone)]
 pub(super) struct Saves {
-    shared: Arc<Mutex<SaveQueue>>,
+    shared: Arc<SharedQueue>,
     handle: AppHandle<Shell>,
     executor: Arc<dyn Executor>,
 }
@@ -28,10 +30,13 @@ pub(super) struct Saves {
 impl Saves {
     pub(super) fn new(handle: AppHandle<Shell>, executor: Arc<dyn Executor>) -> Self {
         Self {
-            shared: Arc::new(Mutex::new(SaveQueue {
-                jobs: VecDeque::new(),
-                draining: false,
-            })),
+            shared: Arc::new((
+                Mutex::new(SaveQueue {
+                    jobs: VecDeque::new(),
+                    draining: false,
+                }),
+                Condvar::new(),
+            )),
             handle,
             executor,
         }
@@ -73,6 +78,30 @@ impl Saves {
         queue.jobs.is_empty() && !queue.draining
     }
 
+    pub(super) fn flush_blocking(&self, timeout: Duration) {
+        let deadline = Instant::now() + timeout;
+        let (lock, condvar) = &*self.shared;
+        let mut queue = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Err(error) = self.start_locked(&mut queue) {
+            tracing::warn!(%error, "could not start saving queued changes during quit");
+            return;
+        }
+        while !queue.jobs.is_empty() || queue.draining {
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                tracing::warn!("timed out waiting for queued saves during quit");
+                return;
+            };
+            let (guard, result) = condvar
+                .wait_timeout(queue, remaining)
+                .unwrap_or_else(PoisonError::into_inner);
+            queue = guard;
+            if result.timed_out() {
+                tracing::warn!("timed out waiting for queued saves during quit");
+                return;
+            }
+        }
+    }
+
     fn start_locked(&self, queue: &mut SaveQueue) -> io::Result<()> {
         if queue.draining || queue.jobs.is_empty() {
             return Ok(());
@@ -89,11 +118,11 @@ impl Saves {
     }
 
     fn lock(&self) -> MutexGuard<'_, SaveQueue> {
-        self.shared.lock().unwrap_or_else(PoisonError::into_inner)
+        self.shared.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-fn drain(shared: &Mutex<SaveQueue>, handle: &AppHandle<Shell>) {
+fn drain(shared: &SharedQueue, handle: &AppHandle<Shell>) {
     loop {
         let Some(job) = next_job(shared) else {
             break;
@@ -103,11 +132,12 @@ fn drain(shared: &Mutex<SaveQueue>, handle: &AppHandle<Shell>) {
     handle.update_if(Shell::on_saves_idle);
 }
 
-fn next_job(shared: &Mutex<SaveQueue>) -> Option<Job> {
-    let mut queue = shared.lock().unwrap_or_else(PoisonError::into_inner);
+fn next_job(shared: &SharedQueue) -> Option<Job> {
+    let mut queue = shared.0.lock().unwrap_or_else(PoisonError::into_inner);
     let job = queue.jobs.pop_front();
     if job.is_none() {
         queue.draining = false;
+        shared.1.notify_all();
     }
     job
 }

@@ -1,6 +1,7 @@
+use std::io;
 use std::time::Duration;
 
-use rune::{CloseResponse, QuitResponse, Tx};
+use rune::{CloseResponse, QuitReason, QuitResponse, Tx};
 
 use super::Shell;
 use crate::background::Change;
@@ -23,11 +24,29 @@ pub(super) fn on_close_request(shell: &mut Shell, _: &mut Tx) -> CloseResponse {
     shell.close_requested()
 }
 
-pub(super) fn on_quit_request(shell: &mut Shell, _: &mut Tx) -> QuitResponse {
+pub(super) fn on_quit_request(shell: &mut Shell, reason: QuitReason, _: &mut Tx) -> QuitResponse {
+    if reason.is_session_end() {
+        shell.close_timeout = None;
+        return QuitResponse::Quit;
+    }
     match shell.close_requested() {
         CloseResponse::Close => QuitResponse::Quit,
         CloseResponse::Defer => QuitResponse::Defer,
     }
+}
+
+pub(super) fn on_quit(shell: &mut Shell, _: &mut Tx) {
+    if shell.closing == Closing::Closed {
+        return;
+    }
+    if shell.closing == Closing::Open {
+        let _worker = shell.prepare_close();
+    }
+    shell.close_timeout = None;
+    if !shell.saves.is_idle() {
+        shell.saves.flush_blocking(QUIT_SAVE_TIMEOUT);
+    }
+    shell.closing = Closing::Open;
 }
 
 impl Shell {
@@ -37,12 +56,7 @@ impl Shell {
             Closing::Saving => return CloseResponse::Defer,
             Closing::Open => {}
         }
-        self.flush_playback_volume();
-        self.save_queue_before_close();
-        let worker = self.saves.ensure_worker();
-        if let Err(error) = &worker {
-            tracing::warn!(%error, "could not start saving queued changes before closing");
-        }
+        let worker = self.prepare_close();
         if self.saves.is_idle() {
             self.mark_closed();
             return CloseResponse::Close;
@@ -63,6 +77,16 @@ impl Shell {
             }
         }
         CloseResponse::Defer
+    }
+
+    fn prepare_close(&mut self) -> io::Result<()> {
+        self.flush_playback_volume();
+        self.save_queue_before_close();
+        let worker = self.saves.ensure_worker();
+        if let Err(error) = &worker {
+            tracing::warn!(%error, "could not start saving queued changes before closing");
+        }
+        worker
     }
 
     pub(super) fn on_saves_idle(&mut self, tx: &mut Tx) -> bool {

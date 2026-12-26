@@ -474,6 +474,43 @@ fn only_a_listed_playing_track_animates_the_mark() {
     }
 }
 
+#[test]
+fn the_playing_mark_stops_waking_the_view_when_its_row_scrolls_offscreen() {
+    let (mut runtime, _, _) = table_runtime(
+        FakeLibrary::default(),
+        TableHeight::Fill,
+        RowEditing::Locked,
+    );
+    runtime.window_focus(true);
+    let mut tracks = fixture_tracks();
+    let playing = tracks[0].id.clone();
+    tracks.extend(std::iter::repeat_n(tracks[1].clone(), 32));
+    runtime.update(|_, _| {
+        TABLE.with_borrow_mut(|table| {
+            let table = require_fixture(table.as_mut());
+            table.set_tracks(tracks);
+            table.set_now_playing(Some((playing, PlaybackState::Playing)));
+        });
+    });
+    settle(&mut runtime);
+    assert!(runtime.next_wake().is_some());
+
+    runtime.update(|_, tx| tx.scroll_to_instant(TABLE_ID, 0.0, 900.0));
+    settle(&mut runtime);
+    assert!(
+        runtime
+            .scroll_offset_f64(TABLE_ID)
+            .is_some_and(|(_, y)| y > 800.0),
+        "the playing row scrolled out of view"
+    );
+    runtime.frame(1.0);
+    assert!(runtime.next_wake().is_none());
+
+    runtime.update(|_, tx| tx.scroll_to_instant(TABLE_ID, 0.0, 0.0));
+    settle(&mut runtime);
+    assert!(runtime.next_wake().is_some());
+}
+
 fn row_element(runtime: &Runtime<Shell>, slot: usize) -> Option<rune::ElementInfo> {
     let key = format!("{TABLE_ID}-{slot}");
     runtime
