@@ -31,6 +31,7 @@ impl Shell {
 
     pub fn open_album(&mut self, id: AlbumId) {
         self.close_album_sort_menu();
+        let now_playing = self.now_playing();
         let (owner, page) = {
             let Screen::Library {
                 content: LibraryContent::Ready(browser),
@@ -41,7 +42,9 @@ impl Shell {
             };
             let (page, scroll) = new_page();
             let owner = browser.id;
-            browser.album = Some(AlbumPage::new(page, id, scroll));
+            let mut album = AlbumPage::new(page, id, scroll);
+            album.set_now_playing(now_playing);
+            browser.album = Some(album);
             (owner, page)
         };
         self.start_album_detail_load(owner, page);
@@ -49,6 +52,7 @@ impl Shell {
 
     pub fn open_artist(&mut self, id: ArtistId) {
         self.close_album_sort_menu();
+        let now_playing = self.now_playing();
         let (owner, page) = {
             let Screen::Library {
                 content: LibraryContent::Ready(browser),
@@ -59,7 +63,9 @@ impl Shell {
             };
             let (page, scroll) = new_page();
             browser.album = None;
-            browser.artist = Some(ArtistPage::new(id, page, scroll));
+            let mut artist = ArtistPage::new(id, page, scroll);
+            artist.set_now_playing(now_playing);
+            browser.artist = Some(artist);
             (browser.id, page)
         };
         self.load_artist(owner, page);

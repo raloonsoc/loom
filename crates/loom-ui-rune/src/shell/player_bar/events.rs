@@ -46,17 +46,33 @@ impl Shell {
                     return Change::Silent;
                 };
                 let previous_track = player.now.clone();
+                let before = player.now_playing();
                 let mut visible = false;
                 for event in events {
                     visible |= player.receive(event);
                 }
+                let after = player.now_playing();
+                let track_changed = player.now != previous_track;
+                let now_playing_changed = before != after;
                 let cover = player.current().and_then(|track| track.cover_art.clone());
-                if player.now != previous_track
+                if (track_changed || now_playing_changed)
                     && let Some(browser) = shell.browser_owned_mut(owner)
                 {
-                    match cover {
-                        Some(cover) => browser.covers.show(COVER_AREA, HashSet::from([cover])),
-                        None => browser.covers.hide(COVER_AREA),
+                    if track_changed {
+                        match cover {
+                            Some(cover) => {
+                                browser.covers.show(COVER_AREA, HashSet::from([cover]));
+                            }
+                            None => browser.covers.hide(COVER_AREA),
+                        }
+                    }
+                    if now_playing_changed {
+                        if let Some(page) = browser.album.as_mut() {
+                            page.set_now_playing(after.clone());
+                        }
+                        if let Some(page) = browser.artist.as_mut() {
+                            page.set_now_playing(after.clone());
+                        }
                     }
                 }
                 if let Some(receiver) = receiver {
