@@ -8,6 +8,8 @@ use loom_domain::{PlaybackEvent, PlaybackState};
 use super::{COVER_AREA, PlayedStream, Player, Shell};
 use crate::background::Change;
 use crate::shell::PageId;
+use crate::shell::library::Browser;
+use crate::shell::scrobble_sync::ScrobbleSync;
 
 pub(in crate::shell) const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(16);
 pub(crate) const EVENTS_TASK: &str = "loom-playback-events";
@@ -44,23 +46,40 @@ impl Shell {
                 Some((events, receiver))
             },
             move |shell, (events, receiver), _| {
-                let Some(player) = shell
-                    .browser_owned_mut(owner)
-                    .and_then(|browser| browser.player.as_mut())
-                else {
+                let Some(browser) = shell.browser_owned_mut(owner) else {
                     return Change::Silent;
                 };
-                let previous_track = player.now.clone();
-                let before = player.now_playing();
+                let previous_track = browser
+                    .player
+                    .as_ref()
+                    .and_then(|player| player.now.clone());
+                let before = browser.player.as_ref().and_then(Player::now_playing);
+                let media_before = browser.player.as_ref().map(Player::media_key);
                 let mut visible = false;
-                for event in events {
-                    visible |= player.receive(event);
+                {
+                    let Browser {
+                        player, scrobbles, ..
+                    } = browser;
+                    if let Some(player) = player.as_mut() {
+                        for event in events {
+                            visible |= player.receive(event, scrobbles);
+                        }
+                        player.sync_queue();
+                    }
                 }
-                player.sync_queue();
-                let after = player.now_playing();
-                let track_changed = player.now != previous_track;
+                let after = browser.player.as_ref().and_then(Player::now_playing);
+                let track_changed = browser
+                    .player
+                    .as_ref()
+                    .and_then(|player| player.now.clone())
+                    != previous_track;
                 let now_playing_changed = before != after;
-                let cover = player.current().and_then(|track| track.cover_art.clone());
+                let media_changed = browser.player.as_ref().map(Player::media_key) != media_before;
+                let cover = browser
+                    .player
+                    .as_ref()
+                    .and_then(Player::current)
+                    .and_then(|track| track.cover_art.clone());
                 if (track_changed || now_playing_changed)
                     && let Some(browser) = shell.browser_owned_mut(owner)
                 {
@@ -85,6 +104,9 @@ impl Shell {
                         browser.favorites.set_now_playing(after.clone());
                         browser.extras.folder_view.set_now_playing(after.clone());
                     }
+                }
+                if media_changed {
+                    shell.media_changed();
                 }
                 if let Some(receiver) = receiver {
                     shell.poll_player(owner, receiver);
@@ -111,12 +133,13 @@ impl Shell {
 }
 
 impl Player {
-    fn receive(&mut self, event: PlaybackEvent) -> bool {
+    fn receive(&mut self, event: PlaybackEvent, scrobbles: &ScrobbleSync) -> bool {
         match event {
             PlaybackEvent::TrackStarted(track) => {
                 let changed = self.now.as_ref() != Some(&track);
                 let had_offer = self.bookmarks.offer.is_some();
                 self.leave_bookmarked_track();
+                self.begin_listening(&track, scrobbles);
                 self.now = Some(track);
                 self.show_position(Duration::ZERO);
                 self.offer_resume();
@@ -129,6 +152,7 @@ impl Player {
                     self.bookmark_position();
                 }
                 self.queue_changed();
+                self.announce(scrobbles);
                 changed
             }
             PlaybackEvent::StreamFormat { track, format } => {
@@ -142,6 +166,7 @@ impl Player {
                 changed
             }
             PlaybackEvent::Progress { position } => {
+                self.count_listened(position, scrobbles);
                 self.show_position(position);
                 false
             }

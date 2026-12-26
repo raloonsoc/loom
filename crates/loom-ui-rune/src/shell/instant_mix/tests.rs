@@ -175,6 +175,7 @@ fn a_mix_requested_before_switching_servers_is_dropped() {
         settings: albums_settings(),
         output_device: None,
         updater: None,
+        media: None,
     };
     let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
     let (mut runtime, executor) =

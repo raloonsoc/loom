@@ -34,6 +34,7 @@ pub(crate) fn startup() -> Startup {
         settings: Settings::default(),
         output_device: None,
         updater: None,
+        media: None,
     }
 }
 
@@ -97,6 +98,7 @@ pub(crate) fn library_runtime(
         settings,
         output_device: None,
         updater: None,
+        media: None,
     };
     let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
     Some(manual_runtime(startup, connector, store))
@@ -135,6 +137,7 @@ pub(in crate::shell) fn open_library_on_frame(
         settings,
         output_device: None,
         updater: None,
+        media: None,
     };
     let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
     let (mut runtime, executor) = manual_runtime_on_frame(frame, startup, connection, store);

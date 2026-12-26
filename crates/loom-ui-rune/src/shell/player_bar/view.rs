@@ -319,23 +319,30 @@ fn render_volume(player: &Player, palette: &Palette) -> El {
 impl Shell {
     fn on_progress_slider(&mut self, event: LineSliderEvent, tx: &mut Tx) {
         tx.live_only();
-        let Some(player) = self.player_mut() else {
-            return;
-        };
-        match event {
-            LineSliderEvent::Change(value) => {
-                player.seeking = true;
-                player.progress.set(value);
-            }
-            LineSliderEvent::Release(fraction) => {
-                player.seeking = false;
-                if let Some(duration) = player.duration() {
-                    let target =
-                        Duration::from_secs_f32((duration.as_secs_f32() * fraction).round());
-                    player.send(Command::Seek(target));
-                    player.show_position(target);
+        let mut sought = false;
+        {
+            let Some(player) = self.player_mut() else {
+                return;
+            };
+            match event {
+                LineSliderEvent::Change(value) => {
+                    player.seeking = true;
+                    player.progress.set(value);
+                }
+                LineSliderEvent::Release(fraction) => {
+                    player.seeking = false;
+                    if let Some(duration) = player.duration() {
+                        let target =
+                            Duration::from_secs_f32((duration.as_secs_f32() * fraction).round());
+                        player.send(Command::Seek(target));
+                        player.show_position(target);
+                        sought = true;
+                    }
                 }
             }
+        }
+        if sought {
+            self.media_changed();
         }
     }
 

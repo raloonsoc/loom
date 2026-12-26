@@ -3,7 +3,9 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use loom_cache::{PasswordStore, PlaylistCoverStore};
 use loom_domain::WindowMaterial;
-use loom_ui_rune::{ServerConnector, SettingsStore, Startup, SubsonicConnector, Updater, app};
+use loom_ui_rune::{
+    MediaSource, ServerConnector, SettingsStore, Startup, SubsonicConnector, Updater, app,
+};
 
 #[path = "../src/logging.rs"]
 mod logging;
@@ -29,7 +31,6 @@ fn main() -> Result<()> {
         artwork,
     } = storage;
     drop(connector);
-    drop(artwork);
     let app_directory = dirs::config_dir()
         .context("the configuration directory is unavailable")?
         .join(logging::APP_DIRECTORY);
@@ -48,6 +49,7 @@ fn main() -> Result<()> {
         settings,
         output_device,
         updater: self_update::self_update().map(|updater| Arc::new(updater) as Arc<dyn Updater>),
+        media: Some(MediaSource::Native(artwork)),
     };
     app(startup, connector, settings_store)
         .on_key_capture(|shell, event, tx| {

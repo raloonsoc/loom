@@ -182,6 +182,7 @@ mod tests {
             settings: Settings::default(),
             output_device: None,
             updater: None,
+            media: None,
         };
         let (mut runtime, executor) = manual_runtime(startup, connection, settings_store);
         pump(&mut runtime, &executor);

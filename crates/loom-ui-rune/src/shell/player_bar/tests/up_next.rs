@@ -51,6 +51,7 @@ fn panel_runtime(
             settings: Settings::default(),
             output_device: None,
             updater: None,
+            media: None,
         },
         Arc::clone(&connector) as Arc<dyn ServerConnector>,
         store,

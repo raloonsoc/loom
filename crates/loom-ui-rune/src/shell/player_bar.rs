@@ -1,9 +1,11 @@
 mod bookmarks;
 mod events;
 mod format_badge;
+mod media_requests;
 mod output_picker;
 mod queue_edits;
 mod queue_sync;
+mod scrobbling;
 mod shortcuts;
 mod side_panel;
 mod up_next;
@@ -11,7 +13,7 @@ mod view;
 mod volume;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
@@ -31,6 +33,7 @@ use super::library::PageId;
 use super::saves::Saves;
 use crate::background::Background;
 use crate::{CoverArea, Marquee, MusicLibrary, Playback, PlaybackControl, Task};
+use scrobbling::Listening;
 
 #[cfg(test)]
 pub(super) use events::{EVENT_POLL_INTERVAL, EVENTS_TASK};
@@ -103,6 +106,7 @@ pub(super) struct Player {
     stream_format: Option<PlayedStream>,
     output: output_picker::OutputPicker,
     marquee: Marquee,
+    listening: Option<Listening>,
     bookmarks: bookmarks::Bookmarks,
     queue_sync: queue_sync::QueueSync,
     restore_task: Option<Task>,
@@ -158,6 +162,7 @@ impl Player {
             stream_format: None,
             output: output_picker::OutputPicker::default(),
             marquee: Marquee::new(TITLE_MARQUEE_KEY),
+            listening: None,
             bookmarks: bookmarks::Bookmarks::default(),
             queue_sync: queue_sync::QueueSync::default(),
             restore_task: None,
