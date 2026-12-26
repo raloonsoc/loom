@@ -1,7 +1,7 @@
 use std::io;
 use std::time::Duration;
 
-use rune::{CloseResponse, QuitResponse, Tx, task};
+use rune::{CloseResponse, QuitResponse, Tx};
 
 use super::{SaveJob, Shell};
 
@@ -52,16 +52,24 @@ impl Shell {
         }
     }
 
-    fn start_final_save(&self, save: SaveJob) -> io::Result<()> {
-        let timeout = self.handle.clone();
-        task::spawn_after(CLOSE_TIMEOUT_TASK, QUIT_SAVE_TIMEOUT, move || {
-            timeout.update(Self::finish_closing);
-        })?;
-        let saved = self.handle.clone();
-        task::spawn(FINAL_SAVE_TASK, move || {
-            save();
-            saved.update(Self::finish_closing);
-        })
+    fn start_final_save(&mut self, save: SaveJob) -> io::Result<()> {
+        let timeout =
+            self.background
+                .after(CLOSE_TIMEOUT_TASK, QUIT_SAVE_TIMEOUT, Self::finish_closing)?;
+        let saved = self.background.run(FINAL_SAVE_TASK, save, |shell, (), tx| {
+            shell.finish_closing(tx);
+        });
+        match saved {
+            Ok(task) => {
+                task.detach();
+                self.close_timeout = Some(timeout);
+                Ok(())
+            }
+            Err(error) => {
+                drop(timeout);
+                Err(error)
+            }
+        }
     }
 
     fn finish_closing(&mut self, tx: &mut Tx) {
@@ -69,6 +77,7 @@ impl Shell {
             return;
         }
         tracing::info!("closing the window after the final save or its timeout");
+        self.close_timeout = None;
         self.closing = Closing::Closed;
         tx.quit();
     }
@@ -76,216 +85,144 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use loom_domain::WindowMaterial;
     use rune::{CloseResponse, Env, QuitReason, QuitResponse, Runtime, Shell as RuneShell};
 
-    use super::{Closing, QUIT_SAVE_TIMEOUT, Shell};
-    use crate::shell::{INITIAL_SIZE, SaveJob, app};
+    use super::{CLOSE_TIMEOUT_TASK, Closing, FINAL_SAVE_TASK, QUIT_SAVE_TIMEOUT, Shell};
+    use crate::background::Executor;
+    use crate::background::manual::ManualExecutor;
+    use crate::shell::{INITIAL_SIZE, SaveJob, app, app_with_executor};
 
-    const FRAME_STEP: f64 = 1.0 / 60.0;
-    const POLL_INTERVAL: Duration = Duration::from_millis(5);
-    const PRE_RELEASE_SETTLE: Duration = Duration::from_millis(100);
     const SIGNAL_DEADLINE: Duration = Duration::from_secs(1);
-    const EARLY_QUIT_DEADLINE: Duration = Duration::from_millis(500);
-    const TIMEOUT_SLACK: Duration = Duration::from_secs(1);
-    const LATE_SAVE_SETTLE: Duration = Duration::from_millis(200);
 
-    struct SlowSave {
-        job: SaveJob,
-        started: mpsc::Receiver<()>,
-        release: mpsc::Sender<()>,
-        finished: mpsc::Receiver<()>,
-    }
-
-    fn slow_save() -> SlowSave {
-        let (started_tx, started) = mpsc::channel::<()>();
-        let (release, release_rx) = mpsc::channel::<()>();
-        let (finished_tx, finished) = mpsc::channel::<()>();
+    fn counted_save() -> (SaveJob, Arc<AtomicUsize>) {
+        let count = Arc::new(AtomicUsize::new(0));
+        let calls = Arc::clone(&count);
         let job: SaveJob = Box::new(move || {
-            started_tx.send(()).unwrap_or(());
-            release_rx.recv().unwrap_or(());
-            finished_tx.send(()).unwrap_or(());
+            calls.fetch_add(1, Ordering::SeqCst);
         });
-        SlowSave {
-            job,
-            started,
-            release,
-            finished,
-        }
+        (job, count)
     }
 
-    fn runtime(material: WindowMaterial, save: Option<SaveJob>) -> Runtime<Shell> {
-        app(material, save).headless_runtime(INITIAL_SIZE, Env::default())
-    }
-
-    fn wait_for_shell_request(
-        runtime: &mut Runtime<Shell>,
-        deadline: Duration,
-    ) -> Option<RuneShell> {
-        let until = Instant::now() + deadline;
-        while Instant::now() < until {
-            runtime.frame(FRAME_STEP);
-            if let Some(request) = runtime.take_shell_request() {
-                return Some(request);
-            }
-            std::thread::sleep(POLL_INTERVAL);
-        }
-        None
-    }
-
-    fn settle_without_shell_request(runtime: &mut Runtime<Shell>, span: Duration) -> bool {
-        let until = Instant::now() + span;
-        while Instant::now() < until {
-            runtime.frame(FRAME_STEP);
-            if runtime.take_shell_request().is_some() {
-                return false;
-            }
-            std::thread::sleep(POLL_INTERVAL);
-        }
-        true
+    fn manual_runtime(
+        material: WindowMaterial,
+        save: Option<SaveJob>,
+    ) -> (Runtime<Shell>, Arc<ManualExecutor>) {
+        let executor = Arc::new(ManualExecutor::new());
+        let shared: Arc<dyn Executor> = executor.clone();
+        let mut runtime = app_with_executor(material, save, shared)
+            .headless_runtime(INITIAL_SIZE, Env::default());
+        runtime.frame(0.0);
+        (runtime, executor)
     }
 
     #[test]
     fn closing_with_nothing_to_save_closes_at_once() {
-        let mut runtime = runtime(WindowMaterial::Opaque, None);
-        runtime.frame(0.0);
+        let (mut runtime, _executor) = manual_runtime(WindowMaterial::Opaque, None);
         assert_eq!(runtime.request_close(), CloseResponse::Close);
         assert!(runtime.window_closed());
     }
 
     #[test]
     fn closing_during_a_slow_save_is_deferred_until_it_finishes() {
-        let slow = slow_save();
-        let mut runtime = runtime(WindowMaterial::Opaque, Some(slow.job));
+        let (save, saves) = counted_save();
+        let (mut runtime, executor) = manual_runtime(WindowMaterial::Opaque, Some(save));
+        assert_eq!(runtime.request_close(), CloseResponse::Defer);
+        assert!(!runtime.window_closed());
+        assert_eq!(runtime.request_close(), CloseResponse::Defer);
+        assert!(!runtime.window_closed());
+        assert_eq!(runtime.state.closing, Closing::Saving);
+        assert_eq!(saves.load(Ordering::SeqCst), 0);
         runtime.frame(0.0);
-        let started_at = Instant::now();
-        assert_eq!(runtime.request_close(), CloseResponse::Defer);
-        assert!(!runtime.window_closed());
-        assert_eq!(runtime.request_close(), CloseResponse::Defer);
-        assert!(!runtime.window_closed());
-
-        assert!(
-            slow.started.recv_timeout(SIGNAL_DEADLINE).is_ok(),
-            "the save job started"
-        );
+        assert_eq!(runtime.take_shell_request(), None);
         assert_eq!(runtime.state.closing, Closing::Saving);
-        assert!(
-            settle_without_shell_request(&mut runtime, PRE_RELEASE_SETTLE),
-            "nothing quits before the save is released"
-        );
-        assert_eq!(runtime.state.closing, Closing::Saving);
-        assert!(!runtime.window_closed());
 
-        assert!(slow.release.send(()).is_ok());
-        assert!(
-            slow.finished.recv_timeout(SIGNAL_DEADLINE).is_ok(),
-            "the save job finished"
-        );
-        assert_eq!(
-            wait_for_shell_request(&mut runtime, EARLY_QUIT_DEADLINE),
-            Some(RuneShell::Quit)
-        );
-        assert!(
-            started_at.elapsed() < QUIT_SAVE_TIMEOUT,
-            "the save quits before the timeout"
-        );
+        executor.run_named(FINAL_SAVE_TASK);
+        assert_eq!(saves.load(Ordering::SeqCst), 1);
+        assert_eq!(runtime.take_shell_request(), None);
+        runtime.frame(0.0);
+        assert_eq!(runtime.take_shell_request(), Some(RuneShell::Quit));
         assert_eq!(runtime.state.closing, Closing::Closed);
+        executor.advance(QUIT_SAVE_TIMEOUT);
+        runtime.frame(0.0);
+        assert_eq!(runtime.take_shell_request(), None);
     }
 
     #[test]
     fn a_save_that_never_ends_quits_on_the_timeout() {
-        let slow = slow_save();
-        let mut runtime = runtime(WindowMaterial::Opaque, Some(slow.job));
-        runtime.frame(0.0);
-        let started = Instant::now();
+        let (save, saves) = counted_save();
+        let (mut runtime, executor) = manual_runtime(WindowMaterial::Opaque, Some(save));
         assert_eq!(runtime.request_close(), CloseResponse::Defer);
-        assert!(
-            slow.started.recv_timeout(SIGNAL_DEADLINE).is_ok(),
-            "the save job started"
-        );
-        let request = wait_for_shell_request(&mut runtime, QUIT_SAVE_TIMEOUT + TIMEOUT_SLACK);
-        let elapsed = started.elapsed();
-        assert_eq!(request, Some(RuneShell::Quit));
-        assert!(
-            elapsed >= QUIT_SAVE_TIMEOUT,
-            "the timeout waits before quitting"
-        );
-        assert!(
-            elapsed <= QUIT_SAVE_TIMEOUT + TIMEOUT_SLACK,
-            "the timeout quits soon after it expires"
-        );
-        assert_eq!(runtime.state.closing, Closing::Closed);
+        assert_eq!(runtime.state.closing, Closing::Saving);
+        assert_eq!(saves.load(Ordering::SeqCst), 0);
+        runtime.frame(0.0);
+        assert_eq!(runtime.take_shell_request(), None);
 
-        assert!(slow.release.send(()).is_ok());
-        assert!(slow.finished.recv_timeout(SIGNAL_DEADLINE).is_ok());
-        assert!(settle_without_shell_request(&mut runtime, LATE_SAVE_SETTLE));
+        executor.run_named(CLOSE_TIMEOUT_TASK);
+        assert_eq!(runtime.take_shell_request(), None);
+        runtime.frame(0.0);
+        assert_eq!(runtime.take_shell_request(), Some(RuneShell::Quit));
+        assert_eq!(runtime.state.closing, Closing::Closed);
+        assert_eq!(saves.load(Ordering::SeqCst), 0);
     }
 
     #[test]
     fn quit_request_goes_through_the_same_save_guard() {
-        let mut idle = runtime(WindowMaterial::Opaque, None);
-        idle.frame(0.0);
+        let (mut idle, _idle_executor) = manual_runtime(WindowMaterial::Opaque, None);
         assert_eq!(idle.request_quit(QuitReason::User), QuitResponse::Quit);
         assert!(idle.quitted());
 
-        let slow = slow_save();
-        let mut saving = runtime(WindowMaterial::Opaque, Some(slow.job));
-        saving.frame(0.0);
-        let started_at = Instant::now();
+        let (save, saves) = counted_save();
+        let (mut saving, executor) = manual_runtime(WindowMaterial::Opaque, Some(save));
         assert_eq!(saving.request_quit(QuitReason::User), QuitResponse::Defer);
         assert!(!saving.quitted());
-        assert!(
-            slow.started.recv_timeout(SIGNAL_DEADLINE).is_ok(),
-            "the save job started"
-        );
-        assert_eq!(saving.request_close(), CloseResponse::Defer);
-        assert!(
-            settle_without_shell_request(&mut saving, PRE_RELEASE_SETTLE),
-            "nothing quits before the save is released"
-        );
         assert_eq!(saving.state.closing, Closing::Saving);
-        assert!(!saving.quitted());
+        assert_eq!(saving.request_close(), CloseResponse::Defer);
+        assert_eq!(saves.load(Ordering::SeqCst), 0);
+        saving.frame(0.0);
+        assert_eq!(saving.take_shell_request(), None);
 
-        assert!(slow.release.send(()).is_ok());
-        assert!(
-            slow.finished.recv_timeout(SIGNAL_DEADLINE).is_ok(),
-            "the save job finished"
-        );
-        assert_eq!(
-            wait_for_shell_request(&mut saving, EARLY_QUIT_DEADLINE),
-            Some(RuneShell::Quit)
-        );
-        assert!(
-            started_at.elapsed() < QUIT_SAVE_TIMEOUT,
-            "the save quits before the timeout"
-        );
+        executor.run_named(FINAL_SAVE_TASK);
+        saving.frame(0.0);
+        assert_eq!(saving.take_shell_request(), Some(RuneShell::Quit));
+        assert_eq!(saving.state.closing, Closing::Closed);
     }
 
     #[test]
     fn a_save_finishing_after_the_timeout_does_not_finish_twice() {
-        let slow = slow_save();
-        let mut runtime = runtime(WindowMaterial::Opaque, Some(slow.job));
-        runtime.frame(0.0);
+        let (save, saves) = counted_save();
+        let (mut runtime, executor) = manual_runtime(WindowMaterial::Opaque, Some(save));
         assert_eq!(runtime.request_close(), CloseResponse::Defer);
-        assert!(
-            slow.started.recv_timeout(SIGNAL_DEADLINE).is_ok(),
-            "the save job started"
-        );
-        assert_eq!(
-            wait_for_shell_request(&mut runtime, QUIT_SAVE_TIMEOUT + TIMEOUT_SLACK),
-            Some(RuneShell::Quit)
-        );
+        executor.run_named(CLOSE_TIMEOUT_TASK);
+        runtime.frame(0.0);
+        assert_eq!(runtime.take_shell_request(), Some(RuneShell::Quit));
         assert_eq!(runtime.state.closing, Closing::Closed);
 
-        assert!(slow.release.send(()).is_ok());
-        assert!(slow.finished.recv_timeout(SIGNAL_DEADLINE).is_ok());
-        assert!(
-            settle_without_shell_request(&mut runtime, LATE_SAVE_SETTLE),
-            "a late save does not quit again"
-        );
+        executor.run_named(FINAL_SAVE_TASK);
+        assert_eq!(saves.load(Ordering::SeqCst), 1);
+        runtime.frame(0.0);
+        assert_eq!(runtime.take_shell_request(), None);
         assert_eq!(runtime.state.closing, Closing::Closed);
+    }
+
+    #[test]
+    fn the_final_save_runs_off_the_calling_thread() {
+        let caller = std::thread::current().id();
+        let (started_tx, started_rx) = mpsc::channel();
+        let job: SaveJob = Box::new(move || {
+            started_tx.send(std::thread::current().id()).unwrap_or(());
+        });
+        let mut runtime =
+            app(WindowMaterial::Opaque, Some(job)).headless_runtime(INITIAL_SIZE, Env::default());
+        runtime.frame(0.0);
+        assert_eq!(runtime.request_close(), CloseResponse::Defer);
+        let worker = started_rx.recv_timeout(SIGNAL_DEADLINE).unwrap_or(caller);
+        assert_ne!(worker, caller, "the save runs off the calling thread");
+        assert_eq!(runtime.state.closing, Closing::Saving);
     }
 }

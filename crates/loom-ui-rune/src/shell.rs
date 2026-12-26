@@ -1,8 +1,11 @@
+use std::sync::Arc;
+
 use loom_domain::WindowMaterial;
 use rune::raw_window_handle::WindowHandle as RawWindowHandle;
-use rune::{App, AppHandle, AppSpec, Cx, El, Tx, WindowHandle, col};
+use rune::{App, AppSpec, Cx, El, Tx, WindowHandle, col};
 use thiserror::Error;
 
+use crate::background::{Background, Executor, Task, ThreadExecutor};
 use crate::window_material;
 use window_close::Closing;
 
@@ -24,25 +27,36 @@ pub enum NativeWindowError {
 }
 
 pub struct Shell {
-    handle: AppHandle<Shell>,
+    background: Background<Shell>,
     window: Option<WindowHandle>,
     pub material: WindowMaterial,
     closing: Closing,
     save: Option<SaveJob>,
+    close_timeout: Option<Task>,
 }
 
 #[must_use]
 pub fn app(material: WindowMaterial, save: Option<SaveJob>) -> App<Shell> {
+    app_with_executor(material, save, Arc::new(ThreadExecutor))
+}
+
+#[must_use]
+pub(crate) fn app_with_executor(
+    material: WindowMaterial,
+    save: Option<SaveJob>,
+    executor: Arc<dyn Executor>,
+) -> App<Shell> {
     let app = App::new(AppSpec::without_init(APP_NAME, INITIAL_SIZE, view));
-    let handle = app.handle();
+    let background = Background::new(app.handle(), executor);
     let window_handle = app.handle();
     let released_handle = app.handle();
     app.init(move || Shell {
-        handle,
+        background,
         window: None,
         material,
         closing: Closing::Open,
         save,
+        close_timeout: None,
     })
     .centered()
     .transparent(window_material::transparent(material))
