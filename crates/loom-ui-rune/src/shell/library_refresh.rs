@@ -14,6 +14,7 @@ const LIBRARY_REFRESH_TASK: &str = "loom-library-refresh";
 enum RefreshTarget {
     Album(PageId),
     AlbumList(AlbumSlot, PageId),
+    Playlist(PageId),
     Artist(PageId),
     Genres,
     Home,
@@ -29,6 +30,7 @@ impl Shell {
     }
 
     pub(in crate::shell) fn refresh_library_at(&mut self, now: SystemTime) {
+        self.reload_playlists();
         let Some((owner, target)) = self.refresh_target() else {
             return;
         };
@@ -36,6 +38,9 @@ impl Shell {
             RefreshTarget::Album(page) => self.reload_album_detail(owner, page),
             RefreshTarget::AlbumList(slot, page) => {
                 self.refresh_album_list(owner, slot, page);
+            }
+            RefreshTarget::Playlist(page) => {
+                self.start_playlist_load(owner, page);
             }
             RefreshTarget::Artist(page) => self.load_artist(owner, page),
             RefreshTarget::Genres => self.load_genres(),
@@ -75,9 +80,11 @@ impl Shell {
                 LibraryView::Artists => RefreshTarget::Artists,
                 LibraryView::Radio => RefreshTarget::Radio,
                 LibraryView::Podcasts => RefreshTarget::Podcasts,
-                LibraryView::Favorites | LibraryView::Folders | LibraryView::Playlists => {
-                    RefreshTarget::None
-                }
+                LibraryView::Playlists => browser
+                    .playlist
+                    .as_ref()
+                    .map_or(RefreshTarget::None, |page| RefreshTarget::Playlist(page.id)),
+                LibraryView::Favorites | LibraryView::Folders => RefreshTarget::None,
             }
         };
         Some((owner, target))

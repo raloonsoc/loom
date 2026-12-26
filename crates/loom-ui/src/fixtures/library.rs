@@ -109,6 +109,7 @@ pub struct FakeLibrary {
     last_fm: bool,
     top_song_artists: Option<Vec<CreditedArtist>>,
     playlists: Mutex<Vec<PlaylistDetail>>,
+    rejecting_playlist_edits: AtomicBool,
     scrobbles: Mutex<Vec<(TrackId, Submission)>>,
     offline: AtomicBool,
     server_queue: Mutex<Option<SavedQueue>>,
@@ -153,6 +154,7 @@ impl FakeLibrary {
             last_fm: true,
             top_song_artists: None,
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
+            rejecting_playlist_edits: AtomicBool::new(false),
             scrobbles: Mutex::default(),
             offline: AtomicBool::new(false),
             server_queue: Mutex::default(),
@@ -326,6 +328,11 @@ impl FakeLibrary {
             favorite_replies: FavoriteReplies::Reject,
             ..Self::default()
         }
+    }
+
+    pub fn rejecting_playlist_edits(mut self) -> Self {
+        self.rejecting_playlist_edits = AtomicBool::new(true);
+        self
     }
 
     pub fn rating_changes(&self) -> Vec<(StarTarget, Rating)> {

@@ -4,29 +4,29 @@ use loom_subsonic::AlbumListType;
 use super::Shell;
 use super::album_page::AlbumPage;
 use super::artist_page::ArtistPage;
-use super::library::{
-    AlbumFilter, AlbumList, AlbumSlot, FilteredPage, LibraryContent, PlaylistPage, new_page,
-};
+use super::library::{AlbumFilter, AlbumList, AlbumSlot, FilteredPage, LibraryContent};
+use super::playlist_page::PlaylistPage;
 use super::screen::Screen;
 use super::sidebar::LibraryView;
 
 impl Shell {
     pub fn open_playlist(&mut self, playlist: PlaylistId) {
         self.show_view(LibraryView::Playlists);
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &mut self.screen
-        else {
-            return;
+        let (owner, page_id) = {
+            let Screen::Library {
+                content: LibraryContent::Ready(browser),
+                ..
+            } = &mut self.screen
+            else {
+                return;
+            };
+            let owner = browser.id;
+            let (page_id, scroll) = browser.new_page();
+            browser.playlist_shelf.selected = Some(playlist.clone());
+            browser.playlist = Some(PlaylistPage::new(page_id, playlist, scroll));
+            (owner, page_id)
         };
-        let (page, scroll) = new_page();
-        browser.playlist = Some(PlaylistPage {
-            id: page,
-            title: playlist.as_ref().to_owned(),
-            playlist,
-            scroll,
-        });
+        self.start_playlist_load(owner, page_id);
     }
 
     pub fn open_album(&mut self, id: AlbumId) {
@@ -39,7 +39,7 @@ impl Shell {
             else {
                 return;
             };
-            let (page, scroll) = new_page();
+            let (page, scroll) = browser.new_page();
             let owner = browser.id;
             browser.album = Some(AlbumPage::new(page, id, scroll));
             (owner, page)
@@ -57,7 +57,7 @@ impl Shell {
             else {
                 return;
             };
-            let (page, scroll) = new_page();
+            let (page, scroll) = browser.new_page();
             browser.album = None;
             browser.artist = Some(ArtistPage::new(id, page, scroll));
             (browser.id, page)
@@ -76,7 +76,7 @@ impl Shell {
                 return;
             };
             let owner = browser.id;
-            let (page, scroll) = new_page();
+            let (page, scroll) = browser.new_page();
             let title = filter.title();
             let list = AlbumList::new(AlbumListType::from(&filter));
             browser.album = None;
@@ -128,6 +128,9 @@ impl Shell {
         else {
             return;
         };
-        browser.playlist = None;
+        if browser.playlist.take().is_none() {
+            return;
+        }
+        browser.playlist_shelf.selected = None;
     }
 }
