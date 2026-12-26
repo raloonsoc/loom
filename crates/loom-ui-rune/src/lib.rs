@@ -46,11 +46,11 @@ pub use shared::settings_store::SettingsStore;
 pub use shared::system_media::{MediaSessionPort, SystemMedia};
 pub use shared::updater::Updater;
 pub use shell::{
-    AlbumFilter, AlbumList, AlbumLoad, AlbumPage, ArtistPage, Breadcrumb, Browser, ConnectFailure,
-    ConnectForm, ConnectStatus, FilteredPage, LIBRARY_REFRESH_INTERVAL, LibraryContent,
-    LibraryExtras, LibraryScan, LibraryView, MusicFolders, NativeWindowError, Notice, Page, PageId,
-    PageScroll, PlaylistPage, SCAN_POLL_INTERVAL, Screen, SettingsSection, Shell, Startup,
-    ViewPage, app,
+    AlbumFilter, AlbumList, AlbumLoad, AlbumPage, AlbumSubtitle, ArtistPage, Breadcrumb, Browser,
+    ConnectFailure, ConnectForm, ConnectStatus, FilteredPage, LIBRARY_REFRESH_INTERVAL,
+    LibraryContent, LibraryExtras, LibraryScan, LibraryView, MusicFolders, NativeWindowError,
+    Notice, Page, PageId, PageScroll, PlaylistPage, SCAN_POLL_INTERVAL, Screen, SettingsSection,
+    Shell, Startup, Tile, TileShape, TileStyle, ViewPage, app, render_cover, tile_width,
 };
 pub use text_field::text_field;
 pub use theme::{

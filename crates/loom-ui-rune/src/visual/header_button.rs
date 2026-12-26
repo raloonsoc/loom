@@ -1,6 +1,7 @@
-use rune::{Cursor, Cx, El, TextStyle, Tx, icon, row, text};
+use rune::{Cursor, Cx, El, Tx, icon, row, text};
 
 use super::hover_ease::hover_surface;
+use crate::theme::gpui_text_style;
 use crate::{IconName, Palette};
 
 const BUTTON_HEIGHT: f32 = 32.0;
@@ -32,7 +33,11 @@ pub fn header_button<S: 'static>(
         .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(palette.muted_text.into()))
         .child(
             text(label)
-                .font(TextStyle::new(BUTTON_TEXT_SIZE, BUTTON_TEXT_WEIGHT))
+                .font(gpui_text_style(
+                    BUTTON_TEXT_SIZE,
+                    BUTTON_TEXT_WEIGHT,
+                    cx.env().scale,
+                ))
                 .color(palette.text.into()),
         );
     hover_surface(button, palette.hover_background, cx)

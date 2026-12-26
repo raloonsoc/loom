@@ -75,6 +75,7 @@ impl Shell {
     }
 
     pub fn open_settings(&mut self, section: SettingsSection) {
+        self.album_sort_menu = None;
         let Screen::Library { page, .. } = &mut self.screen else {
             return;
         };

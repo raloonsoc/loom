@@ -16,6 +16,11 @@ use window_close::Closing;
 
 #[cfg(test)]
 mod captures;
+pub use album_tile::{AlbumSubtitle, Tile, TileShape, TileStyle, render_cover, tile_width};
+
+mod album_tile;
+mod albums;
+
 mod connect;
 mod library;
 mod library_refresh;
@@ -71,6 +76,7 @@ pub struct Startup {
 
 pub struct Shell {
     background: Background<Shell>,
+    album_sort_menu: Option<albums::sort::SortMenu>,
     connector: Arc<dyn crate::ServerConnector>,
     settings_store: Arc<dyn crate::SettingsStore>,
     pub settings: Settings,
@@ -131,6 +137,7 @@ pub(crate) fn app_with_executor(
         };
         let mut shell = Shell {
             background,
+            album_sort_menu: None,
             connector,
             settings_store,
             settings,
@@ -162,6 +169,7 @@ pub(crate) fn app_with_executor(
     .on_quit_request(window_close::on_quit_request)
     .menu_item(settings_item())
     .keymap(keymap())
+    .on_key_capture(albums::sort::on_key)
 }
 
 impl Shell {
@@ -272,11 +280,12 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         ));
     let content = match &shell.screen {
         Screen::Connect(_) => connect::render(shell, &theme, scale),
-        Screen::Library { .. } => library::render(shell, &theme, scale),
+        Screen::Library { .. } => library::render(shell, cx, &theme, scale),
     };
     root = root
         .child(title_bar::render(shell, cx, &theme, scale))
         .child(col().grow(1.0).min_h(0.0).w_full().child(content));
+    root = root.children(albums::sort::menu(shell, &theme.palette, scale));
     if let Some(notice) = &shell.notice {
         root = root.child(notice::render(notice, &theme, scale));
     }

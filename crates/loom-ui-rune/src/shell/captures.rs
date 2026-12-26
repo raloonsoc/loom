@@ -15,17 +15,37 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    CONNECT, Capture, GPUI, PAIRS, PNG, RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels,
-    connector,
+    ALBUMS, ALBUMS_LIST, CONNECT, Capture, GPUI, PAIRS, PNG, RGBA_CHANNELS, RUNE, SETTLED, TREE,
+    compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type SceneRoute = (&'static str, fn(&mut Shell));
 
-pub(super) const SCENES: &[SceneRoute] = &[(CONNECT.name, connect)];
+const LOAD_ROUNDS: usize = 8;
+pub(super) const SCENES: &[SceneRoute] = &[
+    (CONNECT.name, connect),
+    (ALBUMS.name, albums),
+    (ALBUMS_LIST.name, albums),
+];
 
 fn connect(_shell: &mut Shell) {}
+
+fn albums(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Albums),
+        UNIX_EPOCH,
+    );
+}
 
 fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
     Capture::all().filter_map(|capture| {
@@ -62,15 +82,31 @@ fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
     );
     route(&mut runtime.state);
     runtime.set_wall_time(UNIX_EPOCH);
-    executor.run_pending();
-    runtime.frame(0.0);
+    super::test_support::pump(&mut runtime, &executor);
     executor.advance(SETTLED);
     runtime.frame(SETTLED.as_secs_f64());
-    let elements = runtime.elements();
+    let mut elements = runtime.elements();
     if elements.is_empty() {
         return Err(
             io::Error::other(format!("{}: empty Rune element tree", capture.name())).into(),
         );
+    }
+    if let Some(page) = runtime.state.shown_page_id() {
+        let page_key = format!("page-{}", page.value());
+        let scroll_key = format!("page-scroll-{}", page.value());
+        for element in &mut elements {
+            element.path = element
+                .path
+                .replace(&page_key, "page-fixture")
+                .replace(&scroll_key, "page-scroll-fixture");
+            if let Some(key) = &mut element.key {
+                if *key == page_key {
+                    *key = "page-fixture".to_owned();
+                } else if *key == scroll_key {
+                    *key = "page-scroll-fixture".to_owned();
+                }
+            }
+        }
     }
     Ok(format!("{elements:#?}\n"))
 }
@@ -95,10 +131,12 @@ fn pixels(capture: Capture, may_skip: bool) -> TestResult<Option<RgbaFrame>> {
         Err(error) => return Err(io::Error::other(error).into()),
     };
     stepper.runtime_mut().set_wall_time(UNIX_EPOCH);
-    executor.run_pending();
-    stepper.step_frame()?;
+    for _ in 0..LOAD_ROUNDS {
+        executor.run_pending();
+        stepper.step_by(0.0)?;
+    }
     executor.advance(SETTLED);
-    stepper.seek_to_time(SETTLED.as_secs_f64())?;
+    stepper.step_by(SETTLED.as_secs_f64())?;
     let frame = stepper.read_rgba_buffer()?;
     assert_eq!(frame.size(), capture.dimensions(), "{}", capture.name());
     Ok(Some(frame))

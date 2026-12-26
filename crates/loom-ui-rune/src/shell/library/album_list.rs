@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use loom_domain::Album;
+use loom_domain::{Album, AlbumSort};
 use loom_subsonic::{AlbumListType, MAX_PAGE_SIZE, Page, SubsonicError};
 
 use super::PageId;
@@ -46,6 +46,15 @@ impl AlbumList {
             count_label: String::new(),
             task: None,
         }
+    }
+
+    pub(crate) fn sort(&mut self, sort: AlbumSort) {
+        self.task = None;
+        self.list = AlbumListType::from(sort);
+        self.albums.clear();
+        self.count_label.clear();
+        self.load = AlbumLoad::Loading;
+        self.revision += 1;
     }
 
     fn append(&mut self, albums: Vec<Album>) {

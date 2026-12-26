@@ -86,6 +86,7 @@ impl Shell {
                 title,
                 scroll,
                 albums: list,
+                layout: self.settings.album_layout,
             });
             (owner, page)
         };

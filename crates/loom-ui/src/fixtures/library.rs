@@ -100,6 +100,7 @@ pub struct FakeLibrary {
     lyrics_requests: Mutex<Vec<TrackId>>,
     search_requests: Mutex<Vec<SearchQuery>>,
     album_requests: Mutex<Vec<AlbumListType>>,
+    album_orders: Vec<(AlbumListType, Vec<usize>)>,
     failing_lists: Vec<AlbumListType>,
     fail_albums_after: Option<usize>,
     first_album_release: Option<ReleaseDate>,
@@ -121,6 +122,11 @@ impl FakeLibrary {
         self
     }
 
+    pub fn with_album_orders(mut self, orders: Vec<(AlbumListType, Vec<usize>)>) -> Self {
+        self.album_orders = orders;
+        self
+    }
+
     pub fn with_albums(album_count: usize) -> Self {
         Self {
             album_count: AtomicUsize::new(album_count),
@@ -137,6 +143,7 @@ impl FakeLibrary {
             lyrics_requests: Mutex::default(),
             search_requests: Mutex::default(),
             album_requests: Mutex::default(),
+            album_orders: Vec::new(),
             failing_lists: Vec::new(),
             fail_albums_after: None,
             first_album_release: None,

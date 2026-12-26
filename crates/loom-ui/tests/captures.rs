@@ -69,7 +69,7 @@ fn navigate(
     screen: Screen,
 ) -> TestResult {
     match screen {
-        Screen::Connect | Screen::Albums => {}
+        Screen::Connect | Screen::Albums | Screen::AlbumsList => {}
         Screen::Album => click(cx, window, FIRST_ALBUM)?,
         Screen::Artist => click(cx, window, FIRST_ARTIST)?,
         Screen::Playlist => click(cx, window, SHORT_PLAYLIST)?,

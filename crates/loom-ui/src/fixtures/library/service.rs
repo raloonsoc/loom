@@ -43,7 +43,13 @@ impl MusicLibrary for FakeLibrary {
             )));
         }
 
-        (0..self.album_count())
+        let order = self.album_orders.iter().find(|(kind, _)| kind == list);
+        let default_order = 0..self.album_count();
+        let indices: Box<dyn Iterator<Item = usize>> = match order {
+            Some((_, indices)) => Box::new(indices.iter().copied()),
+            None => Box::new(default_order),
+        };
+        indices
             .filter(|index| Self::lists(*index, list) && self.extras.holds_album(*index))
             .skip(usize::try_from(page.offset()).unwrap_or(usize::MAX))
             .take(usize::from(page.size()))
