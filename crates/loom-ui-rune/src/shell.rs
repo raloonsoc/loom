@@ -15,12 +15,14 @@ use crate::window_material;
 use window_close::Closing;
 
 mod action_menu;
+mod album_page;
 #[cfg(test)]
 mod captures;
 pub use album_tile::{AlbumSubtitle, Tile, TileShape, TileStyle, render_cover, tile_width};
 
 mod album_tile;
 mod albums;
+mod annotation_sync;
 
 mod connect;
 mod cover_thumb;
@@ -44,10 +46,11 @@ mod track_table;
 mod window_close;
 
 pub use action_menu::{MenuTarget, PlaylistEntry};
+pub use album_page::AlbumPage;
 pub use connect::{ConnectFailure, ConnectForm, ConnectStatus};
 pub use library::{
-    AlbumFilter, AlbumList, AlbumLoad, AlbumPage, ArtistPage, Browser, FilteredPage, LibraryExtras,
-    PageId, PlaylistPage, ViewPage,
+    AlbumFilter, AlbumList, AlbumLoad, ArtistPage, Browser, FilteredPage, LibraryExtras, PageId,
+    PlaylistPage, ViewPage,
 };
 pub use library_refresh::LIBRARY_REFRESH_INTERVAL;
 pub use library_scan::{LibraryScan, SCAN_POLL_INTERVAL};

@@ -8,7 +8,11 @@ use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
 use crate::{ActiveTheme, IconName, LOGO};
 
 mod album_layout;
+mod filter;
 mod window_frame;
+
+#[cfg(test)]
+pub(in crate::shell) use filter::FILTER_CLEAR_ID;
 
 const TITLE_BAR_KEY: &str = "title-bar";
 const TITLE_BAR_BRAND_KEY: &str = "title-bar-brand";
@@ -87,7 +91,7 @@ impl Shell {
         let leaf = match content {
             LibraryContent::Ready(browser) => {
                 if let Some(album) = &browser.album {
-                    Some(album.title.clone())
+                    album.title.clone()
                 } else if let Some(artist) = &browser.artist {
                     Some(artist.title.clone())
                 } else if let Some(filtered) = &browser.filtered {
@@ -160,6 +164,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
                         .h_full()
                         .window_drag(),
                 )
+                .children(filter::render(shell, theme))
                 .children(album_layout::render(shell, theme))
                 .children(shell.library_ready().then(|| render_refresh_button(theme)))
                 .child(render_window_controls(cx)),

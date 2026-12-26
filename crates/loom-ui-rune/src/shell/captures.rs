@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use loom_domain::Theme;
+use loom_domain::{AlbumId, Theme};
 use loom_subsonic::{AlbumListType, Page};
 use rune::image::{encode_png_rgba8, png_rgba8};
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
@@ -24,10 +24,13 @@ type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type SceneRoute = (&'static str, fn(&mut Shell));
 
 const LOAD_ROUNDS: usize = 8;
+const ALBUM_SCENE: &str = "album";
+const FIRST_ALBUM: &str = "album-0";
 pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (ALBUMS.name, albums),
     (ALBUMS_LIST.name, albums),
+    (ALBUM_SCENE, album),
 ];
 
 fn connect(_shell: &mut Shell) {}
@@ -45,6 +48,14 @@ fn albums(shell: &mut Shell) {
         super::Page::Library(super::LibraryView::Albums),
         UNIX_EPOCH,
     );
+}
+
+fn album(shell: &mut Shell) {
+    albums(shell);
+    let Ok(id) = AlbumId::try_from(FIRST_ALBUM) else {
+        unreachable!("the fixture album id is valid");
+    };
+    shell.open_album(id);
 }
 
 fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {

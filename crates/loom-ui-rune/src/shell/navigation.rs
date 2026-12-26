@@ -2,9 +2,10 @@ use loom_domain::{AlbumId, ArtistId, PlaylistId};
 use loom_subsonic::AlbumListType;
 
 use super::Shell;
+use super::album_page::AlbumPage;
 use super::library::{
-    AlbumFilter, AlbumList, AlbumPage, AlbumSlot, ArtistPage, FilteredPage, LibraryContent,
-    PlaylistPage, new_page,
+    AlbumFilter, AlbumList, AlbumSlot, ArtistPage, FilteredPage, LibraryContent, PlaylistPage,
+    new_page,
 };
 use super::screen::Screen;
 use super::sidebar::LibraryView;
@@ -29,21 +30,20 @@ impl Shell {
     }
 
     pub fn open_album(&mut self, id: AlbumId) {
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &mut self.screen
-        else {
-            return;
+        let (owner, page) = {
+            let Screen::Library {
+                content: LibraryContent::Ready(browser),
+                ..
+            } = &mut self.screen
+            else {
+                return;
+            };
+            let (page, scroll) = new_page();
+            let owner = browser.id;
+            browser.album = Some(AlbumPage::new(page, id, scroll));
+            (owner, page)
         };
-        let title = browser.album_title(&id);
-        let (page, scroll) = new_page();
-        browser.album = Some(AlbumPage {
-            id: page,
-            title,
-            album: id,
-            scroll,
-        });
+        self.start_album_detail_load(owner, page);
     }
 
     pub fn open_artist(&mut self, id: ArtistId) {
