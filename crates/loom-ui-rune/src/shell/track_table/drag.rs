@@ -18,10 +18,10 @@ struct DraggedRow {
 }
 
 impl Rows {
-    pub(super) fn draggable(&self, element: El, index: usize, edit: Edit) -> El {
+    pub(super) fn draggable(&self, element: El, index: usize, track: &Track, edit: Edit) -> El {
         let table = self.id;
         let tracks = Arc::clone(&self.tracks);
-        let label = self.tracks[index].title.clone();
+        let label = track.title.clone();
         let palette = self.palette;
         let scale = self.scale;
         let element = element

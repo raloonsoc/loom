@@ -93,7 +93,7 @@ impl Rows {
             );
         line = line.child(self.more_button(target));
         match self.playlist_edit {
-            Some(edit) => self.draggable(line, index, edit),
+            Some(edit) => self.draggable(line, index, track, edit),
             None => line,
         }
     }
@@ -170,6 +170,7 @@ impl Rows {
                                                     .underline(self.palette.muted_text.into()),
                                             ),
                                         )
+                                        .focusable(false)
                                         .on_link(move |shell: &mut Shell, _, _| {
                                             shell.open_artist(id.clone());
                                         }),
