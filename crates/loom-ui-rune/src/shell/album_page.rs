@@ -225,7 +225,7 @@ pub(crate) fn render(
             shell.sync_album_covers(owner, page_id);
         })
         .on_unmount(move |shell: &mut Shell, _| {
-            if let Some(browser) = shell.browser_mut() {
+            if let Some(browser) = shell.browser_owned_mut(owner) {
                 browser.covers.hide(cover_area);
             }
         })

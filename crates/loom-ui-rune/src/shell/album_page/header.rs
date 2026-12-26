@@ -167,7 +167,7 @@ fn eyebrow_row(album: &LoadedAlbum, palette: &Palette, scale: f32) -> El {
 }
 
 fn render_info(browser: &Browser, album: &LoadedAlbum, palette: &Palette, scale: f32) -> El {
-    let mut info = row().items_center();
+    let mut info = row().items_center().max_w_full();
     if let Some(avatar) = album
         .artist_cover
         .as_ref()
@@ -204,6 +204,8 @@ fn render_info(browser: &Browser, album: &LoadedAlbum, palette: &Palette, scale:
     }
     info.child(
         text(album.details.clone())
+            .min_w(0.0)
+            .shrink_by(1.0)
             .wrap()
             .font(gpui_text_style(SUMMARY_SIZE, SUMMARY_WEIGHT, scale))
             .color(palette.muted_text.into()),

@@ -165,6 +165,9 @@ fn render_disc_title(disc: u32, title: &str, palette: &Palette, scale: f32) -> E
         .child(icon(IconName::Album.icon(), DISC_ICON_SIZE).color(palette.muted_text.into()))
         .child(
             text(title.to_owned())
+                .min_w(0.0)
+                .shrink_by(1.0)
+                .wrap()
                 .font(gpui_text_style(DISC_TITLE_SIZE, DISC_TITLE_WEIGHT, scale))
                 .color(palette.muted_text.into()),
         )
@@ -197,7 +200,7 @@ fn render_row(
         .items_center()
         .radius(ROW_RADIUS)
         .motion(Spring::NONE)
-        .hover_group()
+        .hover_group_pointer()
         .cursor(Cursor::Pointer)
         .on_press(move |shell: &mut Shell, _: &mut Tx| {
             shell.play_album_from(owner, page_id, index);

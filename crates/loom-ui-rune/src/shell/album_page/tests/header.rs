@@ -1,11 +1,24 @@
+use loom_domain::{AlbumDetail, DiscTitle};
+use rune::Runtime;
+
 use super::super::header::{ARTIST_AVATAR_ID, ARTIST_LINK_ID, EXPLICIT_BADGE_ID, PLAY_ID};
 use super::super::tracks::{CLOCK_HEADER_ID, disc_title_id, duration_id, track_id};
-use super::{FIRST_ALBUM, open_index, texts, top};
+use super::{FIRST_ALBUM, open_index, page, texts, top};
+use crate::MusicLibrary;
+use crate::background::Change;
+use crate::background::manual::ManualExecutor;
 use crate::fixtures::{
-    ALBUM_WITH_ARTIST_ART, ALBUM_WITH_MISSING_ARTIST, ALBUM_WITHOUT_ARTIST_ART, FakeLibrary,
-    REISSUE_LABEL, REISSUE_ORIGINAL_YEAR,
+    ALBUM_WITH_ARTIST_ART, ALBUM_WITH_MISSING_ARTIST, ALBUM_WITHOUT_ARTIST_ART, FakeConnector,
+    FakeLibrary, REISSUE_LABEL, REISSUE_ORIGINAL_YEAR,
 };
-use crate::shell::test_support::{click, open_album_page, settle};
+use crate::shell::Shell;
+use crate::shell::test_support::{click, open_album_page, pump, settle};
+
+const LONG_DETAIL_LABEL: &str = "A very long record label name that keeps going and going so the album summary wraps onto another line";
+const LONG_DISC_TITLE: &str = "A very long disc title that keeps going and going and going and going and going and going and going and going and going and going and going and going so the disc heading wraps onto another line";
+const PAGE_RIGHT_EDGE: f32 = 1240.0;
+const WRAPPED_HEIGHT: f32 = 30.0;
+const TOLERANCE: f32 = 0.5;
 
 #[test]
 fn the_artist_avatar_shows_when_the_artist_has_art() {
@@ -163,4 +176,116 @@ fn each_artist_of_a_duet_album_opens_their_own_page() {
             .map(|page| page.artist.clone());
         assert_eq!(artist, expected);
     }
+}
+
+#[test]
+fn artist_links_are_not_keyboard_focus_stops() {
+    let Some((runtime, _executor, _connector)) =
+        open_album_page(FakeLibrary::default(), FIRST_ALBUM)
+    else {
+        unreachable!("the test setup is available");
+    };
+    let links: Vec<_> = runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.role == "link" && element.text.as_deref() == Some("Artist 0"))
+        .collect();
+    assert!(!links.is_empty(), "the artist link is drawn");
+    assert!(
+        links.iter().all(|link| !link.focusable),
+        "the artist link is not a Tab stop"
+    );
+}
+
+fn apply_detail(
+    runtime: &mut Runtime<Shell>,
+    executor: &ManualExecutor,
+    connector: &FakeConnector,
+    edit: impl FnOnce(&mut AlbumDetail),
+) {
+    let Some(owner) = runtime.state.browser().map(|browser| browser.id) else {
+        unreachable!("the browser is open");
+    };
+    let Some(album_page) = page(runtime).map(|page| (page.id, page.album.clone())) else {
+        unreachable!("the album page is open");
+    };
+    let Some(mut detail) = connector.library.album(&album_page.1).ok() else {
+        unreachable!("the fixture album loads");
+    };
+    edit(&mut detail);
+    runtime.update(move |shell, _| {
+        assert_eq!(
+            shell.apply_album_detail(owner, album_page.0, Ok(detail)),
+            Change::Visible
+        );
+    });
+    runtime.frame(0.0);
+    pump(runtime, executor);
+    settle(runtime);
+}
+
+#[test]
+fn long_album_details_wrap_inside_the_info_row() {
+    let Some((mut runtime, executor, connector)) =
+        open_album_page(FakeLibrary::default(), FIRST_ALBUM)
+    else {
+        unreachable!("the test setup is available");
+    };
+    apply_detail(&mut runtime, &executor, &connector, |detail| {
+        detail.album.metadata.record_labels = vec![LONG_DETAIL_LABEL.to_owned()];
+    });
+    let detail = runtime.elements().into_iter().find(|element| {
+        element
+            .text
+            .as_deref()
+            .is_some_and(|text| text.contains(LONG_DETAIL_LABEL))
+    });
+    let Some(detail) = detail else {
+        unreachable!("the album details are drawn");
+    };
+    assert!(
+        detail.rect[3] > WRAPPED_HEIGHT,
+        "the long details wrap: {:?}",
+        detail.rect
+    );
+    assert!(
+        detail.rect[0] + detail.rect[2] <= PAGE_RIGHT_EDGE + TOLERANCE,
+        "the details stay inside the page: {:?}",
+        detail.rect
+    );
+}
+
+#[test]
+fn long_disc_titles_wrap_inside_the_track_list() {
+    let Some((mut runtime, executor, connector)) =
+        open_album_page(FakeLibrary::default(), FIRST_ALBUM)
+    else {
+        unreachable!("the test setup is available");
+    };
+    apply_detail(&mut runtime, &executor, &connector, |detail| {
+        detail.album.metadata.disc_titles = vec![DiscTitle {
+            disc: 1,
+            title: LONG_DISC_TITLE.to_owned(),
+        }];
+        for track in &mut detail.tracks {
+            track.disc_number = Some(1);
+        }
+    });
+    let title = runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.text.as_deref() == Some(LONG_DISC_TITLE));
+    let Some(title) = title else {
+        unreachable!("the disc title is drawn");
+    };
+    assert!(
+        title.rect[3] > WRAPPED_HEIGHT,
+        "the long disc title wraps: {:?}",
+        title.rect
+    );
+    assert!(
+        title.rect[0] + title.rect[2] <= PAGE_RIGHT_EDGE + TOLERANCE,
+        "the disc title stays inside the page: {:?}",
+        title.rect
+    );
 }
