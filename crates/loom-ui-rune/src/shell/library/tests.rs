@@ -13,6 +13,7 @@ use crate::shell::sidebar::LibraryView;
 use crate::shell::test_support::{click, library_runtime, open_library, pump, settle};
 use crate::shell::{Page, Shell};
 
+mod refresh;
 mod scroll;
 
 pub(super) const FRAME: f64 = 1.0 / 60.0;
@@ -124,7 +125,7 @@ pub(super) fn press_f5(runtime: &mut Runtime<Shell>) {
 fn loads_every_album_page_from_the_server() {
     let Some((runtime, _executor, _connector)) = open_albums(FakeLibrary::with_albums(1_200))
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     let list = albums_list(&runtime);
     assert_eq!(list.map(|list| list.albums.len()), Some(1_200));
@@ -139,7 +140,7 @@ fn loads_every_album_page_from_the_server() {
 #[test]
 fn refresh_is_ignored_while_the_first_load_runs() {
     let Some((mut runtime, executor, _connector)) = manual_albums(FakeLibrary::default()) else {
-        return;
+        unreachable!("the test setup is available");
     };
     executor.hold(super::album_list::ALBUM_PAGE_TASK);
     pump(&mut runtime, &executor);
@@ -171,7 +172,7 @@ fn a_failed_refresh_keeps_the_albums() {
     let Some((mut runtime, executor, connector)) =
         manual_albums(FakeLibrary::default().fail_albums_after(1))
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     pump(&mut runtime, &executor);
     let before = albums_snapshot(&runtime);
@@ -187,7 +188,7 @@ fn a_failed_refresh_keeps_the_albums() {
 fn a_late_result_of_a_closed_or_replaced_page_is_ignored() {
     let Some((mut runtime, executor, connector)) = manual_albums(FakeLibrary::with_albums(30))
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     pump(&mut runtime, &executor);
     let requests_before = connector.library.album_requests().len();
@@ -271,10 +272,10 @@ fn a_late_result_of_a_closed_or_replaced_page_is_ignored() {
 #[test]
 fn opening_the_same_album_twice_creates_a_new_owner() {
     let Some((mut runtime, _executor, _connector)) = open_albums(FakeLibrary::default()) else {
-        return;
+        unreachable!("the test setup is available");
     };
     let Some(id) = first_album_id(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.update(|shell, _| shell.open_album(id.clone()));
     settle(&mut runtime);
@@ -290,7 +291,7 @@ fn opening_the_same_album_twice_creates_a_new_owner() {
 #[test]
 fn a_refresh_replaces_all_albums_at_once_with_a_new_revision() {
     let Some((mut runtime, executor, connector)) = manual_albums(FakeLibrary::default()) else {
-        return;
+        unreachable!("the test setup is available");
     };
     pump(&mut runtime, &executor);
     let before = albums_snapshot(&runtime);
@@ -313,10 +314,10 @@ fn a_refresh_replaces_all_albums_at_once_with_a_new_revision() {
 #[test]
 fn the_page_scroll_key_is_unique_per_page() {
     let Some((runtime, _executor, _connector)) = open_albums(FakeLibrary::default()) else {
-        return;
+        unreachable!("the test setup is available");
     };
     let Some(browser) = browser(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     let albums = browser
         .view_page(LibraryView::Albums)
@@ -332,10 +333,10 @@ fn the_page_scroll_key_is_unique_per_page() {
 #[test]
 fn playlists_stay_open_on_their_view_and_close_on_another_view() {
     let Some((mut runtime, _executor, _connector)) = open_albums(FakeLibrary::default()) else {
-        return;
+        unreachable!("the test setup is available");
     };
     let Some(playlist) = PlaylistId::try_from("playlist-0").ok() else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.update(|shell, _| shell.open_playlist(playlist.clone()));
     settle(&mut runtime);
@@ -364,10 +365,10 @@ fn playlists_stay_open_on_their_view_and_close_on_another_view() {
 #[test]
 fn a_click_opens_the_album_row() {
     let Some((mut runtime, _executor, _connector)) = open_albums(FakeLibrary::default()) else {
-        return;
+        unreachable!("the test setup is available");
     };
     let Some(id) = first_album_id(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     click(&mut runtime, id.as_ref());
     settle(&mut runtime);

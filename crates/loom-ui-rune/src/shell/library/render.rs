@@ -2,7 +2,6 @@ use loom_domain::Server;
 use rune::{El, col, el, row, text};
 
 use super::super::screen::{Page, Screen};
-use super::super::settings::SettingsSection;
 use super::super::sidebar::{self, LibraryView};
 use super::{AlbumSlot, Browser, LibraryContent, PAGE_LAYER_ID, PageId, ShownPage};
 use crate::ActiveTheme;
@@ -71,30 +70,12 @@ fn page_body(
     scale: f32,
 ) -> (String, El) {
     match page {
-        Page::Settings(section) => settings_body(section, content, theme, scale),
+        Page::Settings(section) => (
+            section.entry_id().to_owned(),
+            super::pages::settings_page(section.label(), &shell.settings_scroll, theme, scale),
+        ),
         Page::Library(view) => library_body(shell, view, server, content, theme, scale),
     }
-}
-
-fn settings_body(
-    section: SettingsSection,
-    content: &LibraryContent,
-    theme: &ActiveTheme,
-    scale: f32,
-) -> (String, El) {
-    let (key, scroll) = match content {
-        LibraryContent::Ready(browser) => (
-            transition_key(browser.settings_page().id),
-            Some(&browser.settings_page().scroll),
-        ),
-        LibraryContent::Connecting | LibraryContent::Failed(_) => {
-            (section.entry_id().to_owned(), None)
-        }
-    };
-    (
-        key,
-        super::pages::settings_page(section.label(), scroll, theme, scale),
-    )
 }
 
 fn library_body(
@@ -141,14 +122,14 @@ fn ready_body(
             .as_ref()
             .filter(|page| page.id == id)
             .map_or_else(el, |page| {
-                super::pages::title_page(&page.title, Some(&page.scroll), theme, scale)
+                super::pages::title_page(&page.title, &page.scroll, theme, scale)
             }),
         ShownPage::Artist(id) => browser
             .artist
             .as_ref()
             .filter(|page| page.id == id)
             .map_or_else(el, |page| {
-                super::pages::title_page(&page.title, Some(&page.scroll), theme, scale)
+                super::pages::title_page(&page.title, &page.scroll, theme, scale)
             }),
         ShownPage::Filtered(id) => browser
             .filtered
@@ -170,7 +151,7 @@ fn ready_body(
             .as_ref()
             .filter(|page| page.id == id)
             .map_or_else(el, |page| {
-                super::pages::title_page(&page.title, Some(&page.scroll), theme, scale)
+                super::pages::title_page(&page.title, &page.scroll, theme, scale)
             }),
         ShownPage::View(view, id) => browser.view_page(view).map_or_else(el, |page| {
             if view == LibraryView::Albums {
@@ -184,7 +165,7 @@ fn ready_body(
                     scale,
                 )
             } else {
-                super::pages::title_page(view.label(), Some(&page.scroll), theme, scale)
+                super::pages::title_page(view.label(), &page.scroll, theme, scale)
             }
         }),
     };

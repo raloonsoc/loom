@@ -37,7 +37,7 @@ mod window_close;
 pub use connect::{ConnectFailure, ConnectForm, ConnectStatus};
 pub use library::{
     AlbumFilter, AlbumList, AlbumLoad, AlbumPage, ArtistPage, Browser, FilteredPage, LibraryExtras,
-    PageId, PlaylistPage, SettingsPage, ViewPage,
+    PageId, PlaylistPage, ViewPage,
 };
 pub use library_refresh::LIBRARY_REFRESH_INTERVAL;
 pub use library_scan::{LibraryScan, SCAN_POLL_INTERVAL};
@@ -75,6 +75,7 @@ pub struct Shell {
     settings_store: Arc<dyn crate::SettingsStore>,
     pub settings: Settings,
     pub screen: Screen,
+    settings_scroll: PageScroll,
     pub notice: Option<Notice>,
     pub output_device: Option<OutputDeviceId>,
     saves: saves::Saves,
@@ -134,6 +135,7 @@ pub(crate) fn app_with_executor(
             settings_store,
             settings,
             screen,
+            settings_scroll: settings::section_scroll(SettingsSection::default()),
             notice: None,
             output_device,
             saves,

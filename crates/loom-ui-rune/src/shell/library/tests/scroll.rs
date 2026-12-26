@@ -45,11 +45,11 @@ fn going_back_restores_the_albums_scroll_on_the_first_frame() {
     let Some((mut runtime, _executor, _connector)) =
         open_albums(FakeLibrary::with_albums(ALBUM_COUNT))
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     let view_page = view_page_id(&runtime);
     let Some(key) = albums_scroll_key(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert_eq!(scroll_y(&runtime, &key), 0.0);
     wheel(&mut runtime, WHEEL_STEP);
@@ -57,7 +57,7 @@ fn going_back_restores_the_albums_scroll_on_the_first_frame() {
     assert!(saved > 0.0, "the albums view scrolled");
 
     let Some(album) = first_album_id(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     click(&mut runtime, album.as_ref());
     settle(&mut runtime);
@@ -91,18 +91,18 @@ fn filter_artist_album_back_pops_layers_like_gpui_and_restores_scroll() {
     let Some((mut runtime, executor, _connector)) =
         open_albums(FakeLibrary::with_albums(FILTER_ALBUM_COUNT))
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     let view_page = view_page_id(&runtime);
     open_filtered(&mut runtime, &executor, FILTER_GENRE);
     let Some(filtered) = filtered_id(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     let Some(filter_key) = browser(&runtime)
         .and_then(|browser| browser.filtered.as_ref())
         .map(|page| page.scroll.key().to_owned())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     wheel(&mut runtime, FILTER_WHEEL_STEP);
     let saved = scroll_y(&runtime, &filter_key);
@@ -110,7 +110,7 @@ fn filter_artist_album_back_pops_layers_like_gpui_and_restores_scroll() {
     let filtered_count = filtered_albums_len(&runtime);
 
     let Some(artist) = ArtistId::try_from("artist-0").ok() else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.update(|shell, _| shell.open_artist(artist));
     settle(&mut runtime);
@@ -120,7 +120,7 @@ fn filter_artist_album_back_pops_layers_like_gpui_and_restores_scroll() {
     assert_eq!(filtered_id(&runtime), Some(filtered));
 
     let Some(album) = filtered_first_album_id(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.update(|shell, _| shell.open_album(album));
     settle(&mut runtime);
@@ -159,10 +159,10 @@ fn scrolling_does_not_rebuild_the_view_on_each_tick() {
     let Some((mut runtime, _executor, _connector)) =
         open_albums(FakeLibrary::with_albums(ALBUM_COUNT))
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     let Some(key) = albums_scroll_key(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.frame(0.0);
     reset_view_renders();
@@ -182,10 +182,10 @@ fn a_refresh_keeps_the_open_page_its_id_and_scroll() {
     let Some((mut runtime, executor, connector)) =
         open_albums(FakeLibrary::with_albums(ALBUM_COUNT))
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     let Some(key) = albums_scroll_key(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     wheel(&mut runtime, WHEEL_STEP);
     let saved = scroll_y(&runtime, &key);
@@ -210,10 +210,10 @@ fn the_refresh_button_keeps_the_open_album_and_its_id() {
     let Some((mut runtime, executor, connector)) =
         open_albums(FakeLibrary::with_albums(ALBUM_COUNT))
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     let Some(album) = first_album_id(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     click(&mut runtime, album.as_ref());
     settle(&mut runtime);
@@ -233,17 +233,17 @@ fn a_refresh_keeps_the_filtered_scroll() {
     let Some((mut runtime, executor, connector)) =
         open_albums(FakeLibrary::with_albums(FILTER_ALBUM_COUNT))
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     open_filtered(&mut runtime, &executor, FILTER_GENRE);
     let Some(filtered) = filtered_id(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     let Some(key) = browser(&runtime)
         .and_then(|browser| browser.filtered.as_ref())
         .map(|page| page.scroll.key().to_owned())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     wheel(&mut runtime, FILTER_WHEEL_STEP);
     let saved = scroll_y(&runtime, &key);
@@ -264,14 +264,14 @@ fn opening_another_page_rises_into_place_and_refresh_does_not_replay_it() {
     let Some((mut runtime, executor, _connector)) =
         open_albums(FakeLibrary::with_albums(ALBUM_COUNT))
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     settle(&mut runtime);
     let settled = runtime.presented(PAGE_KEY).map(|(rect, _)| rect[1]);
     assert!(settled.is_some());
 
     let Some(album) = first_album_id(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.set_key_platform(KeyPlatform::Mac);
     assert!(runtime.try_click(album.as_ref()).is_ok());

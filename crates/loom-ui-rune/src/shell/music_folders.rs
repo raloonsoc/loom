@@ -50,11 +50,6 @@ impl MusicFolders {
         &self.folders
     }
 
-    #[must_use]
-    pub fn folders(&self) -> &[MusicFolder] {
-        &self.folders
-    }
-
     fn choose(&mut self, folder: Option<MusicFolderId>) -> bool {
         if self.chosen == folder {
             return false;
@@ -149,6 +144,7 @@ impl Shell {
         if let Some(page) = filtered_page {
             self.refresh_album_list(owner, AlbumSlot::Filtered, page);
         }
+        self.probe_folders(owner);
     }
 }
 
@@ -192,7 +188,7 @@ mod tests {
 
     fn folder_ids(runtime: &Runtime<Shell>) -> Option<(MusicFolderId, MusicFolderId)> {
         let browser = runtime.state.browser()?;
-        let folders = browser.folders.folders();
+        let folders = browser.folders.choices();
         Some((folders.first()?.id.clone(), folders.get(1)?.id.clone()))
     }
 
@@ -227,22 +223,17 @@ mod tests {
         let Some((runtime, _executor, _connector)) =
             open_library(FakeLibrary::default(), Settings::default())
         else {
-            return;
+            unreachable!("the test setup is available");
         };
         let browser = runtime.state.browser();
-        assert!(browser.is_some_and(|browser| browser.folders.folders().is_empty()));
         assert!(browser.is_some_and(|browser| browser.folders.choices().is_empty()));
 
         let Some((runtime, _executor, _connector, _store)) =
             open_with_store(FakeLibrary::with_music_folders())
         else {
-            return;
+            unreachable!("the test setup is available");
         };
         let browser = runtime.state.browser();
-        assert_eq!(
-            browser.map(|browser| browser.folders.folders().len()),
-            Some(2)
-        );
         assert_eq!(
             browser.map(|browser| browser.folders.choices().len()),
             Some(2)
@@ -254,13 +245,13 @@ mod tests {
         let Some((mut runtime, executor, connector, store)) =
             open_with_store(FakeLibrary::with_music_folders())
         else {
-            return;
+            unreachable!("the test setup is available");
         };
         let Some((first, second)) = folder_ids(&runtime) else {
-            return;
+            unreachable!("the test setup is available");
         };
         let Some(server) = server_id(&runtime) else {
-            return;
+            unreachable!("the test setup is available");
         };
         assert_eq!(albums_count(&runtime), Some(3));
 

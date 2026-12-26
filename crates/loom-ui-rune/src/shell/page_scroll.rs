@@ -24,11 +24,6 @@ impl PageScroll {
     }
 
     #[must_use]
-    pub fn offset(&self) -> f32 {
-        self.offset.get()
-    }
-
-    #[must_use]
     pub fn attach(&self, viewport: El) -> El {
         let current = Rc::clone(&self.offset);
         let restore = Rc::clone(&self.offset);
@@ -170,7 +165,10 @@ mod tests {
 
         fn plain_view(state: &Plain, _: &mut Cx<Plain>) -> El {
             if !state.shown {
-                return col().size(SIZE.0, SIZE.1);
+                return col()
+                    .size(SIZE.0, SIZE.1)
+                    .transition(Transition::none())
+                    .mount_whole();
             }
             let viewport = col()
                 .w_full()
@@ -179,6 +177,8 @@ mod tests {
                 .child(rune::el().size(WIDE, TALL));
             col()
                 .size(SIZE.0, SIZE.1)
+                .transition(Transition::none())
+                .mount_whole()
                 .child(state.scroll.attach(viewport))
         }
 
@@ -198,7 +198,9 @@ mod tests {
         assert!(saved > 0.0);
 
         rt.update(|state, _| state.shown = false);
+        rt.settle_all();
         rt.frame(0.0);
+        assert!(rt.presented("plain").is_none());
         rt.update(|state, _| state.shown = true);
         rt.frame(0.0);
         assert_eq!(rt.scroll_offset_f64("plain").map_or(0.0, |(_, y)| y), saved);

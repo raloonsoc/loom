@@ -24,7 +24,6 @@ const ALBUM_ROW_FALLBACK: &str = "album-row-";
 const ALBUM_LIST_CONTENT_KEY: &str = "album-list-content";
 const TITLE_CONTENT_KEY: &str = "title-content";
 const SETTINGS_CONTENT_KEY: &str = "settings-content";
-const SETTINGS_SCROLL_KEY: &str = "settings-scroll";
 
 fn album_at(shell: &Shell, slot: AlbumSlot, page: PageId, index: usize) -> Option<&Album> {
     shell.browser()?.album_list(slot, page)?.albums.get(index)
@@ -55,6 +54,7 @@ pub(super) fn album_list_page(
         .key(ALBUM_ROWS_KEY)
         .w_full()
         .growth(GrowthSpec::default())
+        .no_scroll_anchor()
         .virtual_rows(
             count,
             ALBUM_ROW_HEIGHT,
@@ -109,12 +109,7 @@ fn album_row(name: String, style: TextStyle, on_press: impl Fn(&mut Shell) + 'st
         .child(text(name).font(style))
 }
 
-pub(super) fn title_page(
-    title: &str,
-    scroll: Option<&PageScroll>,
-    theme: &ActiveTheme,
-    scale: f32,
-) -> El {
+pub(super) fn title_page(title: &str, scroll: &PageScroll, theme: &ActiveTheme, scale: f32) -> El {
     titled_page(
         TITLE_CONTENT_KEY,
         title,
@@ -128,7 +123,7 @@ pub(super) fn title_page(
 
 pub(super) fn settings_page(
     title: &str,
-    scroll: Option<&PageScroll>,
+    scroll: &PageScroll,
     theme: &ActiveTheme,
     scale: f32,
 ) -> El {
@@ -148,7 +143,7 @@ fn titled_page(
     title: &str,
     size: f32,
     weight: f32,
-    scroll: Option<&PageScroll>,
+    scroll: &PageScroll,
     theme: &ActiveTheme,
     scale: f32,
 ) -> El {
@@ -167,8 +162,5 @@ fn titled_page(
         .mount_whole()
         .fill(palette.surface.into())
         .child(content);
-    match scroll {
-        Some(scroll) => scroll.attach(viewport),
-        None => viewport.key(SETTINGS_SCROLL_KEY),
-    }
+    scroll.attach(viewport)
 }

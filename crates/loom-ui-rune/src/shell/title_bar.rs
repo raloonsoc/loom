@@ -4,7 +4,7 @@ use super::screen::{Page, Screen};
 use super::settings::SettingsSection;
 use super::sidebar::{LibraryView, SIDEBAR_WIDTH};
 use super::{LibraryContent, Shell};
-use crate::theme::gpui_text_style;
+use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
 use crate::{ActiveTheme, IconName, LOGO};
 
 mod window_frame;
@@ -50,8 +50,8 @@ const GHOST_FOREGROUND_LIGHT: u32 = 0x1717_17ff;
 const GHOST_FOREGROUND_DARK: u32 = 0xfafa_faff;
 const GHOST_HOVER_LIGHT: u32 = 0xf5f5_f5ff;
 const GHOST_HOVER_DARK: u32 = 0x2626_2680;
-const GHOST_ACTIVE_LIGHT: u32 = 0xe5e5_e54d;
-const GHOST_ACTIVE_DARK: u32 = 0x2f2f_2f4d;
+const GHOST_ACTIVE_LIGHT: u32 = 0xe5e5_e5b3;
+const GHOST_ACTIVE_DARK: u32 = 0x2f2f_2fb3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Breadcrumb {
@@ -294,9 +294,14 @@ fn render_refresh_button(theme: &ActiveTheme) -> El {
                 .fill(Color::TRANSPARENT)
                 .hover_fill(Color::srgba(hover))
                 .press_fill(Color::srgba(active))
-                .cursor(Cursor::Pointer)
+                .cursor(Cursor::Default)
                 .motion(Spring::NONE)
                 .focusable(true)
+                .keyboard_focus_only()
+                .preserve_focus_on_press(true)
+                .tab_always(true)
+                .press_on_return()
+                .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
                 .role("button")
                 .label(REFRESH_LABEL)
                 .on_press(|shell: &mut Shell, _: &mut Tx| shell.refresh_library())

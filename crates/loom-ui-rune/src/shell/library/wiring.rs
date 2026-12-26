@@ -11,7 +11,7 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
     let server = session.server.clone();
     let store = Arc::clone(&shell.settings_store);
     let saves = shell.saves.clone();
-    let browser = Browser::new(session, shell.settings, store, saves, page, now);
+    let browser = Browser::new(session, shell.settings, store, saves, now);
     shell.screen = Screen::Library {
         server,
         page,

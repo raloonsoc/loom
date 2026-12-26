@@ -1,5 +1,6 @@
 use loom_domain::Settings;
 use loom_domain::{ScanPermission, ScanStatus};
+use loom_subsonic::{ErrorCode, SubsonicError};
 use rune::Runtime;
 
 use super::SCAN_POLL_INTERVAL;
@@ -41,7 +42,7 @@ fn an_admin_follows_a_scan_until_the_library_refreshes() {
     let Some((mut runtime, executor, connector)) =
         open_library(FakeLibrary::default(), Settings::default())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert!(matches!(status(&runtime), Some(ScanStatus::Idle { .. })));
     assert_eq!(permission(&runtime), Some(ScanPermission::Allowed));
@@ -82,7 +83,7 @@ fn a_listener_sees_the_status_but_cannot_start_a_scan() {
     let Some((mut runtime, executor, _connector)) =
         open_library(FakeLibrary::for_a_listener(), Settings::default())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert!(matches!(status(&runtime), Some(ScanStatus::Idle { .. })));
     assert_eq!(permission(&runtime), Some(ScanPermission::Denied));
@@ -97,7 +98,7 @@ fn a_server_without_scan_status_hides_the_card() {
     let Some((runtime, _executor, _connector)) =
         open_library(FakeLibrary::without_scan_status(), Settings::default())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert_eq!(status(&runtime), None);
     assert_eq!(permission(&runtime), Some(ScanPermission::Allowed));
@@ -109,7 +110,7 @@ fn the_poll_stops_once_the_scan_finishes() {
     let Some((mut runtime, executor, connector)) =
         open_library(FakeLibrary::default(), Settings::default())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.update(|shell, _| shell.start_scan());
     pump(&mut runtime, &executor);
@@ -122,4 +123,34 @@ fn the_poll_stops_once_the_scan_finishes() {
     poll_once(&mut runtime, &executor);
     assert_eq!(connector.library.album_requests().len(), requests);
     assert!(matches!(status(&runtime), Some(ScanStatus::Idle { .. })));
+}
+
+#[test]
+fn a_poll_error_stops_following_the_scan() {
+    let Some((mut runtime, executor, _connector)) =
+        open_library(FakeLibrary::default(), Settings::default())
+    else {
+        unreachable!("the test setup is available");
+    };
+    runtime.update(|shell, _| shell.start_scan());
+    pump(&mut runtime, &executor);
+    let polls = |runtime: &Runtime<Shell>| {
+        runtime
+            .state
+            .browser()
+            .is_some_and(|browser| browser.scan.polling.is_some())
+    };
+    assert!(polls(&runtime));
+    runtime.update(|shell, _| {
+        if let Some(owner) = shell.browser().map(|browser| browser.id) {
+            shell.apply_scan_poll(
+                owner,
+                Err(SubsonicError::Server {
+                    code: ErrorCode::Generic,
+                    message: None,
+                }),
+            );
+        }
+    });
+    assert!(!polls(&runtime));
 }

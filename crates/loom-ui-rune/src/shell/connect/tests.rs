@@ -119,7 +119,7 @@ fn shows_a_credentials_error_for_a_wrong_password() {
     );
     assert!(matches!(&runtime.state.screen, Screen::Connect(_)));
     let Some(form) = connect_form(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert_eq!(form.url.text, VALID_URL);
     assert_eq!(form.username.text, USERNAME);
@@ -155,7 +155,7 @@ fn shows_an_api_key_error_for_a_rejected_key() {
     );
     assert!(matches!(&runtime.state.screen, Screen::Connect(_)));
     let Some(form) = connect_form(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert_eq!(form.credential_kind, CredentialKind::ApiKey);
     assert_eq!(form.api_key.expose_secret(str::to_owned), WRONG_API_KEY);
@@ -316,7 +316,7 @@ fn connecting_disables_the_form_and_ignores_method_changes() {
     click(&mut runtime, API_KEY_METHOD_ID);
     assert!(matches!(&runtime.state.screen, Screen::Connect(_)));
     let Some(form) = connect_form(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert_eq!(form.credential_kind, CredentialKind::Password);
 
@@ -329,7 +329,7 @@ fn connecting_disables_the_form_and_ignores_method_changes() {
     runtime.frame(0.0);
     assert!(matches!(&runtime.state.screen, Screen::Connect(_)));
     let Some(form) = connect_form(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert_eq!(form.username.text, USERNAME);
     assert_eq!(form.password.expose_secret(str::to_owned), PASSWORD);

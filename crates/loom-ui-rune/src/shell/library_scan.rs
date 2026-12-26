@@ -113,9 +113,15 @@ impl Shell {
             move || library.scan_permission(),
             move |shell, result, _| shell.apply_scan_permission(owner, result),
         );
+        let status = status
+            .inspect_err(|error| tracing::warn!(%error, "could not read the scan status"))
+            .ok();
+        let permission = permission
+            .inspect_err(|error| tracing::warn!(%error, "could not read the scan permission"))
+            .ok();
         if let Some(browser) = self.browser_owned_mut(owner) {
-            browser.scan.loading_status = status.ok();
-            browser.scan.loading_permission = permission.ok();
+            browser.scan.loading_status = status;
+            browser.scan.loading_permission = permission;
         }
     }
 

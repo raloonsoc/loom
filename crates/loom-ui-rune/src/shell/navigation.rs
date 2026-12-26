@@ -4,7 +4,7 @@ use loom_subsonic::AlbumListType;
 use super::Shell;
 use super::library::{
     AlbumFilter, AlbumList, AlbumPage, AlbumSlot, ArtistPage, FilteredPage, LibraryContent,
-    PlaylistPage,
+    PlaylistPage, new_page,
 };
 use super::screen::Screen;
 use super::sidebar::LibraryView;
@@ -19,7 +19,7 @@ impl Shell {
         else {
             return;
         };
-        let (page, scroll) = browser.new_page();
+        let (page, scroll) = new_page();
         browser.playlist = Some(PlaylistPage {
             id: page,
             title: playlist.as_ref().to_owned(),
@@ -37,7 +37,7 @@ impl Shell {
             return;
         };
         let title = browser.album_title(&id);
-        let (page, scroll) = browser.new_page();
+        let (page, scroll) = new_page();
         browser.album = Some(AlbumPage {
             id: page,
             title,
@@ -55,7 +55,7 @@ impl Shell {
             return;
         };
         let title = id.as_ref().to_owned();
-        let (page, scroll) = browser.new_page();
+        let (page, scroll) = new_page();
         browser.album = None;
         browser.artist = Some(ArtistPage {
             id: page,
@@ -75,7 +75,7 @@ impl Shell {
                 return;
             };
             let owner = browser.id;
-            let (page, scroll) = browser.new_page();
+            let (page, scroll) = new_page();
             let title = filter.title();
             let list = AlbumList::new(AlbumListType::from(&filter));
             browser.album = None;

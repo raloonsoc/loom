@@ -60,12 +60,6 @@ impl Shell {
         let background = self.background.clone();
 
         let probe = Arc::clone(&library);
-        let folders = background.run(
-            FOLDERS_PROBE_TASK,
-            move || probe.folder_index().map(|_| ()),
-            move |shell, result, _| shell.finish_folders_probe(owner, result),
-        );
-        let probe = Arc::clone(&library);
         let radio = background.run(
             RADIO_PROBE_TASK,
             move || probe.radio_stations().map(|_| ()),
@@ -77,13 +71,6 @@ impl Shell {
             move |shell, result, _| shell.finish_podcasts_probe(owner, result),
         );
 
-        let folders = match folders {
-            Ok(task) => Some(task),
-            Err(error) => {
-                tracing::warn!(%error, "could not check folder browsing");
-                None
-            }
-        };
         let radio = match radio {
             Ok(task) => Some(task),
             Err(error) => {
@@ -101,9 +88,32 @@ impl Shell {
         let Some(browser) = self.browser_owned_mut(owner) else {
             return;
         };
-        browser.extras.folders_task = folders;
         browser.extras.radio_task = radio;
         browser.extras.podcasts_task = podcasts;
+        self.probe_folders(owner);
+    }
+
+    pub(crate) fn probe_folders(&mut self, owner: PageId) {
+        let Some(library) = self
+            .browser_owned(owner)
+            .map(|browser| Arc::clone(&browser.library))
+        else {
+            return;
+        };
+        let background = self.background.clone();
+        let scheduled = background.run(
+            FOLDERS_PROBE_TASK,
+            move || library.folder_index().map(|_| ()),
+            move |shell, result, _| shell.finish_folders_probe(owner, result),
+        );
+        match scheduled {
+            Ok(task) => {
+                if let Some(browser) = self.browser_owned_mut(owner) {
+                    browser.extras.folders_task = Some(task);
+                }
+            }
+            Err(error) => tracing::warn!(%error, "could not check folder browsing"),
+        }
     }
 
     fn finish_folders_probe(&mut self, owner: PageId, result: Result<(), SubsonicError>) -> Change {
@@ -188,7 +198,7 @@ mod tests {
         for (library, hidden) in cases {
             let Some((runtime, _executor, _connector)) = open_library(library, Settings::default())
             else {
-                return;
+                unreachable!("the test setup is available");
             };
             assert!(
                 runtime.find(hidden.entry_id()).is_none(),
@@ -207,7 +217,7 @@ mod tests {
         let connector = Arc::new(FakeConnector::with_library(FakeLibrary::default()));
         let connection: Arc<dyn ServerConnector> = connector;
         let Some(server) = saved_server().ok() else {
-            return;
+            unreachable!("the test setup is available");
         };
         let startup = Startup {
             saved_server: Some(server),
@@ -224,6 +234,31 @@ mod tests {
 
         executor.release();
         runtime.frame(0.0);
+        pump(&mut runtime, &executor);
+        settle(&mut runtime);
+        assert!(runtime.find(LibraryView::Folders.entry_id()).is_some());
+    }
+
+    #[test]
+    fn folders_are_checked_again_when_the_catalog_reloads() {
+        let Some((mut runtime, executor, _connector)) =
+            open_library(FakeLibrary::default(), Settings::default())
+        else {
+            unreachable!("the test setup is available");
+        };
+        runtime.update(|shell, _| {
+            if let Some(browser) = shell.browser_mut() {
+                browser.extras.folders = false;
+            }
+        });
+        settle(&mut runtime);
+        assert!(runtime.find(LibraryView::Folders.entry_id()).is_none());
+
+        runtime.update(|shell, _| {
+            if let Some(owner) = shell.browser().map(|browser| browser.id) {
+                shell.reload_catalog(owner);
+            }
+        });
         pump(&mut runtime, &executor);
         settle(&mut runtime);
         assert!(runtime.find(LibraryView::Folders.entry_id()).is_some());

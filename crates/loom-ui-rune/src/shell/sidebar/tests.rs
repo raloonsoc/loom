@@ -27,7 +27,7 @@ fn opens_listen_now_by_default() {
     let Some((runtime, _executor, _connector)) =
         open_library(FakeLibrary::default(), Settings::default())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert_eq!(shown_page(&runtime), Some(Page::Library(LibraryView::Home)));
 }
@@ -44,7 +44,7 @@ fn opens_on_the_start_view_from_settings() {
         };
         let Some((runtime, _executor, _connector)) = open_library(FakeLibrary::default(), settings)
         else {
-            return;
+            unreachable!("the test setup is available");
         };
         assert_eq!(shown_page(&runtime), Some(Page::Library(expected)));
     }
@@ -55,7 +55,7 @@ fn clicking_an_entry_and_pressing_its_shortcut_switch_to_the_same_view() {
     let Some((mut runtime, _executor, _connector)) =
         open_library(FakeLibrary::default(), Settings::default())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.set_key_platform(KeyPlatform::Mac);
     for (view, key, away) in [
@@ -103,7 +103,7 @@ fn the_settings_shortcut_opens_settings() {
     let Some((mut runtime, _executor, _connector)) =
         open_library(FakeLibrary::default(), Settings::default())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.set_key_platform(KeyPlatform::Mac);
     press(
@@ -125,7 +125,7 @@ fn the_search_button_shows_its_label_and_shortcut() {
     let Some((mut runtime, _executor, _connector)) =
         open_library(FakeLibrary::default(), Settings::default())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.frame(0.0);
     assert!(runtime.presented(SEARCH_BUTTON_ID).is_some());
@@ -144,7 +144,7 @@ fn sidebar_and_title_bar_metrics() {
     let Some((mut runtime, _executor, _connector)) =
         open_library(FakeLibrary::default(), Settings::default())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.frame(0.0);
     let rect = |runtime: &Runtime<Shell>, key: &str| runtime.presented(key).map(|(rect, _)| rect);
@@ -177,7 +177,7 @@ fn server_specific_entries_stay_hidden_until_reported() {
     let Some((runtime, _executor, _connector)) =
         open_library(FakeLibrary::default(), Settings::default())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     for view in [
         LibraryView::Folders,
@@ -196,7 +196,7 @@ fn server_specific_entries_stay_hidden_until_reported() {
     let Some((mut runtime, executor)) =
         crate::shell::test_support::library_runtime(connection, Settings::default())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     crate::shell::test_support::pump(&mut runtime, &executor);
     crate::shell::test_support::settle(&mut runtime);

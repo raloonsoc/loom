@@ -23,7 +23,6 @@ use super::music_folders::MusicFolders;
 use super::page_scroll::PageScroll;
 use super::saves::Saves;
 use super::screen::Page;
-use super::settings::SettingsSection;
 use super::sidebar::LibraryView;
 use super::{Screen, Shell};
 use crate::background::Task;
@@ -40,14 +39,14 @@ pub(crate) use wiring::open_session;
 pub(crate) const PAGE_LAYER_ID: &str = "page-layer";
 const SCROLL_KEY_PREFIX: &str = "page-scroll-";
 
-static NEXT_BROWSER_ID: AtomicU64 = AtomicU64::new(1);
+static NEXT_PAGE_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PageId(u64);
 
 impl PageId {
-    fn browser() -> Self {
-        Self(NEXT_BROWSER_ID.fetch_add(1, Ordering::Relaxed))
+    fn next() -> Self {
+        Self(NEXT_PAGE_ID.fetch_add(1, Ordering::Relaxed))
     }
 
     pub(crate) const fn value(self) -> u64 {
@@ -55,7 +54,12 @@ impl PageId {
     }
 }
 
-pub(crate) fn page_scroll(page: PageId) -> PageScroll {
+pub(crate) fn new_page() -> (PageId, PageScroll) {
+    let id = PageId::next();
+    (id, page_scroll(id))
+}
+
+fn page_scroll(page: PageId) -> PageScroll {
     PageScroll::new(format!("{SCROLL_KEY_PREFIX}{}", page.value()))
 }
 
@@ -63,22 +67,6 @@ pub struct ViewPage {
     pub id: PageId,
     pub scroll: PageScroll,
     pub albums: Option<AlbumList>,
-}
-
-pub struct SettingsPage {
-    pub id: PageId,
-    pub section: SettingsSection,
-    pub scroll: PageScroll,
-}
-
-impl SettingsPage {
-    fn new(section: SettingsSection, id: PageId, scroll: PageScroll) -> Self {
-        Self {
-            id,
-            section,
-            scroll,
-        }
-    }
 }
 
 pub struct AlbumPage {
@@ -136,16 +124,11 @@ struct ViewPages {
 }
 
 impl ViewPages {
-    fn new(sort: AlbumSort, next_page: &mut u64) -> Self {
-        let mut allocate = || {
-            let id = PageId(*next_page);
-            *next_page = next_page.saturating_add(1);
-            id
-        };
-        let pages = LibraryView::PAGES
+    fn new(sort: AlbumSort) -> Self {
+        let pages = LibraryView::ALL
             .into_iter()
             .map(|view| {
-                let id = allocate();
+                let id = PageId::next();
                 let albums = (view == LibraryView::Albums)
                     .then(|| AlbumList::new(AlbumListType::from(sort)));
                 (
@@ -186,8 +169,6 @@ pub struct Browser {
     pub folders: MusicFolders,
     pub extras: LibraryExtras,
     views: ViewPages,
-    settings: SettingsPage,
-    next_page: u64,
     refresh_task: Option<Task>,
 }
 
@@ -197,7 +178,6 @@ impl Browser {
         settings: Settings,
         store: Arc<dyn SettingsStore>,
         saves: Saves,
-        page: Page,
         now: SystemTime,
     ) -> Self {
         let crate::Session {
@@ -208,26 +188,16 @@ impl Browser {
             lyrics,
             playlist_covers,
         } = session;
-        let settings_section = match page {
-            Page::Settings(section) => section,
-            Page::Library(_) => SettingsSection::default(),
-        };
         let sort = settings.album_sort;
-        let mut next_page = 0;
-        let views = ViewPages::new(sort, &mut next_page);
-        let settings_id = PageId(next_page);
-        let settings_scroll = page_scroll(settings_id);
-        next_page = next_page.saturating_add(1);
+        let views = ViewPages::new(sort);
         Self {
-            id: PageId::browser(),
+            id: PageId::next(),
             playback,
             backlog,
             lyrics,
             playlist_covers,
             home_caption: home_caption(now, TimeZone::system()),
             views,
-            settings: SettingsPage::new(settings_section, settings_id, settings_scroll),
-            next_page,
             album: None,
             artist: None,
             filtered: None,
@@ -246,23 +216,8 @@ impl Browser {
         }
     }
 
-    pub(crate) fn open_settings(&mut self, section: SettingsSection) {
-        let (id, scroll) = self.new_page();
-        self.settings = SettingsPage::new(section, id, scroll);
-    }
-
-    pub(crate) fn new_page(&mut self) -> (PageId, PageScroll) {
-        let id = PageId(self.next_page);
-        self.next_page = self.next_page.saturating_add(1);
-        (id, page_scroll(id))
-    }
-
     pub(crate) fn view_page(&self, view: LibraryView) -> Option<&ViewPage> {
         self.views.get(view)
-    }
-
-    pub(crate) fn settings_page(&self) -> &SettingsPage {
-        &self.settings
     }
 
     pub(crate) fn shown(&self, view: LibraryView) -> Option<ShownPage> {
@@ -397,7 +352,7 @@ impl Shell {
         };
         match *page {
             Page::Library(view) => browser.shown(view).map(ShownPage::id),
-            Page::Settings(_) => Some(browser.settings.id),
+            Page::Settings(_) => None,
         }
     }
 

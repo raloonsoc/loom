@@ -71,19 +71,6 @@ impl LibraryView {
         Self::Podcasts,
     ];
 
-    pub const PAGES: [Self; 10] = [
-        Self::Home,
-        Self::Albums,
-        Self::Artists,
-        Self::Genres,
-        Self::Years,
-        Self::Favorites,
-        Self::Folders,
-        Self::Radio,
-        Self::Podcasts,
-        Self::Playlists,
-    ];
-
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {

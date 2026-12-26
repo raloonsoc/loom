@@ -3,8 +3,10 @@ use std::sync::Arc;
 use loom_domain::{MotionPreference, Settings};
 
 use super::screen::Page;
-use super::{LibraryContent, Screen, Shell};
+use super::{PageScroll, Screen, Shell};
 use crate::{ActiveTheme, Appearance};
+
+const SCROLL_KEY_PREFIX: &str = "scroll-";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SettingsSection {
@@ -52,6 +54,10 @@ impl SettingsSection {
     }
 }
 
+pub(super) fn section_scroll(section: SettingsSection) -> PageScroll {
+    PageScroll::new(format!("{SCROLL_KEY_PREFIX}{}", section.entry_id()))
+}
+
 impl Shell {
     pub fn change_settings(&mut self, change: impl FnOnce(&mut Settings)) {
         let mut changed = self.settings;
@@ -69,12 +75,11 @@ impl Shell {
     }
 
     pub fn open_settings(&mut self, section: SettingsSection) {
-        let Screen::Library { page, content, .. } = &mut self.screen else {
+        let Screen::Library { page, .. } = &mut self.screen else {
             return;
         };
-        let changed = *page != Page::Settings(section);
-        if changed && let LibraryContent::Ready(browser) = content {
-            browser.open_settings(section);
+        if *page != Page::Settings(section) {
+            self.settings_scroll = section_scroll(section);
         }
         *page = Page::Settings(section);
     }

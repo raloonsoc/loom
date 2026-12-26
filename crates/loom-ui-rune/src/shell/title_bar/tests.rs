@@ -51,7 +51,7 @@ fn the_title_bar_sits_at_the_top_of_every_screen() {
     let Some((library, _executor, _connector)) =
         open_library(FakeLibrary::default(), albums_settings())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert_eq!(
         library.presented(TITLE_BAR_KEY).map(|(rect, _)| rect),
@@ -101,7 +101,7 @@ fn the_library_title_bar_uses_the_sidebar_and_surface_colours() {
         let Some((mut runtime, _executor, _connector)) =
             open_library(FakeLibrary::default(), settings)
         else {
-            return;
+            unreachable!("the test setup is available");
         };
         runtime.frame(0.0);
         let elements = runtime.elements();
@@ -135,10 +135,10 @@ fn the_title_bar_names_the_open_album_and_returns_to_the_grid() {
     let Some((mut runtime, _executor, _connector)) =
         open_library(FakeLibrary::default(), albums_settings())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     let Some(album) = first_album_id(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     click(&mut runtime, &album);
     settle(&mut runtime);
@@ -177,7 +177,7 @@ fn home_shows_the_date_caption() {
     let connector = Arc::new(FakeConnector::with_library(FakeLibrary::default()));
     let connection: Arc<dyn ServerConnector> = connector;
     let Some((mut runtime, executor)) = library_runtime(connection, Settings::default()) else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.set_wall_time(UNIX_EPOCH);
     pump(&mut runtime, &executor);
@@ -199,7 +199,7 @@ fn the_settings_breadcrumb_names_the_section_and_the_root_returns_to_general() {
     let Some((mut runtime, _executor, _connector)) =
         open_library(FakeLibrary::default(), albums_settings())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.update(|shell, _| shell.open_settings(SettingsSection::Appearance));
     settle(&mut runtime);
@@ -228,7 +228,7 @@ fn the_refresh_button_is_only_in_the_ready_library() {
     let connector = Arc::new(FakeConnector::with_library(FakeLibrary::default()));
     let connection: Arc<dyn ServerConnector> = connector;
     let Some((mut runtime, executor)) = library_runtime(connection, albums_settings()) else {
-        return;
+        unreachable!("the test setup is available");
     };
     runtime.frame(0.0);
     assert!(runtime.state.browser().is_none());
@@ -248,10 +248,10 @@ fn clicking_the_breadcrumb_keeps_focus() {
     let Some((mut runtime, _executor, _connector)) =
         open_library(FakeLibrary::default(), albums_settings())
     else {
-        return;
+        unreachable!("the test setup is available");
     };
     let Some(album) = first_album_id(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     click(&mut runtime, &album);
     settle(&mut runtime);
@@ -289,4 +289,17 @@ fn translucent_windows_keep_the_theme_tint_over_the_material() {
             );
         }
     }
+}
+
+#[test]
+fn clicking_refresh_takes_no_focus() {
+    let Some((mut runtime, _executor, _connector)) =
+        open_library(FakeLibrary::default(), albums_settings())
+    else {
+        unreachable!("the test setup is available");
+    };
+    let before = runtime.presented_focus_key().map(str::to_owned);
+    click(&mut runtime, REFRESH_ID);
+    assert_ne!(before.as_deref(), Some(REFRESH_ID));
+    assert_eq!(runtime.presented_focus_key().map(str::to_owned), before);
 }

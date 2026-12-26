@@ -140,7 +140,7 @@ mod tests {
         )));
         let connection: Arc<dyn ServerConnector> = Arc::clone(&connector) as _;
         let Some((mut runtime, executor)) = library_runtime(connection, albums_settings()) else {
-            return;
+            unreachable!("the test setup is available");
         };
         pump(&mut runtime, &executor);
         settle(&mut runtime);
@@ -151,7 +151,7 @@ mod tests {
             .and_then(|browser| browser.view_page(LibraryView::Albums))
             .map(|page| page.scroll.key().to_owned());
         let Some(scroll) = scroll else {
-            return;
+            unreachable!("the test setup is available");
         };
         runtime.wheel(600.0, 400.0, -40.0);
         runtime.frame(1.0 / 60.0);
@@ -187,7 +187,7 @@ mod tests {
         let Some((mut runtime, executor, connector)) =
             open_library(FakeLibrary::default(), albums_settings())
         else {
-            return;
+            unreachable!("the test setup is available");
         };
         connector.library.add_album();
         press_f5(&mut runtime);
@@ -208,7 +208,7 @@ mod tests {
         let Some((mut runtime, executor, connector)) =
             open_library(FakeLibrary::default(), albums_settings())
         else {
-            return;
+            unreachable!("the test setup is available");
         };
         connector.library.add_album();
         click(&mut runtime, REFRESH_ID);
@@ -225,7 +225,7 @@ mod tests {
         let Some((mut runtime, executor, connector)) =
             open_library(FakeLibrary::default(), albums_settings())
         else {
-            return;
+            unreachable!("the test setup is available");
         };
         click(&mut runtime, LibraryView::Favorites.entry_id());
         connector.library.add_album();
@@ -242,7 +242,7 @@ mod tests {
         let Some((mut runtime, executor, connector)) =
             open_library(FakeLibrary::default(), albums_settings())
         else {
-            return;
+            unreachable!("the test setup is available");
         };
         let requests = connector.library.album_requests().len();
         runtime.update(|shell, _| {
