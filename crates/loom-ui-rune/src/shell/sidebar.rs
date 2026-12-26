@@ -174,7 +174,13 @@ fn offers_view(view: LibraryView, content: &LibraryContent) -> bool {
     }
 }
 
-pub(super) fn render(page: Page, content: &LibraryContent, theme: &ActiveTheme, scale: f32) -> El {
+pub(super) fn render(
+    shell: &Shell,
+    page: Page,
+    content: &LibraryContent,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
     let palette = &theme.palette;
     let section = col()
         .key(LIBRARY_SECTION_KEY)
@@ -221,27 +227,26 @@ pub(super) fn render(page: Page, content: &LibraryContent, theme: &ActiveTheme, 
     if matches!(content, LibraryContent::Ready(_)) {
         sidebar = sidebar.child(search_button(theme, scale));
     }
-    sidebar
-        .child(section)
-        .child(
-            col()
-                .key(PLAYLISTS_SCROLL_ID)
-                .grow(1.0)
-                .min_h(0.0)
-                .w_full()
-                .scroll(rune::ScrollSpec::default()),
-        )
-        .child(sidebar_entry(
-            SidebarEntry {
-                id: SETTINGS_ENTRY_ID,
-                icon: IconName::Settings,
-                label: SETTINGS_LABEL,
-                selected: matches!(page, Page::Settings(_)),
-            },
-            |shell: &mut Shell, _: &mut Tx| shell.open_settings(SettingsSection::default()),
-            theme,
-            scale,
-        ))
+    let mut playlists = col()
+        .key(PLAYLISTS_SCROLL_ID)
+        .grow(1.0)
+        .min_h(0.0)
+        .w_full()
+        .scroll(rune::ScrollSpec::default());
+    if matches!(content, LibraryContent::Ready(_)) {
+        playlists = playlists.child(super::playlist_shelf::render(shell, theme, scale));
+    }
+    sidebar.child(section).child(playlists).child(sidebar_entry(
+        SidebarEntry {
+            id: SETTINGS_ENTRY_ID,
+            icon: IconName::Settings,
+            label: SETTINGS_LABEL,
+            selected: matches!(page, Page::Settings(_)),
+        },
+        |shell: &mut Shell, _: &mut Tx| shell.open_settings(SettingsSection::default()),
+        theme,
+        scale,
+    ))
 }
 
 fn search_button(theme: &ActiveTheme, scale: f32) -> El {

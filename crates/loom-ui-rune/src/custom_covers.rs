@@ -38,8 +38,13 @@ struct PlaylistCover {
 }
 
 impl PlaylistCover {
-    fn image(&self) -> Option<&Image> {
-        for pending in self.edits.iter().rev() {
+    fn image(&self, store: &Arc<dyn PlaylistCovers>) -> Option<&Image> {
+        for pending in self
+            .edits
+            .iter()
+            .rev()
+            .filter(|pending| Arc::ptr_eq(&pending.store, store))
+        {
             match &pending.edit {
                 Edit::Save(cover) => return Some(&cover.image),
                 Edit::Reset => return None,
@@ -58,6 +63,7 @@ pub struct CustomCovers<S: 'static> {
     images: Arc<ImageCache>,
     background: Background<S>,
     select: fn(&mut S) -> Option<&mut Self>,
+    rejection_handler: Option<fn(&mut S, CoverRejected)>,
     covers: HashMap<PlaylistId, PlaylistCover>,
     rejections: Vec<CoverRejected>,
     sequence: u64,
@@ -76,6 +82,7 @@ impl<S: 'static> CustomCovers<S> {
             images,
             background,
             select,
+            rejection_handler: None,
             covers: HashMap::new(),
             rejections: Vec::new(),
             sequence: 0,
@@ -83,8 +90,28 @@ impl<S: 'static> CustomCovers<S> {
     }
 
     #[must_use]
+    pub fn with_rejection_handler(mut self, handler: fn(&mut S, CoverRejected)) -> Self {
+        self.rejection_handler = Some(handler);
+        self
+    }
+
+    pub fn switch_store(&mut self, store: Arc<dyn PlaylistCovers>) {
+        self.store = store;
+        for cover in self.covers.values_mut() {
+            cover.loading = None;
+            cover.saved = Saved::Unloaded;
+        }
+        let playlists: Vec<PlaylistId> = self.covers.keys().cloned().collect();
+        for playlist in playlists {
+            self.write_next(&playlist);
+        }
+    }
+
+    #[must_use]
     pub fn image(&self, playlist: &PlaylistId) -> Option<&Image> {
-        self.covers.get(playlist).and_then(PlaylistCover::image)
+        self.covers
+            .get(playlist)
+            .and_then(|cover| cover.image(&self.store))
     }
 
     pub fn cover(&mut self, playlist: &PlaylistId) -> Option<Image> {
@@ -117,12 +144,14 @@ impl<S: 'static> CustomCovers<S> {
 
     pub fn reset(&mut self, playlist: &PlaylistId) {
         self.sequence += 1;
+        let store = Arc::clone(&self.store);
         self.covers
             .entry(playlist.clone())
             .or_default()
             .edits
             .push_back(PendingEdit {
                 sequence: self.sequence,
+                store,
                 edit: Edit::Reset,
             });
         self.write_next(playlist);
@@ -135,15 +164,18 @@ impl<S: 'static> CustomCovers<S> {
         let launch_rejection = input.launch_rejection();
         self.sequence += 1;
         let sequence = self.sequence;
+        let store = Arc::clone(&self.store);
         match self.background.run(
             PREPARE_TASK,
             move || input.prepare(&images),
             move |state, result, _| {
-                let Some(covers) = select(state) else {
-                    return Change::Silent;
-                };
-                covers.prepared(&result_id, sequence, result);
-                Change::Visible
+                if with_covers(state, select, |covers| {
+                    covers.prepared(&result_id, sequence, result);
+                }) {
+                    Change::Visible
+                } else {
+                    Change::Silent
+                }
             },
         ) {
             Ok(task) => self
@@ -153,6 +185,7 @@ impl<S: 'static> CustomCovers<S> {
                 .edits
                 .push_back(PendingEdit {
                     sequence,
+                    store,
                     edit: Edit::Preparing { _task: task },
                 }),
             Err(error) => {
@@ -182,8 +215,15 @@ impl<S: 'static> CustomCovers<S> {
                 }
             }
             Err(rejection) => {
+                let current = cover
+                    .edits
+                    .iter()
+                    .find(|pending| pending.sequence == sequence)
+                    .is_some_and(|pending| Arc::ptr_eq(&pending.store, &self.store));
                 cover.edits.retain(|pending| pending.sequence != sequence);
-                self.rejections.push(rejection);
+                if current {
+                    self.rejections.push(rejection);
+                }
             }
         }
         self.write_next(playlist);
@@ -203,15 +243,17 @@ impl<S: 'static> CustomCovers<S> {
             LOAD_TASK,
             move || read_saved(store.as_ref(), &images, &id),
             move |state, image, _| {
-                let Some(covers) = select(state) else {
-                    return Change::Silent;
-                };
-                if let Some(cover) = covers.covers.get_mut(&result_id) {
-                    cover.saved = Saved::Loaded(image);
-                    cover.loading = None;
-                    covers.write_next(&result_id);
+                if with_covers(state, select, |covers| {
+                    if let Some(cover) = covers.covers.get_mut(&result_id) {
+                        cover.saved = Saved::Loaded(image);
+                        cover.loading = None;
+                        covers.write_next(&result_id);
+                    }
+                }) {
+                    Change::Visible
+                } else {
+                    Change::Silent
                 }
-                Change::Visible
             },
         ) {
             Ok(task) => cover.loading = Some(task),
@@ -230,8 +272,12 @@ impl<S: 'static> CustomCovers<S> {
         if cover.loading.is_some() || cover.writing.is_some() {
             return;
         }
-        while let Some(write) = cover.edits.front().and_then(|pending| pending.edit.write()) {
-            let store = Arc::clone(&self.store);
+        while let Some((store, write)) = cover.edits.front().and_then(|pending| {
+            pending
+                .edit
+                .write()
+                .map(|write| (Arc::clone(&pending.store), write))
+        }) {
             let id = playlist.clone();
             let result_id = playlist.clone();
             let select = self.select;
@@ -239,15 +285,17 @@ impl<S: 'static> CustomCovers<S> {
                 WRITE_TASK,
                 move || write.persist(store.as_ref(), &id),
                 move |state, saved, _| {
-                    let Some(covers) = select(state) else {
-                        return Change::Silent;
-                    };
-                    if let Some(cover) = covers.covers.get_mut(&result_id) {
-                        cover.writing = None;
-                        finish_write(cover, saved, &mut covers.rejections);
-                        covers.write_next(&result_id);
+                    if with_covers(state, select, |covers| {
+                        if let Some(cover) = covers.covers.get_mut(&result_id) {
+                            cover.writing = None;
+                            finish_write(cover, &covers.store, saved, &mut covers.rejections);
+                            covers.write_next(&result_id);
+                        }
+                    }) {
+                        Change::Visible
+                    } else {
+                        Change::Silent
                     }
-                    Change::Visible
                 },
             ) {
                 Ok(task) => {
@@ -256,19 +304,54 @@ impl<S: 'static> CustomCovers<S> {
                 }
                 Err(error) => {
                     tracing::warn!(%error, "could not schedule the playlist cover write");
-                    finish_write(cover, false, &mut self.rejections);
+                    finish_write(cover, &self.store, false, &mut self.rejections);
                 }
             }
         }
     }
 }
 
-fn finish_write(cover: &mut PlaylistCover, saved: bool, rejections: &mut Vec<CoverRejected>) {
-    match cover.edits.pop_front().map(|pending| pending.edit) {
-        Some(Edit::Save(prepared)) if saved => cover.saved = Saved::Loaded(Some(prepared.image)),
-        Some(Edit::Save(_)) => rejections.push(CoverRejected::NotSaved),
-        Some(Edit::Reset) => cover.saved = Saved::Loaded(None),
-        _ => {}
+fn with_covers<S: 'static>(
+    state: &mut S,
+    select: fn(&mut S) -> Option<&mut CustomCovers<S>>,
+    update: impl FnOnce(&mut CustomCovers<S>),
+) -> bool {
+    let (handler, rejected) = {
+        let Some(covers) = select(state) else {
+            return false;
+        };
+        let before = covers.rejections.len();
+        update(covers);
+        (
+            covers.rejection_handler,
+            covers.rejections[before..].to_vec(),
+        )
+    };
+    if let Some(handler) = handler {
+        for rejection in rejected {
+            handler(state, rejection);
+        }
+    }
+    true
+}
+
+fn finish_write(
+    cover: &mut PlaylistCover,
+    current_store: &Arc<dyn PlaylistCovers>,
+    saved: bool,
+    rejections: &mut Vec<CoverRejected>,
+) {
+    let Some(pending) = cover.edits.pop_front() else {
+        return;
+    };
+    if !Arc::ptr_eq(&pending.store, current_store) {
+        return;
+    }
+    match pending.edit {
+        Edit::Save(prepared) if saved => cover.saved = Saved::Loaded(Some(prepared.image)),
+        Edit::Save(_) => rejections.push(CoverRejected::NotSaved),
+        Edit::Reset => cover.saved = Saved::Loaded(None),
+        Edit::Preparing { .. } => {}
     }
 }
 

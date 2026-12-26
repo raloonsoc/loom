@@ -59,7 +59,7 @@ pub(crate) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
     row()
         .w_full()
         .h_full()
-        .child(sidebar::render(*page, content, theme, scale))
+        .child(sidebar::render(shell, *page, content, theme, scale))
         .child(page_area)
 }
 
@@ -164,7 +164,7 @@ fn ready_body(
             .as_ref()
             .filter(|page| page.id == id)
             .map_or_else(el, |page| {
-                super::pages::title_page(&page.title, &page.scroll, theme, scale)
+                super::super::playlist_page::render(shell, cx, page, theme, scale)
             }),
         ShownPage::View(view, id) => browser.view_page(view).map_or_else(el, |page| {
             if let Some(list) = &page.albums {

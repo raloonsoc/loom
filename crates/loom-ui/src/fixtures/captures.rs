@@ -44,6 +44,7 @@ pub const CONNECT: Scene = Scene::new("connect", Screen::Connect);
 pub const ALBUMS: Scene = Scene::new("albums", Screen::Albums);
 pub const ALBUMS_LIST: Scene = Scene::new("albums-list", Screen::AlbumsList);
 pub const ARTIST: Scene = Scene::new("artist", Screen::Artist);
+pub const PLAYLIST: Scene = Scene::new("playlist", Screen::Playlist);
 pub const RADIO: Scene = Scene::new("radio", Screen::Radio);
 pub const PODCASTS: Scene = Scene::new("podcasts", Screen::Podcasts);
 
@@ -56,7 +57,7 @@ pub const SCENES: &[Scene] = &[
     ALBUMS_LIST,
     Scene::new("album", Screen::Album),
     ARTIST,
-    Scene::new("playlist", Screen::Playlist),
+    PLAYLIST,
     Scene::new("search", Screen::Search),
     Scene::new("queue", Screen::Queue),
     Scene::new("now-playing", Screen::NowPlaying),
