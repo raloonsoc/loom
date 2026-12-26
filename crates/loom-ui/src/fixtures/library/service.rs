@@ -27,11 +27,17 @@ const HTTP_NOT_FOUND: u16 = 404;
 
 impl MusicLibrary for FakeLibrary {
     fn albums(&self, list: &AlbumListType, page: Page) -> Result<Vec<Album>, SubsonicError> {
-        self.album_requests
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(list.clone());
-        if self.failing_lists.contains(list) {
+        let request = {
+            let mut requests = self
+                .album_requests
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            requests.push(list.clone());
+            requests.len() - 1
+        };
+        if self.failing_lists.contains(list)
+            || self.fail_albums_after.is_some_and(|limit| request >= limit)
+        {
             return Err(SubsonicError::Request(RequestError::HttpStatus(
                 HTTP_SERVER_ERROR,
             )));

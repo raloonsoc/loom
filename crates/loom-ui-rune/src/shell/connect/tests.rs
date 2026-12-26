@@ -13,7 +13,7 @@ use crate::fixtures::{
     WRONG_API_KEY, WRONG_PASSWORD, saved_server,
 };
 use crate::shell::test_support::manual_app;
-use crate::shell::{INITIAL_SIZE, LibraryContent, Screen, Shell, Startup};
+use crate::shell::{INITIAL_SIZE, LibraryContent, LibraryView, Page, Screen, Shell, Startup};
 use crate::{ConnectError, ServerConnector, SettingsStore};
 
 mod secrets;
@@ -231,6 +231,7 @@ fn opens_the_library_directly_when_a_server_is_saved() {
     let Screen::Library {
         server: shown,
         content,
+        ..
     } = &runtime.state.screen
     else {
         return;
@@ -351,6 +352,7 @@ fn a_result_after_the_form_is_gone_is_ignored() {
     runtime.update(|shell, _| {
         shell.screen = Screen::Library {
             server: server.clone(),
+            page: Page::Library(LibraryView::Home),
             content: LibraryContent::Connecting,
         };
     });

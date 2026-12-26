@@ -101,6 +101,7 @@ pub struct FakeLibrary {
     search_requests: Mutex<Vec<SearchQuery>>,
     album_requests: Mutex<Vec<AlbumListType>>,
     failing_lists: Vec<AlbumListType>,
+    fail_albums_after: Option<usize>,
     first_album_release: Option<ReleaseDate>,
     genres_available: bool,
     track_count: Option<TrackCount>,
@@ -137,6 +138,7 @@ impl FakeLibrary {
             search_requests: Mutex::default(),
             album_requests: Mutex::default(),
             failing_lists: Vec::new(),
+            fail_albums_after: None,
             first_album_release: None,
             genres_available: true,
             track_count: NonZeroU64::new(LIBRARY_TRACKS).map(TrackCount),
@@ -240,6 +242,11 @@ impl FakeLibrary {
             failing_lists: lists,
             ..Self::default()
         }
+    }
+
+    pub fn fail_albums_after(mut self, fetches: usize) -> Self {
+        self.fail_albums_after = Some(fetches);
+        self
     }
 
     pub fn first_album_released(release: ReleaseDate) -> Self {

@@ -1,0 +1,228 @@
+use loom_domain::Server;
+use rune::{El, col, el, row, text};
+
+use super::super::screen::{Page, Screen};
+use super::super::settings::SettingsSection;
+use super::super::sidebar::{self, LibraryView};
+use super::{AlbumSlot, Browser, LibraryContent, PAGE_LAYER_ID, PageId, ShownPage};
+use crate::ActiveTheme;
+use crate::Shell;
+use crate::page_transition;
+use crate::theme::gpui_text_style;
+
+const PAGE_AREA_KEY: &str = "page-area";
+const PAGE_AREA_BORDER: f32 = 1.0;
+const PAGE_AREA_BORDER_SIDES: [f32; 4] = [PAGE_AREA_BORDER, 0.0, 0.0, 0.0];
+const EMPTY_PAGE_KEY: &str = "page-empty";
+const CONNECTING_PAGE_KEY: &str = "page-connecting";
+const FAILED_PAGE_KEY: &str = "page-failed";
+const PLACEHOLDER_KEY: &str = "page-placeholder";
+const CONNECTING_LABEL: &str = "Connecting to";
+const PAGE_PADDING: f32 = 40.0;
+const SECTION_GAP: f32 = 8.0;
+const TITLE_SIZE: f32 = 32.0;
+const TITLE_WEIGHT: f32 = 700.0;
+const BODY_SIZE: f32 = 14.0;
+const BODY_WEIGHT: f32 = 400.0;
+const TRANSITION_PREFIX: &str = "page-";
+
+pub(crate) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
+    let Screen::Library {
+        server,
+        page,
+        content,
+    } = &shell.screen
+    else {
+        return el();
+    };
+    let palette = &theme.palette;
+    let (key, body) = page_body(shell, *page, server, content, theme, scale);
+    let main = col()
+        .key(PAGE_LAYER_ID)
+        .w_full()
+        .h_full()
+        .child(page_transition(key, body));
+    let page_area = col()
+        .key(PAGE_AREA_KEY)
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .border_layout()
+        .border_sides(PAGE_AREA_BORDER_SIDES, palette.border.into())
+        .clip_corners([0.0; 4])
+        .child(main);
+    row()
+        .w_full()
+        .h_full()
+        .child(sidebar::render(*page, content, theme, scale))
+        .child(page_area)
+}
+
+fn transition_key(page: PageId) -> String {
+    format!("{TRANSITION_PREFIX}{}", page.value())
+}
+
+fn page_body(
+    shell: &Shell,
+    page: Page,
+    server: &Server,
+    content: &LibraryContent,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> (String, El) {
+    match page {
+        Page::Settings(section) => settings_body(section, content, theme, scale),
+        Page::Library(view) => library_body(shell, view, server, content, theme, scale),
+    }
+}
+
+fn settings_body(
+    section: SettingsSection,
+    content: &LibraryContent,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> (String, El) {
+    let (key, scroll) = match content {
+        LibraryContent::Ready(browser) => (
+            transition_key(browser.settings_page().id),
+            Some(&browser.settings_page().scroll),
+        ),
+        LibraryContent::Connecting | LibraryContent::Failed(_) => {
+            (section.entry_id().to_owned(), None)
+        }
+    };
+    (
+        key,
+        super::pages::settings_page(section.label(), scroll, theme, scale),
+    )
+}
+
+fn library_body(
+    shell: &Shell,
+    view: LibraryView,
+    server: &Server,
+    content: &LibraryContent,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> (String, El) {
+    match content {
+        LibraryContent::Connecting => (
+            CONNECTING_PAGE_KEY.to_owned(),
+            placeholder(
+                view.label(),
+                format!("{CONNECTING_LABEL} {}…", server.url.as_str()),
+                false,
+                theme,
+                scale,
+            ),
+        ),
+        LibraryContent::Failed(error) => (
+            FAILED_PAGE_KEY.to_owned(),
+            placeholder(view.label(), error.to_string(), true, theme, scale),
+        ),
+        LibraryContent::Ready(browser) => ready_body(shell, view, browser, theme, scale),
+    }
+}
+
+fn ready_body(
+    shell: &Shell,
+    view: LibraryView,
+    browser: &Browser,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> (String, El) {
+    let Some(shown) = browser.shown(view) else {
+        return (EMPTY_PAGE_KEY.to_owned(), el());
+    };
+    let key = transition_key(shown.id());
+    let body = match shown {
+        ShownPage::Album(id) => browser
+            .album
+            .as_ref()
+            .filter(|page| page.id == id)
+            .map_or_else(el, |page| {
+                super::pages::title_page(&page.title, Some(&page.scroll), theme, scale)
+            }),
+        ShownPage::Artist(id) => browser
+            .artist
+            .as_ref()
+            .filter(|page| page.id == id)
+            .map_or_else(el, |page| {
+                super::pages::title_page(&page.title, Some(&page.scroll), theme, scale)
+            }),
+        ShownPage::Filtered(id) => browser
+            .filtered
+            .as_ref()
+            .filter(|page| page.id == id)
+            .map_or_else(el, |page| {
+                super::pages::album_list_page(
+                    shell,
+                    AlbumSlot::Filtered,
+                    id,
+                    &page.scroll,
+                    Some(&page.title),
+                    theme,
+                    scale,
+                )
+            }),
+        ShownPage::Playlist(id) => browser
+            .playlist
+            .as_ref()
+            .filter(|page| page.id == id)
+            .map_or_else(el, |page| {
+                super::pages::title_page(&page.title, Some(&page.scroll), theme, scale)
+            }),
+        ShownPage::View(view, id) => browser.view_page(view).map_or_else(el, |page| {
+            if view == LibraryView::Albums {
+                super::pages::album_list_page(
+                    shell,
+                    AlbumSlot::View(LibraryView::Albums),
+                    id,
+                    &page.scroll,
+                    None,
+                    theme,
+                    scale,
+                )
+            } else {
+                super::pages::title_page(view.label(), Some(&page.scroll), theme, scale)
+            }
+        }),
+    };
+    (key, body)
+}
+
+fn placeholder(
+    title: &'static str,
+    message: String,
+    failed: bool,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    let palette = &theme.palette;
+    let message_color = if failed {
+        palette.danger_text
+    } else {
+        palette.muted_text
+    };
+    col()
+        .key(PLACEHOLDER_KEY)
+        .w_full()
+        .h_full()
+        .padding(PAGE_PADDING)
+        .gap(SECTION_GAP)
+        .fill(palette.surface.into())
+        .child(
+            text(title)
+                .w_full()
+                .wrap()
+                .font(gpui_text_style(TITLE_SIZE, TITLE_WEIGHT, scale))
+                .color(palette.text.into()),
+        )
+        .child(
+            text(message)
+                .w_full()
+                .wrap()
+                .font(gpui_text_style(BODY_SIZE, BODY_WEIGHT, scale))
+                .color(message_color.into()),
+        )
+}

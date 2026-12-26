@@ -7,7 +7,9 @@ use thiserror::Error;
 
 use crate::app_menu::settings_item;
 use crate::background::{Background, Change, Executor, Task, ThreadExecutor};
-use crate::keymap::{APP_SHELL_CONTEXT, OpenSettings, Quit, keymap};
+use crate::keymap::{
+    APP_SHELL_CONTEXT, OpenSettings, Quit, RefreshLibrary, ShowAlbums, ShowArtists, keymap,
+};
 use crate::theme::{FONT_FAMILIES, FONTS};
 use crate::window_material;
 use window_close::Closing;
@@ -15,19 +17,37 @@ use window_close::Closing;
 #[cfg(test)]
 mod captures;
 mod connect;
+mod library;
+mod library_refresh;
+mod library_scan;
+mod music_folders;
+mod navigation;
 mod notice;
 mod output_device;
+mod page_scroll;
 mod saves;
 mod screen;
 mod settings;
+mod sidebar;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod title_bar;
 mod window_close;
 
 pub use connect::{ConnectFailure, ConnectForm, ConnectStatus};
+pub use library::{
+    AlbumFilter, AlbumList, AlbumLoad, AlbumPage, ArtistPage, Browser, FilteredPage, LibraryExtras,
+    PageId, PlaylistPage, SettingsPage, ViewPage,
+};
+pub use library_refresh::LIBRARY_REFRESH_INTERVAL;
+pub use library_scan::{LibraryScan, SCAN_POLL_INTERVAL};
+pub use music_folders::MusicFolders;
 pub use notice::Notice;
-pub use screen::{LibraryContent, Screen};
+pub use page_scroll::PageScroll;
+pub use screen::{LibraryContent, Page, Screen};
+pub use settings::SettingsSection;
+pub use sidebar::LibraryView;
+pub use title_bar::Breadcrumb;
 
 const APP_NAME: &str = "Loom";
 pub(crate) const INITIAL_SIZE: (f32, f32) = (1280.0, 800.0);
@@ -103,6 +123,7 @@ pub(crate) fn app_with_executor(
         let screen = match &saved_server {
             Some(server) => Screen::Library {
                 server: server.clone(),
+                page: Page::from(settings.start_view),
                 content: LibraryContent::Connecting,
             },
             None => Screen::Connect(Box::default()),
@@ -155,7 +176,7 @@ impl Shell {
         match self.background.run(
             RESUME_TASK,
             move || connector.resume(server),
-            |shell, result, _| shell.finish_resume(result),
+            Shell::finish_resume,
         ) {
             Ok(task) => task.detach(),
             Err(error) => {
@@ -169,18 +190,39 @@ impl Shell {
         }
     }
 
-    fn finish_resume(&mut self, result: Result<crate::Session, crate::ConnectError>) -> Change {
-        let Screen::Library { content, .. } = &mut self.screen else {
+    fn finish_resume(
+        &mut self,
+        result: Result<crate::Session, crate::ConnectError>,
+        tx: &mut Tx,
+    ) -> Change {
+        let Screen::Library { page, content, .. } = &self.screen else {
             return Change::Silent;
         };
         if !matches!(content, LibraryContent::Connecting) {
             return Change::Silent;
         }
-        *content = match result {
-            Ok(session) => LibraryContent::Ready(Box::new(session)),
-            Err(error) => LibraryContent::Failed(error),
-        };
-        Change::Visible
+        let page = *page;
+        match result {
+            Ok(session) => {
+                let now = tx.wall_time();
+                library::open_session(self, session, page, now);
+                Change::Visible
+            }
+            Err(error) => {
+                if let Screen::Library { content, .. } = &mut self.screen {
+                    *content = LibraryContent::Failed(error);
+                }
+                Change::Visible
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn screen_page(&self) -> Option<Page> {
+        match &self.screen {
+            Screen::Library { page, .. } => Some(*page),
+            Screen::Connect(_) => None,
+        }
     }
 
     /// # Errors
@@ -200,6 +242,8 @@ impl Shell {
 }
 
 fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
+    #[cfg(test)]
+    test_support::record_view();
     let theme = shell.active_theme(cx.system_dark());
     let reduced = shell.reduces_motion(cx.system_reduced_motion());
     let scale = cx.env().scale;
@@ -213,16 +257,19 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .h_full()
         .fill(theme.kit_background().into())
         .on_action::<Shell, Quit>(on_quit)
-        .on_action::<Shell, OpenSettings>(on_open_settings);
+        .on_action::<Shell, OpenSettings>(on_open_settings)
+        .on_action::<Shell, ShowAlbums>(on_show_albums)
+        .on_action::<Shell, ShowArtists>(on_show_artists)
+        .on_action::<Shell, RefreshLibrary>(on_refresh_library);
     if let Some(layer) = window_material::layer(shell.settings.window_material) {
         root = root.child(layer);
     }
     let content = match &shell.screen {
         Screen::Connect(_) => connect::render(shell, &theme, scale),
-        Screen::Library { .. } => screen::render_library(shell, &theme, scale),
+        Screen::Library { .. } => library::render(shell, &theme, scale),
     };
     root = root
-        .child(title_bar::render(cx))
+        .child(title_bar::render(shell, cx, &theme, scale))
         .child(col().grow(1.0).min_h(0.0).w_full().child(content));
     if let Some(notice) = &shell.notice {
         root = root.child(notice::render(notice, &theme, scale));
@@ -237,7 +284,23 @@ fn on_quit(shell: &mut Shell, tx: &mut Tx) -> bool {
     true
 }
 
-fn on_open_settings(_: &mut Shell, _: &mut Tx) -> bool {
+fn on_open_settings(shell: &mut Shell, _: &mut Tx) -> bool {
+    shell.open_settings(SettingsSection::default());
+    true
+}
+
+fn on_show_albums(shell: &mut Shell, _: &mut Tx) -> bool {
+    shell.show_view(LibraryView::Albums);
+    true
+}
+
+fn on_show_artists(shell: &mut Shell, _: &mut Tx) -> bool {
+    shell.show_view(LibraryView::Artists);
+    true
+}
+
+fn on_refresh_library(shell: &mut Shell, _: &mut Tx) -> bool {
+    shell.refresh_library();
     true
 }
 

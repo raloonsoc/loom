@@ -46,8 +46,11 @@ pub use shared::settings_store::SettingsStore;
 pub use shared::system_media::{MediaSessionPort, SystemMedia};
 pub use shared::updater::Updater;
 pub use shell::{
-    ConnectFailure, ConnectForm, ConnectStatus, LibraryContent, NativeWindowError, Notice, Screen,
-    Shell, Startup, app,
+    AlbumFilter, AlbumList, AlbumLoad, AlbumPage, ArtistPage, Breadcrumb, Browser, ConnectFailure,
+    ConnectForm, ConnectStatus, FilteredPage, LIBRARY_REFRESH_INTERVAL, LibraryContent,
+    LibraryExtras, LibraryScan, LibraryView, MusicFolders, NativeWindowError, Notice, Page, PageId,
+    PageScroll, PlaylistPage, SCAN_POLL_INTERVAL, Screen, SettingsPage, SettingsSection, Shell,
+    Startup, ViewPage, app,
 };
 pub use text_field::text_field;
 pub use theme::{

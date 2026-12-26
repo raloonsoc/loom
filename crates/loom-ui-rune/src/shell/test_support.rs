@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::sync::Arc;
 
 use loom_domain::{Settings, WindowMaterial};
@@ -8,7 +9,23 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::Executor;
 use crate::background::manual::ManualExecutor;
-use crate::fixtures::{FakeConnector, MemorySettings};
+use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
+
+thread_local! {
+    static VIEW_RENDERS: Cell<usize> = const { Cell::new(0) };
+}
+
+pub(crate) fn record_view() {
+    VIEW_RENDERS.with(|renders| renders.set(renders.get() + 1));
+}
+
+pub(crate) fn view_renders() -> usize {
+    VIEW_RENDERS.with(Cell::get)
+}
+
+pub(crate) fn reset_view_renders() {
+    VIEW_RENDERS.with(|renders| renders.set(0));
+}
 
 pub(crate) fn startup() -> Startup {
     Startup {
@@ -41,6 +58,50 @@ pub(crate) fn runtime() -> Runtime<Shell> {
 
 pub(crate) fn runtime_with_material(material: WindowMaterial) -> Runtime<Shell> {
     runtime_in(startup_with_material(material), Env::default())
+}
+
+pub(crate) fn library_runtime(
+    connector: Arc<dyn ServerConnector>,
+    settings: Settings,
+) -> Option<(Runtime<Shell>, Arc<ManualExecutor>)> {
+    let server = saved_server().ok()?;
+    let startup = Startup {
+        saved_server: Some(server),
+        settings,
+        output_device: None,
+    };
+    let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
+    Some(manual_runtime(startup, connector, store))
+}
+
+pub(crate) fn pump(runtime: &mut Runtime<Shell>, executor: &ManualExecutor) {
+    const ROUNDS: usize = 8;
+    for _ in 0..ROUNDS {
+        executor.run_pending();
+        runtime.frame(0.0);
+    }
+}
+
+pub(crate) fn open_library(
+    library: FakeLibrary,
+    settings: Settings,
+) -> Option<(Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>)> {
+    let connector = Arc::new(FakeConnector::with_library(library));
+    let connection: Arc<dyn ServerConnector> = Arc::clone(&connector) as Arc<dyn ServerConnector>;
+    let (mut runtime, executor) = library_runtime(connection, settings)?;
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    Some((runtime, executor, connector))
+}
+
+pub(crate) fn click(runtime: &mut Runtime<Shell>, key: &str) {
+    assert!(runtime.try_click(key).is_ok(), "{key} is clickable");
+    runtime.frame(0.0);
+}
+
+pub(crate) fn settle(runtime: &mut Runtime<Shell>) {
+    runtime.settle_all();
+    runtime.frame(0.0);
 }
 
 pub(crate) fn manual_app(

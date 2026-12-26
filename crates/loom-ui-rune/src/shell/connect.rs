@@ -12,7 +12,7 @@ pub use failure::ConnectFailure;
 pub(super) use view::render;
 
 use super::Shell;
-use super::screen::{LibraryContent, Screen};
+use super::screen::Screen;
 use crate::background::Change;
 use crate::{ConnectError, Session};
 
@@ -104,7 +104,7 @@ impl Shell {
         match self.background.run(
             CONNECT_TASK,
             move || connector.connect(url, credentials),
-            |shell, result, _| shell.finish_connect(result),
+            Shell::finish_connect,
         ) {
             Ok(task) => task.detach(),
             Err(error) => {
@@ -116,24 +116,25 @@ impl Shell {
         }
     }
 
-    fn finish_connect(&mut self, result: Result<Session, ConnectError>) -> Change {
-        let Screen::Connect(form) = &mut self.screen else {
-            return Change::Silent;
+    fn finish_connect(&mut self, result: Result<Session, ConnectError>, tx: &mut Tx) -> Change {
+        let connecting = match &self.screen {
+            Screen::Connect(form) => form.status == ConnectStatus::Connecting,
+            Screen::Library { .. } => false,
         };
-        if form.status != ConnectStatus::Connecting {
+        if !connecting {
             return Change::Silent;
         }
         match result {
             Ok(session) => {
-                let server = session.server.clone();
-                self.screen = Screen::Library {
-                    server,
-                    content: LibraryContent::Ready(Box::new(session)),
-                };
+                let page = super::screen::Page::from(self.settings.start_view);
+                let now = tx.wall_time();
+                super::library::open_session(self, session, page, now);
                 Change::Visible
             }
             Err(error) => {
-                form.status = ConnectStatus::Failed(error.into());
+                if let Screen::Connect(form) = &mut self.screen {
+                    form.status = ConnectStatus::Failed(error.into());
+                }
                 Change::Visible
             }
         }
