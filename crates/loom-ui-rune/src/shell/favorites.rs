@@ -123,27 +123,62 @@ impl Shell {
         let Some(browser) = self.browser_owned_mut(owner) else {
             return Change::Silent;
         };
-        let view = &mut browser.favorites;
-        if view.request != request {
+        if browser.favorites.request != request {
             return Change::Silent;
         }
-        view.loading = None;
+        browser.favorites.loading = None;
         let LibraryItems {
-            artists,
-            albums,
+            mut artists,
+            mut albums,
             tracks,
         } = match result {
             Ok(items) => items,
             Err(error) => {
                 tracing::warn!(%error, "could not load the favorites");
-                if !matches!(view.state, FavoritesState::Ready { .. }) {
-                    view.state = FavoritesState::Failed;
+                if !matches!(browser.favorites.state, FavoritesState::Ready { .. }) {
+                    browser.favorites.state = FavoritesState::Failed;
                 }
                 return Change::Visible;
             }
         };
-        view.tracks.set_tracks(tracks);
-        view.state = FavoritesState::Ready { artists, albums };
+        for artist in &artists {
+            browser
+                .annotations
+                .reconcile_favorite(&StarTarget::Artist(artist.id.clone()), Favorite::Starred);
+        }
+        for album in &albums {
+            browser
+                .annotations
+                .reconcile_favorite(&StarTarget::Album(album.id.clone()), Favorite::Starred);
+        }
+        for track in &tracks {
+            browser
+                .annotations
+                .reconcile_favorite(&StarTarget::Track(track.id.clone()), Favorite::Starred);
+        }
+        artists.retain(|artist| {
+            browser
+                .annotations
+                .favorite_for(&StarTarget::Artist(artist.id.clone()), Favorite::Starred)
+                == Favorite::Starred
+        });
+        albums.retain(|album| {
+            browser
+                .annotations
+                .favorite_for(&StarTarget::Album(album.id.clone()), Favorite::Starred)
+                == Favorite::Starred
+        });
+        let tracks = tracks
+            .into_iter()
+            .filter(|track| {
+                browser
+                    .annotations
+                    .favorite_for(&StarTarget::Track(track.id.clone()), Favorite::Starred)
+                    == Favorite::Starred
+            })
+            .collect();
+        browser.favorites.tracks.set_tracks(tracks);
+        browser.favorites.state = FavoritesState::Ready { artists, albums };
         self.sync_favorites_covers();
         Change::Visible
     }

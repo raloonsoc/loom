@@ -16,6 +16,9 @@ const PAGE_ID: &str = "favorites-page";
 const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const SECTION_GAP: f32 = 32.0;
 const HEADER_GAP: f32 = 4.0;
+const ARTISTS_SECTION_KEY: &str = "favorites-section-artists";
+const ALBUMS_SECTION_KEY: &str = "favorites-section-albums";
+const SONGS_SECTION_KEY: &str = "favorites-section-songs";
 const TITLE_SIZE: f32 = 32.0;
 const TITLE_WEIGHT: f32 = 700.0;
 const SUBTITLE_SIZE: f32 = 14.0;
@@ -97,19 +100,26 @@ fn items(
     let mut sections = Vec::new();
     if !artists.is_empty() {
         let tiles = artist_tiles(shell, artists, style, cx.window_width());
-        sections.push(page_section(ARTISTS_HEADING, tiles, palette, style.scale));
+        sections.push(
+            page_section(ARTISTS_HEADING, tiles, palette, style.scale).key(ARTISTS_SECTION_KEY),
+        );
     }
     if !albums.is_empty() {
         let tiles = album_tiles(shell, albums, style, cx.window_width());
-        sections.push(page_section(ALBUMS_HEADING, tiles, palette, style.scale));
+        sections.push(
+            page_section(ALBUMS_HEADING, tiles, palette, style.scale).key(ALBUMS_SECTION_KEY),
+        );
     }
     if has_tracks {
-        sections.push(page_section(
-            SONGS_HEADING,
-            view.tracks.render(cx, theme),
-            palette,
-            style.scale,
-        ));
+        sections.push(
+            page_section(
+                SONGS_HEADING,
+                view.tracks.render(cx, theme),
+                palette,
+                style.scale,
+            )
+            .key(SONGS_SECTION_KEY),
+        );
     }
     col().w_full().gap(SECTION_GAP).children(sections)
 }

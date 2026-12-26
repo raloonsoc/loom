@@ -308,7 +308,8 @@ impl Shell {
         }) else {
             return;
         };
-        self.toggle_favorite(owner, StarTarget::Artist(artist), favorite);
+        let target = StarTarget::Artist(artist);
+        self.toggle_favorite(owner, &target, favorite);
     }
 
     fn start_artist_mix(&mut self, artist: ArtistId) {

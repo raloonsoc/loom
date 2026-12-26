@@ -11,6 +11,8 @@ use crate::theme::gpui_text_style;
 use crate::{ActiveTheme, IconName, Palette, header_button, page_section, status_text};
 
 const PAGE_ID: &str = "folders-page";
+const FOLDERS_SECTION_KEY: &str = "folders-section-folders";
+const SONGS_SECTION_KEY: &str = "folders-section-songs";
 const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const SECTION_GAP: f32 = 32.0;
 const HEADER_GAP: f32 = 4.0;
@@ -133,15 +135,13 @@ fn contents(view: &FolderView, cx: &Cx<Shell>, theme: &ActiveTheme) -> El {
                 .enumerate()
                 .map(|(index, folder)| render_folder_row(index, folder, palette, scale)),
         );
-        sections.push(page_section(FOLDERS_HEADING, rows, palette, scale));
+        sections.push(page_section(FOLDERS_HEADING, rows, palette, scale).key(FOLDERS_SECTION_KEY));
     }
     if has_tracks {
-        sections.push(page_section(
-            SONGS_HEADING,
-            view.tracks.render(cx, theme),
-            palette,
-            scale,
-        ));
+        sections.push(
+            page_section(SONGS_HEADING, view.tracks.render(cx, theme), palette, scale)
+                .key(SONGS_SECTION_KEY),
+        );
     }
     col().w_full().gap(SECTION_GAP).children(sections)
 }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use loom_domain::{AlbumId, CoverArtId, Settings};
+use loom_domain::{AlbumId, CoverArtId, Favorite, Settings};
 use loom_subsonic::{ErrorCode, StarTarget, SubsonicError};
 use rune::{Key, KeyEvent, Mods, Runtime};
 
@@ -13,6 +13,7 @@ use crate::MusicLibrary;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary, saved_server};
 use crate::shell::action_menu::MENU_KEY;
+use crate::shell::annotation_sync::SET_FAVORITE_TASK;
 use crate::shell::library::open_session;
 use crate::shell::sidebar::LibraryView;
 use crate::shell::test_support::{click, open_library, pump, require_fixture, settle};
@@ -29,6 +30,8 @@ const SERVER_STARRED_ALBUM: &str = "album-2";
 const STARRED_TRACK_ALBUM: &str = "album-0";
 const ALBUM_HEART_ID: &str = "album-heart";
 const TRACK_HEART_ID: &str = "album-track-heart-3";
+const ALBUMS_SECTION_KEY: &str = "favorites-section-albums";
+const SONGS_SECTION_KEY: &str = "favorites-section-songs";
 
 type Opened = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
@@ -380,4 +383,112 @@ fn hearts_removed_on_the_album_page_leave_the_favorites_page() {
 
     assert_eq!(counts(&runtime), Some((0, 0, 0)));
     assert!(has_text(&runtime, EMPTY_LABEL));
+}
+
+#[test]
+fn starring_from_the_album_page_shows_the_album_in_favorites() {
+    let (mut runtime, executor, _connector) = open_favorites(FakeLibrary::default());
+    assert_eq!(counts(&runtime), Some((0, 1, 1)));
+    let Some(album) = AlbumId::try_from(SERVER_STARRED_ALBUM).ok() else {
+        unreachable!("the fixture album id is valid");
+    };
+    runtime.update(move |shell, _| shell.open_album(album));
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    click(&mut runtime, ALBUM_HEART_ID);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    click(&mut runtime, "title-bar-root");
+    settle(&mut runtime);
+
+    assert_eq!(counts(&runtime), Some((0, 2, 1)));
+    assert!(runtime.find(&album_tile(1)).is_some());
+}
+
+#[test]
+fn an_accepted_star_reloads_favorites_after_a_raced_reload() {
+    let (mut runtime, executor, _connector) = open_favorites(FakeLibrary::default());
+    let Some(owner) = runtime.state.browser().map(|browser| browser.id) else {
+        unreachable!("the test setup is available");
+    };
+    let Some(album) = AlbumId::try_from(SERVER_STARRED_ALBUM).ok() else {
+        unreachable!("the fixture album id is valid");
+    };
+    let target = StarTarget::Album(album);
+    executor.hold(SET_FAVORITE_TASK);
+    runtime.update(move |shell, _| {
+        shell.toggle_favorite(owner, &target, Favorite::Unstarred);
+    });
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(counts(&runtime), Some((0, 1, 1)));
+
+    executor.release();
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(counts(&runtime), Some((0, 2, 1)));
+}
+
+#[test]
+fn a_reloaded_favorite_takes_the_server_state_over_a_settled_change() {
+    let (mut runtime, executor, connector) = open_favorites(FakeLibrary::default());
+    unstar(&mut runtime, &executor, &album_tile(0));
+    assert_eq!(counts(&runtime), Some((0, 0, 1)));
+    let Some(album) = AlbumId::try_from("album-1").ok() else {
+        unreachable!("the fixture album id is valid");
+    };
+    connector.library.star_on_server(StarTarget::Album(album));
+    runtime.update(|shell, _| shell.reload_favorites());
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(counts(&runtime), Some((0, 1, 1)));
+
+    let Some(([x, y, width, height], _)) = runtime.presented(&album_tile(0)) else {
+        unreachable!("the reloaded album is shown");
+    };
+    runtime.secondary_down(x + width / 2.0, y + height / 2.0);
+    runtime.secondary_up(x + width / 2.0, y + height / 2.0);
+    settle(&mut runtime);
+    assert!(has_text(&runtime, "Remove from favorites"));
+    assert!(!has_text(&runtime, "Add to favorites"));
+}
+
+#[test]
+fn a_reload_does_not_bring_back_a_pending_unstar() {
+    let (mut runtime, executor, _connector) = open_favorites(FakeLibrary::default());
+    executor.hold(SET_FAVORITE_TASK);
+    let Some(([x, y, width, height], _)) = runtime.presented(&album_tile(0)) else {
+        unreachable!("the favorite album is shown");
+    };
+    runtime.secondary_down(x + width / 2.0, y + height / 2.0);
+    runtime.secondary_up(x + width / 2.0, y + height / 2.0);
+    settle(&mut runtime);
+    press_favorite(&mut runtime);
+    assert_eq!(counts(&runtime), Some((0, 0, 1)));
+
+    runtime.update(|shell, _| shell.reload_favorites());
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(
+        counts(&runtime),
+        Some((0, 0, 1)),
+        "a pending unstar stays gone"
+    );
+
+    executor.release();
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(counts(&runtime), Some((0, 0, 1)));
+}
+
+#[test]
+fn favorites_sections_have_stable_keys() {
+    let (mut runtime, executor, _connector) = open_favorites(FakeLibrary::default());
+    assert!(runtime.find(ALBUMS_SECTION_KEY).is_some());
+    assert!(runtime.find(SONGS_SECTION_KEY).is_some());
+
+    unstar(&mut runtime, &executor, &album_tile(0));
+
+    assert!(runtime.find(ALBUMS_SECTION_KEY).is_none());
+    assert!(runtime.find(SONGS_SECTION_KEY).is_some());
 }

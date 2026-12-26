@@ -28,6 +28,8 @@ const WHEEL_Y: f32 = 150.0;
 const WHEEL_DELTA: f32 = -60.0;
 const FRAME: f64 = 1.0 / 60.0;
 const SETTLE_FRAMES: f64 = 0.5;
+const FOLDERS_SECTION_KEY: &str = "folders-section-folders";
+const SONGS_SECTION_KEY: &str = "folders-section-songs";
 
 type Opened = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
@@ -203,6 +205,13 @@ fn a_failed_and_an_empty_folder_show_their_own_states() {
     assert!(has_text(&runtime, FAILED_LABEL));
     assert!(!has_text(&runtime, EMPTY_LABEL));
     assert!(!has_text(&runtime, LOADING_LABEL));
+    assert!(
+        runtime
+            .state
+            .browser()
+            .is_some_and(|browser| browser.extras.folders_available())
+    );
+    assert!(runtime.find(LibraryView::Folders.entry_id()).is_some());
 
     let (mut runtime, _executor, _connector) = open_folders(FakeLibrary::default());
     let Some((owner, request)) = runtime.state.browser().map(|browser| {
@@ -359,4 +368,19 @@ fn scroll_is_restored_on_going_back() {
         runtime.scroll_offset_f64(&key).map_or(0.0, |(_, y)| y),
         saved
     );
+}
+
+#[test]
+fn folder_sections_have_stable_keys() {
+    let (mut runtime, executor, _connector) = open_folders(FakeLibrary::default());
+    assert!(runtime.find(FOLDERS_SECTION_KEY).is_some());
+    assert!(runtime.find(SONGS_SECTION_KEY).is_none());
+
+    open_nested(&mut runtime, &executor);
+    assert!(runtime.find(FOLDERS_SECTION_KEY).is_some());
+    assert!(runtime.find(SONGS_SECTION_KEY).is_some());
+
+    open_nested(&mut runtime, &executor);
+    assert!(runtime.find(FOLDERS_SECTION_KEY).is_none());
+    assert!(runtime.find(SONGS_SECTION_KEY).is_some());
 }

@@ -73,7 +73,7 @@ impl AnnotationSync {
         }
     }
 
-    fn reconcile_favorite(&mut self, target: &StarTarget, favorite: Favorite) {
+    pub(in crate::shell) fn reconcile_favorite(&mut self, target: &StarTarget, favorite: Favorite) {
         reconcile(&mut self.favorites, target, favorite);
     }
 
@@ -117,13 +117,14 @@ impl Shell {
         let Some(owner) = self.browser().map(|browser| browser.id) else {
             return;
         };
-        self.toggle_favorite(owner, target.star_target(), target.favorite());
+        let star = target.star_target();
+        self.toggle_favorite(owner, &star, target.favorite());
     }
 
     pub(in crate::shell) fn toggle_favorite(
         &mut self,
         owner: PageId,
-        target: StarTarget,
+        target: &StarTarget,
         fallback: Favorite,
     ) {
         let Some((desired, should_send)) = self.browser_owned_mut(owner).map(|browser| {
@@ -144,9 +145,11 @@ impl Shell {
         }) else {
             return;
         };
-        self.apply_favorite_change(&target, desired);
         if should_send {
-            self.send_favorite(owner, target);
+            self.send_favorite(owner, target.clone());
+        }
+        if self.favorite_for(target, desired) == desired {
+            self.apply_favorite_change(target, desired);
         }
     }
 
@@ -225,7 +228,7 @@ impl Shell {
         favorite: Favorite,
         accepted: bool,
     ) -> Change {
-        let restored = {
+        let (restored, settled) = {
             let Some(update) = self
                 .browser_owned_mut(owner)
                 .and_then(|browser| browser.annotations.favorites.get_mut(&star))
@@ -235,14 +238,18 @@ impl Shell {
             update.pending = None;
             if accepted {
                 update.confirmed = favorite;
-                None
+                let settled = update.desired == update.confirmed;
+                (None, settled)
             } else {
                 update.desired = update.confirmed;
-                Some(update.confirmed)
+                (Some(update.confirmed), false)
             }
         };
         if accepted {
             self.send_favorite(owner, star);
+            if settled && favorite == Favorite::Starred {
+                self.reload_favorites();
+            }
             return Change::Visible;
         }
         if let Some(confirmed) = restored {
