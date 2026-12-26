@@ -1,7 +1,10 @@
-use rune::{El, ScrollSpec, col, text};
+use rune::{Cx, El, ScrollSpec, col, text};
 
 use super::super::page_scroll::PageScroll;
 use crate::ActiveTheme;
+use crate::shell::Shell;
+use crate::shell::podcast_view;
+use crate::shell::radio_view;
 use crate::theme::gpui_text_style;
 
 const PAGE_PADDING: f32 = 40.0;
@@ -12,6 +15,24 @@ const SETTINGS_TITLE_WEIGHT: f32 = 700.0;
 const TITLE_CONTENT_KEY: &str = "title-content";
 const SETTINGS_CONTENT_KEY: &str = "settings-content";
 
+pub(super) fn radio_page(
+    shell: &Shell,
+    scroll: &PageScroll,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    radio_view::render(shell, scroll, theme, scale)
+}
+
+pub(super) fn podcasts_page(
+    shell: &Shell,
+    cx: &Cx<Shell>,
+    scroll: &PageScroll,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    podcast_view::render(shell, scroll, cx, theme, scale)
+}
 pub(super) fn title_page(title: &str, scroll: &PageScroll, theme: &ActiveTheme, scale: f32) -> El {
     titled_page(
         TITLE_CONTENT_KEY,
