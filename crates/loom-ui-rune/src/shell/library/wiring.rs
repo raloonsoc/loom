@@ -73,5 +73,6 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
     shell.load_music_folders();
     shell.load_library_extras();
     shell.start_library_refresh(owner);
+    shell.start_queue_sync(owner);
     shell.start_player_listener(owner);
 }

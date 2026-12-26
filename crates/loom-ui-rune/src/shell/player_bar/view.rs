@@ -80,6 +80,9 @@ pub(in crate::shell) fn render(
             .child(render_track(browser, player, track, cx, palette, scale))
             .child(render_transport(player, palette))
             .child(render_progress(player, palette, scale))
+            .children(super::bookmarks::render_resume_offer(
+                player, palette, scale,
+            ))
             .child(render_volume(player, palette))
             .child(render_expand(palette)),
     )
