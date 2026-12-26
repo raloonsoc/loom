@@ -1,0 +1,304 @@
+mod colors;
+mod encoded;
+pub(crate) mod format;
+
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
+use std::num::NonZeroU32;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use loom_domain::CoverArtId;
+use loom_subsonic::SubsonicError;
+use rune::{Image, ImageCache};
+
+use crate::{Background, Change, MusicLibrary, Task};
+
+use colors::extract_colors;
+pub use colors::{CoverColors, CoverTint, MOST_COLORS};
+use encoded::EncodedCovers;
+use format::decode;
+
+const COVER_FETCH_SIZE: NonZeroU32 = match NonZeroU32::new(400) {
+    Some(size) => size,
+    None => NonZeroU32::MIN,
+};
+const COVER_RETRY_DELAY: Duration = Duration::from_secs(30);
+const ENCODED_BUDGET: usize = 64 * 1024 * 1024;
+const DECODED_BUDGET: usize = 48 * 1024 * 1024;
+const FETCH_TASK: &str = "fetch cover";
+const RETRY_TASK: &str = "expire cover retry delay";
+const COLORS_TASK: &str = "extract cover colors";
+
+type CoverSource = dyn Fn(&CoverArtId, NonZeroU32) -> Result<Vec<u8>, SubsonicError> + Send + Sync;
+
+enum Cover {
+    Loading { _task: Task, used: u64 },
+    Ready(ReadyCover),
+    Unavailable(Retry),
+}
+
+struct ReadyCover {
+    image: Image,
+    used: u64,
+    extracting: Option<Task>,
+}
+
+enum Retry {
+    Scheduled { _task: Task },
+    OnRequest(Instant),
+}
+
+pub struct CoverCache<S: 'static> {
+    source: Arc<CoverSource>,
+    images: Arc<ImageCache>,
+    background: Background<S>,
+    select: fn(&mut S) -> Option<&mut Self>,
+    covers: HashMap<CoverArtId, Cover>,
+    colors: HashMap<CoverArtId, Option<CoverColors>>,
+    encoded: Arc<Mutex<EncodedCovers>>,
+    decoded_budget: usize,
+    access: u64,
+}
+
+impl<S: 'static> CoverCache<S> {
+    #[must_use]
+    pub fn new(
+        library: Arc<dyn MusicLibrary>,
+        images: Arc<ImageCache>,
+        background: Background<S>,
+        select: fn(&mut S) -> Option<&mut Self>,
+    ) -> Self {
+        Self::with_source(
+            Arc::new(move |id, size| library.cover_art(id, size)),
+            images,
+            background,
+            select,
+        )
+    }
+
+    fn with_source(
+        source: Arc<CoverSource>,
+        images: Arc<ImageCache>,
+        background: Background<S>,
+        select: fn(&mut S) -> Option<&mut Self>,
+    ) -> Self {
+        Self {
+            source,
+            images,
+            background,
+            select,
+            covers: HashMap::new(),
+            colors: HashMap::new(),
+            encoded: Arc::new(Mutex::new(EncodedCovers::new(ENCODED_BUDGET))),
+            decoded_budget: DECODED_BUDGET,
+            access: 0,
+        }
+    }
+
+    #[must_use]
+    pub fn image(&self, id: &CoverArtId) -> Option<&Image> {
+        match self.covers.get(id) {
+            Some(Cover::Ready(cover)) => Some(&cover.image),
+            _ => None,
+        }
+    }
+
+    pub fn cover(&mut self, id: &CoverArtId) -> Option<Image> {
+        self.access += 1;
+        match self.covers.get_mut(id) {
+            Some(Cover::Ready(cover)) => {
+                cover.used = self.access;
+                return Some(cover.image.clone());
+            }
+            Some(Cover::Loading { used, .. }) => {
+                *used = self.access;
+                return None;
+            }
+            Some(Cover::Unavailable(Retry::OnRequest(deadline))) if *deadline <= Instant::now() => {
+            }
+            Some(_) => return None,
+            None => {}
+        }
+
+        let source = Arc::clone(&self.source);
+        let images = Arc::clone(&self.images);
+        let encoded = Arc::clone(&self.encoded);
+        let fetch_id = id.clone();
+        let result_id = id.clone();
+        let select = self.select;
+        match self.background.run(
+            FETCH_TASK,
+            move || load(source.as_ref(), &encoded, &images, &fetch_id),
+            move |state, image, _| {
+                let Some(cache) = select(state) else {
+                    return Change::Silent;
+                };
+                let Some(Cover::Loading { used, .. }) = cache.covers.get(&result_id) else {
+                    return Change::Silent;
+                };
+                if let Some(image) = image {
+                    cache.covers.insert(
+                        result_id,
+                        Cover::Ready(ReadyCover {
+                            image,
+                            used: *used,
+                            extracting: None,
+                        }),
+                    );
+                } else {
+                    cache.mark_unavailable(&result_id);
+                }
+                Change::Visible
+            },
+        ) {
+            Ok(task) => {
+                self.covers.insert(
+                    id.clone(),
+                    Cover::Loading {
+                        _task: task,
+                        used: self.access,
+                    },
+                );
+            }
+            Err(error) => {
+                tracing::warn!(%error, "could not schedule cover loading");
+                self.mark_unavailable(id);
+            }
+        }
+        None
+    }
+
+    pub fn retain_visible(&mut self, visible: &HashSet<CoverArtId>) {
+        self.covers
+            .retain(|id, cover| !matches!(cover, Cover::Loading { .. }) || visible.contains(id));
+
+        let mut off_screen: Vec<_> = self
+            .covers
+            .iter()
+            .filter_map(|(id, cover)| match cover {
+                Cover::Ready(cover) if !visible.contains(id) => {
+                    Some((id.clone(), cover.used, cover.image.decoded_bytes()))
+                }
+                _ => None,
+            })
+            .collect();
+
+        off_screen.sort_unstable_by_key(|(_, used, _)| Reverse(*used));
+        let mut kept = 0;
+        for (id, _, bytes) in off_screen {
+            kept += bytes;
+            if kept > self.decoded_budget {
+                self.covers.remove(&id);
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn tint(&self, id: &CoverArtId) -> CoverTint {
+        match self.colors.get(id) {
+            Some(Some(colors)) => CoverTint::Ready(colors.clone()),
+            Some(None) => CoverTint::Missing,
+            None if matches!(self.covers.get(id), Some(Cover::Unavailable(_))) => {
+                CoverTint::Missing
+            }
+            None => CoverTint::Pending,
+        }
+    }
+
+    pub fn colors(&mut self, id: &CoverArtId) -> CoverTint {
+        let tint = self.tint(id);
+        if self.colors.contains_key(id) {
+            return tint;
+        }
+        let Some(image) = self.cover(id) else {
+            return self.tint(id);
+        };
+        let Some(Cover::Ready(cover)) = self.covers.get_mut(id) else {
+            return tint;
+        };
+        if cover.extracting.is_some() {
+            return tint;
+        }
+        let id = id.clone();
+        let select = self.select;
+        match self.background.run(
+            COLORS_TASK,
+            move || extract_colors(&image),
+            move |state, colors, _| {
+                let Some(cache) = select(state) else {
+                    return Change::Silent;
+                };
+                if let Some(Cover::Ready(cover)) = cache.covers.get_mut(&id) {
+                    cover.extracting = None;
+                }
+                cache.colors.insert(id, colors);
+                Change::Visible
+            },
+        ) {
+            Ok(task) => cover.extracting = Some(task),
+            Err(error) => {
+                tracing::warn!(%error, "could not schedule cover color extraction");
+                return CoverTint::Missing;
+            }
+        }
+        tint
+    }
+
+    fn mark_unavailable(&mut self, id: &CoverArtId) {
+        let select = self.select;
+        let result_id = id.clone();
+        let retry = match self
+            .background
+            .after(RETRY_TASK, COVER_RETRY_DELAY, move |state, _| {
+                let Some(cache) = select(state) else {
+                    return Change::Silent;
+                };
+                cache.covers.remove(&result_id);
+                Change::Visible
+            }) {
+            Ok(task) => Retry::Scheduled { _task: task },
+            Err(error) => {
+                tracing::warn!(%error, "could not schedule cover retry");
+                Retry::OnRequest(Instant::now() + COVER_RETRY_DELAY)
+            }
+        };
+        self.covers.insert(id.clone(), Cover::Unavailable(retry));
+    }
+}
+
+fn load(
+    source: &CoverSource,
+    encoded: &Mutex<EncodedCovers>,
+    images: &ImageCache,
+    id: &CoverArtId,
+) -> Option<Image> {
+    let downloaded = encoded
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(id);
+    if let Some(bytes) = downloaded {
+        return decode(images, bytes);
+    }
+    let bytes = fetch(source, id)?;
+    let image = decode(images, Arc::clone(&bytes))?;
+    encoded
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(id, bytes);
+    Some(image)
+}
+
+#[tracing::instrument(skip_all, fields(cover_art_id = %id))]
+fn fetch(source: &CoverSource, id: &CoverArtId) -> Option<Arc<[u8]>> {
+    match source(id, COVER_FETCH_SIZE) {
+        Ok(bytes) => Some(Arc::from(bytes)),
+        Err(error) => {
+            tracing::debug!(%error, "cover art unavailable");
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -272,3 +272,7 @@ mod tests {
         assert_eq!(fetches_of(&library), 1, "the server is asked once");
     }
 }
+
+#[cfg(test)]
+#[path = "cover_cache/parity.rs"]
+mod parity;
