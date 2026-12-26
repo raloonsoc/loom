@@ -412,54 +412,6 @@ fn dropping_every_while_its_tick_is_queued_changes_nothing() {
     assert_eq!(runtime.state.renders.load(Ordering::SeqCst), renders);
 }
 
-#[test]
-fn a_listener_wakes_the_state_only_for_a_message_or_a_closed_channel() {
-    let (mut runtime, executor) = manual_runtime();
-    let (sender, receiver) = mpsc::channel::<u32>();
-    let calls = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&calls);
-    let task = started(runtime.state.background.listen(
-        "listen",
-        DELAY,
-        receiver,
-        move |state, values, _| {
-            counted.fetch_add(1, Ordering::SeqCst);
-            let visible = !values.is_empty();
-            state.applied.extend(values);
-            if visible {
-                Change::Visible
-            } else {
-                Change::Silent
-            }
-        },
-    ));
-    let Some(_task) = task else {
-        unreachable!("the listener starts");
-    };
-    let renders = runtime.state.renders.load(Ordering::SeqCst);
-    executor.advance(DELAY);
-    runtime.frame(0.0);
-    assert_eq!(calls.load(Ordering::SeqCst), 0);
-    assert_eq!(runtime.state.renders.load(Ordering::SeqCst), renders);
-
-    assert!(sender.send(7).is_ok());
-    executor.advance(DELAY);
-    runtime.frame(0.0);
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-    assert_eq!(runtime.state.applied, vec![7]);
-    assert!(runtime.state.renders.load(Ordering::SeqCst) > renders);
-
-    drop(sender);
-    executor.advance(DELAY);
-    runtime.frame(0.0);
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
-    assert_eq!(runtime.state.applied, vec![7]);
-
-    executor.advance(DELAY);
-    runtime.frame(0.0);
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
-}
-
 struct FailingExecutor;
 
 impl Executor for FailingExecutor {

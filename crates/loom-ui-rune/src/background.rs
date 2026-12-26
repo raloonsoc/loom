@@ -3,7 +3,6 @@ use std::marker::PhantomData;
 use std::ops::ControlFlow;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -155,30 +154,6 @@ impl<S: 'static> Background<S> {
 
     /// # Errors
     ///
-    /// Returns an error when the executor cannot schedule the listener.
-    pub fn listen<T: Send + 'static>(
-        &self,
-        name: &'static str,
-        interval: Duration,
-        receiver: Receiver<T>,
-        apply: impl FnMut(&mut S, Vec<T>, &mut Tx) -> Change + Send + 'static,
-    ) -> io::Result<Task> {
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let listener = Arc::new(Listener {
-            handle: self.handle.clone(),
-            executor: Arc::clone(&self.executor),
-            name,
-            interval,
-            cancelled: Arc::clone(&cancelled),
-            receiver: Mutex::new(receiver),
-            apply: Mutex::new(apply),
-        });
-        schedule_listener(&listener)?;
-        Ok(Task::new(cancelled))
-    }
-
-    /// # Errors
-    ///
     /// Returns an error when the executor cannot schedule the timer.
     pub fn after(
         &self,
@@ -208,73 +183,6 @@ impl<S: 'static> Background<S> {
             tick,
         )?;
         Ok(Task::new(cancelled))
-    }
-}
-
-struct Listener<S: 'static, T: Send + 'static, F> {
-    handle: AppHandle<S>,
-    executor: Arc<dyn Executor>,
-    name: &'static str,
-    interval: Duration,
-    cancelled: Arc<AtomicBool>,
-    receiver: Mutex<Receiver<T>>,
-    apply: Mutex<F>,
-}
-
-fn schedule_listener<S, T, F>(listener: &Arc<Listener<S, T, F>>) -> io::Result<()>
-where
-    S: 'static,
-    T: Send + 'static,
-    F: FnMut(&mut S, Vec<T>, &mut Tx) -> Change + Send + 'static,
-{
-    let executor = Arc::clone(&listener.executor);
-    let handle = listener.handle.clone();
-    let name = listener.name;
-    let interval = listener.interval;
-    let listener = Arc::clone(listener);
-    executor.run_after(
-        name,
-        interval,
-        Box::new(move || {
-            if listener.cancelled.load(Ordering::Acquire) {
-                return;
-            }
-            let (received, open) = {
-                let receiver = listener
-                    .receiver
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner);
-                drain_channel(&receiver)
-            };
-            if open && let Err(error) = schedule_listener(&listener) {
-                tracing::error!(%error, task = name, "could not reschedule a channel listener");
-            }
-            if received.is_empty() && open {
-                return;
-            }
-            let listener_for_update = Arc::clone(&listener);
-            handle.update_if(move |state, tx| {
-                if listener_for_update.cancelled.load(Ordering::Acquire) {
-                    return false;
-                }
-                let mut apply = listener_for_update
-                    .apply
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner);
-                apply(state, received, tx).redraws()
-            });
-        }),
-    )
-}
-
-fn drain_channel<T>(receiver: &Receiver<T>) -> (Vec<T>, bool) {
-    let mut messages = Vec::new();
-    loop {
-        match receiver.try_recv() {
-            Ok(value) => messages.push(value),
-            Err(TryRecvError::Empty) => return (messages, true),
-            Err(TryRecvError::Disconnected) => return (messages, false),
-        }
     }
 }
 

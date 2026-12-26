@@ -186,10 +186,8 @@ fn app_with_view(
             },
             None => Screen::Connect(Box::default()),
         };
-        let (media, artwork) = match media {
-            Some(MediaSource::Prepared(system)) => {
-                (Some(MediaBridge::new(system, &background)), None)
-            }
+        let (prepared_media, artwork) = match media {
+            Some(MediaSource::Prepared(system)) => (Some(system), None),
             Some(MediaSource::Native(artwork)) => (None, Some(artwork)),
             None => (None, None),
         };
@@ -211,9 +209,12 @@ fn app_with_view(
             action_menu: None,
             track_drop_hover: None,
             custom_covers: None,
-            media,
+            media: None,
             artwork,
         };
+        if let Some(media) = prepared_media {
+            shell.install_media(media);
+        }
         if let Some(server) = saved_server {
             shell.resume_saved_server(server);
         }

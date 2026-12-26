@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
 use loom_cache::CoverArtStore;
@@ -51,36 +52,18 @@ pub(super) struct MediaBridge {
     source: Option<ArtworkSource>,
     artwork: HashMap<CoverArtId, Artwork>,
     playing: Option<MediaUpdate>,
-    _requests: Option<Task>,
+    requests: Option<Task>,
 }
 
 impl MediaBridge {
-    pub(super) fn new(media: SystemMedia, background: &Background<Shell>) -> Self {
-        let SystemMedia {
-            session,
-            requests,
-            artwork,
-        } = media;
-        let scheduled = background.listen(
-            MEDIA_REQUESTS_TASK,
-            MEDIA_POLL_INTERVAL,
-            requests,
-            |shell: &mut Shell, requests, _| shell.handle_media_requests(requests),
-        );
-        let requests_task = match scheduled {
-            Ok(task) => Some(task),
-            Err(error) => {
-                tracing::warn!(%error, "could not listen for media control requests");
-                None
-            }
-        };
+    pub(super) fn new(session: Box<dyn MediaSessionPort>, store: Arc<CoverArtStore>) -> Self {
         Self {
             session,
-            store: artwork,
+            store,
             source: None,
             artwork: HashMap::new(),
             playing: None,
-            _requests: requests_task,
+            requests: None,
         }
     }
 
@@ -164,6 +147,16 @@ impl MediaBridge {
 }
 
 impl Shell {
+    pub(super) fn install_media(&mut self, media: SystemMedia) {
+        let SystemMedia {
+            session,
+            requests,
+            artwork,
+        } = media;
+        self.media = Some(MediaBridge::new(session, artwork));
+        self.listen_media_requests(requests);
+    }
+
     pub(super) fn attach_window(&mut self, window: WindowHandle) {
         self.window = Some(window);
         self.start_system_media();
@@ -196,7 +189,7 @@ impl Shell {
             requests,
             artwork,
         };
-        self.media = Some(MediaBridge::new(media, &self.background));
+        self.install_media(media);
         self.connect_media();
         self.media_changed();
     }
@@ -222,18 +215,40 @@ impl Shell {
         Some((server.id.clone(), Arc::clone(&browser.library)))
     }
 
-    fn handle_media_requests(&mut self, requests: Vec<MediaControlRequest>) -> Change {
-        let mut visible = false;
-        for request in requests {
-            if matches!(request, MediaControlRequest::SetVolume(_)) {
-                visible = true;
+    fn listen_media_requests(&mut self, receiver: Receiver<MediaControlRequest>) {
+        let mut receiver = Some(receiver);
+        let task = self.background.run_after_when(
+            MEDIA_REQUESTS_TASK,
+            MEDIA_POLL_INTERVAL,
+            move || {
+                let (requests, open) = drain(receiver.as_ref()?);
+                if requests.is_empty() && open {
+                    return None;
+                }
+                let receiver = open.then(|| receiver.take()).flatten();
+                Some((requests, receiver))
+            },
+            move |shell, (requests, receiver), _| {
+                shell.handle_media_requests(requests);
+                if let Some(receiver) = receiver {
+                    shell.listen_media_requests(receiver);
+                }
+                Change::Silent
+            },
+        );
+        match task {
+            Ok(task) => {
+                if let Some(media) = self.media.as_mut() {
+                    media.requests = Some(task);
+                }
             }
-            self.handle_media_request(request);
+            Err(error) => tracing::warn!(%error, "could not listen for media control requests"),
         }
-        if visible {
-            Change::Visible
-        } else {
-            Change::Silent
+    }
+
+    fn handle_media_requests(&mut self, requests: Vec<MediaControlRequest>) {
+        for request in requests {
+            self.handle_media_request(request);
         }
     }
 
@@ -258,6 +273,18 @@ impl Shell {
             media.publish(&background);
         }
     }
+}
+
+fn drain(receiver: &Receiver<MediaControlRequest>) -> (Vec<MediaControlRequest>, bool) {
+    let mut requests = Vec::new();
+    let open = loop {
+        match receiver.try_recv() {
+            Ok(request) => requests.push(request),
+            Err(TryRecvError::Empty) => break true,
+            Err(TryRecvError::Disconnected) => break false,
+        }
+    };
+    (requests, open)
 }
 
 fn store_artwork(

@@ -9,7 +9,8 @@ use loom_domain::{
 use loom_os::SEEK_STEP;
 use rune::{Env, Key, KeyPlatform, Mods, Runtime};
 
-use super::super::view::PROGRESS_KEY;
+use super::super::view::{PROGRESS_KEY, VOLUME_KEY};
+use super::super::volume::MAX_VOLUME_PERCENT;
 use super::{deliver, last_command, player, press, tick};
 use crate::MusicLibrary;
 use crate::ServerConnector;
@@ -34,6 +35,8 @@ const PROGRESS_TICKS: [u64; 3] = [1, 2, 3];
 const VOLUME_PERCENT: u8 = 40;
 const HALFWAY: f32 = 0.5;
 const HALF_OF_THE_TRACK: Duration = Duration::from_secs(90);
+const VOLUME_FILL_KEY: &str = "player-volume/line-fill";
+const FILL_TOLERANCE: f32 = 0.5;
 
 type Started = (
     Runtime<Shell>,
@@ -283,11 +286,12 @@ fn a_volume_request_sets_the_volume() {
 }
 
 #[test]
-fn a_volume_request_rebuilds_the_view() {
-    let (mut runtime, executor, _, probe) = start_with_media();
+fn a_volume_request_moves_the_live_volume_slider() {
+    let (mut runtime, executor, connector, probe) = start_with_media();
     let Ok(volume) = Volume::try_from(VOLUME_PERCENT) else {
         unreachable!("the fixture volume is in range");
     };
+    let expected_fraction = f32::from(volume.percent()) / f32::from(MAX_VOLUME_PERCENT);
 
     reset_view_renders();
     request(
@@ -297,5 +301,35 @@ fn a_volume_request_rebuilds_the_view() {
         MediaControlRequest::SetVolume(volume),
     );
 
-    assert!(view_renders() > 0, "the volume slider is rebuilt");
+    assert_eq!(last_command(&connector), Some(Command::SetVolume(volume)));
+    assert_eq!(view_renders(), 0);
+    let Some(current) = player(&runtime) else {
+        unreachable!("the browser has a player");
+    };
+    assert_eq!(current.volume_level.get(), f32::from(volume.percent()));
+    assert!((current.volume_fraction.get() - expected_fraction).abs() < 0.001);
+    let Some(([x, _, width, _], _)) = runtime.presented(VOLUME_KEY) else {
+        unreachable!("the volume slider is visible");
+    };
+    let Some(([fill_x, _, fill_width, _], _)) = runtime.presented(VOLUME_FILL_KEY) else {
+        unreachable!("the volume fill is visible");
+    };
+    let expected = width * expected_fraction;
+    assert!(
+        (fill_width - expected).abs() <= FILL_TOLERANCE,
+        "fill {fill_width} vs {expected}"
+    );
+    assert!((fill_x - x).abs() <= FILL_TOLERANCE);
+}
+
+#[test]
+fn media_requests_are_handled_after_idle_polls() {
+    let (mut runtime, executor, connector, probe) = start_with_media();
+    executor.advance(MEDIA_POLL_INTERVAL);
+    executor.advance(MEDIA_POLL_INTERVAL);
+    runtime.frame(0.0);
+
+    request(&probe, &mut runtime, &executor, MediaControlRequest::Next);
+
+    assert_eq!(last_command(&connector), Some(Command::Next));
 }
