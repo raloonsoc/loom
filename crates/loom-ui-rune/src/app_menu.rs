@@ -25,12 +25,12 @@ pub fn settings_item() -> MenuItem<Shell> {
 
 #[cfg(test)]
 mod tests {
-    use loom_domain::WindowMaterial;
     use rune::{Action as _, Env, Runtime, Shortcut, Tx, el};
 
     use super::{OPEN_SETTINGS_KEYS, SETTINGS_LABEL, settings_item};
     use crate::keymap::OpenSettings;
-    use crate::shell::{INITIAL_SIZE, app};
+    use crate::shell::INITIAL_SIZE;
+    use crate::shell::test_support::runtime as shell_runtime;
 
     #[test]
     fn the_app_menu_offers_settings() {
@@ -51,7 +51,7 @@ mod tests {
             opened: usize,
         }
         let state = Menu {
-            shell: app(WindowMaterial::Opaque, None).headless_runtime(INITIAL_SIZE, Env::default()),
+            shell: shell_runtime(),
             opened: 0,
         };
         let mut runtime = Runtime::new(

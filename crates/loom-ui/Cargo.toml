@@ -28,3 +28,7 @@ gpui-kit = { workspace = true, features = ["test-support"] }
 [[test]]
 name = "fonts"
 harness = false
+
+[[test]]
+name = "captures"
+harness = false

@@ -7,7 +7,11 @@
 mod platform;
 
 use loom_domain::WindowMaterial;
-use rune::{El, Tx, WindowBackdrop};
+use rune::{El, Tx, WindowBackdrop, el};
+
+use crate::Rgba;
+
+pub(super) const WINDOW_TINT_KEY: &str = "window-tint";
 
 pub(super) const fn backdrop(material: WindowMaterial) -> WindowBackdrop {
     platform::backdrop(material)
@@ -19,6 +23,16 @@ pub(super) const fn transparent(material: WindowMaterial) -> bool {
 
 pub(super) fn layer(material: WindowMaterial) -> Option<El> {
     platform::layer(material)
+}
+
+pub(super) fn tint(material: WindowMaterial, color: Rgba) -> Option<El> {
+    material.is_translucent().then(|| {
+        el().key(WINDOW_TINT_KEY)
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .fill(color.into())
+    })
 }
 
 pub(super) fn apply(material: WindowMaterial, tx: &mut Tx) {

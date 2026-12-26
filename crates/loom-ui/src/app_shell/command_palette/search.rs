@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui_kit::{AppContext, Context};
 use loom_cache::LyricsMatch;
@@ -55,11 +55,12 @@ impl CommandPalette {
                 return;
             }
             let requested = query.clone();
+            let clock = cx.background_executor().clone();
             let searched = cx
                 .background_spawn(async move {
-                    let started = Instant::now();
+                    let started = clock.now();
                     let result = library.search(&requested, pages);
-                    let latency = started.elapsed();
+                    let latency = clock.now().duration_since(started);
                     let lyrics = index
                         .search(&requested, LYRICS_RESULTS)
                         .inspect_err(|error| {
