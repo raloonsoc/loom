@@ -25,4 +25,6 @@ pub use playing_mark::playing_mark;
 pub use rating_stars::rating_stars;
 pub use segmented::{Choice, segmented};
 pub use shadow::{shadow_layer, shadow_md, shadow_sm};
+
+pub(crate) use playing_mark::{playing_bars, playing_heights};
 pub(crate) use spinner::spinner;
