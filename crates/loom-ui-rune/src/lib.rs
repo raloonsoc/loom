@@ -1,3 +1,4 @@
+mod background;
 mod shell;
 mod window_material;
 
@@ -16,6 +17,7 @@ mod shared {
 
 pub(crate) use shared::{lyrics_index, music_library, playback, playlist_covers, scrobble_backlog};
 
+pub use background::{Background, Change, Executor, Job, Task, ThreadExecutor, Tick};
 pub use shared::lyrics_index::{LyricsIndex, ServerLyricsIndex};
 pub use shared::music_library::MusicLibrary;
 pub use shared::playback::{Playback, PlaybackControl};
