@@ -3,6 +3,7 @@ use std::sync::{Arc, OnceLock};
 pub(crate) const COVER_COUNT: usize = 200;
 pub(crate) const COVER_SIZE: u32 = 400;
 pub(crate) const PNG_SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+pub(crate) const PNG_DIMENSION_BYTES: usize = 4;
 
 const PNG_BIT_DEPTH_EIGHT: u8 = 8;
 const PNG_COLOR_TYPE_INDEXED: u8 = 3;
@@ -11,6 +12,20 @@ const PNG_FILTER_METHOD_DEFAULT: u8 = 0;
 const PNG_FILTER_NONE: u8 = 0;
 const PNG_INTERLACE_NONE: u8 = 0;
 const PNG_CHANNELS_PER_PALETTE_ENTRY: usize = 3;
+const PNG_CHUNK_HEADER_BYTES: usize = 8;
+const PNG_CHUNK_CRC_BYTES: usize = 4;
+const PNG_IHDR_LEN: usize = 13;
+const PNG_IHDR_WIDTH_OFFSET: usize = 0;
+const PNG_IHDR_HEIGHT_OFFSET: usize = PNG_IHDR_WIDTH_OFFSET + PNG_DIMENSION_BYTES;
+const PNG_IHDR_BIT_DEPTH_OFFSET: usize = 8;
+const PNG_IHDR_COLOR_TYPE_OFFSET: usize = 9;
+const PNG_IHDR_COMPRESSION_OFFSET: usize = 10;
+const PNG_IHDR_FILTER_OFFSET: usize = 11;
+const PNG_IHDR_INTERLACE_OFFSET: usize = 12;
+#[cfg(test)]
+pub(crate) const PNG_WIDTH_OFFSET: usize = PNG_SIGNATURE.len() + PNG_CHUNK_HEADER_BYTES;
+#[cfg(test)]
+pub(crate) const PNG_HEIGHT_OFFSET: usize = PNG_WIDTH_OFFSET + PNG_DIMENSION_BYTES;
 
 const PALETTE_LEVELS: u32 = 8;
 const PALETTE_HUES: u32 = 32;
@@ -36,19 +51,10 @@ const ZLIB_TRAILER_BYTES: usize = 4;
 const CRC_INITIAL: u32 = 0xFFFF_FFFF;
 const CRC_POLYNOMIAL: u32 = 0xEDB8_8320;
 const CRC_TABLE_SIZE: usize = 256;
-const PNG_CHUNK_HEADER_BYTES: usize = 8;
-const PNG_CHUNK_CRC_BYTES: usize = 4;
 
 pub(crate) fn cover_bank() -> Arc<[Arc<[u8]>]> {
     static COVERS: OnceLock<Arc<[Arc<[u8]>]>> = OnceLock::new();
-    Arc::clone(COVERS.get_or_init(|| {
-        let generated = std::thread::spawn(generate_all_covers).join();
-        let bank = match generated {
-            Ok(covers) => covers,
-            Err(_) => generate_all_covers(),
-        };
-        Arc::from(bank)
-    }))
+    Arc::clone(COVERS.get_or_init(|| Arc::from(generate_all_covers())))
 }
 
 fn generate_all_covers() -> Vec<Arc<[u8]>> {
@@ -130,7 +136,7 @@ fn encode_indexed_png(width: u32, height: u32, palette: &[u8], scanlines: &[u8])
     let capacity = PNG_SIGNATURE.len()
         + PNG_CHUNK_HEADER_BYTES
         + PNG_CHUNK_CRC_BYTES
-        + 13
+        + PNG_IHDR_LEN
         + PNG_CHUNK_HEADER_BYTES
         + PNG_CHUNK_CRC_BYTES
         + palette.len()
@@ -141,14 +147,16 @@ fn encode_indexed_png(width: u32, height: u32, palette: &[u8], scanlines: &[u8])
         + PNG_CHUNK_CRC_BYTES;
     let mut png = Vec::with_capacity(capacity);
     png.extend_from_slice(PNG_SIGNATURE);
-    let mut header = [0_u8; 13];
-    header[..4].copy_from_slice(&width.to_be_bytes());
-    header[4..8].copy_from_slice(&height.to_be_bytes());
-    header[8] = PNG_BIT_DEPTH_EIGHT;
-    header[9] = PNG_COLOR_TYPE_INDEXED;
-    header[10] = PNG_COMPRESSION_DEFLATE;
-    header[11] = PNG_FILTER_METHOD_DEFAULT;
-    header[12] = PNG_INTERLACE_NONE;
+    let mut header = [0_u8; PNG_IHDR_LEN];
+    header[PNG_IHDR_WIDTH_OFFSET..PNG_IHDR_WIDTH_OFFSET + PNG_DIMENSION_BYTES]
+        .copy_from_slice(&width.to_be_bytes());
+    header[PNG_IHDR_HEIGHT_OFFSET..PNG_IHDR_HEIGHT_OFFSET + PNG_DIMENSION_BYTES]
+        .copy_from_slice(&height.to_be_bytes());
+    header[PNG_IHDR_BIT_DEPTH_OFFSET] = PNG_BIT_DEPTH_EIGHT;
+    header[PNG_IHDR_COLOR_TYPE_OFFSET] = PNG_COLOR_TYPE_INDEXED;
+    header[PNG_IHDR_COMPRESSION_OFFSET] = PNG_COMPRESSION_DEFLATE;
+    header[PNG_IHDR_FILTER_OFFSET] = PNG_FILTER_METHOD_DEFAULT;
+    header[PNG_IHDR_INTERLACE_OFFSET] = PNG_INTERLACE_NONE;
     write_chunk(&mut png, *b"IHDR", &header);
     write_chunk(&mut png, *b"PLTE", palette);
     write_chunk(&mut png, *b"IDAT", &stream);

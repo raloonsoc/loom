@@ -12,11 +12,21 @@ const PERCENT_P95: usize = 95;
 const PERCENT_P99: usize = 99;
 const SPIKE_FACTOR: f64 = 1.5;
 const MILLIS_PER_SECOND: f64 = 1_000.0;
+const WARMUP_SECONDS: f64 = 1.0;
+const HALF_FRACTION: f64 = 0.5;
+const ROUND_TRIP_FACTOR: f64 = 2.0;
+const MIN_PRESENTED_FRAMES: usize = 2;
+
+pub(crate) struct FrameSample {
+    pub(crate) presented_at: Option<Instant>,
+    pub(crate) reported_at: Instant,
+}
 
 pub(crate) struct Bench {
     seconds: Option<f64>,
     points_per_second: Option<f64>,
-    presented: Receiver<Instant>,
+    frames: Receiver<FrameSample>,
+    warmup_started: Option<Instant>,
     started: Option<Instant>,
     start_resident_bytes: u64,
     half_resident_bytes: Option<u64>,
@@ -27,12 +37,13 @@ impl Bench {
     pub(crate) fn new(
         seconds: Option<f64>,
         points_per_second: Option<f64>,
-        presented: Receiver<Instant>,
+        frames: Receiver<FrameSample>,
     ) -> Self {
         Self {
             seconds,
             points_per_second,
-            presented,
+            frames,
+            warmup_started: None,
             started: None,
             start_resident_bytes: 0,
             half_resident_bytes: None,
@@ -45,11 +56,20 @@ impl Bench {
             return;
         };
         tx.wake_after(Duration::ZERO);
-        if scroll_max <= 0.0 {
-            return;
+        let warmup_started = self.warmup_started.get_or_insert_with(Instant::now);
+        if self.started.is_none() {
+            if warmup_started.elapsed().as_secs_f64() < WARMUP_SECONDS {
+                return;
+            }
+            if scroll_max <= 0.0 {
+                self.finished = true;
+                tracing::error!("cover-grid benchmark cannot scroll after the warm-up; quitting");
+                tx.quit();
+                return;
+            }
+            self.start();
         }
         let Some(started) = self.started else {
-            self.start();
             return;
         };
         let elapsed = started.elapsed().as_secs_f64();
@@ -59,10 +79,15 @@ impl Bench {
             tx.quit();
             return;
         }
-        if elapsed >= seconds / 2.0 && self.half_resident_bytes.is_none() {
+        if elapsed >= seconds * HALF_FRACTION && self.half_resident_bytes.is_none() {
             self.half_resident_bytes = Some(ImageCache::gpu_stats().resident_bytes);
         }
-        let offset = self.offset_at(elapsed, seconds, f64::from(scroll_max));
+        let offset = offset_at(
+            elapsed,
+            seconds,
+            f64::from(scroll_max),
+            self.points_per_second,
+        );
         tx.scroll_to_instant_f64(SCROLL_KEY, 0.0, offset);
     }
 
@@ -71,22 +96,27 @@ impl Bench {
         self.start_resident_bytes = ImageCache::gpu_stats().resident_bytes;
     }
 
-    fn offset_at(&self, elapsed: f64, seconds: f64, scroll_max: f64) -> f64 {
-        let round_trip = 2.0 * scroll_max;
-        let travelled = match self.points_per_second {
-            Some(speed) => elapsed * speed,
-            None => elapsed / seconds * round_trip,
-        };
-        let position = travelled % round_trip;
-        position.min(round_trip - position)
-    }
-
     fn report(&self, started: Instant) {
-        let frames: Vec<Instant> = self
-            .presented
-            .try_iter()
-            .filter(|presented| *presented >= started)
-            .collect();
+        let mut frames = Vec::new();
+        let mut discarded = 0_usize;
+        for sample in self.frames.try_iter() {
+            if sample.reported_at < started {
+                continue;
+            }
+            match sample.presented_at {
+                Some(presented) if presented >= started => frames.push(presented),
+                Some(_) => {}
+                None => discarded += 1,
+            }
+        }
+        if frames.len() < MIN_PRESENTED_FRAMES {
+            tracing::error!(
+                frames = frames.len(),
+                discarded,
+                "cover-grid benchmark recorded fewer than {MIN_PRESENTED_FRAMES} presented frames"
+            );
+            return;
+        }
         let mut sorted: Vec<f64> = frames
             .windows(2)
             .map(|pair| pair[1].duration_since(pair[0]).as_secs_f64() * MILLIS_PER_SECOND)
@@ -99,8 +129,9 @@ impl Bench {
         let cutoff = median * SPIKE_FACTOR;
         let over_cutoff = sorted.iter().filter(|&&interval| interval > cutoff).count();
         let line = format!(
-            "frames={} p50_ms={:.2} p95_ms={:.2} p99_ms={:.2} max_ms={:.2} over_1_5x_median={} gpu_resident_bytes_start={} gpu_resident_bytes_half={} gpu_resident_bytes_end={}\n",
+            "frames={} discarded={} p50_ms={:.2} p95_ms={:.2} p99_ms={:.2} max_ms={:.2} over_1_5x_median={} gpu_resident_bytes_start={} gpu_resident_bytes_half={} gpu_resident_bytes_end={}\n",
             frames.len(),
+            discarded,
             median,
             p95,
             p99,
@@ -116,7 +147,20 @@ impl Bench {
     }
 }
 
-fn percentile(sorted: &[f64], percent: usize) -> f64 {
+pub(crate) fn offset_at(elapsed: f64, seconds: f64, scroll_max: f64, speed: Option<f64>) -> f64 {
+    let round_trip = ROUND_TRIP_FACTOR * scroll_max;
+    if round_trip <= 0.0 || seconds <= 0.0 || !elapsed.is_finite() || elapsed < 0.0 {
+        return 0.0;
+    }
+    let travelled = match speed {
+        Some(points_per_second) => elapsed * points_per_second,
+        None => elapsed / seconds * round_trip,
+    };
+    let position = travelled % round_trip;
+    position.min(round_trip - position)
+}
+
+pub(crate) fn percentile(sorted: &[f64], percent: usize) -> f64 {
     if sorted.is_empty() {
         return 0.0;
     }

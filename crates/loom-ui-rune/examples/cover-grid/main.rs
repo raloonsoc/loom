@@ -1,18 +1,21 @@
 mod bench;
 mod covers;
 mod layout;
+mod store;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::{Arc, mpsc};
+use std::time::Instant;
 
-use rune::{App, AppSpec, GpuBudget, Image, ImageCache, ImageId, TextEdit, TextStyle, Tx, Waker};
+use rune::{App, AppSpec, GpuBudget, ImageCache, TextEdit, TextStyle, Tx, Waker};
 
-use bench::Bench;
+use bench::{Bench, FrameSample};
 use covers::cover_bank;
 use layout::view;
+use store::CoverStore;
 
 const APP_TITLE: &str = "Cover grid";
 const INITIAL_SIZE: (f32, f32) = (1280.0, 800.0);
@@ -34,6 +37,7 @@ const ALBUM_COUNT: usize = 10_000;
 const SIDEBAR_WIDTH: f32 = 232.0;
 const PAGE_PADDING: f32 = 40.0;
 const MIN_TILE_WIDTH: f32 = 160.0;
+const ROW_GAP: f32 = 24.0;
 const COLUMN_GAP: f32 = 20.0;
 const MAX_COLUMNS: usize = 24;
 const CARD_PADDING: f32 = 6.0;
@@ -48,6 +52,8 @@ const SUBTITLE_SIZE: f32 = 13.0;
 const SUBTITLE_WEIGHT: f32 = 400.0;
 const LINE_HEIGHT_FACTOR: f32 = 1.25;
 const COVER_RETAIN_LIMIT: usize = 128;
+const COVER_MARGIN_ROWS: usize = 2;
+const MIN_REFILTER_ALBUMS: usize = 4;
 const BENCH_ENV: &str = "COVER_GRID_BENCH_SECS";
 const BENCH_SPEED_ENV: &str = "COVER_GRID_BENCH_SPEED";
 const GPU_RESIDENT_BUDGET_BYTES: u64 = 32 * 1024 * 1024;
@@ -83,6 +89,7 @@ struct Album {
     title: String,
     artist: String,
     search: String,
+    key: String,
 }
 
 impl Album {
@@ -92,10 +99,12 @@ impl Album {
         let title = format!("{title_word} {}", index + 1);
         let artist = format!("{artist_word} {}", index % ARTIST_WORDS.len() + 1);
         let search = format!("{}\n{}", title.to_lowercase(), artist.to_lowercase());
+        let key = format!("{ALBUM_KEY_PREFIX}{index}");
         Self {
             title,
             artist,
             search,
+            key,
         }
     }
 }
@@ -103,11 +112,13 @@ impl Album {
 struct Grid {
     albums: Vec<Album>,
     shown: Vec<usize>,
+    shown_version: u64,
     filter: TextEdit,
-    covers: Arc<[Arc<[u8]>]>,
+    cover_images: Arc<[Arc<[u8]>]>,
     cache: Option<ImageCache>,
-    retained: HashMap<usize, Image>,
+    retained: CoverStore,
     visible_albums: Range<usize>,
+    columns: usize,
     cover_pt: f32,
     scale: f32,
     scroll_max: f32,
@@ -121,11 +132,13 @@ impl Grid {
         Self {
             albums,
             shown,
+            shown_version: 0,
             filter: TextEdit::default(),
-            covers,
+            cover_images: covers,
             cache: None,
-            retained: HashMap::new(),
+            retained: CoverStore::new(),
             visible_albums: 0..0,
+            columns: 1,
             cover_pt: 0.0,
             scale: 1.0,
             scroll_max: 0.0,
@@ -145,32 +158,33 @@ impl Grid {
                 self.shown.push(index);
             }
         }
-        let visible_len = self.clamped_visible_albums().len();
-        let count = visible_len.min(self.shown.len());
+        self.shown_version = self.shown_version.wrapping_add(1);
+        let visible_len = self.visible_albums.len();
+        let count = visible_len.max(MIN_REFILTER_ALBUMS).min(self.shown.len());
         let range = 0..count;
         self.visible_albums = range.clone();
         self.load_covers(range);
         tx.scroll_to_y_f64(SCROLL_KEY, 0.0);
     }
 
-    fn visible_rows_changed(&mut self, range: Range<usize>, cover_pt: f32, scale: f32) -> bool {
-        let geometry_changed = self.save_cover_geometry(cover_pt, scale);
+    fn visible_rows_changed(&mut self, range: Range<usize>, columns: usize) -> bool {
         let start = range.start.min(self.shown.len());
         let end = range.end.min(self.shown.len()).max(start);
         let clamped = start..end;
+        self.columns = columns.max(1);
         self.visible_albums = clamped.clone();
-        let covers_changed = self.load_covers(clamped);
-        geometry_changed || covers_changed
+        self.load_covers(clamped)
     }
 
-    fn scroll_offset_changed(&mut self, max_y: f32, cover_pt: f32, scale: f32, tx: &mut Tx) {
+    fn layout_changed(&mut self, cover_pt: f32, columns: usize, scale: f32) -> bool {
+        self.columns = columns.max(1);
+        self.cover_pt = cover_pt;
+        self.scale = scale;
+        self.load_covers(self.clamped_visible_albums())
+    }
+
+    fn scroll_offset_changed(&mut self, max_y: f32) {
         self.scroll_max = max_y;
-        if self.save_cover_geometry(cover_pt, scale) {
-            let range = self.clamped_visible_albums();
-            self.load_covers(range);
-        } else {
-            tx.live_only();
-        }
     }
 
     fn clamped_visible_albums(&self) -> Range<usize> {
@@ -179,55 +193,48 @@ impl Grid {
         start..end
     }
 
-    fn save_cover_geometry(&mut self, cover_pt: f32, scale: f32) -> bool {
-        let changed = self.cover_pt.to_bits() != cover_pt.to_bits()
-            || self.scale.to_bits() != scale.to_bits();
-        if changed {
-            self.cover_pt = cover_pt;
-            self.scale = scale;
-            self.retained.clear();
-        }
-        changed
-    }
-
-    fn load_covers(&mut self, range: Range<usize>) -> bool {
-        if self.cover_pt <= 0.0 || self.covers.is_empty() {
+    fn load_covers(&mut self, visible: Range<usize>) -> bool {
+        if self.cover_pt <= 0.0 || self.cover_images.is_empty() {
             return false;
         }
         let Some(cache) = self.cache.as_ref() else {
             return false;
         };
-        let Some(slice) = self.shown.get(range) else {
-            return false;
+        let shown_len = self.shown.len();
+        let start = visible.start.min(shown_len);
+        let end = visible.end.min(shown_len).max(start);
+        let margin = COVER_MARGIN_ROWS.saturating_mul(self.columns.max(1));
+        let (wanted_start, wanted_end) = if start < end {
+            (
+                start.saturating_sub(margin),
+                end.saturating_add(margin).min(shown_len),
+            )
+        } else {
+            (0, 0)
         };
-        let wanted: Vec<usize> = slice.iter().copied().take(COVER_RETAIN_LIMIT).collect();
-        let wanted_set: HashSet<usize> = wanted.iter().copied().collect();
-        let before = self.retained.len();
-        self.retained.retain(|album, _| wanted_set.contains(album));
-        let mut changed = self.retained.len() != before;
-        for album in wanted {
-            if self.retained.contains_key(&album) {
-                continue;
+        let cover_count = self.cover_images.len();
+        let mut wanted = Vec::with_capacity(wanted_end.saturating_sub(wanted_start));
+        let mut seen = HashSet::new();
+        for &album in &self.shown[wanted_start..wanted_end] {
+            let cover = album % cover_count;
+            if seen.insert(cover) {
+                wanted.push(cover);
             }
-            let index = album % self.covers.len();
-            let cover = Arc::clone(&self.covers[index]);
-            let image =
-                cache.fetch_keyed_scaled(cover_key(index), self.cover_pt, self.scale, move |_| {
-                    Ok(cover)
-                });
-            self.retained.insert(album, image);
-            changed = true;
         }
-        changed
+        let mut visible_covers = HashSet::new();
+        for &album in &self.shown[start..end] {
+            visible_covers.insert(album % cover_count);
+        }
+        let bank = &self.cover_images;
+        self.retained.load(
+            self.cover_pt,
+            self.scale,
+            &wanted,
+            &visible_covers,
+            cache,
+            bank,
+        )
     }
-}
-
-fn cover_key(index: usize) -> ImageId {
-    let mut key = ImageId::default();
-    for (slot, byte) in key.iter_mut().zip(index.to_le_bytes()) {
-        *slot = byte;
-    }
-    key
 }
 
 fn build_app(
@@ -235,8 +242,8 @@ fn build_app(
     seconds: Option<f64>,
     points_per_second: Option<f64>,
 ) -> App<Grid> {
-    let (sender, presented) = mpsc::channel();
-    let bench = Bench::new(seconds, points_per_second, presented);
+    let (sender, frames) = mpsc::channel();
+    let bench = Bench::new(seconds, points_per_second, frames);
     let covers = cover_bank();
     let mut spec = AppSpec::without_init(APP_TITLE, INITIAL_SIZE, view);
     spec.setup = Some(attach_waker);
@@ -246,9 +253,11 @@ fn build_app(
         return app;
     }
     app.on_frame_presented(move |frame| {
-        if let Some(at) = frame.presented_at()
-            && sender.send(at).is_err()
-        {
+        let sample = FrameSample {
+            presented_at: frame.presented_at(),
+            reported_at: Instant::now(),
+        };
+        if sender.send(sample).is_err() {
             tracing::debug!("the benchmark ended before the last frame was presented");
         }
     })
@@ -259,9 +268,10 @@ fn attach_waker(grid: &mut Grid, waker: Waker) {
 }
 
 fn poll(grid: &mut Grid, _clock: f64, tx: &mut Tx) -> bool {
+    let pruned = grid.retained.prune_retiring();
     let scroll_max = grid.scroll_max;
     grid.bench.poll(scroll_max, tx);
-    false
+    pruned
 }
 
 fn positive_env(name: &str) -> Option<f64> {
