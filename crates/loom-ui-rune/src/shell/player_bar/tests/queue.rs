@@ -271,6 +271,36 @@ fn a_local_queue_started_before_the_saved_queue_arrives_wins() {
 }
 
 #[test]
+fn a_restore_that_arrives_before_the_first_event_does_not_replace_a_local_play() {
+    let connector = Arc::new(FakeConnector::with_library(FakeLibrary::with_server_queue(
+        saved_album(),
+    )));
+    let (mut runtime, executor) = manual(&connector);
+    executor.hold(RESTORE_QUEUE_TASK);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let local = album_tracks();
+    runtime.update(move |shell, _| shell.play_tracks(local, 0));
+
+    executor.release();
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+
+    assert!(
+        !connector
+            .player
+            .commands()
+            .iter()
+            .any(|command| matches!(command, Command::Cue { .. })),
+        "the saved queue never cues over the local play"
+    );
+    assert!(matches!(
+        connector.player.commands().last(),
+        Some(Command::Play(_))
+    ));
+}
+
+#[test]
 fn the_restore_reply_never_applies_after_a_server_switch() {
     let connector = Arc::new(FakeConnector::with_library(FakeLibrary::with_server_queue(
         saved_album(),

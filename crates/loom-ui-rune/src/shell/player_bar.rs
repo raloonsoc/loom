@@ -227,6 +227,7 @@ impl Player {
             .into_iter()
             .map(|track| (track.id.clone(), track))
             .collect();
+        self.restore_task = None;
         queue.set_repeat(self.repeat);
         if self.shuffle == ShuffleMode::On {
             queue.enable_shuffle(random_seed());
