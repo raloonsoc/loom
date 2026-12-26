@@ -229,11 +229,15 @@ impl Shell {
                 Some((requests, receiver))
             },
             move |shell, (requests, receiver), _| {
-                shell.handle_media_requests(requests);
+                let moved_line = shell.handle_media_requests(requests);
                 if let Some(receiver) = receiver {
                     shell.listen_media_requests(receiver);
                 }
-                Change::Silent
+                if moved_line {
+                    Change::Visible
+                } else {
+                    Change::Silent
+                }
             },
         );
         match task {
@@ -246,10 +250,12 @@ impl Shell {
         }
     }
 
-    fn handle_media_requests(&mut self, requests: Vec<MediaControlRequest>) {
+    fn handle_media_requests(&mut self, requests: Vec<MediaControlRequest>) -> bool {
+        let mut moved_line = false;
         for request in requests {
-            self.handle_media_request(request);
+            moved_line |= self.handle_media_request(request);
         }
+        moved_line
     }
 
     fn apply_media_artwork(&mut self, server: &ServerId, cover: &CoverArtId, artwork: Artwork) {

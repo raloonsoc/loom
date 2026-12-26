@@ -171,10 +171,10 @@ impl Player {
                 self.leave_bookmarked_track();
                 self.begin_listening(&track, scrobbles);
                 self.now = Some(track);
-                self.show_position(Duration::ZERO);
+                let moved_line = self.show_position(Duration::ZERO);
                 self.remaining.set(self.remaining_label());
                 self.offer_resume();
-                changed || (had_offer && self.bookmarks.offer.is_none())
+                changed || moved_line || (had_offer && self.bookmarks.offer.is_none())
             }
             PlaybackEvent::StateChanged(state) => {
                 let changed = self.state != state;

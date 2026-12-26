@@ -351,8 +351,8 @@ fn render_volume(player: &Player, palette: &Palette) -> El {
 
 impl Shell {
     pub(super) fn on_progress_slider(&mut self, event: LineSliderEvent, tx: &mut Tx) {
-        tx.live_only();
         let mut sought = false;
+        let mut moved_line = false;
         {
             let Some(player) = self.player_mut() else {
                 return;
@@ -368,7 +368,7 @@ impl Shell {
                         let target =
                             Duration::from_secs_f32((duration.as_secs_f32() * fraction).round());
                         player.send(Command::Seek(target));
-                        player.show_position(target);
+                        moved_line = player.show_position(target);
                         sought = true;
                     }
                 }
@@ -376,6 +376,9 @@ impl Shell {
         }
         if sought {
             self.media_changed();
+        }
+        if !moved_line {
+            tx.live_only();
         }
     }
 }

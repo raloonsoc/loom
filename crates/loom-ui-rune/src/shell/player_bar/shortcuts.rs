@@ -33,13 +33,17 @@ pub(in crate::shell) fn on_playback_keys(element: El) -> El {
             true
         })
         .on_action::<Shell, SeekForward>(|shell, tx| {
-            shell.seek_relative(SeekDirection::Forward);
-            tx.live_only();
+            let moved_line = shell.seek_relative(SeekDirection::Forward);
+            if !moved_line {
+                tx.live_only();
+            }
             true
         })
         .on_action::<Shell, SeekBackward>(|shell, tx| {
-            shell.seek_relative(SeekDirection::Backward);
-            tx.live_only();
+            let moved_line = shell.seek_relative(SeekDirection::Backward);
+            if !moved_line {
+                tx.live_only();
+            }
             true
         })
         .on_action::<Shell, VolumeUp>(|shell, tx| {
@@ -83,13 +87,13 @@ impl Shell {
         }
     }
 
-    fn seek_relative(&mut self, direction: SeekDirection) {
-        {
+    fn seek_relative(&mut self, direction: SeekDirection) -> bool {
+        let moved_line = {
             let Some(player) = self.player_mut() else {
-                return;
+                return false;
             };
             if player.current().is_none_or(Track::is_live) {
-                return;
+                return false;
             }
             let offset = SeekOffset {
                 direction,
@@ -97,9 +101,10 @@ impl Shell {
             };
             let target = offset.apply(player.position, player.duration());
             player.send(Command::Seek(target));
-            player.show_position(target);
-        }
+            player.show_position(target)
+        };
         self.media_changed();
+        moved_line
     }
 
     fn step_volume(&mut self, louder: bool) {

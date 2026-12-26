@@ -1,23 +1,31 @@
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use loom_audio::Command;
 use loom_domain::{
-    LyricLine, Lyrics, LyricsOffset, PlaybackEvent, Settings, SyncedLyrics, TrackId,
+    LyricLine, Lyrics, LyricsOffset, MediaControlRequest, PlaybackEvent, Settings, SyncedLyrics,
+    TrackId,
 };
-use rune::Runtime;
+use rune::{Env, Key, KeyPlatform, Mods, Runtime};
 
 use super::super::SHEET_SLIDE;
 use super::super::side_panel::{LYRICS_TAB_ID, UP_NEXT_TAB_ID};
 use super::super::tests::{
     EVENT_POLL_INTERVAL, FIRST_TRACK, SECOND_TRACK, clocked_runtime, default_tracks, last_command,
-    player, start_track, tick,
+    player, press, start_track, tick,
 };
-use super::super::view::EXPAND_KEY;
+use super::super::view::{EXPAND_KEY, PROGRESS_KEY};
 use super::*;
+use crate::ServerConnector;
+use crate::SettingsStore;
+use crate::background::Executor;
 use crate::background::manual::ManualExecutor;
-use crate::fixtures::{FakeConnector, FakeLibrary};
-use crate::shell::test_support::{click, pump, settle};
+use crate::fixtures::{
+    FakeConnector, FakeLibrary, MediaProbe, MemorySettings, fake_media, saved_server,
+};
+use crate::shell::media_bridge::MEDIA_POLL_INTERVAL;
+use crate::shell::test_support::{click, pump, reset_view_renders, settle, view_renders};
+use crate::shell::{INITIAL_SIZE, MediaSource, Startup, app_with_executor};
 
 const LINE_STARTS: [u64; 3] = [0, 12_500, 30_000];
 const PLAIN_TEXT: &str = "First verse\nSecond verse";
@@ -69,6 +77,64 @@ fn lyrics_open(lyrics: Option<Lyrics>) -> LyricsRuntime {
     pump(&mut runtime, &executor);
     settle(&mut runtime);
     (runtime, executor, connector)
+}
+
+fn media_lyrics_open(
+    lyrics: Option<Lyrics>,
+) -> (
+    Runtime<Shell>,
+    Arc<ManualExecutor>,
+    Arc<FakeConnector>,
+    MediaProbe,
+) {
+    let library = lyrics.map_or_else(FakeLibrary::default, FakeLibrary::with_lyrics);
+    let connector = Arc::new(FakeConnector::with_library(library));
+    let (media, probe) = fake_media();
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let startup = Startup {
+        saved_server: Some(server),
+        settings: Settings::default(),
+        output_device: None,
+        updater: None,
+        media: Some(MediaSource::Prepared(media)),
+    };
+    let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
+    let executor = Arc::new(ManualExecutor::new());
+    let app = app_with_executor(
+        startup,
+        Arc::clone(&connector) as Arc<dyn ServerConnector>,
+        store,
+        Arc::clone(&executor) as Arc<dyn Executor>,
+    );
+    let mut runtime = app.headless_runtime(INITIAL_SIZE, Env::default());
+    runtime.set_key_platform(KeyPlatform::Mac);
+    runtime.set_wall_time(SystemTime::UNIX_EPOCH);
+    runtime.window_focus(true);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    start_track(&mut runtime, &connector, default_tracks());
+    tick(&mut runtime, &executor);
+    runtime.frame(0.0);
+    click(&mut runtime, EXPAND_KEY);
+    super::super::tests::advance(&mut runtime, &executor, SHEET_SLIDE);
+    click(&mut runtime, LYRICS_TAB_ID);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    (runtime, executor, connector, probe)
+}
+
+fn media_seek(
+    runtime: &mut Runtime<Shell>,
+    executor: &ManualExecutor,
+    probe: &MediaProbe,
+    target: Duration,
+) {
+    probe.requests.deliver(MediaControlRequest::SeekTo(target));
+    executor.advance(MEDIA_POLL_INTERVAL);
+    pump(runtime, executor);
+    runtime.frame(0.0);
 }
 
 fn deliver(
@@ -273,6 +339,70 @@ fn the_next_track_starts_its_lyrics_from_the_top() {
     run_for(&mut runtime, SETTLE_TIME);
 
     assert!(scroll_offset(&runtime).abs() <= FLOAT_EPSILON);
+}
+
+#[test]
+fn releasing_a_progress_drag_moves_the_highlight() {
+    let (mut runtime, _executor, _connector) = lyrics_open(Some(synced()));
+    let Some(([x, y, width, height], _)) = runtime.presented(PROGRESS_KEY) else {
+        unreachable!("the open sheet has a progress slider");
+    };
+    let y = y + height / 2.0;
+    let released = x + width * 0.7;
+    runtime.pointer_down(x + width * 0.2, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(released, y);
+    runtime.frame(0.0);
+    reset_view_renders();
+    runtime.pointer_up(released, y);
+    runtime.frame(0.0);
+
+    assert_eq!(highlighted(&runtime), Some(2));
+    assert!(view_renders() > 0, "the new highlight is drawn");
+}
+
+#[test]
+fn a_keyboard_seek_moves_the_highlight() {
+    let (mut runtime, _executor, connector) = lyrics_open(Some(synced()));
+    press(&mut runtime, Key::Right, Mods::SHIFT);
+    press(&mut runtime, Key::Right, Mods::SHIFT);
+    reset_view_renders();
+    press(&mut runtime, Key::Right, Mods::SHIFT);
+
+    assert_eq!(highlighted(&runtime), Some(1));
+    assert!(view_renders() > 0, "the new highlight is drawn");
+    assert_eq!(
+        last_command(&connector),
+        Some(Command::Seek(Duration::from_secs(15)))
+    );
+}
+
+#[test]
+fn a_media_key_seek_moves_the_highlight() {
+    let (mut runtime, executor, _connector, probe) = media_lyrics_open(Some(synced()));
+    reset_view_renders();
+    media_seek(&mut runtime, &executor, &probe, Duration::from_secs(31));
+
+    assert_eq!(highlighted(&runtime), Some(2));
+    assert!(view_renders() > 0, "the new highlight is drawn");
+}
+
+#[test]
+fn restarting_the_same_track_moves_the_highlight_back_to_the_top() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(synced()));
+    progress(&mut runtime, &executor, &connector, 31_000);
+    assert_eq!(highlighted(&runtime), Some(2));
+    let Ok(first) = TrackId::try_from(FIRST_TRACK) else {
+        unreachable!("the fixture track id is valid");
+    };
+    reset_view_renders();
+    connector.emit(PlaybackEvent::TrackStarted(first));
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(&mut runtime, &executor);
+    runtime.frame(0.0);
+
+    assert_eq!(highlighted(&runtime), Some(0));
+    assert!(view_renders() > 0, "the new highlight is drawn");
 }
 
 const FLOAT_EPSILON: f64 = 0.001;
