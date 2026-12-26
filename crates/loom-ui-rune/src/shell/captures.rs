@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use loom_domain::{ArtistId, Theme};
+use loom_domain::{AlbumId, ArtistId, Theme};
 use loom_subsonic::{AlbumListType, Page};
 use rune::image::{encode_png_rgba8, png_rgba8};
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
@@ -25,12 +25,15 @@ type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type SceneRoute = (&'static str, fn(&mut Shell));
 
 const LOAD_ROUNDS: usize = 8;
+const ALBUM_SCENE: &str = "album";
+const FIRST_ALBUM: &str = "album-0";
 const CAPTURE_ARTIST_ID: &str = "artist-0";
 const PLAYLIST_TO_OPEN: &str = "playlist-1";
 pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (ALBUMS.name, albums),
     (ALBUMS_LIST.name, albums),
+    (ALBUM_SCENE, album),
     (ARTIST.name, artist),
     (PLAYLIST.name, playlist),
     (RADIO.name, radio),
@@ -56,6 +59,14 @@ fn open_albums(shell: &mut Shell) {
 
 fn albums(shell: &mut Shell) {
     open_albums(shell);
+}
+
+fn album(shell: &mut Shell) {
+    open_albums(shell);
+    let Ok(id) = AlbumId::try_from(FIRST_ALBUM) else {
+        unreachable!("the fixture album id is valid");
+    };
+    shell.open_album(id);
 }
 
 fn artist(shell: &mut Shell) {

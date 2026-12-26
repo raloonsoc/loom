@@ -1,39 +1,12 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
-use loom_domain::{Favorite, PlaylistId};
-use loom_subsonic::StarTarget;
+use loom_domain::PlaylistId;
 
 use super::{MenuPage, MenuTarget};
-use crate::background::{Change, Task};
+use crate::background::Change;
 use crate::shell::Shell;
 
 const LOAD_ALBUM_TRACKS: &str = "loom-menu-album-tracks";
-const SET_FAVORITE: &str = "loom-menu-set-favorite";
-const FAVORITE_FAILED: &str = "Could not update favorites";
-
-struct FavoriteUpdate {
-    confirmed: Favorite,
-    desired: Favorite,
-    pending: Option<Task>,
-}
-
-#[derive(Default)]
-pub(in crate::shell) struct MenuLibrary {
-    favorites: HashMap<StarTarget, FavoriteUpdate>,
-}
-
-impl MenuLibrary {
-    pub(in crate::shell) fn forget_settled_favorite(&mut self, target: &StarTarget) {
-        if self
-            .favorites
-            .get(target)
-            .is_some_and(|update| update.pending.is_none())
-        {
-            self.favorites.remove(target);
-        }
-    }
-}
 
 impl Shell {
     pub(super) fn add_to_menu_playlist(&mut self, playlist: PlaylistId) {
@@ -46,110 +19,6 @@ impl Shell {
         let source = menu.target.source();
         self.close_action_menu();
         self.add_to_playlist(playlist, source);
-    }
-
-    #[must_use]
-    pub fn menu_favorite(&self, target: &MenuTarget) -> Favorite {
-        self.favorite_for(&target.star_target(), target.favorite())
-    }
-
-    pub(in crate::shell) fn favorite_for(
-        &self,
-        target: &StarTarget,
-        fallback: Favorite,
-    ) -> Favorite {
-        self.browser()
-            .and_then(|browser| browser.menu_library.favorites.get(target))
-            .map_or(fallback, |update| update.desired)
-    }
-
-    pub(in crate::shell) fn toggle_menu_favorite(&mut self, target: &MenuTarget) {
-        let (star, current) = (target.star_target(), target.favorite());
-        self.toggle_favorite(&star, current);
-    }
-
-    pub(in crate::shell) fn toggle_favorite(&mut self, star: &StarTarget, current: Favorite) {
-        let Some(browser) = self.browser_mut() else {
-            return;
-        };
-        let owner = browser.id;
-        let update = browser
-            .menu_library
-            .favorites
-            .entry(star.clone())
-            .or_insert_with(|| FavoriteUpdate {
-                confirmed: current,
-                desired: current,
-                pending: None,
-            });
-        update.desired = !update.desired;
-        if update.pending.is_none() {
-            self.send_favorite(owner, star.clone());
-        }
-    }
-
-    fn send_favorite(&mut self, owner: super::PageId, star: StarTarget) {
-        let Some(browser) = self.browser_owned(owner) else {
-            return;
-        };
-        let Some(update) = browser.menu_library.favorites.get(&star) else {
-            return;
-        };
-        if update.desired == update.confirmed {
-            return;
-        }
-        let favorite = update.desired;
-        let library = Arc::clone(&browser.library);
-        let request = star.clone();
-        let reply = star.clone();
-        let result = self.background.run(
-            SET_FAVORITE,
-            move || library.set_favorite(&request, favorite),
-            move |shell, result, _| {
-                if let Err(error) = &result {
-                    tracing::warn!(%error, "the server did not record the favorite");
-                }
-                shell.finish_favorite(owner, reply, favorite, result.is_ok())
-            },
-        );
-        match result {
-            Ok(task) => {
-                if let Some(update) = self
-                    .browser_owned_mut(owner)
-                    .and_then(|browser| browser.menu_library.favorites.get_mut(&star))
-                {
-                    update.pending = Some(task);
-                }
-            }
-            Err(error) => {
-                tracing::warn!(%error, "could not schedule the favorite update");
-                self.finish_favorite(owner, star, favorite, false);
-            }
-        }
-    }
-
-    fn finish_favorite(
-        &mut self,
-        owner: super::PageId,
-        star: StarTarget,
-        favorite: Favorite,
-        accepted: bool,
-    ) -> Change {
-        let Some(update) = self
-            .browser_owned_mut(owner)
-            .and_then(|browser| browser.menu_library.favorites.get_mut(&star))
-        else {
-            return Change::Silent;
-        };
-        update.pending = None;
-        if accepted {
-            update.confirmed = favorite;
-            self.send_favorite(owner, star);
-        } else {
-            update.desired = update.confirmed;
-            self.show_notice(FAVORITE_FAILED);
-        }
-        Change::Visible
     }
 }
 

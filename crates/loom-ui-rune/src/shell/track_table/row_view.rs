@@ -152,7 +152,8 @@ impl Rows {
                 &track.artists,
                 &link_prefix,
                 DETAIL_SIZE,
-                &self.palette,
+                REGULAR,
+                self.palette.muted_text,
                 self.scale,
             ));
         }

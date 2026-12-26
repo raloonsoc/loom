@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
-use loom_domain::Settings;
+use loom_domain::{Settings, StartView, Theme, WindowMaterial};
 use rune::{App, Env, Runtime};
 
 use super::{INITIAL_SIZE, Shell, Startup, app, app_with_executor};
@@ -76,6 +76,26 @@ pub(crate) fn open_library(
     let connector = Arc::new(FakeConnector::with_library(library));
     let connection: Arc<dyn ServerConnector> = Arc::clone(&connector) as Arc<dyn ServerConnector>;
     let (mut runtime, executor) = library_runtime(connection, settings)?;
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    Some((runtime, executor, connector))
+}
+
+pub(crate) fn albums_settings() -> Settings {
+    Settings {
+        start_view: StartView::Albums,
+        theme: Theme::Light,
+        window_material: WindowMaterial::Opaque,
+        ..Settings::default()
+    }
+}
+
+pub(crate) fn open_album_page(
+    library: FakeLibrary,
+    album: &str,
+) -> Option<(Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>)> {
+    let (mut runtime, executor, connector) = open_library(library, albums_settings())?;
+    click(&mut runtime, album);
     pump(&mut runtime, &executor);
     settle(&mut runtime);
     Some((runtime, executor, connector))
