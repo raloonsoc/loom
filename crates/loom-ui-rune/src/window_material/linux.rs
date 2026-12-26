@@ -12,6 +12,8 @@ const CURRENT_DESKTOP: &str = "XDG_CURRENT_DESKTOP";
 const DESKTOP_SEPARATOR: char = ':';
 const BLURRING_DESKTOPS: &[&str] = &["KDE"];
 
+pub(super) fn apply_dark(_shell: &crate::Shell, _dark: bool) {}
+
 pub(super) fn system() -> SystemMaterials {
     SystemMaterials {
         transparency: true,

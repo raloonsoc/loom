@@ -9,6 +9,24 @@ use crate::{
     ActiveTheme, Choice, LineSlider, LineSliderEvent, Palette, Shell, SliderRange, segmented,
 };
 
+const CARD_TITLE: &str = "Playback";
+const CARD_SUBTITLE: &str = "Applies to every server";
+const MEMORY_LABEL: &str = "Remember shuffle and repeat";
+const MEMORY_DESCRIPTION: &str = "Restore them the next time Loom opens";
+const QUALITY_LABEL: &str = "Streaming quality";
+const QUALITY_DESCRIPTION: &str = "Bitrate cap in kbps. Lower caps save data on slow connections";
+const FORMAT_LABEL: &str = "Transcoding format";
+const FORMAT_DESCRIPTION: &str = "The server converts tracks to this format";
+const NORMALIZATION_LABEL: &str = "Volume normalization";
+const NORMALIZATION_DESCRIPTION: &str =
+    "Even out loudness with ReplayGain. Auto uses album gain while an album plays in order";
+const VOLUME_LABEL: &str = "Volume";
+const VOLUME_DESCRIPTION: &str = "Changes the player volume. Loom opens at the last volume used";
+const PREAMP_LABEL: &str = "Preamp";
+const PREAMP_DESCRIPTION: &str = "Extra gain added on top of ReplayGain";
+const VOLUME_UNIT: &str = "%";
+const DECIBEL_UNIT: &str = " dB";
+
 pub(super) const VOLUME_SETTING_ID: &str = "volume-setting";
 pub(super) const PREAMP_ID: &str = "normalization-preamp";
 const REMEMBER_MODES_ID: &str = "remember-modes";
@@ -95,8 +113,8 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     let mut rows = vec![
         volume_row(shell, palette, scale),
         setting_row(
-            "Remember shuffle and repeat",
-            Some("Restore them the next time Loom opens"),
+            MEMORY_LABEL,
+            Some(MEMORY_DESCRIPTION),
             switch(
                 REMEMBER_MODES_ID,
                 settings.mode_memory == ModeMemory::Remember,
@@ -107,8 +125,8 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
             scale,
         ),
         setting_row(
-            "Streaming quality",
-            Some("Bitrate cap in kbps. Lower caps save data on slow connections"),
+            QUALITY_LABEL,
+            Some(QUALITY_DESCRIPTION),
             segmented(
                 BITRATES,
                 settings.stream_quality.bitrate(),
@@ -122,18 +140,16 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     ];
     if let Some(format) = settings.stream_quality.format() {
         rows.push(setting_row(
-            "Transcoding format",
-            Some("The server converts tracks to this format"),
+            FORMAT_LABEL,
+            Some(FORMAT_DESCRIPTION),
             segmented(FORMATS, format, palette, scale, on_select_format),
             palette,
             scale,
         ));
     }
     rows.push(setting_row(
-        "Volume normalization",
-        Some(
-            "Even out loudness with ReplayGain. Auto uses album gain while an album plays in order",
-        ),
+        NORMALIZATION_LABEL,
+        Some(NORMALIZATION_DESCRIPTION),
         segmented(
             NORMALIZATIONS,
             settings.normalization.mode,
@@ -147,7 +163,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     if settings.normalization.mode != NormalizationMode::Off {
         rows.push(preamp_row(shell, palette, scale));
     }
-    card("Playback", "Applies to every server", rows, palette, scale)
+    card(CARD_TITLE, CARD_SUBTITLE, rows, palette, scale)
 }
 
 struct SliderSpec {
@@ -167,12 +183,12 @@ fn volume_row(shell: &Shell, palette: &Palette, scale: f32) -> El {
         .settings_ui
         .volume_draft
         .unwrap_or(f32::from(shell.settings.volume.percent()));
-    let label = format!("{}%", shell.settings.volume.percent());
+    let label = format!("{}{VOLUME_UNIT}", shell.settings.volume.percent());
     slider_row(
         SliderSpec {
             key: VOLUME_SETTING_ID,
-            title: "Volume",
-            description: "Changes the player volume. Loom opens at the last volume used",
+            title: VOLUME_LABEL,
+            description: VOLUME_DESCRIPTION,
             label,
             min: VOLUME_MIN,
             max: VOLUME_MAX,
@@ -191,12 +207,12 @@ fn preamp_row(shell: &Shell, palette: &Palette, scale: f32) -> El {
         .settings_ui
         .preamp_draft
         .unwrap_or_else(|| normalization.preamp.value());
-    let label = format!("{}{}", normalization.preamp.value(), " dB");
+    let label = format!("{}{DECIBEL_UNIT}", normalization.preamp.value());
     slider_row(
         SliderSpec {
             key: PREAMP_ID,
-            title: "Preamp",
-            description: "Extra gain added on top of ReplayGain",
+            title: PREAMP_LABEL,
+            description: PREAMP_DESCRIPTION,
             label,
             min: PREAMP_MIN,
             max: PREAMP_MAX,

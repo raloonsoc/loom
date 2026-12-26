@@ -90,6 +90,8 @@ pub(super) fn apply(material: WindowMaterial, tx: &mut Tx) {
     tx.set_window_transparent(transparent(material));
 }
 
+pub(super) fn apply_dark(_shell: &crate::Shell, _dark: bool) {}
+
 #[cfg(test)]
 mod tests {
     use loom_domain::WindowMaterial;
@@ -128,7 +130,21 @@ mod tests {
         assert_eq!(glass.len(), 1);
         assert_eq!(
             glass.first().map(|draw| (draw.material, draw.rect)),
-            Some((SystemMaterial::Glass, WINDOW_RECT))
+            Some((SystemMaterial::Popover, WINDOW_RECT))
+        );
+        assert_eq!(
+            glass.first().map(|draw| draw.params().get_macos_material()),
+            Some(Some(MacVisualEffectMaterial::UnderWindowBackground))
+        );
+
+        runtime.update(|shell, _| shell.settings.window_material = WindowMaterial::Glass);
+        runtime.frame(FRAME_STEP);
+        let glass_from_settings = runtime.system_materials();
+        assert_eq!(
+            glass_from_settings
+                .first()
+                .map(|draw| (draw.material, draw.rect)),
+            Some((SystemMaterial::Popover, WINDOW_RECT))
         );
 
         runtime.update(|shell, tx| shell.set_material(WindowMaterial::Opaque, tx));

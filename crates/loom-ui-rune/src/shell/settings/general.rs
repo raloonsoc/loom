@@ -4,6 +4,11 @@ use rune::{El, Tx};
 use super::controls::{card, row};
 use crate::{ActiveTheme, Choice, Palette, Shell, segmented};
 
+const CARD_TITLE: &str = "Library";
+const CARD_SUBTITLE: &str = "Where Loom opens";
+const START_ON_LABEL: &str = "Start on";
+const START_ON_DESCRIPTION: &str = "The view shown when Loom connects";
+
 const START_VIEWS: [Choice<StartView>; 3] = [
     Choice {
         value: StartView::Home,
@@ -25,8 +30,8 @@ const START_VIEWS: [Choice<StartView>; 3] = [
 pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     let palette = &theme.palette;
     card(
-        "Library",
-        "Where Loom opens",
+        CARD_TITLE,
+        CARD_SUBTITLE,
         [start_on_row(shell.settings.start_view, palette, scale)],
         palette,
         scale,
@@ -35,8 +40,8 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
 
 fn start_on_row(selected: StartView, palette: &Palette, scale: f32) -> El {
     row(
-        "Start on",
-        Some("The view shown when Loom connects"),
+        START_ON_LABEL,
+        Some(START_ON_DESCRIPTION),
         segmented(
             START_VIEWS,
             selected,

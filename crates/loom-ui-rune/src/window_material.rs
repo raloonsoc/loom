@@ -81,6 +81,10 @@ pub(super) fn apply(material: WindowMaterial, tx: &mut Tx) {
     platform::apply(material, tx);
 }
 
+pub(super) fn apply_dark(shell: &crate::Shell, dark: bool) {
+    platform::apply_dark(shell, dark);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,6 +149,35 @@ mod tests {
         assert_eq!(
             usable_material(WindowMaterial::Glass),
             WindowMaterial::Blurred
+        );
+    }
+
+    #[test]
+    fn the_glass_setting_mounts_the_usable_layer_and_tint() {
+        let mut runtime = crate::shell::test_support::runtime();
+        runtime.update(|shell, _| {
+            shell.settings.window_material = WindowMaterial::Glass;
+        });
+        runtime.frame(0.0);
+
+        assert!(usable_material(WindowMaterial::Glass) != WindowMaterial::Glass);
+        assert!(
+            runtime
+                .elements()
+                .iter()
+                .any(|element| { element.key.as_deref() == Some(WINDOW_TINT_KEY) })
+        );
+
+        runtime.update(|shell, _| {
+            shell.settings.window_material = WindowMaterial::Opaque;
+        });
+        runtime.frame(0.0);
+        crate::shell::test_support::settle(&mut runtime);
+        assert!(
+            runtime
+                .elements()
+                .iter()
+                .all(|element| { element.key.as_deref() != Some(WINDOW_TINT_KEY) })
         );
     }
 

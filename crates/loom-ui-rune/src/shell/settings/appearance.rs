@@ -61,6 +61,20 @@ const MOTIONS: [Choice<MotionPreference>; 3] = [
     },
 ];
 
+const CARD_TITLE: &str = "Theme";
+const CARD_SUBTITLE: &str = "Applies to every window";
+const THEME_LABEL: &str = "Appearance";
+const THEME_DESCRIPTION: &str = "System follows your operating system";
+const MATERIAL_LABEL: &str = "Window";
+const MOTION_LABEL: &str = "Animations";
+const MOTION_DESCRIPTION: &str = "System follows your accessibility settings";
+const ACCENT_LABEL: &str = "Accent";
+const ACCENT_DESCRIPTION: &str = "Colors play buttons, switches and progress";
+const CUSTOM_DESCRIPTION: &str = "Any #rrggbb color, labels on it stay readable";
+const MATERIAL_DESCRIPTION_NATIVE: &str = "Let the desktop show through";
+const MATERIAL_DESCRIPTION_OPAQUE: &str =
+    "Transparency is off on this system, so Loom stays opaque";
+const MATERIAL_DESCRIPTION_BLUR: &str = "Not available on this system, so Loom blurs instead";
 const ACCENT_THEME_ID: &str = "accent-theme";
 const CUSTOM_ACCENT_INPUT_ID: &str = "accent-custom";
 const CUSTOM_LABEL: &str = "Custom color";
@@ -90,18 +104,18 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     let settings = shell.settings;
     let palette = &theme.palette;
     card(
-        "Theme",
-        "Applies to every window",
+        CARD_TITLE,
+        CARD_SUBTITLE,
         [
             setting_row(
-                "Appearance",
-                Some("System follows your operating system"),
+                THEME_LABEL,
+                Some(THEME_DESCRIPTION),
                 segmented(THEMES, settings.theme, palette, scale, on_select_theme),
                 palette,
                 scale,
             ),
             setting_row(
-                "Window",
+                MATERIAL_LABEL,
                 Some(material_description(settings.window_material)),
                 segmented(
                     MATERIALS
@@ -116,22 +130,22 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
                 scale,
             ),
             setting_row(
-                "Animations",
-                Some("System follows your accessibility settings"),
+                MOTION_LABEL,
+                Some(MOTION_DESCRIPTION),
                 segmented(MOTIONS, settings.motion, palette, scale, on_select_motion),
                 palette,
                 scale,
             ),
             setting_row(
-                "Accent",
-                Some("Colors play buttons, switches and progress"),
+                ACCENT_LABEL,
+                Some(ACCENT_DESCRIPTION),
                 swatches(settings.accent, palette),
                 palette,
                 scale,
             ),
             setting_row(
                 CUSTOM_LABEL,
-                Some("Any #rrggbb color, labels on it stay readable"),
+                Some(CUSTOM_DESCRIPTION),
                 custom_accent_row(shell, theme),
                 palette,
                 scale,
@@ -160,11 +174,11 @@ fn on_select_motion(shell: &mut Shell, motion: MotionPreference, tx: &mut Tx) {
 pub(super) fn material_description(chosen: WindowMaterial) -> &'static str {
     let usable = usable_material(chosen);
     if usable == chosen {
-        "Let the desktop show through"
+        MATERIAL_DESCRIPTION_NATIVE
     } else if usable == WindowMaterial::Opaque {
-        "Transparency is off on this system, so Loom stays opaque"
+        MATERIAL_DESCRIPTION_OPAQUE
     } else {
-        "Not available on this system, so Loom blurs instead"
+        MATERIAL_DESCRIPTION_BLUR
     }
 }
 

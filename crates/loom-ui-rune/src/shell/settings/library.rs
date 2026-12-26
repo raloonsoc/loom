@@ -76,18 +76,16 @@ fn scan_card(
 ) -> Option<El> {
     let status = scan.status.as_ref()?;
     let palette = &theme.palette;
-    let start = if scan.can_start() {
-        row().shrink_by(0.0).child(header_button(
+    let start = scan.can_start().then(|| {
+        header_button(
             START_SCAN_ID,
             IconName::Refresh,
             START_SCAN_LABEL,
             palette,
             cx,
             |shell: &mut Shell, _tx: &mut Tx| shell.start_scan(),
-        ))
-    } else {
-        row()
-    };
+        )
+    });
     Some(card(
         SCAN_TITLE,
         SCAN_SUBTITLE,
@@ -109,7 +107,7 @@ fn scan_card(
                         .color(palette.text.into()),
                 ),
             )
-            .child(start)],
+            .children(start)],
         palette,
         scale,
     ))

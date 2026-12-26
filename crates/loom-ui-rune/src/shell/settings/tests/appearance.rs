@@ -93,6 +93,50 @@ fn choosing_blurred_saves_it_and_makes_the_shell_translucent() {
 }
 
 #[test]
+fn choosing_a_window_material_applies_window_transparency_at_once() {
+    let mut opened = Opened::memory(
+        FakeLibrary::default(),
+        Settings {
+            theme: Theme::Light,
+            window_material: WindowMaterial::Opaque,
+            ..Settings::default()
+        },
+    );
+    opened.open_section(SettingsSection::Appearance);
+    assert!(opened.runtime.host.window_transparent_request.is_none());
+
+    opened.click(BLURRED_MATERIAL_ID);
+    assert!(
+        opened.runtime.host.window_transparent_request == Some(true)
+            || opened
+                .runtime
+                .host
+                .window_backdrop_request
+                .is_some_and(|backdrop| backdrop.is_active())
+    );
+    assert!(active_theme(&opened, false).palette.page_background.a < 1.0);
+    crate::shell::test_support::settle(&mut opened.runtime);
+    assert!(opened.runtime.elements().iter().any(|element| {
+        element.key.as_deref() == Some(crate::window_material::WINDOW_TINT_KEY)
+    }));
+
+    opened.click(OPAQUE_MATERIAL_ID);
+    assert_eq!(opened.runtime.host.window_transparent_request, Some(false));
+    assert!(
+        !opened
+            .runtime
+            .host
+            .window_backdrop_request
+            .is_some_and(|backdrop| backdrop.is_active())
+    );
+    assert_eq!(active_theme(&opened, false).palette.page_background.a, 1.0);
+    crate::shell::test_support::settle(&mut opened.runtime);
+    assert!(opened.runtime.elements().iter().all(|element| {
+        element.key.as_deref() != Some(crate::window_material::WINDOW_TINT_KEY)
+    }));
+}
+
+#[test]
 fn material_choices_follow_offered_materials_and_explain_fallbacks() {
     let mut opened = Opened::memory(FakeLibrary::default(), Settings::default());
     opened.open_section(SettingsSection::Appearance);

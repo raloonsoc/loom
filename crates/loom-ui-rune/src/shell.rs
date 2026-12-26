@@ -322,6 +322,7 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     #[cfg(test)]
     test_support::record_view();
     let theme = shell.active_theme(cx.system_dark());
+    window_material::apply_dark(shell, theme.appearance.is_dark());
     let reduced = shell.reduces_motion(cx.system_reduced_motion());
     let scale = cx.env().scale;
     cx.foreground(theme.palette.text.into());
@@ -339,11 +340,11 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .on_action::<Shell, ShowArtists>(on_show_artists)
         .on_action::<Shell, RefreshLibrary>(on_refresh_library);
     root = player_bar::on_playback_keys(root);
-    let material = shell.settings.window_material;
+    let material = window_material::usable_material(shell.settings.window_material);
     root = root
         .children(window_material::layer(material))
         .children(window_material::tint(
-            window_material::usable_material(material),
+            material,
             theme.palette.page_background,
         ));
     let content = match &shell.screen {

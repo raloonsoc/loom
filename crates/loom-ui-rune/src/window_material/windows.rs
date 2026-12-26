@@ -2,6 +2,7 @@ use std::ffi::c_void;
 use std::ptr;
 
 use loom_domain::WindowMaterial;
+use rune::raw_window_handle::RawWindowHandle;
 use rune::{El, Tx, WindowBackdrop};
 
 use super::SystemMaterials;
@@ -9,12 +10,19 @@ use super::SystemMaterials;
 pub(super) const OFFERED: &[WindowMaterial] = &[WindowMaterial::Opaque, WindowMaterial::Blurred];
 
 type Hkey = isize;
+type Hwnd = *mut c_void;
 
 const SUCCESS: i32 = 0;
 const HKEY_CURRENT_USER: Hkey = 0x8000_0001_u32.cast_signed() as Hkey;
 const RRF_RT_REG_DWORD: u32 = 0x0000_0010;
 const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 const TRANSPARENCY_VALUE: &str = "EnableTransparency";
+const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+
+#[link(name = "dwmapi")]
+unsafe extern "system" {
+    fn DwmSetWindowAttribute(hwnd: Hwnd, attribute: u32, value: *const c_void, size: u32) -> i32;
+}
 
 #[link(name = "advapi32")]
 unsafe extern "system" {
@@ -84,6 +92,34 @@ pub(super) fn apply(material: WindowMaterial, tx: &mut Tx) {
     } else {
         tx.set_window_backdrop(WindowBackdrop::None);
         tx.set_window_transparent(false);
+    }
+}
+
+pub(super) fn apply_dark(shell: &crate::Shell, dark: bool) {
+    shell
+        .with_native_window(|handle| {
+            if let RawWindowHandle::Win32(win32) = handle.as_raw() {
+                set_immersive_dark(win32.hwnd.get() as Hwnd, dark);
+            }
+        })
+        .unwrap_or(());
+}
+
+fn set_immersive_dark(hwnd: Hwnd, dark: bool) {
+    let enabled: i32 = i32::from(dark);
+    let size = u32::try_from(size_of::<i32>()).unwrap_or(u32::MAX);
+    // SAFETY: `hwnd` is the live window handle Rune handed out through
+    // `raw-window-handle`, and `enabled` is a `BOOL` value of size `size`.
+    let status = unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            ptr::from_ref(&enabled).cast(),
+            size,
+        )
+    };
+    if status != SUCCESS {
+        tracing::debug!(status, "the dark mode attribute was not applied");
     }
 }
 
