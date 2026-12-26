@@ -33,8 +33,8 @@ fn the_rejection_of_the_last_quick_favorite_returns_to_the_confirmed_one() {
     let target = track_target(0);
     executor.hold(SET_FAVORITE_TASK);
     runtime.update(|shell, _| {
-        shell.toggle_favorite(owner, target.clone(), Favorite::Unstarred);
-        shell.toggle_favorite(owner, target.clone(), Favorite::Unstarred);
+        shell.toggle_favorite(owner, &target, Favorite::Unstarred);
+        shell.toggle_favorite(owner, &target, Favorite::Unstarred);
         shell.finish_favorite(owner, target.clone(), Favorite::Starred, true);
         assert_eq!(
             shell.favorite_for(&target, Favorite::Unstarred),
@@ -106,7 +106,7 @@ fn a_later_reload_value_replaces_an_accepted_change() {
     let favorite = track_target(0);
     let rating = track_target(0);
     runtime.update(|shell, _| {
-        shell.toggle_favorite(owner, favorite.clone(), Favorite::Unstarred);
+        shell.toggle_favorite(owner, &favorite, Favorite::Unstarred);
         shell.set_rating(owner, rating.clone(), Rating::Unrated, Rating::Four);
     });
     executor.run_pending();
