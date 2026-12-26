@@ -79,7 +79,10 @@ fn reduced_motion_lands_entrances_immediately() -> Result<(), &'static str> {
 fn hover_card(cx: &Cx<()>) -> El {
     col().child(
         loom_ui_rune::hover_card(
-            el().w(100.0).h(50.0).focusable(true),
+            el().w(100.0)
+                .h(50.0)
+                .focusable(true)
+                .child(el().key("card-content").size(10.0, 10.0)),
             1.0,
             loom_ui_rune::DARK.accent,
             loom_ui_rune::DARK.glass_edge,
@@ -103,6 +106,22 @@ fn hover_alpha(runtime: &mut rune::Runtime<()>, dt: f64) -> Result<f32, &'static
             }
         })
         .ok_or("hover paint is missing")
+}
+
+#[test]
+fn the_card_border_takes_layout_space() {
+    let mut runtime = App::new(AppSpec::without_init("hover", SIZE, |(), cx| {
+        hover_card(cx)
+    }))
+    .with_state(())
+    .headless_runtime(SIZE, Env::default());
+    runtime.frame(0.0);
+    assert_eq!(
+        runtime
+            .presented("card-content")
+            .map(|(rect, _)| (rect[0], rect[1])),
+        Some((1.0, 1.0))
+    );
 }
 
 #[test]

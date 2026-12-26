@@ -90,7 +90,6 @@ impl LineSlider {
                 f64::from(range.max),
             )
             .range_step(f64::from(range.step()))
-            .focusable(!self.disabled)
             .disabled(self.disabled)
             .w_full()
             .h(LINE_HIT_HEIGHT)
@@ -158,6 +157,7 @@ impl LineSlider {
                     );
                 }
             })
+            .focusable(false)
     }
 }
 
