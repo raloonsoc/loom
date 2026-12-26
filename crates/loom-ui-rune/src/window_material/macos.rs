@@ -39,14 +39,14 @@ mod tests {
     use rune::{MacVisualEffectMaterial, SystemMaterial};
 
     use crate::shell::INITIAL_SIZE;
-    use crate::shell::test_support::runtime_with_material;
+    use crate::shell::test_support::runtime;
 
     const FRAME_STEP: f64 = 1.0 / 60.0;
     const WINDOW_RECT: [f32; 4] = [0.0, 0.0, INITIAL_SIZE.0, INITIAL_SIZE.1];
 
     #[test]
     fn shell_material_switch_replaces_the_system_material_layer() {
-        let mut runtime = runtime_with_material(WindowMaterial::Opaque);
+        let mut runtime = runtime();
         runtime.frame(0.0);
         assert_eq!(runtime.system_materials(), []);
 

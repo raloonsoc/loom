@@ -110,7 +110,7 @@ impl Shell {
             Err(error) => {
                 tracing::warn!(%error, "could not start connecting to the server");
                 if let Screen::Connect(form) = &mut self.screen {
-                    form.status = ConnectStatus::Idle;
+                    form.status = ConnectStatus::Failed(ConnectError::Unreachable.into());
                 }
             }
         }

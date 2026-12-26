@@ -21,7 +21,9 @@ pub use loom_ui::{
 };
 pub use shared::fixtures;
 
-use fixtures::captures::{Capture, GPUI, PNG, SETTLED, Screen, TREE, compare_pixels, connector};
+use fixtures::captures::{
+    Capture, GPUI, PNG, RGBA_CHANNELS, SETTLED, Screen, TREE, compare_pixels, connector,
+};
 use fixtures::{FakeConnector, MemorySettings, fake_media, saved_server};
 
 const FIRST_ALBUM: (&str, usize) = ("album-card", 0);
@@ -192,7 +194,18 @@ fn tree(cx: &mut HeadlessAppContext, window: AnyWindowHandle) -> TestResult<Stri
     Ok(tree)
 }
 
-fn pixels(
+fn reject_blank(capture: Capture, pixels: &[u8]) -> io::Result<()> {
+    let (colors, _) = pixels.as_chunks::<RGBA_CHANNELS>();
+    if colors.windows(2).any(|pair| pair[0] != pair[1]) {
+        return Ok(());
+    }
+    Err(io::Error::other(format!(
+        "{}: the frame is blank",
+        capture.name()
+    )))
+}
+
+fn screenshot(
     cx: &mut HeadlessAppContext,
     window: AnyWindowHandle,
     capture: Capture,
@@ -204,48 +217,59 @@ fn pixels(
         "{}",
         capture.name()
     );
-    Ok(image.into_raw())
+    let pixels = image.into_raw();
+    reject_blank(capture, &pixels)?;
+    Ok(pixels)
 }
 
-fn gpui_element_trees_are_reproducible() -> TestResult {
-    for capture in Capture::all() {
-        assert_eq!(
-            render(capture, false, tree)?,
-            render(capture, false, tree)?,
-            "{}",
-            capture.name()
-        );
-    }
-    Ok(())
-}
-
-fn gpui_pixels_are_reproducible() -> TestResult {
+fn headless_renderer_available() -> TestResult<bool> {
     match gpui_kit::platform::current_headless_renderer() {
-        Ok(Some(_)) => {}
+        Ok(Some(_)) => Ok(true),
         Ok(None) if !cfg!(target_os = "macos") => {
             writeln!(
                 io::stderr().lock(),
                 "Skipped GPUI pixel check: headless renderer unavailable"
             )?;
-            return Ok(());
+            Ok(false)
         }
         Err(error) if cfg!(target_os = "linux") && error.to_string() == NO_HEADLESS_ADAPTER => {
             writeln!(io::stderr().lock(), "Skipped GPUI pixel check: {error:#}")?;
-            return Ok(());
+            Ok(false)
         }
         other => {
-            return Err(
-                io::Error::other(format!("GPUI renderer unavailable: {:?}", other.err())).into(),
-            );
+            Err(io::Error::other(format!("GPUI renderer unavailable: {:?}", other.err())).into())
         }
     }
-    for capture in Capture::all()
-        .filter(|capture| matches!(capture.scene.screen, Screen::Connect | Screen::Albums))
-    {
-        let first = render(capture, true, |cx, window| pixels(cx, window, capture))?;
-        let second = render(capture, true, |cx, window| pixels(cx, window, capture))?;
+}
+
+fn gpui_captures_are_reproducible() -> TestResult {
+    let gpu = headless_renderer_available()?;
+    let observe = |capture| {
+        render(capture, gpu, |cx, window| {
+            let pixels = if gpu {
+                screenshot(cx, window, capture)?
+            } else {
+                Vec::new()
+            };
+            Ok((tree(cx, window)?, pixels))
+        })
+    };
+    for capture in Capture::all() {
+        let (first_tree, first) = observe(capture)?;
+        let (second_tree, second) = observe(capture)?;
+        assert_eq!(first_tree, second_tree, "{}", capture.name());
         compare_pixels(capture, &first, &second)?;
     }
+    Ok(())
+}
+
+fn blank_frames_are_rejected() -> TestResult {
+    let capture = Capture::all()
+        .next()
+        .ok_or_else(|| io::Error::other("no capture is registered"))?;
+    assert!(reject_blank(capture, &[0; 8]).is_err());
+    assert!(reject_blank(capture, &[]).is_err());
+    assert!(reject_blank(capture, &[0, 0, 0, 255, 1, 0, 0, 255]).is_ok());
     Ok(())
 }
 
@@ -264,6 +288,7 @@ fn write_gpui_references() -> TestResult {
                 "{}",
                 capture.name()
             );
+            reject_blank(capture, image.as_raw())?;
             image.save(path)?;
             fs::write(capture.path(GPUI, TREE), tree(cx, window)?)?;
             Ok(())
@@ -279,6 +304,6 @@ fn main() -> TestResult {
     {
         return write_gpui_references();
     }
-    gpui_element_trees_are_reproducible()?;
-    gpui_pixels_are_reproducible()
+    blank_frames_are_rejected()?;
+    gpui_captures_are_reproducible()
 }

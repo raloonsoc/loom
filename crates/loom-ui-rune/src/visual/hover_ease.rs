@@ -44,6 +44,7 @@ pub fn hover_card<S: 'static>(
         },
         cx,
     )
+    .border_layout()
     .border(border_width, Rgba { a: 0.0, ..edge }.into())
     .hover_border(edge.into())
 }

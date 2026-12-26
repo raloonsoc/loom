@@ -1,0 +1,292 @@
+use std::sync::Arc;
+use std::time::UNIX_EPOCH;
+
+use jiff::tz::TimeZone;
+use loom_domain::{Settings, StartView, Theme, WindowMaterial};
+use rune::{Color, Env, Runtime};
+
+use super::{
+    BREADCRUMB_CAPTION_ID, BREADCRUMB_LEAF_ID, BREADCRUMB_ROOT_ID, Breadcrumb, REFRESH_ID,
+    SETTINGS_ROOT, TITLE_BAR_BRAND_KEY, TITLE_BAR_KEY, TITLE_BAR_MAIN_KEY,
+};
+use crate::ServerConnector;
+use crate::fixtures::{FIRST_ALBUM_TITLE, FakeConnector, FakeLibrary};
+use crate::shell::library::home_caption;
+use crate::shell::test_support::{
+    click, library_runtime, open_library, pump, runtime_in, settle, startup,
+};
+use crate::shell::{Page, SettingsSection, Shell};
+
+fn albums_settings() -> Settings {
+    Settings {
+        start_view: StartView::Albums,
+        theme: Theme::Light,
+        window_material: WindowMaterial::Opaque,
+        ..Settings::default()
+    }
+}
+
+fn breadcrumb(runtime: &Runtime<Shell>) -> Option<Breadcrumb> {
+    runtime.state.breadcrumb()
+}
+
+fn first_album_id(runtime: &Runtime<Shell>) -> Option<String> {
+    let browser = runtime.state.browser()?;
+    let list = browser.album_list(
+        crate::shell::library::AlbumSlot::View(crate::LibraryView::Albums),
+        browser.view_page(crate::LibraryView::Albums)?.id,
+    )?;
+    Some(list.albums.first()?.id.as_ref().to_owned())
+}
+
+#[test]
+fn the_title_bar_sits_at_the_top_of_every_screen() {
+    let mut connect = runtime_in(startup(), Env::default());
+    connect.frame(0.0);
+    assert_eq!(
+        connect.presented(TITLE_BAR_KEY).map(|(rect, _)| rect),
+        Some([0.0, 0.0, 1280.0, 52.0])
+    );
+
+    let Some((library, _executor, _connector)) =
+        open_library(FakeLibrary::default(), albums_settings())
+    else {
+        return;
+    };
+    assert_eq!(
+        library.presented(TITLE_BAR_KEY).map(|(rect, _)| rect),
+        Some([0.0, 0.0, 1280.0, 52.0])
+    );
+}
+
+#[test]
+fn the_opaque_title_bar_shows_the_page_background_like_gpui() {
+    use crate::theme::{DARK, LIGHT};
+
+    for (dark, palette) in [(false, LIGHT), (true, DARK)] {
+        let mut runtime = runtime_in(startup(), Env::new(dark, 1.0));
+        runtime.frame(0.0);
+        let elements = runtime.elements();
+        let filled: Vec<_> = elements
+            .iter()
+            .filter(|element| {
+                element.fill.a > 0.0
+                    && element.rect[1] < 52.0
+                    && element.rect[1] + element.rect[3] > 0.0
+            })
+            .map(|element| element.fill)
+            .collect();
+        assert_eq!(
+            filled.first().copied(),
+            Some(palette.page_background.into())
+        );
+        assert!(
+            !filled.contains(&palette.surface.into()),
+            "nothing covers the page background"
+        );
+    }
+}
+
+#[test]
+fn the_library_title_bar_uses_the_sidebar_and_surface_colours() {
+    use crate::theme::{DARK, LIGHT};
+
+    for (theme, palette) in [(Theme::Light, LIGHT), (Theme::Dark, DARK)] {
+        let settings = Settings {
+            start_view: StartView::Albums,
+            theme,
+            window_material: WindowMaterial::Opaque,
+            ..Settings::default()
+        };
+        let Some((mut runtime, _executor, _connector)) =
+            open_library(FakeLibrary::default(), settings)
+        else {
+            return;
+        };
+        runtime.frame(0.0);
+        let elements = runtime.elements();
+        let fill = |key: &str| {
+            elements
+                .iter()
+                .find(|element| element.key.as_deref() == Some(key))
+                .map(|element| element.fill)
+        };
+        let expected_brand: Color = palette.sidebar_background.into();
+        let expected_main: Color = palette.surface.into();
+        assert_eq!(fill(TITLE_BAR_BRAND_KEY), Some(expected_brand));
+        assert_eq!(fill(TITLE_BAR_MAIN_KEY), Some(expected_main));
+        assert_eq!(
+            runtime.presented(TITLE_BAR_BRAND_KEY).map(|(rect, _)| rect),
+            Some([0.0, 0.0, 232.0, 52.0])
+        );
+        assert_eq!(
+            runtime.presented(TITLE_BAR_MAIN_KEY).map(|(rect, _)| rect),
+            Some([232.0, 0.0, 1048.0, 52.0])
+        );
+        assert_eq!(
+            runtime.presented(REFRESH_ID).map(|(rect, _)| rect),
+            Some([1224.0, 10.0, 32.0, 32.0])
+        );
+    }
+}
+
+#[test]
+fn the_title_bar_names_the_open_album_and_returns_to_the_grid() {
+    let Some((mut runtime, _executor, _connector)) =
+        open_library(FakeLibrary::default(), albums_settings())
+    else {
+        return;
+    };
+    let Some(album) = first_album_id(&runtime) else {
+        return;
+    };
+    click(&mut runtime, &album);
+    settle(&mut runtime);
+
+    assert_eq!(
+        breadcrumb(&runtime),
+        Some(Breadcrumb {
+            root: "Albums",
+            leaf: Some(FIRST_ALBUM_TITLE.to_owned()),
+            caption: None,
+        })
+    );
+    assert!(runtime.presented(BREADCRUMB_LEAF_ID).is_some());
+
+    click(&mut runtime, BREADCRUMB_ROOT_ID);
+    settle(&mut runtime);
+    assert_eq!(
+        breadcrumb(&runtime),
+        Some(Breadcrumb {
+            root: "Albums",
+            leaf: None,
+            caption: None,
+        })
+    );
+    assert!(runtime.presented(BREADCRUMB_LEAF_ID).is_none());
+    assert!(
+        runtime
+            .state
+            .browser()
+            .is_some_and(|browser| browser.album.is_none())
+    );
+}
+
+#[test]
+fn home_shows_the_date_caption() {
+    let connector = Arc::new(FakeConnector::with_library(FakeLibrary::default()));
+    let connection: Arc<dyn ServerConnector> = connector;
+    let Some((mut runtime, executor)) = library_runtime(connection, Settings::default()) else {
+        return;
+    };
+    runtime.set_wall_time(UNIX_EPOCH);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+
+    assert_eq!(
+        breadcrumb(&runtime),
+        Some(Breadcrumb {
+            root: "Home",
+            leaf: None,
+            caption: home_caption(UNIX_EPOCH, TimeZone::system()),
+        })
+    );
+    assert!(runtime.presented(BREADCRUMB_CAPTION_ID).is_some());
+}
+
+#[test]
+fn the_settings_breadcrumb_names_the_section_and_the_root_returns_to_general() {
+    let Some((mut runtime, _executor, _connector)) =
+        open_library(FakeLibrary::default(), albums_settings())
+    else {
+        return;
+    };
+    runtime.update(|shell, _| shell.open_settings(SettingsSection::Appearance));
+    settle(&mut runtime);
+    assert_eq!(
+        breadcrumb(&runtime),
+        Some(Breadcrumb {
+            root: SETTINGS_ROOT,
+            leaf: Some(SettingsSection::Appearance.label().to_owned()),
+            caption: None,
+        })
+    );
+    assert_eq!(
+        runtime.state.screen_page(),
+        Some(Page::Settings(SettingsSection::Appearance))
+    );
+    click(&mut runtime, BREADCRUMB_ROOT_ID);
+    settle(&mut runtime);
+    assert_eq!(
+        runtime.state.screen_page(),
+        Some(Page::Settings(SettingsSection::General))
+    );
+}
+
+#[test]
+fn the_refresh_button_is_only_in_the_ready_library() {
+    let connector = Arc::new(FakeConnector::with_library(FakeLibrary::default()));
+    let connection: Arc<dyn ServerConnector> = connector;
+    let Some((mut runtime, executor)) = library_runtime(connection, albums_settings()) else {
+        return;
+    };
+    runtime.frame(0.0);
+    assert!(runtime.state.browser().is_none());
+    assert!(runtime.presented(REFRESH_ID).is_none());
+    assert!(runtime.presented(TITLE_BAR_BRAND_KEY).is_some());
+
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!(runtime.presented(REFRESH_ID).is_some());
+    runtime.update(|shell, _| shell.open_settings(SettingsSection::General));
+    settle(&mut runtime);
+    assert!(runtime.presented(REFRESH_ID).is_none());
+}
+
+#[test]
+fn clicking_the_breadcrumb_keeps_focus() {
+    let Some((mut runtime, _executor, _connector)) =
+        open_library(FakeLibrary::default(), albums_settings())
+    else {
+        return;
+    };
+    let Some(album) = first_album_id(&runtime) else {
+        return;
+    };
+    click(&mut runtime, &album);
+    settle(&mut runtime);
+    runtime.update(|_, tx| tx.focus(REFRESH_ID, false));
+    runtime.frame(0.0);
+    assert_eq!(runtime.presented_focus_key(), Some(REFRESH_ID));
+
+    click(&mut runtime, BREADCRUMB_ROOT_ID);
+    runtime.frame(0.0);
+    assert_eq!(runtime.presented_focus_key(), Some(REFRESH_ID));
+    assert_eq!(breadcrumb(&runtime).map(|crumb| crumb.leaf), Some(None));
+}
+
+#[test]
+fn translucent_windows_keep_the_theme_tint_over_the_material() {
+    use loom_domain::{AccentColor, WindowMaterial};
+
+    use crate::window_material::WINDOW_TINT_KEY;
+    use crate::{ActiveTheme, Appearance};
+
+    for material in [WindowMaterial::Blurred, WindowMaterial::Glass] {
+        let mut startup = startup();
+        startup.settings.window_material = material;
+        let theme = ActiveTheme::new(Appearance::Dark, material, AccentColor::Theme);
+        let tint = theme.palette.page_background.into();
+        let mut runtime = runtime_in(startup, Env::new(true, 1.0));
+        runtime.frame(0.0);
+        let elements = runtime.elements();
+        for key in [WINDOW_TINT_KEY, TITLE_BAR_KEY] {
+            assert!(
+                elements
+                    .iter()
+                    .any(|element| element.key.as_deref() == Some(key) && element.fill == tint),
+                "{material:?}: {key}"
+            );
+        }
+    }
+}

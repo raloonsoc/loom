@@ -261,9 +261,13 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .on_action::<Shell, ShowAlbums>(on_show_albums)
         .on_action::<Shell, ShowArtists>(on_show_artists)
         .on_action::<Shell, RefreshLibrary>(on_refresh_library);
-    if let Some(layer) = window_material::layer(shell.settings.window_material) {
-        root = root.child(layer);
-    }
+    let material = shell.settings.window_material;
+    root = root
+        .children(window_material::layer(material))
+        .children(window_material::tint(
+            material,
+            theme.palette.page_background,
+        ));
     let content = match &shell.screen {
         Screen::Connect(_) => connect::render(shell, &theme, scale),
         Screen::Library { .. } => library::render(shell, &theme, scale),

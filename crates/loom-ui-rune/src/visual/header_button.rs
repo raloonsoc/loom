@@ -30,6 +30,10 @@ pub fn header_button<S: 'static>(
         .cursor(Cursor::Pointer)
         .on_press(on_click)
         .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(palette.muted_text.into()))
-        .child(text(label).font(TextStyle::new(BUTTON_TEXT_SIZE, BUTTON_TEXT_WEIGHT)));
+        .child(
+            text(label)
+                .font(TextStyle::new(BUTTON_TEXT_SIZE, BUTTON_TEXT_WEIGHT))
+                .color(palette.text.into()),
+        );
     hover_surface(button, palette.hover_background, cx)
 }

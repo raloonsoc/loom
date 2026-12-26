@@ -68,7 +68,7 @@ fn runtime() -> Result<rune::Runtime<Controls>, &'static str> {
 }
 
 #[test]
-fn slider_jumps_drags_and_steps_with_a_stationary_fill() -> Result<(), &'static str> {
+fn slider_jumps_and_drags_with_a_stationary_fill_and_takes_no_keys() -> Result<(), &'static str> {
     let mut runtime = runtime()?;
     runtime.pointer_down(24.0, 8.0);
     runtime.frame(0.0);
@@ -92,8 +92,15 @@ fn slider_jumps_drags_and_steps_with_a_stationary_fill() -> Result<(), &'static 
     runtime.frame(0.0);
     assert_eq!(
         runtime.state.events.last(),
-        Some(&LineSliderEvent::Release(66.0))
+        Some(&LineSliderEvent::Release(76.0)),
+        "the arrow and page keys stay with the page"
     );
+    runtime.key(KeyEvent {
+        key: Key::Tab,
+        mods: Mods::default(),
+    });
+    runtime.frame(0.0);
+    assert_ne!(runtime.presented_focus_key(), Some(SLIDER_KEY));
     runtime.update(|state, _| {
         state.disabled = true;
         state.events.clear();

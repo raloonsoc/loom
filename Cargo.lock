@@ -4638,6 +4638,7 @@ dependencies = [
 name = "loom-ui-rune"
 version = "0.1.2"
 dependencies = [
+ "jiff",
  "loom-audio",
  "loom-cache",
  "loom-domain",

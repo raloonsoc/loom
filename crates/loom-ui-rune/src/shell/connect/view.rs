@@ -1,5 +1,7 @@
 use loom_domain::CredentialKind;
-use rune::{Align, El, SecretInput, Spring, TextEdit, TextStyle, Tx, col, el, icon, row, text};
+use rune::{
+    Align, El, Key, SecretInput, Spring, TextEdit, TextStyle, Tx, col, el, icon, row, text,
+};
 
 use super::super::Shell;
 use super::super::screen::Screen;
@@ -119,6 +121,7 @@ pub(crate) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
         .w_full()
         .h_full()
         .center()
+        .on_key_preview(|_: &mut Shell, event, _| event.key == Key::Escape)
         .child(shadow_sm(card))
 }
 
@@ -268,12 +271,16 @@ fn field(
 }
 
 fn input_box(element: El, theme: &ActiveTheme, connecting: bool) -> El {
-    let colors = theme.input_colors();
+    let colors = if connecting {
+        theme.disabled_input_colors()
+    } else {
+        theme.input_colors()
+    };
     let ring = Rgba {
         a: FOCUS_RING_OPACITY,
         ..colors.ring
     };
-    element
+    let input = element
         .w_full()
         .h(INPUT_HEIGHT)
         .px(INPUT_PADDING_X)
@@ -283,13 +290,17 @@ fn input_box(element: El, theme: &ActiveTheme, connecting: bool) -> El {
         .border(INPUT_BORDER, colors.border.into())
         .radius(INPUT_RADIUS)
         .color(colors.foreground.into())
+        .aria_disabled(connecting)
+        .read_only(connecting)
+        .on_submit(|shell: &mut Shell, _: &mut Tx| shell.submit_connect())
+        .motion(Spring::NONE);
+    if connecting {
+        return input.no_focus_ring();
+    }
+    input
         .focus_border(colors.ring.into())
         .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, ring.into())
         .focus_ring_always()
-        .disabled(connecting)
-        .read_only(connecting)
-        .on_submit(|shell: &mut Shell, _: &mut Tx| shell.submit_connect())
-        .motion(Spring::NONE)
 }
 
 fn failure(status: ConnectStatus, palette: &Palette, styles: &Styles) -> Option<El> {

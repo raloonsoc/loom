@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
+use jiff::tz::TimeZone;
 use loom_domain::{Album, AlbumId, AlbumSort, ArtistId, PlaylistId, Settings};
 use loom_subsonic::AlbumListType;
 
@@ -27,11 +28,11 @@ use super::sidebar::LibraryView;
 use super::{Screen, Shell};
 use crate::background::Task;
 use crate::{LyricsIndex, MusicLibrary, Playback, PlaylistCovers, ScrobbleBacklog, SettingsStore};
-use caption::home_caption;
 
 pub use album_filter::AlbumFilter;
 pub(crate) use album_list::AlbumSlot;
 pub use album_list::{AlbumList, AlbumLoad};
+pub(super) use caption::home_caption;
 pub use extras::LibraryExtras;
 pub(super) use render::render;
 pub(crate) use wiring::open_session;
@@ -176,7 +177,7 @@ pub struct Browser {
     pub backlog: Arc<dyn ScrobbleBacklog>,
     pub lyrics: Arc<dyn LyricsIndex>,
     pub playlist_covers: Arc<dyn PlaylistCovers>,
-    pub home_caption: String,
+    pub home_caption: Option<String>,
     pub(crate) album: Option<AlbumPage>,
     pub(crate) artist: Option<ArtistPage>,
     pub(crate) filtered: Option<FilteredPage>,
@@ -223,7 +224,7 @@ impl Browser {
             backlog,
             lyrics,
             playlist_covers,
-            home_caption: home_caption(now),
+            home_caption: home_caption(now, TimeZone::system()),
             views,
             settings: SettingsPage::new(settings_section, settings_id, settings_scroll),
             next_page,

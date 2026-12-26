@@ -32,6 +32,10 @@ impl EncodedCovers {
         Some(Arc::clone(&cover.bytes))
     }
 
+    pub(super) fn contains(&self, id: &CoverArtId) -> bool {
+        self.covers.contains_key(id)
+    }
+
     pub(super) fn insert(&mut self, id: &CoverArtId, bytes: Arc<[u8]>) {
         self.remove(id);
         if bytes.len() > self.budget {

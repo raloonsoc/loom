@@ -4,7 +4,7 @@ use loom_domain::{CredentialKind, Server, ServerUrl, Settings};
 use rune::{Env, Key, KeyEvent, KeyPlatform, Mods, Runtime};
 
 use super::{
-    API_KEY_INPUT_ID, API_KEY_METHOD_ID, ConnectFailure, ConnectForm, ConnectStatus,
+    API_KEY_INPUT_ID, API_KEY_METHOD_ID, CONNECT_TASK, ConnectFailure, ConnectForm, ConnectStatus,
     PASSWORD_INPUT_ID, PASSWORD_METHOD_ID, SUBMIT_BUTTON_ID, URL_INPUT_ID, USERNAME_INPUT_ID,
 };
 use crate::background::manual::ManualExecutor;
@@ -211,10 +211,8 @@ fn rejects_a_malformed_url_without_contacting_the_server() {
 }
 
 #[test]
-fn opens_the_library_directly_when_a_server_is_saved() {
-    let Ok(server) = saved_server() else {
-        return;
-    };
+fn opens_the_library_directly_when_a_server_is_saved() -> Result<(), Box<dyn std::error::Error>> {
+    let server = saved_server()?;
     let connector = Arc::new(FakeConnector::default());
     let (mut runtime, executor) = manual_runtime(Arc::clone(&connector), Some(server.clone()));
     assert_eq!(library_server(&runtime), Some(server.clone()));
@@ -234,21 +232,19 @@ fn opens_the_library_directly_when_a_server_is_saved() {
         ..
     } = &runtime.state.screen
     else {
-        return;
+        return Err("the screen changed".into());
     };
     assert_eq!(shown, &server);
     assert!(matches!(content, LibraryContent::Ready(_)));
     assert_eq!(connector.attempts(), Vec::new());
+    Ok(())
 }
 
 #[test]
-fn shows_the_resume_failure_for_a_saved_server_that_is_unreachable() {
-    let Ok(mut server) = saved_server() else {
-        return;
-    };
-    let Ok(url) = ServerUrl::try_from(UNREACHABLE_URL) else {
-        return;
-    };
+fn shows_the_resume_failure_for_a_saved_server_that_is_unreachable()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut server = saved_server()?;
+    let url = ServerUrl::try_from(UNREACHABLE_URL)?;
     server.url = url;
     let connector = Arc::new(FakeConnector::default());
     let (mut runtime, executor) = manual_runtime(Arc::clone(&connector), Some(server));
@@ -262,6 +258,7 @@ fn shows_the_resume_failure_for_a_saved_server_that_is_unreachable() {
         }
     ));
     assert_eq!(connector.attempts(), Vec::new());
+    Ok(())
 }
 
 #[test]
@@ -341,14 +338,12 @@ fn connecting_disables_the_form_and_ignores_method_changes() {
 }
 
 #[test]
-fn a_result_after_the_form_is_gone_is_ignored() {
+fn a_result_after_the_form_is_gone_is_ignored() -> Result<(), Box<dyn std::error::Error>> {
     let (mut runtime, executor, connector) = open_form();
     fill_password_form(&mut runtime, VALID_URL, PASSWORD);
     click(&mut runtime, SUBMIT_BUTTON_ID);
     assert_eq!(status(&runtime), Some(ConnectStatus::Connecting));
-    let Ok(server) = saved_server() else {
-        return;
-    };
+    let server = saved_server()?;
     runtime.update(|shell, _| {
         shell.screen = Screen::Library {
             server: server.clone(),
@@ -366,4 +361,75 @@ fn a_result_after_the_form_is_gone_is_ignored() {
             ..
         }
     ));
+    Ok(())
+}
+
+fn press_tab(runtime: &mut Runtime<Shell>) {
+    runtime.key(KeyEvent {
+        key: Key::Tab,
+        mods: Mods::default(),
+    });
+    runtime.frame(0.0);
+}
+
+#[test]
+fn the_connect_button_is_a_tab_stop_that_answers_to_enter() {
+    let (mut runtime, executor, connector) = open_form();
+    fill_password_form(&mut runtime, VALID_URL, PASSWORD);
+    press_tab(&mut runtime);
+    assert_eq!(runtime.presented_focus_key(), Some(SUBMIT_BUTTON_ID));
+    press_enter(&mut runtime);
+    assert_eq!(status(&runtime), Some(ConnectStatus::Connecting));
+    executor.run_pending();
+    runtime.frame(0.0);
+    assert_eq!(connector.attempts().len(), 1);
+}
+
+#[test]
+fn a_rejected_password_keeps_the_focus_for_the_correction() {
+    let (mut runtime, executor, _) = open_form();
+    fill_password_form(&mut runtime, VALID_URL, WRONG_PASSWORD);
+    press_enter(&mut runtime);
+    assert_eq!(status(&runtime), Some(ConnectStatus::Connecting));
+    executor.run_pending();
+    runtime.frame(0.0);
+    assert!(matches!(status(&runtime), Some(ConnectStatus::Failed(_))));
+    assert_eq!(runtime.presented_focus_key(), Some(PASSWORD_INPUT_ID));
+    runtime.key(KeyEvent {
+        key: Key::Text("x".to_owned()),
+        mods: Mods::default(),
+    });
+    runtime.frame(0.0);
+    assert_eq!(
+        connect_form(&runtime).map(|form| form.password.expose_secret(str::to_owned)),
+        Some(format!("{WRONG_PASSWORD}x"))
+    );
+}
+
+#[test]
+fn escape_and_a_click_on_the_button_keep_the_focus_in_the_field() {
+    let (mut runtime, _, _) = open_form();
+    click(&mut runtime, URL_INPUT_ID);
+    runtime.key(KeyEvent {
+        key: Key::Escape,
+        mods: Mods::default(),
+    });
+    runtime.frame(0.0);
+    assert_eq!(runtime.presented_focus_key(), Some(URL_INPUT_ID));
+    click(&mut runtime, SUBMIT_BUTTON_ID);
+    assert_eq!(runtime.presented_focus_key(), Some(URL_INPUT_ID));
+}
+
+#[test]
+fn a_connection_that_cannot_start_shows_an_error() {
+    let (mut runtime, executor, _) = open_form();
+    executor.refuse(CONNECT_TASK);
+    fill_password_form(&mut runtime, VALID_URL, PASSWORD);
+    click(&mut runtime, SUBMIT_BUTTON_ID);
+    assert_eq!(
+        status(&runtime),
+        Some(ConnectStatus::Failed(ConnectFailure::Connection(
+            ConnectError::Unreachable
+        )))
+    );
 }

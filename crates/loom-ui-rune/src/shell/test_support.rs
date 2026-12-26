@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
-use loom_domain::{Settings, WindowMaterial};
+use loom_domain::Settings;
 use rune::{App, Env, Runtime};
 
 use super::{INITIAL_SIZE, Shell, Startup, app, app_with_executor};
@@ -35,17 +35,6 @@ pub(crate) fn startup() -> Startup {
     }
 }
 
-pub(crate) fn startup_with_material(material: WindowMaterial) -> Startup {
-    Startup {
-        saved_server: None,
-        settings: Settings {
-            window_material: material,
-            ..Settings::default()
-        },
-        output_device: None,
-    }
-}
-
 pub(crate) fn runtime_in(startup: Startup, env: Env) -> Runtime<Shell> {
     let connector: Arc<dyn ServerConnector> = Arc::new(FakeConnector::default());
     let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
@@ -54,10 +43,6 @@ pub(crate) fn runtime_in(startup: Startup, env: Env) -> Runtime<Shell> {
 
 pub(crate) fn runtime() -> Runtime<Shell> {
     runtime_in(startup(), Env::default())
-}
-
-pub(crate) fn runtime_with_material(material: WindowMaterial) -> Runtime<Shell> {
-    runtime_in(startup_with_material(material), Env::default())
 }
 
 pub(crate) fn library_runtime(
