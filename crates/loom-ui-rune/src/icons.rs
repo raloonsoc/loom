@@ -96,16 +96,17 @@ mod tests {
     const RASTER_PX: u32 = 48;
     const TRANSPARENT_ALPHA: u8 = 0;
 
-    fn gpui_icon_files(source: &str) -> Vec<String> {
+    fn gpui_icons(source: &str) -> Vec<(&str, &str)> {
         source
             .lines()
             .filter_map(|line| {
-                let (_, file) = line.split_once("=> \"")?;
-                let file = file.strip_suffix("\",")?;
+                let (variant, file) = line.trim().split_once(" => \"")?;
+                Some((variant, file.strip_suffix("\",")?))
+            })
+            .filter(|(_, file)| {
                 Path::new(file)
                     .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
-                    .then(|| file.to_owned())
+                    .is_some_and(|extension| extension == "svg")
             })
             .collect()
     }
@@ -152,30 +153,18 @@ mod tests {
     }
 
     #[test]
-    fn the_catalog_matches_the_gpui_enum_files() {
-        let mut expected = gpui_icon_files(GPUI_SOURCE);
-        expected.sort_unstable();
-        let mut actual: Vec<&str> = IconName::ALL.iter().map(|name| name.file()).collect();
-        actual.sort_unstable();
+    fn every_name_draws_the_same_file_as_in_gpui() {
+        let names: Vec<String> = IconName::ALL
+            .iter()
+            .map(|name| format!("{name:?}"))
+            .collect();
+        let ours: Vec<(&str, &str)> = names
+            .iter()
+            .map(String::as_str)
+            .zip(IconName::ALL.iter().map(|name| name.file()))
+            .collect();
 
-        assert_eq!(
-            actual.len(),
-            expected.len(),
-            "the icon count differs from GPUI"
-        );
-        assert!(files_are_unique(&actual), "the icon files repeat");
-        assert!(
-            actual
-                .iter()
-                .copied()
-                .eq(expected.iter().map(String::as_str)),
-            "the icon files differ from the GPUI catalog"
-        );
-    }
-
-    fn files_are_unique(files: &[&str]) -> bool {
-        let unique: HashSet<&str> = files.iter().copied().collect();
-        unique.len() == files.len()
+        assert_eq!(ours, gpui_icons(GPUI_SOURCE));
     }
 
     #[test]
