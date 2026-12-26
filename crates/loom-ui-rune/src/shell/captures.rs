@@ -16,21 +16,39 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    CONNECT, Capture, GPUI, PAIRS, PNG, PODCASTS, RADIO, RGBA_CHANNELS, RUNE, SETTLED, TREE,
-    compare_pixels, connector,
+    ALBUMS, ALBUMS_LIST, CONNECT, Capture, GPUI, PAIRS, PNG, PODCASTS, RADIO, RGBA_CHANNELS, RUNE,
+    SETTLED, TREE, compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type SceneRoute = (&'static str, fn(&mut Shell));
 
+const LOAD_ROUNDS: usize = 8;
 pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
+    (ALBUMS.name, albums),
+    (ALBUMS_LIST.name, albums),
     (RADIO.name, radio),
     (PODCASTS.name, podcasts),
 ];
 
 fn connect(_shell: &mut Shell) {}
+
+fn albums(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Albums),
+        UNIX_EPOCH,
+    );
+}
 
 fn radio(shell: &mut Shell) {
     shell.show_view(LibraryView::Radio);
@@ -51,14 +69,15 @@ fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
 
 fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
     let executor = Arc::new(ManualExecutor::new());
-    let saved_server = if capture.scene.name == CONNECT.name {
-        None
-    } else {
-        let Some(server) = saved_server().ok() else {
-            unreachable!("the test setup is available");
+    let saved_server =
+        if [CONNECT.name, ALBUMS.name, ALBUMS_LIST.name].contains(&capture.scene.name) {
+            None
+        } else {
+            let Some(server) = saved_server().ok() else {
+                unreachable!("the test setup is available");
+            };
+            Some(server)
         };
-        Some(server)
-    };
     let startup = Startup {
         saved_server,
         settings: capture.settings(),
@@ -84,8 +103,7 @@ fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
     );
     route(&mut runtime.state);
     runtime.set_wall_time(UNIX_EPOCH);
-    executor.run_pending();
-    runtime.frame(0.0);
+    super::test_support::pump(&mut runtime, &executor);
     executor.advance(SETTLED);
     runtime.frame(SETTLED.as_secs_f64());
     let elements = runtime.elements();
@@ -144,10 +162,12 @@ fn pixels(
     };
     route(&mut stepper.runtime_mut().state);
     stepper.runtime_mut().set_wall_time(UNIX_EPOCH);
-    executor.run_pending();
-    stepper.step_frame()?;
+    for _ in 0..LOAD_ROUNDS {
+        executor.run_pending();
+        stepper.step_by(0.0)?;
+    }
     executor.advance(SETTLED);
-    stepper.seek_to_time(SETTLED.as_secs_f64())?;
+    stepper.step_by(SETTLED.as_secs_f64())?;
     let frame = stepper.read_rgba_buffer()?;
     assert_eq!(frame.size(), capture.dimensions(), "{}", capture.name());
     Ok(Some(frame))

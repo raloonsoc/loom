@@ -18,6 +18,11 @@ use window_close::Closing;
 mod action_menu;
 #[cfg(test)]
 mod captures;
+pub use album_tile::{AlbumSubtitle, Tile, TileShape, TileStyle, render_cover, tile_width};
+
+mod album_tile;
+mod albums;
+
 mod connect;
 mod cover_thumb;
 mod library;
@@ -83,6 +88,7 @@ pub struct Startup {
 
 pub struct Shell {
     background: Background<Shell>,
+    album_sort_menu: Option<albums::sort::SortMenu>,
     connector: Arc<dyn crate::ServerConnector>,
     settings_store: Arc<dyn crate::SettingsStore>,
     pub settings: Settings,
@@ -157,6 +163,7 @@ fn app_with_view(
         };
         let mut shell = Shell {
             background,
+            album_sort_menu: None,
             connector,
             settings_store,
             settings,
@@ -307,6 +314,7 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     root = root
         .child(title_bar::render(shell, cx, &theme, scale))
         .child(col().grow(1.0).min_h(0.0).w_full().child(content));
+    root = root.children(albums::sort::menu(shell, &theme.palette, scale));
     if let Some(notice) = &shell.notice {
         root = root.child(notice::render(notice, &theme, scale));
     }

@@ -5,18 +5,23 @@ mod row_view;
 mod tests;
 
 use std::borrow::Cow;
+use std::ops::Range;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use loom_domain::{PlaybackState, PlaylistId, Track, TrackId};
 use rune::{Cx, El, GrowthSpec, ScrollSpec, Tx, col};
 
 use super::{MenuTarget, PlaylistEntry, Shell};
 use crate::ActiveTheme;
+use crate::CoverArea;
 use crate::visual::playing_heights;
 
 use row_view::Rows;
 
 pub(super) const ROW_HEIGHT: f32 = 56.0;
+
+static NEXT_TABLE: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TableEdit {
@@ -40,10 +45,13 @@ type Edit = fn(&mut Shell, TableEdit, &mut Tx);
 
 pub struct TrackTable {
     id: &'static str,
+    instance: u64,
     height: TableHeight,
     editing: RowEditing,
     covers: bool,
     tracks: Arc<[Track]>,
+    revision: u64,
+    row_revisions: Arc<[u64]>,
     on_edit: Option<Edit>,
     now_playing: Option<(TrackId, PlaybackState)>,
     lists_playing_track: bool,
@@ -54,10 +62,13 @@ impl TrackTable {
     pub fn new(id: &'static str, height: TableHeight) -> Self {
         Self {
             id,
+            instance: NEXT_TABLE.fetch_add(1, Ordering::Relaxed),
             height,
             editing: RowEditing::Locked,
             covers: false,
             tracks: Arc::from([]),
+            revision: 0,
+            row_revisions: Arc::from([]),
             on_edit: None,
             now_playing: None,
             lists_playing_track: false,
@@ -78,6 +89,20 @@ impl TrackTable {
     }
 
     pub fn set_tracks(&mut self, tracks: Vec<Track>) {
+        self.revision = self.revision.wrapping_add(1);
+        let revision = self.revision;
+        let row_revisions = tracks
+            .iter()
+            .enumerate()
+            .map(|(index, track)| {
+                let unchanged = self.tracks.get(index) == Some(track);
+                match self.row_revisions.get(index) {
+                    Some(&previous) if unchanged => previous,
+                    _ => revision,
+                }
+            })
+            .collect();
+        self.row_revisions = row_revisions;
         self.tracks = tracks.into();
         self.find_playing_track();
     }
@@ -124,18 +149,53 @@ impl TrackTable {
             scale: cx.env().scale,
         };
         let editable = playlist_edit.is_some();
+        let revisions = Arc::clone(&self.row_revisions);
+        let revision = self.revision;
+        let area = CoverArea::owned(id, self.instance);
         let list = col()
-            .key(id)
+            .key(format!("{id}-table-{}", self.instance))
             .w_full()
             .min_h(0.0)
             .growth(GrowthSpec::default())
             .virtual_rows::<Shell>(
                 len,
                 ROW_HEIGHT,
-                move |_, index| Cow::Owned(format!("{id}-{index}")),
+                move |_, index| {
+                    let row_revision = revisions.get(index).copied().unwrap_or_default();
+                    Cow::Owned(format!("{id}-{index}-{row_revision}"))
+                },
                 move |shell, index| rows.render(shell, index),
             )
+            .virtual_rows_version(revision)
             .no_scroll_anchor();
+        let list = if self.covers {
+            let tracks = Arc::clone(&self.tracks);
+            list.on_visible_rows(move |shell: &mut Shell, visible: Range<usize>| {
+                let covers = tracks
+                    .get(visible)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|track| track.cover_art.clone())
+                    .collect();
+                if let Some(browser) = shell.browser_mut() {
+                    browser.covers.show(area, covers);
+                }
+                false
+            })
+            .on_unmount(move |shell: &mut Shell, _| {
+                if let Some(browser) = shell.browser_mut() {
+                    browser.covers.hide(area);
+                }
+            })
+        } else {
+            list
+        };
+        let table = col()
+            .key(id)
+            .w_full()
+            .min_h(0.0)
+            .growth(GrowthSpec::default())
+            .child(list);
         match self.height {
             TableHeight::Fill => {
                 let viewport = col()
@@ -144,7 +204,7 @@ impl TrackTable {
                     .min_h(0.0)
                     .scroll(ScrollSpec::default())
                     .no_scroll_anchor()
-                    .child(list);
+                    .child(table);
                 if editable {
                     viewport.scroll_drag_auto_scroll(rune::DragAutoScroll::default())
                 } else {
@@ -153,7 +213,7 @@ impl TrackTable {
             }
             TableHeight::Content => {
                 let rows = f32::from(u16::try_from(len).unwrap_or(u16::MAX));
-                list.h(ROW_HEIGHT * rows).shrink_by(0.0)
+                table.h(ROW_HEIGHT * rows).shrink_by(0.0)
             }
         }
     }

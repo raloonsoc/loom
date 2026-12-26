@@ -16,6 +16,7 @@ mod spinner;
 pub use entrance::menu_entrance;
 pub use glass::glass_surface;
 pub use header_button::header_button;
+pub(crate) use hover_ease::hover_card_with_motion;
 pub use hover_ease::{hover_card, hover_surface};
 pub use line_slider::{LineSlider, LineSliderEvent, SliderRange};
 pub use marquee::Marquee;

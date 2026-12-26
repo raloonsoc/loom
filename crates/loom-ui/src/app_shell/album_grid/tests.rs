@@ -131,3 +131,65 @@ fn scrolling_twenty_thousand_albums_stays_within_the_frame_budget(cx: &mut TestA
         frames.len()
     );
 }
+
+#[gpui::test]
+fn album_detail_preserves_the_grid_pixel_offset(cx: &mut TestAppContext) {
+    use crate::app_shell::test_support::click;
+    use crate::fixtures::captures::ALBUM_SCROLL_OFFSET;
+    use gpui_kit::point;
+
+    let Some((window, _, grid)) = open_library(cx, 40) else {
+        unreachable!("the fixture library is available");
+    };
+    assert!(
+        cx.update_window(window, |_, window, cx| window.render_frame(cx))
+            .is_ok()
+    );
+    let scroll = cx.read(|cx| grid.read(cx).scroll.0.borrow().base_handle.clone());
+    let offset = point(px(0.0), px(-ALBUM_SCROLL_OFFSET));
+    scroll.set_offset(offset);
+    assert!(click(cx, window, card_id(5)).is_some());
+    assert!(click(cx, window, "title-bar-root").is_some());
+    assert!(
+        cx.update_window(window, |_, window, cx| window.render_frame(cx))
+            .is_ok()
+    );
+    assert_eq!(scroll.offset(), offset);
+}
+
+#[gpui::test]
+fn all_five_sorts_display_the_order_returned_by_the_server(cx: &mut TestAppContext) {
+    use super::sort::{SORT_BUTTON_ID, sort_option_id};
+    use crate::app_shell::test_support::click;
+    use crate::fixtures::captures::{album_order_cases, library_with_album_orders};
+
+    let connector = Arc::new(FakeConnector::with_library(library_with_album_orders()));
+    let Some(server) = saved_server().ok() else {
+        unreachable!("the fixture server is available");
+    };
+    let Some((window, shell)) = open_shell(cx, Arc::clone(&connector), Some(server)).ok() else {
+        unreachable!("the fixture library is available");
+    };
+    cx.run_until_parked();
+    let Some(grid) = album_grid(&shell, cx) else {
+        unreachable!("the album grid is available");
+    };
+    let cases = album_order_cases();
+    for position in [1, 2, 3, 4, 0] {
+        let (sort, request, order) = &cases[position];
+        assert!(click(cx, window, SORT_BUTTON_ID).is_some());
+        assert!(click(cx, window, sort_option_id(position)).is_some());
+        assert_eq!(connector.library.album_requests().last(), Some(request));
+        let displayed = cx.read(|cx| {
+            grid.read(cx)
+                .albums()
+                .map(|album| album.id.clone())
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(
+            displayed.iter().map(AsRef::as_ref).collect::<Vec<&str>>(),
+            order.map(|index| format!("album-{index}")),
+            "{sort:?}"
+        );
+    }
+}

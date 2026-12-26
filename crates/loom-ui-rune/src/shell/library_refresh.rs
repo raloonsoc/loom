@@ -13,6 +13,7 @@ const LIBRARY_REFRESH_TASK: &str = "loom-library-refresh";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RefreshTarget {
     AlbumList(AlbumSlot, PageId),
+    Genres,
     Radio,
     Podcasts,
     None,
@@ -27,6 +28,7 @@ impl Shell {
             RefreshTarget::AlbumList(slot, page) => {
                 self.refresh_album_list(owner, slot, page);
             }
+            RefreshTarget::Genres => self.load_genres(),
             RefreshTarget::Radio => self.reload_radio(),
             RefreshTarget::Podcasts => self.reload_podcasts(),
             RefreshTarget::None => {}
@@ -54,11 +56,11 @@ impl Shell {
                     .map_or(RefreshTarget::None, |page| {
                         RefreshTarget::AlbumList(AlbumSlot::View(LibraryView::Albums), page.id)
                     }),
+                LibraryView::Genres => RefreshTarget::Genres,
                 LibraryView::Radio => RefreshTarget::Radio,
                 LibraryView::Podcasts => RefreshTarget::Podcasts,
                 LibraryView::Home
                 | LibraryView::Artists
-                | LibraryView::Genres
                 | LibraryView::Favorites
                 | LibraryView::Folders
                 | LibraryView::Playlists => RefreshTarget::None,
