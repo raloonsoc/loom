@@ -21,6 +21,8 @@ use crate::shell::action_menu::MENU_KEY;
 use crate::shell::test_support::{click, manual_runtime, pump, settle, view_renders};
 use crate::shell::{AlbumFilter, Browser, LibraryView, Page, Startup};
 
+type OpenRoute = fn(&mut crate::Shell, AlbumId, ArtistId, PlaylistId, &mut rune::Tx);
+
 fn has_text(runtime: &rune::Runtime<crate::Shell>, expected: &str) -> bool {
     runtime
         .elements()
@@ -466,7 +468,7 @@ fn navigating_away_closes_the_sort_menu() {
     let Some(playlist) = PlaylistId::try_from("playlist-0").ok() else {
         unreachable!("the fixture playlist id is valid");
     };
-    let routes: [fn(&mut crate::Shell, AlbumId, ArtistId, PlaylistId, &mut rune::Tx); 4] = [
+    let routes: [OpenRoute; 4] = [
         |shell, album, _, _, _| shell.open_album(album),
         |shell, _, artist, _, _| shell.open_artist(artist),
         |shell, _, _, playlist, tx| shell.open_playlist(playlist, tx),

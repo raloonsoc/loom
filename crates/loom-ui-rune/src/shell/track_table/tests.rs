@@ -384,7 +384,7 @@ fn changing_the_view_closes_the_menu() {
             shell.open_action_menu(MenuTarget::track(track.clone()), (10.0, 10.0), tx);
         });
         settle(&mut runtime);
-        runtime.update(|shell, tx| navigate(shell, tx));
+        runtime.update(navigate);
         settle(&mut runtime);
         assert!(runtime.find(action_menu::MENU_KEY).is_none());
     }
