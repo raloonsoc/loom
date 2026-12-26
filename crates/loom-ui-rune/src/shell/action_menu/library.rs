@@ -7,46 +7,18 @@ use super::{MenuPage, MenuTarget};
 use crate::background::{Change, Task};
 use crate::shell::Shell;
 
+const LOAD_ALBUM_TRACKS: &str = "loom-menu-album-tracks";
 const LOAD_PLAYLISTS: &str = "loom-menu-playlists";
-const PROBE_SHARING: &str = "loom-menu-sharing";
 const ADD_TRACKS: &str = "loom-menu-add-tracks";
 const ADD_FAILED: &str = "Could not add tracks to playlist";
 
 #[derive(Default)]
 pub(in crate::shell) struct MenuLibrary {
-    pub(super) sharing: bool,
     pub(super) playlists: Vec<Playlist>,
     loading: Option<Task>,
-    probing: Option<Task>,
 }
 
 impl Shell {
-    pub(in crate::shell) fn probe_menu_sharing(&mut self) {
-        let Some((owner, library)) = self.browser().map(|b| (b.id, Arc::clone(&b.library))) else {
-            return;
-        };
-        let result = self.background.run(
-            PROBE_SHARING,
-            move || library.shares(),
-            move |shell, result, _| {
-                let Some(browser) = shell.browser_owned_mut(owner) else {
-                    return Change::Silent;
-                };
-                browser.menu_library.probing = None;
-                browser.menu_library.sharing = result.is_ok();
-                Change::Visible
-            },
-        );
-        match result {
-            Ok(task) => {
-                if let Some(browser) = self.browser_owned_mut(owner) {
-                    browser.menu_library.probing = Some(task);
-                }
-            }
-            Err(error) => tracing::warn!(%error, "could not check sharing support"),
-        }
-    }
-
     pub(in crate::shell) fn reload_menu_playlists(&mut self) {
         let Some((owner, library)) = self.browser().map(|b| (b.id, Arc::clone(&b.library))) else {
             return;
@@ -180,7 +152,7 @@ impl Shell {
                 };
                 let (owner, library) = (browser.id, Arc::clone(&browser.library));
                 match self.background.run(
-                    "loom-menu-album-tracks",
+                    LOAD_ALBUM_TRACKS,
                     move || library.album(&album.id),
                     move |shell, result, _| {
                         if let Some(browser) = shell.browser_owned_mut(owner) {

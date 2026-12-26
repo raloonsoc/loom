@@ -10,7 +10,6 @@ use crate::{IconName, Palette, glass_surface};
 
 const SORT_BUTTON_ID: &str = "album-sort";
 const SORT_MENU_ID: &str = "album-sort-menu";
-const SORT_DISMISS_ID: &str = "album-sort-dismiss";
 const SORT_OPTION_PREFIX: &str = "album-sort-option";
 const BUTTON_HEIGHT: f32 = 32.0;
 const BUTTON_PADDING_X: f32 = 10.0;
@@ -27,6 +26,12 @@ const MENU_PADDING: f32 = 6.0;
 const ROW_HEIGHT: f32 = 32.0;
 const ROW_RADIUS: f32 = 8.0;
 const ROW_PADDING_X: f32 = 8.0;
+
+impl Shell {
+    pub(in crate::shell) fn close_album_sort_menu(&mut self) {
+        self.album_sort_menu = None;
+    }
+}
 
 pub(in crate::shell) struct SortMenu {
     anchor: Option<[f32; 4]>,
@@ -58,7 +63,7 @@ pub(super) fn button(sort: AlbumSort, palette: &Palette, scale: f32) -> El {
         .hover_fill(palette.hover_background.into())
         .on_press(|shell: &mut Shell, tx: &mut Tx| {
             if shell.album_sort_menu.is_some() {
-                close(shell, tx);
+                close(shell);
                 return;
             }
             shell.album_sort_menu = Some(SortMenu {
@@ -115,7 +120,9 @@ pub(in crate::shell) fn menu(shell: &Shell, palette: &Palette, scale: f32) -> Op
             .padding(MENU_PADDING)
             .role("menu")
             .focusable(true)
-            .on_background_press(|_: &mut Shell, tx: &mut Tx| tx.live_only())
+            .modal(true, Shell::close_album_sort_menu)
+            .modal_secondary_repost(true)
+            .on_key_preview(on_key)
             .children(options),
         MENU_RADIUS,
         palette,
@@ -126,19 +133,13 @@ pub(in crate::shell) fn menu(shell: &Shell, palette: &Palette, scale: f32) -> Op
         panel.anchored(SORT_BUTTON_ID, Side::Bottom, Align::End, MENU_OFFSET_Y)
     };
     Some(
-        col()
-            .key(SORT_DISMISS_ID)
-            .transition(Transition::none())
-            .mount_whole()
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .motion(Spring::NONE)
-            .on_press(close)
-            .focusable(false)
-            .child(panel.anchored_margin(WINDOW_MARGIN)),
+        panel
+            .anchored_margin(WINDOW_MARGIN)
+            .transition(Transition::none()),
     )
 }
 
-pub(in crate::shell) fn on_key(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> bool {
+fn on_key(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.mods != Mods::default() {
         return false;
     }
@@ -146,7 +147,7 @@ pub(in crate::shell) fn on_key(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx)
         return false;
     };
     match event.key {
-        Key::Escape | Key::Left => close(shell, tx),
+        Key::Escape | Key::Left => close(shell),
         Key::Up => menu.highlighted = menu.highlighted.saturating_sub(1),
         Key::Down => menu.highlighted = (menu.highlighted + 1).min(AlbumSort::ALL.len() - 1),
         Key::Enter => {
@@ -158,13 +159,12 @@ pub(in crate::shell) fn on_key(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx)
     true
 }
 
-fn close(shell: &mut Shell, tx: &mut Tx) {
-    shell.album_sort_menu = None;
-    tx.blur();
+fn close(shell: &mut Shell) {
+    shell.close_album_sort_menu();
 }
 
 fn choose(shell: &mut Shell, sort: AlbumSort, tx: &mut Tx) {
-    close(shell, tx);
+    close(shell);
     if shell.settings.album_sort == sort {
         return;
     }
@@ -183,6 +183,7 @@ fn choose(shell: &mut Shell, sort: AlbumSort, tx: &mut Tx) {
         return;
     };
     list.sort(sort);
+    browser.sync_decades();
     scroll.reset(tx);
     shell.change_settings(|settings| settings.album_sort = sort);
     shell.start_album_load(owner, slot, page);

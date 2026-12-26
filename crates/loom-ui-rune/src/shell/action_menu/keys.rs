@@ -14,7 +14,7 @@ pub(super) fn menu_keys(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> boo
     if event.mods != Mods::NONE {
         return event.key == Key::Tab;
     }
-    let commands = MenuCommand::available(&menu.target, browser.menu_library.sharing);
+    let commands = MenuCommand::available(&menu.target, browser.extras.shares.available());
     let playlists = &browser.menu_library.playlists;
     let (prefix, length) = match menu.page {
         MenuPage::Actions => (COMMAND_PREFIX, commands.len()),
@@ -54,9 +54,10 @@ pub(super) fn menu_keys(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> boo
             }
         }
         Key::Text(letter) => {
-            if let Some(command) = commands.iter().find(|command| command.key().keys == letter) {
-                shell.run_menu_command(*command);
-            }
+            let Some(command) = commands.iter().find(|command| command.key().keys == letter) else {
+                return false;
+            };
+            shell.run_menu_command(*command);
         }
         Key::Backspace => shell.run_menu_command(MenuCommand::RemoveFromPlaylist),
         Key::Tab => {}

@@ -110,6 +110,7 @@ impl Shell {
         let Some(owner) = self.browser().map(|browser| browser.id) else {
             return;
         };
+        self.close_album_sort_menu();
         self.action_menu = Some(OpenMenu {
             owner,
             target,
@@ -153,7 +154,9 @@ impl Shell {
         let Some(browser) = self.browser_owned(menu.owner) else {
             return;
         };
-        if !MenuCommand::available(&menu.target, browser.menu_library.sharing).contains(&command) {
+        if !MenuCommand::available(&menu.target, browser.extras.shares.available())
+            .contains(&command)
+        {
             return;
         }
         if command == MenuCommand::AddToPlaylist {
@@ -185,7 +188,7 @@ impl Shell {
                     self.start_track_mix(*track);
                 }
             }
-            MenuCommand::Share => self.share_menu_target(target.share_target()),
+            MenuCommand::Share => self.create_share(target.share_target()),
             MenuCommand::RemoveFromPlaylist => {
                 if let Some(entry) = target.entry() {
                     self.remove_menu_playlist_entry(entry.clone());
@@ -197,10 +200,6 @@ impl Shell {
 
     fn start_track_mix(&mut self, _track: Track) {
         self.show_notice("Instant mix is not available yet");
-    }
-
-    fn share_menu_target(&mut self, _target: ShareTarget) {
-        self.show_notice("Sharing is not available yet");
     }
 
     fn remove_menu_playlist_entry(&mut self, _entry: PlaylistEntry) {
