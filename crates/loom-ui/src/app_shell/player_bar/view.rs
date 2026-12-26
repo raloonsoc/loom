@@ -9,6 +9,7 @@ use loom_domain::{PlaybackState, RepeatMode, ShuffleMode, Track};
 
 pub(in crate::app_shell) const ARTIST_LINK_ID: &str = "player-artist-link";
 
+use super::stream_status::{STREAM_STATUS_ID, StatusPlacement};
 use super::{
     EXPAND_ID, NEXT_ID, PREVIOUS_ID, PROGRESS_ID, PlayerBar, REPEAT_ID, SHUFFLE_ID, Sheet,
     TOGGLE_ID,
@@ -30,6 +31,7 @@ const HOVER_OPACITY: f32 = 0.6;
 
 const BAR_HEIGHT: f32 = 60.0;
 const BAR_RADIUS: f32 = 16.0;
+const STATUS_BAR_GAP: f32 = 8.0;
 const BAR_PADDING_LEFT: f32 = 8.0;
 const BAR_PADDING_RIGHT: f32 = 12.0;
 const BAR_GAP: f32 = 20.0;
@@ -311,34 +313,44 @@ impl PlayerBar {
             .h(px(BAR_HEIGHT))
             .w_full()
             .overflow_hidden();
-        glass_surface(bar, BAR_RADIUS, cx)
-            .child(
-                div()
-                    .relative()
-                    .size_full()
-                    .pl(px(BAR_PADDING_LEFT))
-                    .pr(px(BAR_PADDING_RIGHT))
-                    .flex()
-                    .items_center()
-                    .gap(px(BAR_GAP))
-                    .child(self.render_track(&track, cx))
-                    .child(self.render_controls(BAR_CONTROLS, cx))
-                    .child(self.render_progress(cx))
-                    .children(self.render_resume_offer(cx))
-                    .child(self.render_volume(cx))
-                    .child(
-                        render_round_button(
-                            EXPAND_ID,
-                            IconName::Expand,
-                            EXPAND_SIZE,
-                            CONTROL_ICON_SIZE,
-                            cx,
-                        )
-                        .on_click(cx.listener(|bar, _, _, cx| bar.expand(cx)))
-                        .test_support(),
-                    ),
-            )
-            .into_any_element()
+        let bar = glass_surface(bar, BAR_RADIUS, cx).child(
+            div()
+                .relative()
+                .size_full()
+                .pl(px(BAR_PADDING_LEFT))
+                .pr(px(BAR_PADDING_RIGHT))
+                .flex()
+                .items_center()
+                .gap(px(BAR_GAP))
+                .child(self.render_track(&track, cx))
+                .child(self.render_controls(BAR_CONTROLS, cx))
+                .child(self.render_progress(cx))
+                .children(self.render_resume_offer(cx))
+                .child(self.render_volume(cx))
+                .child(
+                    render_round_button(
+                        EXPAND_ID,
+                        IconName::Expand,
+                        EXPAND_SIZE,
+                        CONTROL_ICON_SIZE,
+                        cx,
+                    )
+                    .on_click(cx.listener(|bar, _, _, cx| bar.expand(cx)))
+                    .test_support(),
+                ),
+        );
+        match self.render_stream_status(STREAM_STATUS_ID, StatusPlacement::Bar, cx) {
+            Some(status) => div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(STATUS_BAR_GAP))
+                .child(status)
+                .child(bar)
+                .into_any_element(),
+            None => bar.into_any_element(),
+        }
     }
 }
 

@@ -16,6 +16,7 @@ mod scrobbling;
 mod sheet;
 mod shortcuts;
 mod side_panel;
+mod stream_status;
 mod up_next;
 mod view;
 mod volume;
@@ -58,6 +59,7 @@ use output_picker::OutputPicker;
 use queue_sync::QueueSync;
 use scrobbling::Listening;
 use side_panel::PanelTab;
+use stream_status::StreamStatus;
 use volume::PendingVolume;
 
 pub(super) const PREVIOUS_ID: &str = "player-previous";
@@ -149,7 +151,9 @@ pub(super) struct PlayerBar {
     scrobbles: Entity<ScrobbleSync>,
     tracks: HashMap<TrackId, Track>,
     pub(super) now: Option<TrackId>,
+    requested: Option<TrackId>,
     pub(super) state: PlaybackState,
+    stream_status: StreamStatus,
     pub(super) position: Duration,
     played: Vec<TrackId>,
     upcoming: Vec<TrackId>,
@@ -249,7 +253,9 @@ impl PlayerBar {
             scrobbles,
             tracks: HashMap::new(),
             now: None,
+            requested: None,
             state: PlaybackState::Stopped,
+            stream_status: StreamStatus::default(),
             position: Duration::ZERO,
             played: Vec::new(),
             upcoming: Vec::new(),
@@ -308,6 +314,8 @@ impl PlayerBar {
             .into_iter()
             .map(|track| (track.id.clone(), track))
             .collect();
+        self.requested = queue.current().map(|track| track.id.clone());
+        self.stream_status.clear();
         queue.set_repeat(self.repeat);
         if self.shuffle == ShuffleMode::On {
             queue.enable_shuffle(random_seed());
@@ -351,6 +359,10 @@ impl PlayerBar {
     }
 
     pub(super) fn toggle(&self) {
+        if self.stream_status.health.is_interrupted() {
+            self.send(Command::Retry);
+            return;
+        }
         self.send(match self.state {
             PlaybackState::Playing | PlaybackState::Loading => Command::Pause,
             PlaybackState::Paused | PlaybackState::Stopped => Command::Resume,
@@ -377,7 +389,14 @@ impl PlayerBar {
     }
 
     fn current(&self) -> Option<&Track> {
-        self.now.as_ref().and_then(|id| self.tracks.get(id))
+        let id = self.now.as_ref().or_else(|| {
+            self.stream_status
+                .health
+                .is_disrupted()
+                .then_some(self.requested.as_ref())
+                .flatten()
+        })?;
+        self.tracks.get(id)
     }
 
     fn duration(&self) -> Option<Duration> {

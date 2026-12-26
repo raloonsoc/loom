@@ -13,6 +13,7 @@ impl Backpressure {
         match event {
             PlaybackEvent::Progress { .. } => Self::DropWhenFull,
             PlaybackEvent::StateChanged(_)
+            | PlaybackEvent::StreamHealthChanged(_)
             | PlaybackEvent::TrackStarted(_)
             | PlaybackEvent::StreamFormat { .. }
             | PlaybackEvent::TrackFailed { .. }

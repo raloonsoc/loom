@@ -9,6 +9,7 @@ use gpui_kit::{
 };
 use loom_domain::TrackId;
 
+use super::stream_status::{SHEET_STREAM_STATUS_ID, StatusPlacement};
 use super::view::{ControlSizes, render_round_button};
 use super::{PlayerBar, Sheet, SheetChanged};
 
@@ -53,6 +54,8 @@ const TITLE_TOP: f32 = 32.0;
 const TITLE_SIZE: f32 = 24.0;
 const SUBTITLE_SIZE: f32 = 15.0;
 const SUBTITLE_TOP: f32 = 2.0;
+const BADGE_ROW_TOP: f32 = 10.0;
+const BADGE_ROW_GAP: f32 = 8.0;
 const PROGRESS_TOP: f32 = 24.0;
 const TIME_SIZE: f32 = 11.0;
 const CONTROLS_TOP: f32 = 24.0;
@@ -181,6 +184,18 @@ impl PlayerBar {
             .as_ref()
             .and_then(|id| self.covers.update(cx, |covers, cx| covers.cover(id, cx)));
         let format_badge = self.render_format_badge(&track, immersion, cx);
+        let stream_status =
+            self.render_stream_status(SHEET_STREAM_STATUS_ID, StatusPlacement::Sheet, cx);
+        let badges = (format_badge.is_some() || stream_status.is_some()).then(|| {
+            div()
+                .pt(px(BADGE_ROW_TOP))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(BADGE_ROW_GAP))
+                .children(format_badge)
+                .children(stream_status)
+        });
         let subtitle = [track.artists.display.as_deref(), track.album.as_deref()]
             .into_iter()
             .flatten()
@@ -226,7 +241,7 @@ impl PlayerBar {
                                 ),
                             cx,
                         ))
-                        .children(format_badge)
+                        .children(badges)
                         .child(self.render_sheet_progress(cx))
                         .child(
                             div()

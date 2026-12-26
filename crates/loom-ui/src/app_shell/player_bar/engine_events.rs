@@ -56,6 +56,7 @@ impl PlayerBar {
                 self.leave_bookmarked_track(cx);
                 self.begin_listening(&track, cx);
                 self.now = Some(track);
+                self.requested = None;
                 self.show_position(Duration::ZERO, window, cx);
                 self.load_lyrics(cx);
                 self.offer_resume(cx);
@@ -75,6 +76,9 @@ impl PlayerBar {
                 self.queue_changed();
                 self.announce(cx);
             }
+            PlaybackEvent::StreamHealthChanged(health) => {
+                self.on_stream_health(health, cx);
+            }
             PlaybackEvent::Progress { position } => {
                 self.count_listened(position, cx);
                 self.show_position(position, window, cx);
@@ -90,6 +94,8 @@ impl PlayerBar {
             PlaybackEvent::QueueFinished => {
                 self.leave_bookmarked_track(cx);
                 self.now = None;
+                self.requested = None;
+                self.stream_status.clear();
                 self.played.clear();
                 self.upcoming.clear();
                 self.set_sheet(Sheet::Closed, cx);
