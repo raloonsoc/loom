@@ -3,6 +3,7 @@ use rune::raw_window_handle::WindowHandle as RawWindowHandle;
 use rune::{App, AppHandle, AppSpec, Cx, El, Tx, WindowHandle, col};
 use thiserror::Error;
 
+use crate::theme::{FONT_FAMILIES, FONTS};
 use crate::window_material;
 use window_close::Closing;
 
@@ -33,7 +34,11 @@ pub struct Shell {
 
 #[must_use]
 pub fn app(material: WindowMaterial, save: Option<SaveJob>) -> App<Shell> {
-    let app = App::new(AppSpec::without_init(APP_NAME, INITIAL_SIZE, view));
+    let app = App::new(AppSpec {
+        fonts: FONTS,
+        families: FONT_FAMILIES,
+        ..AppSpec::without_init(APP_NAME, INITIAL_SIZE, view)
+    });
     let handle = app.handle();
     let window_handle = app.handle();
     let released_handle = app.handle();
@@ -44,6 +49,7 @@ pub fn app(material: WindowMaterial, save: Option<SaveJob>) -> App<Shell> {
         closing: Closing::Open,
         save,
     })
+    .srgb_blend(true)
     .centered()
     .transparent(window_material::transparent(material))
     .window_backdrop(window_material::backdrop(material))

@@ -1,4 +1,6 @@
+mod icons;
 mod shell;
+mod theme;
 mod window_material;
 
 #[path = "../../loom-ui/src"]
@@ -16,6 +18,7 @@ mod shared {
 
 pub(crate) use shared::{lyrics_index, music_library, playback, playlist_covers, scrobble_backlog};
 
+pub use icons::{IconName, LOGO};
 pub use shared::lyrics_index::{LyricsIndex, ServerLyricsIndex};
 pub use shared::music_library::MusicLibrary;
 pub use shared::playback::{Playback, PlaybackControl};
@@ -26,3 +29,8 @@ pub use shared::settings_store::SettingsStore;
 pub use shared::system_media::{MediaSessionPort, SystemMedia};
 pub use shared::updater::Updater;
 pub use shell::{NativeWindowError, SaveJob, Shell, app};
+pub use theme::{
+    ActiveTheme, Appearance, ButtonColors, DARK, FONT_FAMILIES, FONTS, LIGHT, MONO_FONT_FAMILY,
+    Palette, Rgba, UI_FONT_FAMILY, Veil, accent_color, backdrop_tone, contrast, darken, hue_color,
+    lighten, luminance, mix, over_backdrop, readable_on, veil, with_accent,
+};
