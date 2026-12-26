@@ -54,16 +54,27 @@ impl Location {
             .get(index)
     }
 
-    fn show_covers(self, shell: &mut Shell, range: Range<usize>, area: CoverArea) {
+    fn show_covers(
+        self,
+        shell: &mut Shell,
+        range: Range<usize>,
+        area: CoverArea,
+        animated_album: Option<&AlbumId>,
+    ) -> bool {
         if shell.shown_page_id() != Some(self.page) {
-            return;
+            return false;
         }
         let Some(browser) = shell.browser_mut() else {
-            return;
+            return false;
         };
         let Some(list) = browser.album_list(self.slot, self.page) else {
-            return;
+            return false;
         };
+        let previous = list.visible_albums.replace(range.clone());
+        let animate = animated_album.is_some_and(|album| {
+            visible_album(&list.albums, &previous, album)
+                != visible_album(&list.albums, &range, album)
+        });
         let visible: HashSet<_> = list
             .albums
             .get(range)
@@ -72,6 +83,7 @@ impl Location {
             .filter_map(|album| album.cover_art.clone())
             .collect();
         browser.covers.show(area, visible);
+        animate
     }
 }
 
@@ -101,7 +113,13 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
     let count = shown.list.albums.len();
     let revision = shown.list.revision;
     let area = cover_area(shown.layout, shown.page);
-    let playing = playing_album(shell, cx, &shown.list.albums);
+    let animated_album = shell
+        .now_playing_album()
+        .filter(|(_, state)| {
+            *state == PlaybackState::Playing && cx.window_focused() && !cx.is_reduced_motion()
+        })
+        .map(|(album, _)| album);
+    let playing = playing_album(shell, cx, shown.list, animated_album.as_ref());
     let rows = col()
         .w_full()
         .growth(GrowthSpec::default())
@@ -160,8 +178,8 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
                 shell,
                 visible.start * columns..(visible.end * columns).min(count),
                 area,
-            );
-            false
+                animated_album.as_ref(),
+            )
         })
         .on_unmount(move |shell: &mut Shell, _| {
             if let Some(browser) = shell.browser_mut() {
@@ -188,12 +206,30 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
         .child(viewport)
 }
 
-fn playing_album(shell: &Shell, cx: &Cx<Shell>, albums: &[Album]) -> Option<PlayingAlbum> {
+fn playing_album(
+    shell: &Shell,
+    cx: &Cx<Shell>,
+    list: &AlbumList,
+    animated_album: Option<&AlbumId>,
+) -> Option<PlayingAlbum> {
     let (album, state) = shell.now_playing_album()?;
-    if !albums.iter().any(|shown| shown.id == album) {
+    if !list.albums.iter().any(|shown| shown.id == album) {
         return None;
     }
+    let state = if animated_album.is_some()
+        && !visible_album(&list.albums, &list.visible_albums.borrow(), &album)
+    {
+        PlaybackState::Paused
+    } else {
+        state
+    };
     Some((album, state, playing_heights(state, cx)))
+}
+
+fn visible_album(albums: &[Album], rows: &Range<usize>, playing: &AlbumId) -> bool {
+    albums[rows.start.min(albums.len())..rows.end.min(albums.len())]
+        .iter()
+        .any(|album| &album.id == playing)
 }
 
 fn cover_area(layout: AlbumLayout, page: PageId) -> CoverArea {
