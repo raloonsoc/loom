@@ -340,8 +340,8 @@ fn on_show_artists(shell: &mut Shell, _: &mut Tx) -> bool {
     true
 }
 
-fn on_refresh_library(shell: &mut Shell, _: &mut Tx) -> bool {
-    shell.refresh_library();
+fn on_refresh_library(shell: &mut Shell, tx: &mut Tx) -> bool {
+    shell.refresh_library_at(tx.wall_time());
     true
 }
 

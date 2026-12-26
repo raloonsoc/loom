@@ -44,4 +44,5 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
     shell.load_music_folders();
     shell.load_library_extras();
     shell.start_library_refresh(owner);
+    shell.load_home_if_shown(now);
 }

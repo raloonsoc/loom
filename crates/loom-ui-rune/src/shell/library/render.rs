@@ -178,6 +178,8 @@ fn ready_body(
                 )
             } else if matches!(view, LibraryView::Years | LibraryView::Genres) {
                 super::browse::render(browser, view, &page.scroll, cx, theme)
+            } else if view == LibraryView::Home {
+                super::pages::home_page(browser, page, theme, scale, cx)
             } else {
                 super::pages::title_page(view.label(), &page.scroll, theme, scale)
             }

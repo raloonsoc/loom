@@ -2,7 +2,7 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use loom_domain::Theme;
 use loom_subsonic::{AlbumListType, Page};
@@ -15,8 +15,8 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    ALBUMS, ALBUMS_LIST, CONNECT, Capture, GPUI, PAIRS, PNG, RGBA_CHANNELS, RUNE, SETTLED, TREE,
-    compare_pixels, connector,
+    ALBUMS, ALBUMS_LIST, CONNECT, Capture, GPUI, LISTEN_NOW, PAIRS, PNG, RGBA_CHANNELS, RUNE,
+    SETTLED, TREE, compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
@@ -28,6 +28,7 @@ pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (ALBUMS.name, albums),
     (ALBUMS_LIST.name, albums),
+    (LISTEN_NOW.name, listen_now),
 ];
 
 fn connect(_shell: &mut Shell) {}
@@ -44,6 +45,21 @@ fn albums(shell: &mut Shell) {
         session,
         super::Page::Library(super::LibraryView::Albums),
         UNIX_EPOCH,
+    );
+}
+
+fn listen_now(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Home),
+        SystemTime::now(),
     );
 }
 

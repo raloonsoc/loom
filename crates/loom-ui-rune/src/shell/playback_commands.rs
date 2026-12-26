@@ -3,7 +3,9 @@ use std::hash::BuildHasher;
 use std::sync::Arc;
 
 use loom_audio::Command;
-use loom_domain::{PlaybackQueue, PlaybackState, QueuePlacement, ShuffleMode, ShuffleSeed, Track};
+use loom_domain::{
+    ModeMemory, PlaybackQueue, PlaybackState, QueuePlacement, ShuffleMode, ShuffleSeed, Track,
+};
 
 use super::Shell;
 
@@ -11,6 +13,24 @@ const FIRST_TRACK: usize = 0;
 
 impl Shell {
     pub fn play_tracks(&mut self, tracks: Vec<Track>, start: usize) {
+        self.start_tracks(tracks, start, self.settings.shuffle == ShuffleMode::On);
+    }
+
+    pub(in crate::shell) fn play_shuffled_tracks(&mut self, tracks: Vec<Track>) {
+        if tracks.is_empty() {
+            return;
+        }
+        let count = u64::try_from(tracks.len()).unwrap_or_default();
+        let start = usize::try_from(RandomState::new().hash_one(()) % count).unwrap_or_default();
+        if self.settings.mode_memory == ModeMemory::Remember
+            && self.settings.shuffle != ShuffleMode::On
+        {
+            self.change_settings(|settings| settings.shuffle = ShuffleMode::On);
+        }
+        self.start_tracks(tracks, start, true);
+    }
+
+    fn start_tracks(&mut self, tracks: Vec<Track>, start: usize, shuffle: bool) {
         let mut queue = match PlaybackQueue::new(tracks, start) {
             Ok(queue) => queue,
             Err(error) => {
@@ -19,7 +39,7 @@ impl Shell {
             }
         };
         queue.set_repeat(self.settings.repeat);
-        if self.settings.shuffle == ShuffleMode::On {
+        if shuffle {
             queue.enable_shuffle(ShuffleSeed(RandomState::new().hash_one(())));
         }
         if self.send_track_command(Command::Play(queue)) {

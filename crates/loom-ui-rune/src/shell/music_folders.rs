@@ -144,6 +144,7 @@ impl Shell {
         if let Some(page) = filtered_page {
             self.refresh_album_list(owner, AlbumSlot::Filtered, page);
         }
+        self.reload_home_at(std::time::SystemTime::now());
         self.probe_folders(owner);
     }
 }

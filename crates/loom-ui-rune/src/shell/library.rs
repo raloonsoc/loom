@@ -3,6 +3,7 @@ mod album_list;
 mod browse;
 mod caption;
 mod extras;
+mod home;
 mod pages;
 mod render;
 #[cfg(test)]
@@ -170,6 +171,7 @@ pub struct Browser {
     pub lyrics: Arc<dyn LyricsIndex>,
     pub playlist_covers: Arc<dyn PlaylistCovers>,
     pub home_caption: Option<String>,
+    pub home: home::Home,
     pub(crate) album: Option<AlbumPage>,
     pub(crate) artist: Option<ArtistPage>,
     pub(crate) filtered: Option<FilteredPage>,
@@ -220,6 +222,7 @@ impl Browser {
             lyrics,
             playlist_covers,
             home_caption: home_caption(now, TimeZone::system()),
+            home: home::Home::new(server.id.clone(), now),
             views,
             album: None,
             artist: None,

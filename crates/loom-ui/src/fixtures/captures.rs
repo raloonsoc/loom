@@ -21,6 +21,7 @@ pub enum Screen {
     Connect,
     Albums,
     AlbumsList,
+    Home,
     Album,
     Artist,
     Playlist,
@@ -40,11 +41,13 @@ pub struct Scene {
 pub const CONNECT: Scene = Scene::new("connect", Screen::Connect);
 pub const ALBUMS: Scene = Scene::new("albums", Screen::Albums);
 pub const ALBUMS_LIST: Scene = Scene::new("albums-list", Screen::AlbumsList);
+pub const LISTEN_NOW: Scene = Scene::new("listen-now", Screen::Home);
 
 pub const SCENES: &[Scene] = &[
     CONNECT,
     ALBUMS,
     ALBUMS_LIST,
+    LISTEN_NOW,
     Scene::new("album", Screen::Album),
     Scene::new("artist", Screen::Artist),
     Scene::new("playlist", Screen::Playlist),

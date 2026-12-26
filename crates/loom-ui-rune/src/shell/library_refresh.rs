@@ -1,5 +1,5 @@
 use std::ops::ControlFlow;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use super::library::{AlbumSlot, PageId};
 use super::screen::{Page, Screen};
@@ -14,11 +14,16 @@ const LIBRARY_REFRESH_TASK: &str = "loom-library-refresh";
 enum RefreshTarget {
     AlbumList(AlbumSlot, PageId),
     Genres,
+    Home,
     None,
 }
 
 impl Shell {
     pub fn refresh_library(&mut self) {
+        self.refresh_library_at(SystemTime::now());
+    }
+
+    pub(in crate::shell) fn refresh_library_at(&mut self, now: SystemTime) {
         let Some((owner, target)) = self.refresh_target() else {
             return;
         };
@@ -27,6 +32,7 @@ impl Shell {
                 self.refresh_album_list(owner, slot, page);
             }
             RefreshTarget::Genres => self.load_genres(),
+            RefreshTarget::Home => self.reload_home_at(now),
             RefreshTarget::None => {}
         }
     }
@@ -53,8 +59,8 @@ impl Shell {
                         RefreshTarget::AlbumList(AlbumSlot::View(LibraryView::Albums), page.id)
                     }),
                 LibraryView::Genres => RefreshTarget::Genres,
-                LibraryView::Home
-                | LibraryView::Artists
+                LibraryView::Home => RefreshTarget::Home,
+                LibraryView::Artists
                 | LibraryView::Favorites
                 | LibraryView::Folders
                 | LibraryView::Radio
@@ -70,9 +76,9 @@ impl Shell {
         let ticked = background.every(
             LIBRARY_REFRESH_TASK,
             LIBRARY_REFRESH_INTERVAL,
-            move |shell: &mut Shell, _| {
+            move |shell: &mut Shell, tx: &mut rune::Tx| {
                 if shell.browser_owned(owner).is_some() {
-                    shell.refresh_library();
+                    shell.refresh_library_at(tx.wall_time());
                 }
                 ControlFlow::Continue(Change::Silent)
             },
