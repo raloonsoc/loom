@@ -161,19 +161,13 @@ impl Player {
 
 fn drain(receiver: &Receiver<PlaybackEvent>) -> (Vec<PlaybackEvent>, bool) {
     let mut events = Vec::new();
-    let mut progress = None;
     let open = loop {
         match receiver.try_recv() {
-            Ok(event @ PlaybackEvent::Progress { .. }) => progress = Some(event),
-            Ok(event) => {
-                events.extend(progress.take());
-                events.push(event);
-            }
+            Ok(event) => events.push(event),
             Err(TryRecvError::Empty) => break true,
             Err(TryRecvError::Disconnected) => break false,
         }
     };
-    events.extend(progress);
     (events, open)
 }
 
@@ -185,6 +179,29 @@ mod tests {
     use loom_domain::{PlaybackEvent, PlaybackState};
 
     use super::drain;
+
+    #[test]
+    fn every_progress_event_keeps_its_order() {
+        let (sender, receiver) = mpsc::channel();
+        let expected = vec![
+            PlaybackEvent::Progress {
+                position: Duration::from_secs(1),
+            },
+            PlaybackEvent::Progress {
+                position: Duration::from_secs(2),
+            },
+            PlaybackEvent::StateChanged(PlaybackState::Paused),
+            PlaybackEvent::Progress {
+                position: Duration::from_secs(3),
+            },
+        ];
+        for event in &expected {
+            assert!(sender.send(event.clone()).is_ok());
+        }
+        let (events, open) = drain(&receiver);
+        assert!(open);
+        assert_eq!(events, expected);
+    }
 
     #[test]
     fn progress_is_flushed_before_the_next_event() {
