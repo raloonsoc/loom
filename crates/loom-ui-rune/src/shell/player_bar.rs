@@ -38,12 +38,12 @@ use crate::{CoverArea, Marquee, Playback, PlaybackControl, Task};
 pub(super) use events::EVENT_POLL_INTERVAL;
 pub(in crate::shell) use sheet::NOW_PLAYING_LABEL;
 #[cfg(test)]
-pub(in crate::shell) use side_panel::PanelTab;
-#[cfg(test)]
 pub(in crate::shell) use sheet::{
     COLLAPSE_KEY, SHEET_KEY, SHEET_SLIDE, TRACK_REVEAL, TRACK_REVEAL_KEY,
 };
 pub(super) use shortcuts::on_playback_keys;
+#[cfg(test)]
+pub(in crate::shell) use side_panel::PanelTab;
 pub(super) use view::render;
 
 pub(in crate::shell) fn render_sheet(
@@ -255,7 +255,7 @@ impl Player {
 
     fn remaining_label(&self) -> String {
         self.duration().map_or_else(
-            || self.total_label().to_string(),
+            || self.total_label(),
             |duration| {
                 format!(
                     "-{}",
@@ -269,10 +269,8 @@ impl Player {
         if self.current().is_some_and(Track::is_live) {
             return LIVE_LABEL.to_owned();
         }
-        self.duration().map_or_else(
-            || UNKNOWN_TIME.to_owned(),
-            format_duration,
-        )
+        self.duration()
+            .map_or_else(|| UNKNOWN_TIME.to_owned(), format_duration)
     }
 
     fn play(&mut self, tracks: Vec<Track>, start: usize) {

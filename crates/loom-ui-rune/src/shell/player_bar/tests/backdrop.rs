@@ -15,16 +15,14 @@ use super::super::tests::{
     player, start_track,
 };
 use super::super::view::EXPAND_KEY;
-use super::super::{Sheet, COLLAPSE_KEY, TRACK_REVEAL, TRACK_REVEAL_KEY};
+use super::super::{COLLAPSE_KEY, Sheet, TRACK_REVEAL, TRACK_REVEAL_KEY};
 use crate::background::manual::ManualExecutor;
 use crate::cover_cache::COLORS_TASK;
 use crate::fixtures::{FakeConnector, FakeLibrary};
+use crate::shell::Shell;
 use crate::shell::album_page::PLAY_ID;
 use crate::shell::sidebar::SIDEBAR_ID;
-use crate::shell::test_support::{
-    click, pump, reset_view_renders, settle, view_renders,
-};
-use crate::shell::Shell;
+use crate::shell::test_support::{click, pump, reset_view_renders, settle, view_renders};
 use crate::theme::{LIGHT, Veil, veil};
 
 type BackdropRuntime = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
@@ -268,8 +266,8 @@ fn the_backdrop_stops_drifting_while_the_window_is_inactive() {
 }
 
 #[test]
-fn the_veil_sits_behind_the_format_badge_over_the_backdrop() -> Result<(), Box<dyn std::error::Error>>
-{
+fn the_veil_sits_behind_the_format_badge_over_the_backdrop()
+-> Result<(), Box<dyn std::error::Error>> {
     let settings = Settings {
         theme: loom_domain::Theme::Light,
         ..Settings::default()
@@ -354,8 +352,7 @@ fn without_a_cover_the_sheet_stays_opaque_over_opaque_chrome() {
         theme: loom_domain::Theme::Light,
         ..Settings::default()
     };
-    let (mut runtime, executor, connector) =
-        clocked_runtime(FakeLibrary::default(), settings);
+    let (mut runtime, executor, connector) = clocked_runtime(FakeLibrary::default(), settings);
     start_track(&mut runtime, &connector, super::default_tracks());
     executor.advance(EVENT_POLL_INTERVAL);
     pump(&mut runtime, &executor);
@@ -372,5 +369,8 @@ fn without_a_cover_the_sheet_stays_opaque_over_opaque_chrome() {
         fill(&runtime, super::super::SHEET_KEY),
         Some(LIGHT.sheet_surface.into())
     );
-    assert_eq!(player(&runtime).map(|player| player.sheet), Some(Sheet::Open));
+    assert_eq!(
+        player(&runtime).map(|player| player.sheet),
+        Some(Sheet::Open)
+    );
 }

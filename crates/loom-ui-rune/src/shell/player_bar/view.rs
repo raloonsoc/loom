@@ -202,7 +202,11 @@ pub(super) fn render_controls(
             mode_color(player.repeat != RepeatMode::Off),
             |shell, _| shell.cycle_repeat(),
         ));
-    if full_width { controls.w_full() } else { controls }
+    if full_width {
+        controls.w_full()
+    } else {
+        controls
+    }
 }
 
 fn control(

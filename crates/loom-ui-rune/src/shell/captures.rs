@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
@@ -32,6 +33,11 @@ const FIRST_ALBUM: &str = "album-0";
 const CAPTURE_ARTIST_ID: &str = "artist-0";
 const PLAYLIST_TO_OPEN: &str = "playlist-1";
 const TRACK_POSITION: Duration = Duration::from_secs(36);
+
+thread_local! {
+    static CAPTURE_CONNECTORS: RefCell<Vec<crate::fixtures::FakeConnector>> =
+        const { RefCell::new(Vec::new()) };
+}
 pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (PLAYER_BAR.name, player_bar),
@@ -88,7 +94,11 @@ fn playback_sheet(shell: &mut Shell, with_upcoming: bool) {
         unreachable!("the playback capture fixture has a track");
     };
     let upcoming = if with_upcoming {
-        tracks.iter().skip(1).map(|track| track.id.clone()).collect()
+        tracks
+            .iter()
+            .skip(1)
+            .map(|track| track.id.clone())
+            .collect()
     } else {
         Vec::new()
     };
@@ -114,6 +124,7 @@ fn playback_sheet(shell: &mut Shell, with_upcoming: bool) {
         let mut tx = rune::Tx::default();
         shell.show_panel(super::player_bar::PanelTab::Lyrics, &mut tx);
     }
+    CAPTURE_CONNECTORS.with(|kept| kept.borrow_mut().push(connector));
 }
 
 fn fixture_playback(

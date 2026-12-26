@@ -2,12 +2,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use loom_domain::{Lyrics, SyncedLyrics, Track, TrackId};
-use rune::{Anim, Cursor, Curve, Cx, El, ScrollGlide, ScrollSpec, Spring, Transition, Tx, col, el, text};
+use rune::{
+    Anim, Cursor, Curve, Cx, El, ScrollGlide, ScrollSpec, Spring, Transition, Tx, col, el, text,
+};
 
 use super::Player;
 use crate::background::Change;
-use crate::shell::library::PageId;
 use crate::shell::Shell;
+use crate::shell::library::PageId;
 use crate::theme::{ActiveTheme, gpui_text_style};
 use crate::visual::easing::EASE_OUT_QUINT;
 use crate::{MusicLibrary, Palette};
@@ -58,19 +60,16 @@ pub(in crate::shell) enum LyricsState {
 #[derive(Default)]
 pub(in crate::shell) struct LyricsView {
     pub(super) line: Option<usize>,
-    previous_line: Option<usize>,
     generation: usize,
 }
 
 impl LyricsView {
     fn reset(&mut self, tx: &mut Tx) {
         self.line = None;
-        self.previous_line = None;
         tx.scroll_to_instant(LINES_KEY, 0.0, 0.0);
     }
 
     fn move_to(&mut self, line: Option<usize>) {
-        self.previous_line = self.line;
         self.line = line;
         self.generation += 1;
     }
@@ -228,9 +227,7 @@ pub(super) fn render(
         Some(LyricsState::Found(Lyrics::Plain(text))) => {
             panel.child(render_plain(text, theme, scale))
         }
-        Some(LyricsState::Loading) => {
-            panel.child(render_status(LOADING_LABEL, theme, scale))
-        }
+        Some(LyricsState::Loading) => panel.child(render_status(LOADING_LABEL, theme, scale)),
         Some(LyricsState::Missing) | None => {
             panel.child(render_status(MISSING_LABEL, theme, scale))
         }
@@ -332,8 +329,7 @@ fn render_plain(content: &str, theme: &ActiveTheme, scale: f32) -> El {
 }
 
 fn render_status(label: &'static str, theme: &ActiveTheme, scale: f32) -> El {
-    el()
-        .key(STATUS_KEY)
+    el().key(STATUS_KEY)
         .mt(CONTENT_TOP)
         .px(LINE_PADDING_X)
         .child(

@@ -1,8 +1,8 @@
 use rune::{Color, Cursor, Cx, El, Spring, Tx, icon, row, text};
 
-use super::screen::{Page, Screen};
 use super::immersive::Immersion;
 use super::player_bar::{NOW_PLAYING_LABEL, Sheet};
+use super::screen::{Page, Screen};
 use super::settings::SettingsSection;
 use super::sidebar::{LibraryView, SIDEBAR_WIDTH};
 use super::{LibraryContent, Shell};

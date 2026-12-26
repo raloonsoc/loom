@@ -2,8 +2,8 @@ use std::time::{Duration, SystemTime};
 
 use loom_domain::PlaybackState;
 use rune::{
-    Anim, Beat, Cursor, Cx, El, ScrollSpec, Spring, SurfaceFit, Transition, Tx, col, el, icon,
-    row, text,
+    Anim, Beat, Cursor, Cx, El, ScrollSpec, Spring, SurfaceFit, Transition, Tx, col, el, icon, row,
+    text,
 };
 
 use super::super::immersive::Immersion;
@@ -179,19 +179,21 @@ impl Shell {
             return;
         }
         player.set_sheet(Sheet::Closing, now);
-        let closing = self.background.after(SHEET_CLOSE_TASK, SHEET_SLIDE, move |shell, tx| {
-            let Some(player) = shell
-                .browser_owned_mut(owner)
-                .and_then(|browser| browser.player.as_mut())
-            else {
-                return Change::Silent;
-            };
-            if player.sheet != Sheet::Closing {
-                return Change::Silent;
-            }
-            player.set_sheet(Sheet::Closed, tx.wall_time());
-            Change::Visible
-        });
+        let closing = self
+            .background
+            .after(SHEET_CLOSE_TASK, SHEET_SLIDE, move |shell, tx| {
+                let Some(player) = shell
+                    .browser_owned_mut(owner)
+                    .and_then(|browser| browser.player.as_mut())
+                else {
+                    return Change::Silent;
+                };
+                if player.sheet != Sheet::Closing {
+                    return Change::Silent;
+                }
+                player.set_sheet(Sheet::Closed, tx.wall_time());
+                Change::Visible
+            });
         match closing {
             Ok(task) => {
                 if let Some(player) = self
@@ -349,8 +351,7 @@ fn render_playing_column(
 }
 
 fn render_collapse(palette: &Palette) -> El {
-    el()
-        .pin(Some(COLLAPSE_INSET), Some(COLLAPSE_INSET), None, None)
+    el().pin(Some(COLLAPSE_INSET), Some(COLLAPSE_INSET), None, None)
         .transition(Transition::none())
         .child(
             row()
@@ -364,7 +365,9 @@ fn render_collapse(palette: &Palette) -> El {
                 .cursor(Cursor::Pointer)
                 .hover_fill(palette.hover_background.into())
                 .on_press(|shell: &mut Shell, tx: &mut Tx| shell.collapse_now_playing(tx))
-                .child(icon(IconName::Collapse.icon(), COLLAPSE_ICON_SIZE).color(palette.text.into())),
+                .child(
+                    icon(IconName::Collapse.icon(), COLLAPSE_ICON_SIZE).color(palette.text.into()),
+                ),
         )
 }
 
@@ -393,8 +396,7 @@ fn render_cover(cover: Option<&rune::Image>, palette: &Palette) -> El {
                 .pixels_fit(image.pixels(), SurfaceFit::Fill),
         ),
         None => frame.child(
-            icon(IconName::Album.icon(), PLACEHOLDER_ICON_SIZE)
-                .color(palette.muted_text.into()),
+            icon(IconName::Album.icon(), PLACEHOLDER_ICON_SIZE).color(palette.muted_text.into()),
         ),
     }
 }

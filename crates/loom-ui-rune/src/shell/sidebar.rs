@@ -1,9 +1,9 @@
 use loom_domain::StartView;
 use rune::{Color, Cursor, El, Spring, Tx, col, icon, row, text};
 
+use super::immersive::Immersion;
 use super::screen::Page;
 use super::settings::SettingsSection;
-use super::immersive::Immersion;
 use super::{LibraryContent, Screen, Shell};
 use crate::keymap::{FOCUS_SEARCH_KEYS, OpenCommandPalette, shortcut_label};
 use crate::theme::gpui_text_style;

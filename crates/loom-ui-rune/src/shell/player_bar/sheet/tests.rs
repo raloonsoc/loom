@@ -8,14 +8,16 @@ use loom_domain::{
 use rune::Runtime;
 
 use super::super::format_badge::FORMAT_BADGE_KEY;
+use super::super::output_picker::{OUTPUT_CHIP_KEY, OUTPUT_MENU_KEY, OUTPUT_OPTION_PREFIX};
 use super::super::tests::{
-    FIRST_TRACK, SECOND_TRACK, advance, clocked_runtime, default_tracks, last_command,
-    start_track, tick,
+    FIRST_TRACK, SECOND_TRACK, advance, clocked_runtime, default_tracks, last_command, start_track,
+    tick,
 };
 use super::super::view::{BAR_KEY, TOGGLE_KEY};
 use super::*;
 use crate::background::manual::ManualExecutor;
-use crate::fixtures::{FakeConnector, FakeLibrary, FIRST_ALBUM_TITLE};
+use crate::fixtures::{FIRST_ALBUM_TITLE, FakeConnector, FakeLibrary};
+use crate::shell::album_page::FILTER_ID;
 use crate::shell::test_support::{click, pump, settle};
 use crate::shell::title_bar::BREADCRUMB_ROOT_ID;
 
@@ -41,8 +43,7 @@ fn expanded() -> SheetRuntime {
 }
 
 fn expanded_with(tracks: Vec<Track>, settings: Settings) -> SheetRuntime {
-    let (mut runtime, executor, connector) =
-        playing(FakeLibrary::default(), settings, tracks);
+    let (mut runtime, executor, connector) = playing(FakeLibrary::default(), settings, tracks);
     click(&mut runtime, super::super::view::EXPAND_KEY);
     advance(&mut runtime, &executor, SHEET_SLIDE);
     (runtime, executor, connector)
@@ -80,6 +81,27 @@ fn the_expand_button_opens_the_sheet_and_hides_the_bar() {
 }
 
 #[test]
+fn the_title_bar_album_filter_hides_while_the_sheet_is_open() {
+    let (mut runtime, executor, _connector) = playing(
+        FakeLibrary::default(),
+        Settings::default(),
+        default_tracks(),
+    );
+    assert!(
+        runtime.presented(FILTER_ID).is_some(),
+        "the album filter shows in the title bar"
+    );
+
+    click(&mut runtime, super::super::view::EXPAND_KEY);
+    advance(&mut runtime, &executor, SHEET_SLIDE);
+    assert!(runtime.presented(FILTER_ID).is_none());
+
+    click(&mut runtime, COLLAPSE_KEY);
+    advance(&mut runtime, &executor, SHEET_SLIDE);
+    assert!(runtime.presented(FILTER_ID).is_some());
+}
+
+#[test]
 fn the_sheet_shows_the_format_the_engine_decodes() -> Result<(), Box<dyn std::error::Error>> {
     let (mut runtime, executor, connector) = expanded();
     assert!(
@@ -106,6 +128,22 @@ fn the_sheet_shows_the_format_the_engine_decodes() -> Result<(), Box<dyn std::er
 }
 
 #[test]
+fn the_sheet_output_chip_opens_the_floating_output_menu() {
+    let (mut runtime, executor, _connector) = expanded();
+
+    click(&mut runtime, OUTPUT_CHIP_KEY);
+    pump(&mut runtime, &executor);
+    runtime.frame(0.0);
+
+    assert!(runtime.presented(OUTPUT_MENU_KEY).is_some());
+    assert!(
+        runtime
+            .presented(&format!("{OUTPUT_OPTION_PREFIX}-0"))
+            .is_some()
+    );
+}
+
+#[test]
 fn the_sheet_play_button_toggles_playback() {
     let (mut runtime, _executor, connector) = expanded();
 
@@ -119,7 +157,10 @@ fn the_collapse_button_slides_the_sheet_away_and_shows_the_bar() {
     let (mut runtime, executor, _connector) = expanded();
 
     click(&mut runtime, COLLAPSE_KEY);
-    assert!(runtime.presented(SHEET_KEY).is_some(), "the sheet slides out");
+    assert!(
+        runtime.presented(SHEET_KEY).is_some(),
+        "the sheet slides out"
+    );
     advance(&mut runtime, &executor, SHEET_SLIDE);
 
     assert!(runtime.presented(SHEET_KEY).is_none());
@@ -173,7 +214,9 @@ fn the_next_track_rises_into_place() {
 
     assert!(settled.is_some());
     assert!(
-        entering.zip(settled).is_some_and(|(entering, settled)| entering.0[1] > settled.0[1]),
+        entering
+            .zip(settled)
+            .is_some_and(|(entering, settled)| entering.0[1] > settled.0[1]),
         "the reveal starts below its place"
     );
     assert_eq!(runtime.presented(TRACK_REVEAL_KEY), settled);

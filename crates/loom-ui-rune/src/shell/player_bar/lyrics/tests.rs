@@ -2,16 +2,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use loom_audio::Command;
-use loom_domain::{LyricLine, Lyrics, LyricsOffset, PlaybackEvent, Settings, SyncedLyrics, TrackId};
+use loom_domain::{
+    LyricLine, Lyrics, LyricsOffset, PlaybackEvent, Settings, SyncedLyrics, TrackId,
+};
 use rune::Runtime;
 
+use super::super::SHEET_SLIDE;
 use super::super::side_panel::{LYRICS_TAB_KEY, UP_NEXT_TAB_KEY};
 use super::super::tests::{
     EVENT_POLL_INTERVAL, FIRST_TRACK, SECOND_TRACK, clocked_runtime, default_tracks, last_command,
     player, start_track, tick,
 };
 use super::super::view::EXPAND_KEY;
-use super::super::SHEET_SLIDE;
 use super::*;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary};
@@ -108,10 +110,8 @@ fn requests(connector: &FakeConnector) -> Vec<TrackId> {
     connector.library.lyrics_requests()
 }
 
-fn scroll_offset(runtime: &Runtime<Shell>) -> f32 {
-    runtime
-        .scroll_offset_f64(LINES_KEY)
-        .map_or(0.0, |(_, y)| y as f32)
+fn scroll_offset(runtime: &Runtime<Shell>) -> f64 {
+    runtime.scroll_offset_f64(LINES_KEY).map_or(0.0, |(_, y)| y)
 }
 
 fn run_for(runtime: &mut Runtime<Shell>, duration: Duration) {
@@ -184,10 +184,7 @@ fn clicking_a_line_seeks_to_where_it_is_sung() {
 
     let target = Duration::from_millis(LINE_STARTS[2]);
     assert_eq!(last_command(&connector), Some(Command::Seek(target)));
-    assert_eq!(
-        player(&runtime).map(|player| player.position),
-        Some(target)
-    );
+    assert_eq!(player(&runtime).map(|player| player.position), Some(target));
     assert_eq!(highlighted(&runtime), Some(2));
 }
 
@@ -241,7 +238,8 @@ fn the_current_line_settles_a_third_of_the_way_down_after_scrolling() {
     sing_line(&mut runtime, &executor, &connector, MIDDLE_LINE);
     sing_line(&mut runtime, &executor, &connector, LATE_LINE);
 
-    let line = runtime.presented(&lyrics_line(LATE_LINE as usize));
+    let late = usize::try_from(LATE_LINE).unwrap_or_default();
+    let line = runtime.presented(&lyrics_line(late));
     let viewport = runtime.presented(LINES_KEY);
     assert!(line.is_some() && viewport.is_some());
     if let (Some((line, _)), Some((viewport, _))) = (line, viewport) {
@@ -277,4 +275,4 @@ fn the_next_track_starts_its_lyrics_from_the_top() {
     assert!(scroll_offset(&runtime).abs() <= FLOAT_EPSILON);
 }
 
-const FLOAT_EPSILON: f32 = 0.001;
+const FLOAT_EPSILON: f64 = 0.001;

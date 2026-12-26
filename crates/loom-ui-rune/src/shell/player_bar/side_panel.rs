@@ -1,8 +1,8 @@
 use rune::{Cursor, Cx, El, Spring, Tx, col, row, text};
 
 use super::{Player, Shell, up_next};
-use crate::shell::library::Browser;
 use crate::shell::immersive::Immersion;
+use crate::shell::library::Browser;
 use crate::theme::{ActiveTheme, Veil, gpui_text_style, veil};
 
 pub(in crate::shell) const UP_NEXT_TAB_KEY: &str = "sheet-tab-up-next";
@@ -86,16 +86,10 @@ pub(super) fn render(
     match player.panel {
         PanelTab::UpNext => up_next::render(panel, browser, player, cx, theme, scale),
         PanelTab::Lyrics => super::lyrics::render(player, panel, cx, theme, scale),
-
     }
 }
 
-fn render_tabs(
-    player: &Player,
-    theme: &ActiveTheme,
-    immersion: Immersion,
-    scale: f32,
-) -> El {
+fn render_tabs(player: &Player, theme: &ActiveTheme, immersion: Immersion, scale: f32) -> El {
     let palette = &theme.palette;
     let (strip, selected) = if immersion.backdrop {
         (veil(palette, Veil::Faint), veil(palette, Veil::Strong))

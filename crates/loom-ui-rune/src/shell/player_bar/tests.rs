@@ -37,18 +37,18 @@ pub(super) fn clocked_runtime(library: FakeLibrary, settings: Settings) -> Start
     (runtime, executor, connector)
 }
 
-pub(super) fn advance(
-    runtime: &mut Runtime<Shell>,
-    executor: &ManualExecutor,
-    delta: Duration,
-) {
+pub(super) fn advance(runtime: &mut Runtime<Shell>, executor: &ManualExecutor, delta: Duration) {
     runtime.frame(delta.as_secs_f64());
     executor.advance(delta);
     pump(runtime, executor);
     runtime.frame(0.0);
 }
 
-pub(super) fn start_track(runtime: &mut Runtime<Shell>, connector: &FakeConnector, tracks: Vec<Track>) {
+pub(super) fn start_track(
+    runtime: &mut Runtime<Shell>,
+    connector: &FakeConnector,
+    tracks: Vec<Track>,
+) {
     let Some(track) = tracks.first().map(|track| track.id.clone()) else {
         unreachable!("the fixture album has a track");
     };

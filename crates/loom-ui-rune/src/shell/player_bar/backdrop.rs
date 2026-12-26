@@ -185,16 +185,18 @@ impl Backdrop {
             return;
         }
         let owner = self.owner;
-        let tick = self.background.every(DRIFT_TASK, DRIFT_FRAME, move |shell, tx| {
-            let Some(player) = shell
-                .browser_owned_mut(owner)
-                .and_then(|browser| browser.player.as_mut())
-            else {
-                return ControlFlow::Break(Change::Silent);
-            };
-            player.backdrop.advance_drift(tx.wall_time());
-            ControlFlow::Continue(Change::Silent)
-        });
+        let tick = self
+            .background
+            .every(DRIFT_TASK, DRIFT_FRAME, move |shell, tx| {
+                let Some(player) = shell
+                    .browser_owned_mut(owner)
+                    .and_then(|browser| browser.player.as_mut())
+                else {
+                    return ControlFlow::Break(Change::Silent);
+                };
+                player.backdrop.advance_drift(tx.wall_time());
+                ControlFlow::Continue(Change::Silent)
+            });
         match tick {
             Ok(task) => state.tick = Some(task),
             Err(error) => tracing::warn!(%error, "could not start the drifting backdrop"),
@@ -227,7 +229,12 @@ impl Backdrop {
         }
         {
             let mut state = self.state.borrow_mut();
-            if state.size == [width, height] {
+            let same = state
+                .size
+                .into_iter()
+                .zip([width, height])
+                .all(|(current, next)| (current - next).abs() <= f32::EPSILON);
+            if same {
                 return;
             }
             state.size = [width, height];
@@ -260,9 +267,10 @@ pub(in crate::shell) fn render(
     let state = backdrop.state.borrow();
     let shade = state.shade.as_ref()?;
     let turn = (!reduced).then(|| state.drift.turn(now));
-    let faded = state.faded.as_ref().map(|faded| {
-        render_shade(FADED_KEY, faded, 1.0, turn, backdrop, theme, cx)
-    });
+    let faded = state
+        .faded
+        .as_ref()
+        .map(|faded| render_shade(FADED_KEY, faded, 1.0, turn, backdrop, theme, cx));
     let current = render_shade(
         BACKDROP_KEY,
         shade,
@@ -273,8 +281,7 @@ pub(in crate::shell) fn render(
         cx,
     );
     Some(
-        el()
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .opacity(immersion.level())
             .opacity_motion(Anim::INSTANT)
             .transition(Transition::none())
@@ -312,8 +319,7 @@ fn render_shade(
         .map(|(index, ((anchor, _phase), color))| {
             field(index, anchor, color, turn, radius, backdrop, palette)
         });
-    el()
-        .key(key)
+    el().key(key)
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .opacity(opacity)
         .opacity_motion(Anim::INSTANT)
