@@ -93,12 +93,13 @@ mod tests {
     use loom_domain::WindowMaterial;
     use rune::{CloseResponse, Env, QuitReason, QuitResponse, Runtime, Shell as RuneShell};
 
-    use super::{CLOSE_TIMEOUT_TASK, Closing, FINAL_SAVE_TASK, QUIT_SAVE_TIMEOUT, Shell};
+    use super::{Closing, FINAL_SAVE_TASK, QUIT_SAVE_TIMEOUT, Shell};
     use crate::background::Executor;
     use crate::background::manual::ManualExecutor;
     use crate::shell::{INITIAL_SIZE, SaveJob, app, app_with_executor};
 
     const SIGNAL_DEADLINE: Duration = Duration::from_secs(1);
+    const JUST_BEFORE: Duration = Duration::from_millis(1);
 
     fn counted_save() -> (SaveJob, Arc<AtomicUsize>) {
         let count = Arc::new(AtomicUsize::new(0));
@@ -142,7 +143,7 @@ mod tests {
         assert_eq!(runtime.take_shell_request(), None);
         assert_eq!(runtime.state.closing, Closing::Saving);
 
-        executor.run_named(FINAL_SAVE_TASK);
+        executor.run_pending();
         assert_eq!(saves.load(Ordering::SeqCst), 1);
         assert_eq!(runtime.take_shell_request(), None);
         runtime.frame(0.0);
@@ -159,11 +160,13 @@ mod tests {
         let (mut runtime, executor) = manual_runtime(WindowMaterial::Opaque, Some(save));
         assert_eq!(runtime.request_close(), CloseResponse::Defer);
         assert_eq!(runtime.state.closing, Closing::Saving);
-        assert_eq!(saves.load(Ordering::SeqCst), 0);
+        executor.hold(FINAL_SAVE_TASK);
+        executor.advance(QUIT_SAVE_TIMEOUT.saturating_sub(JUST_BEFORE));
         runtime.frame(0.0);
         assert_eq!(runtime.take_shell_request(), None);
+        assert_eq!(runtime.state.closing, Closing::Saving);
 
-        executor.run_named(CLOSE_TIMEOUT_TASK);
+        executor.advance(JUST_BEFORE);
         assert_eq!(runtime.take_shell_request(), None);
         runtime.frame(0.0);
         assert_eq!(runtime.take_shell_request(), Some(RuneShell::Quit));
@@ -187,7 +190,7 @@ mod tests {
         saving.frame(0.0);
         assert_eq!(saving.take_shell_request(), None);
 
-        executor.run_named(FINAL_SAVE_TASK);
+        executor.run_pending();
         saving.frame(0.0);
         assert_eq!(saving.take_shell_request(), Some(RuneShell::Quit));
         assert_eq!(saving.state.closing, Closing::Closed);
@@ -198,12 +201,13 @@ mod tests {
         let (save, saves) = counted_save();
         let (mut runtime, executor) = manual_runtime(WindowMaterial::Opaque, Some(save));
         assert_eq!(runtime.request_close(), CloseResponse::Defer);
-        executor.run_named(CLOSE_TIMEOUT_TASK);
+        executor.hold(FINAL_SAVE_TASK);
+        executor.advance(QUIT_SAVE_TIMEOUT);
         runtime.frame(0.0);
         assert_eq!(runtime.take_shell_request(), Some(RuneShell::Quit));
         assert_eq!(runtime.state.closing, Closing::Closed);
 
-        executor.run_named(FINAL_SAVE_TASK);
+        executor.release();
         assert_eq!(saves.load(Ordering::SeqCst), 1);
         runtime.frame(0.0);
         assert_eq!(runtime.take_shell_request(), None);

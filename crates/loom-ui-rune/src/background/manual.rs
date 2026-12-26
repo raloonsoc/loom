@@ -27,10 +27,13 @@ impl ManualExecutor {
         self.advance(Duration::ZERO);
     }
 
-    pub(crate) fn run_named(&self, name: &str) {
-        while let Some(job) = self.take_named(name) {
-            job();
-        }
+    pub(crate) fn hold(&self, name: &'static str) {
+        self.lock().held = Some(name);
+    }
+
+    pub(crate) fn release(&self) {
+        self.lock().held = None;
+        self.run_pending();
     }
 
     fn lock(&self) -> MutexGuard<'_, Schedule> {
@@ -43,23 +46,7 @@ impl ManualExecutor {
             .queue
             .iter()
             .enumerate()
-            .filter(|(_, scheduled)| scheduled.due <= target)
-            .min_by_key(|(_, scheduled)| (scheduled.due, scheduled.sequence))
-            .map(|(index, _)| index)?;
-        let scheduled = state.queue.remove(index);
-        if scheduled.due > state.now {
-            state.now = scheduled.due;
-        }
-        Some(scheduled.job)
-    }
-
-    fn take_named(&self, name: &str) -> Option<Job> {
-        let mut state = self.lock();
-        let index = state
-            .queue
-            .iter()
-            .enumerate()
-            .filter(|(_, scheduled)| scheduled.name == name)
+            .filter(|(_, scheduled)| scheduled.due <= target && state.held != Some(scheduled.name))
             .min_by_key(|(_, scheduled)| (scheduled.due, scheduled.sequence))
             .map(|(index, _)| index)?;
         let scheduled = state.queue.remove(index);
@@ -98,6 +85,7 @@ impl Executor for ManualExecutor {
 struct Schedule {
     now: Duration,
     next_sequence: u64,
+    held: Option<&'static str>,
     queue: Vec<Scheduled>,
 }
 
