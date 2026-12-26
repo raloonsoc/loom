@@ -96,12 +96,13 @@ mod tests {
 
     use loom_cache::CacheError;
     use loom_domain::{MusicFolderId, OutputDeviceId, ServerId, Settings, Theme};
-    use rune::{Runtime, Shell as RuneShell};
+    use rune::{Env, Runtime, Shell as RuneShell};
 
     use super::{LIGHT_SIZE, WindowButton};
     use crate::fixtures::FakeConnector;
     use crate::shell::Shell;
-    use crate::shell::test_support::{manual_runtime, runtime as shell_runtime, startup};
+    use crate::shell::test_support::{manual_runtime_on_frame, runtime_on_frame, startup};
+    use crate::shell::title_bar::window_frame::WindowFrame;
     use crate::shell::window_close::{Closing, QUIT_SAVE_TIMEOUT};
     use crate::{ServerConnector, SettingsStore};
 
@@ -132,7 +133,7 @@ mod tests {
     }
 
     fn runtime() -> Runtime<Shell> {
-        shell_runtime()
+        runtime_on_frame(WindowFrame::OwnControls, Env::default())
     }
 
     #[test]
@@ -173,7 +174,12 @@ mod tests {
         let store = Arc::new(CountingStore::default());
         let settings_store: Arc<dyn SettingsStore> = store.clone();
         let connector: Arc<dyn ServerConnector> = Arc::new(FakeConnector::default());
-        let (mut runtime, executor) = manual_runtime(startup(), connector, settings_store);
+        let (mut runtime, executor) = manual_runtime_on_frame(
+            WindowFrame::OwnControls,
+            startup(),
+            connector,
+            settings_store,
+        );
         runtime.frame(0.0);
         runtime.update(|shell, _| shell.change_settings(|settings| settings.theme = Theme::Dark));
         assert!(runtime.try_click(WindowButton::Close.id()).is_ok());
