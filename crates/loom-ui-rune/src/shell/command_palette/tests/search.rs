@@ -166,8 +166,8 @@ fn a_late_search_reply_after_switching_server_is_dropped() {
 fn a_late_track_count_after_switching_server_is_dropped() {
     let mut opened = open();
     opened.1.hold(PALETTE_COUNT_TASK);
-    opened.0.update(|shell, _| {
-        let _ = shell.open_command_palette();
+    opened.0.update(|shell, tx| {
+        let _ = shell.open_command_palette(tx);
     });
     assert!(opened.1.pending_named(PALETTE_COUNT_TASK));
     if let Some(browser) = opened.0.state.browser_mut()

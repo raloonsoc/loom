@@ -16,8 +16,8 @@ fn opened() -> Runtime<Shell> {
     else {
         unreachable!("the test setup is available");
     };
-    runtime.update(|shell, _| {
-        let _ = shell.open_command_palette();
+    runtime.update(|shell, tx| {
+        let _ = shell.open_command_palette(tx);
     });
     runtime.frame(0.0);
     runtime

@@ -49,7 +49,9 @@ pub(in crate::shell) use sheet::{
 };
 pub(super) use shortcuts::on_playback_keys;
 #[cfg(test)]
-pub(in crate::shell) use side_panel::PanelTab;
+pub(in crate::shell) use side_panel::{LYRICS_TAB_ID, PanelTab};
+#[cfg(test)]
+pub(in crate::shell) use view::EXPAND_KEY;
 pub(super) use view::render;
 
 pub(in crate::shell) fn render_sheet(
@@ -361,6 +363,10 @@ impl Shell {
         self.play_tracks(tracks, start);
         if !position.is_zero() {
             self.send_playback(Command::Seek(position));
+            if let Some(player) = self.player_mut() {
+                player.show_position(position);
+            }
+            self.media_changed();
         }
     }
 
