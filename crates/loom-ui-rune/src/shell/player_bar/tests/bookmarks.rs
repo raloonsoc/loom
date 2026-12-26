@@ -103,6 +103,31 @@ fn replaying_a_bookmarked_mix_offers_to_resume_there() {
 }
 
 #[test]
+fn restarting_the_same_bookmarked_track_hides_the_offer() {
+    let (mut runtime, executor, connector) =
+        play_mix(FakeLibrary::with_bookmark(mix_at(STOPPED_AT)));
+    assert!(runtime.presented(RESUME_ID).is_some());
+    executor.hold(BOOKMARK_LOOKUP_TASK);
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::TrackStarted(mix_track(0).id)],
+    );
+
+    assert_eq!(
+        player(&runtime).and_then(|player| player.bookmarks.offer.clone()),
+        None
+    );
+    assert!(
+        runtime.presented(RESUME_ID).is_none(),
+        "clearing the offer redraws the bar"
+    );
+    executor.release();
+}
+
+#[test]
 fn finishing_a_mix_removes_its_bookmark() {
     let (mut runtime, executor, connector) =
         play_mix(FakeLibrary::with_bookmark(mix_at(STOPPED_AT)));

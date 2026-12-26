@@ -108,6 +108,7 @@ impl Player {
         match event {
             PlaybackEvent::TrackStarted(track) => {
                 let changed = self.now.as_ref() != Some(&track);
+                let had_offer = self.bookmarks.offer.is_some();
                 self.leave_bookmarked_track();
                 self.now = Some(track);
                 if changed {
@@ -115,7 +116,7 @@ impl Player {
                 }
                 self.show_position(Duration::ZERO);
                 self.offer_resume();
-                changed
+                changed || (had_offer && self.bookmarks.offer.is_none())
             }
             PlaybackEvent::StateChanged(state) => {
                 let changed = self.state != state;
