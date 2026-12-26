@@ -297,7 +297,11 @@ fn translucent_windows_keep_the_theme_tint_over_the_material() {
     for material in [WindowMaterial::Blurred, WindowMaterial::Glass] {
         let mut startup = startup();
         startup.settings.window_material = material;
-        let theme = ActiveTheme::new(Appearance::Dark, material, AccentColor::Theme);
+        let theme = ActiveTheme::new(
+            Appearance::Dark,
+            crate::window_material::usable_material(material),
+            AccentColor::Theme,
+        );
         let tint = theme.palette.page_background.into();
         let mut runtime = runtime_in(startup, Env::new(true, 1.0));
         runtime.frame(0.0);

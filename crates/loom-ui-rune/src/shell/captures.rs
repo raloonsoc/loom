@@ -11,14 +11,15 @@ use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
 use rune::{App, Env};
 
 use super::sidebar::LibraryView;
-use super::{Shell, Startup, app_with_executor};
+use super::{SettingsSection, Shell, Startup, app_with_executor};
 use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
     ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, FAVORITES, FOLDERS, GPUI, LISTEN_NOW, PAIRS,
-    PLAYER_BAR, PLAYLIST, PNG, PODCASTS, RADIO, RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels,
-    connector,
+    PLAYER_BAR, PLAYLIST, PNG, PODCASTS, RADIO, RGBA_CHANNELS, RUNE, SETTINGS, SETTINGS_GENERAL,
+    SETTINGS_LIBRARY, SETTINGS_PLAYBACK, SETTINGS_SERVERS, SETTINGS_SHORTCUTS, SETTLED, TREE,
+    compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
@@ -53,6 +54,12 @@ pub(super) const SCENES: &[SceneRoute] = &[
     (FOLDERS.name, folders),
     (RADIO.name, radio),
     (PODCASTS.name, podcasts),
+    (SETTINGS.name, settings_appearance),
+    (SETTINGS_GENERAL.name, settings_general),
+    (SETTINGS_LIBRARY.name, settings_library),
+    (SETTINGS_PLAYBACK.name, settings_playback),
+    (SETTINGS_SERVERS.name, settings_servers),
+    (SETTINGS_SHORTCUTS.name, settings_shortcuts),
 ];
 
 fn connect(_shell: &mut Shell) {}
@@ -283,6 +290,35 @@ fn listen_now(shell: &mut Shell) {
         super::Page::Library(super::LibraryView::Home),
         SystemTime::now(),
     );
+}
+
+fn settings_section(shell: &mut Shell, section: SettingsSection) {
+    open_albums(shell);
+    shell.open_settings(section, &mut rune::Tx::default());
+}
+
+fn settings_appearance(shell: &mut Shell) {
+    settings_section(shell, SettingsSection::Appearance);
+}
+
+fn settings_general(shell: &mut Shell) {
+    settings_section(shell, SettingsSection::General);
+}
+
+fn settings_library(shell: &mut Shell) {
+    settings_section(shell, SettingsSection::Library);
+}
+
+fn settings_playback(shell: &mut Shell) {
+    settings_section(shell, SettingsSection::Playback);
+}
+
+fn settings_servers(shell: &mut Shell) {
+    settings_section(shell, SettingsSection::Servers);
+}
+
+fn settings_shortcuts(shell: &mut Shell) {
+    settings_section(shell, SettingsSection::Shortcuts);
 }
 
 fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {

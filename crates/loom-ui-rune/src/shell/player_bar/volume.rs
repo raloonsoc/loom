@@ -27,7 +27,20 @@ impl Player {
     }
 }
 
+pub(in crate::shell) fn volume_at(value: f32) -> Option<Volume> {
+    (0..=MAX_VOLUME_PERCENT)
+        .find(|percent| f32::from(*percent) >= value.round())
+        .and_then(|percent| Volume::try_from(percent).ok())
+}
+
 impl Shell {
+    pub(in crate::shell) fn set_volume_from_settings(&mut self, volume: Volume) {
+        if let Some(player) = self.player_mut() {
+            player.pending_volume = None;
+            player.apply_volume(volume);
+        }
+    }
+
     pub(super) fn set_playback_volume(&mut self, volume: Volume) {
         let Some(browser) = self.browser_mut() else {
             return;
@@ -91,9 +104,7 @@ impl Shell {
     pub(super) fn on_volume_slider(&mut self, event: LineSliderEvent, tx: &mut Tx) {
         tx.live_only();
         let (LineSliderEvent::Change(value) | LineSliderEvent::Release(value)) = event;
-        let volume = (0..=MAX_VOLUME_PERCENT)
-            .find(|percent| f32::from(*percent) >= value.round())
-            .and_then(|percent| Volume::try_from(percent).ok());
+        let volume = volume_at(value);
         let Some(volume) = volume else {
             return;
         };
