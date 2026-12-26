@@ -11,7 +11,6 @@ use crate::shell::library::{Browser, PageId};
 
 pub(in crate::shell) const ALBUM_DETAIL_TASK: &str = "loom-album-detail";
 pub(in crate::shell) const ALBUM_ARTIST_TASK: &str = "loom-album-artist";
-const ALBUM_COVER_AREA: &str = "album-page";
 
 impl super::AlbumPage {
     fn cover_ids(&self) -> HashSet<CoverArtId> {
@@ -79,38 +78,53 @@ impl Shell {
         page: PageId,
         result: Result<AlbumDetail, SubsonicError>,
     ) -> Change {
-        let Some(browser) = self.browser_owned_mut(owner) else {
-            return Change::Silent;
-        };
-        let Browser {
-            album,
-            annotations,
-            covers,
-            ..
-        } = browser;
-        let Some(album_page) = album.as_mut().filter(|album| album.id == page) else {
-            return Change::Silent;
-        };
-        album_page.loading = None;
-        let artist = match result {
-            Ok(detail) => {
-                let artist = detail.album.artists.primary_id().cloned();
-                annotations.reconcile_detail(&detail);
-                album_page.show_album(AlbumState::Ready(Box::new(LoadedAlbum::from(detail))));
-                artist
+        let artist = {
+            let Some(browser) = self.browser_owned_mut(owner) else {
+                return Change::Silent;
+            };
+            let Browser {
+                album, annotations, ..
+            } = browser;
+            let Some(album_page) = album.as_mut().filter(|album| album.id == page) else {
+                return Change::Silent;
+            };
+            album_page.loading = None;
+            match result {
+                Ok(detail) => {
+                    let artist = detail.album.artists.primary_id().cloned();
+                    annotations.reconcile_detail(&detail);
+                    album_page.show_album(AlbumState::Ready(Box::new(LoadedAlbum::from(detail))));
+                    artist
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "could not load the album");
+                    album_page.show_album(AlbumState::Failed);
+                    None
+                }
             }
-            Err(error) => {
-                tracing::warn!(%error, "could not load the album");
-                album_page.show_album(AlbumState::Failed);
-                None
-            }
         };
-        let ids = album_page.cover_ids();
-        covers.show(ALBUM_COVER_AREA, ids);
+        self.sync_album_covers(owner, page);
         if let Some(artist) = artist {
             self.start_album_artist_load(owner, page, artist);
         }
         Change::Visible
+    }
+
+    pub(in crate::shell) fn sync_album_covers(&mut self, owner: PageId, page: PageId) {
+        let Some(browser) = self.browser_owned_mut(owner) else {
+            return;
+        };
+        let (area, ids) = {
+            let Some(album) = browser.album.as_ref().filter(|album| album.id == page) else {
+                return;
+            };
+            (album.cover_area, album.cover_ids())
+        };
+        if ids.is_empty() {
+            browser.covers.hide(area);
+        } else {
+            browser.covers.show(area, ids);
+        }
     }
 
     fn start_album_artist_load(&mut self, owner: PageId, page: PageId, artist: ArtistId) {
@@ -147,29 +161,28 @@ impl Shell {
         page: PageId,
         result: Result<ArtistDetail, SubsonicError>,
     ) -> Change {
-        let Some(browser) = self.browser_owned_mut(owner) else {
-            return Change::Silent;
-        };
-        let Browser { album, covers, .. } = browser;
-        let Some(album_page) = album.as_mut().filter(|album| album.id == page) else {
-            return Change::Silent;
-        };
-        album_page.artist_loading = None;
-        let cover = match result {
-            Ok(detail) => detail.artist.cover_art,
-            Err(error) => {
-                tracing::warn!(%error, "could not load the album's artist");
-                return Change::Silent;
-            }
-        };
         {
+            let Some(browser) = self.browser_owned_mut(owner) else {
+                return Change::Silent;
+            };
+            let Browser { album, .. } = browser;
+            let Some(album_page) = album.as_mut().filter(|album| album.id == page) else {
+                return Change::Silent;
+            };
+            album_page.artist_loading = None;
+            let cover = match result {
+                Ok(detail) => detail.artist.cover_art,
+                Err(error) => {
+                    tracing::warn!(%error, "could not load the album's artist");
+                    return Change::Silent;
+                }
+            };
             let AlbumState::Ready(loaded) = &mut album_page.state else {
                 return Change::Silent;
             };
             loaded.artist_cover = cover;
         }
-        let ids = album_page.cover_ids();
-        covers.show(ALBUM_COVER_AREA, ids);
+        self.sync_album_covers(owner, page);
         Change::Visible
     }
 }

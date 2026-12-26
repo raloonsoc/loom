@@ -19,8 +19,9 @@ mod tests;
 use super::Shell;
 use super::library::{Browser, PageId};
 use super::page_scroll::PageScroll;
-use crate::{ActiveTheme, status_text};
+use crate::{ActiveTheme, CoverArea, status_text};
 
+pub(in crate::shell) const ALBUM_COVER_AREA: &str = "album-page";
 pub(in crate::shell) const FILTER_ID: &str = "album-filter";
 pub(in crate::shell) const FILTER_PLACEHOLDER: &str = "Filter songs";
 const PAGE_ID: &str = "album-page";
@@ -99,6 +100,7 @@ pub struct AlbumPage {
     pub album: AlbumId,
     pub title: Option<String>,
     pub scroll: PageScroll,
+    cover_area: CoverArea,
     state: AlbumState,
     loading: Option<crate::Task>,
     artist_loading: Option<crate::Task>,
@@ -108,11 +110,13 @@ pub struct AlbumPage {
 
 impl AlbumPage {
     pub(crate) fn new(id: PageId, album: AlbumId, scroll: PageScroll) -> Self {
+        let cover_area = CoverArea::owned(ALBUM_COVER_AREA, id.value());
         Self {
             id,
             album,
             title: None,
             scroll,
+            cover_area,
             state: AlbumState::Loading,
             loading: None,
             artist_loading: None,
@@ -209,12 +213,23 @@ pub(crate) fn render(
             .child(header::render(browser, page.id, album, theme, scale))
             .child(tracks::render(browser, page, album, cx, theme, scale)),
     };
+    let owner = browser.id;
+    let page_id = page.id;
+    let cover_area = page.cover_area;
     let content = col()
         .key(PAGE_ID)
         .w_full()
         .pt(PAGE_PADDING)
         .px(PAGE_PADDING)
         .pb(PAGE_BOTTOM_PADDING)
+        .on_mount(move |shell: &mut Shell, _| {
+            shell.sync_album_covers(owner, page_id);
+        })
+        .on_unmount(move |shell: &mut Shell, _| {
+            if let Some(browser) = shell.browser_mut() {
+                browser.covers.hide(cover_area);
+            }
+        })
         .child(body);
     let viewport = col()
         .w_full()

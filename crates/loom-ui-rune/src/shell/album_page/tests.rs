@@ -5,6 +5,7 @@ use loom_domain::{AlbumId, Favorite, PlaybackQueue, PlaybackState, Rating, Shuff
 use loom_subsonic::StarTarget;
 use rune::{Key, KeyEvent, Mods, Runtime};
 
+mod covers;
 mod edits;
 mod header;
 mod loading;
