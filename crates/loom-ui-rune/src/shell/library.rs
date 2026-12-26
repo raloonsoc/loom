@@ -18,6 +18,7 @@ use loom_domain::{Album, AlbumId, AlbumSort, ArtistId, PlaylistId, Settings};
 use loom_subsonic::AlbumListType;
 
 pub(crate) use super::LibraryContent;
+use super::action_menu::MenuLibrary;
 use super::library_scan::LibraryScan;
 use super::music_folders::MusicFolders;
 use super::page_scroll::PageScroll;
@@ -157,6 +158,10 @@ pub struct Browser {
     pub(crate) id: PageId,
     pub library: Arc<dyn MusicLibrary>,
     pub playback: Option<Playback>,
+    pub(crate) playback_state: loom_domain::PlaybackState,
+    pub(crate) menu_playback_task: Option<Task>,
+    pub(super) menu_library: MenuLibrary,
+    pub(super) track_covers: Option<crate::CoverCache<Shell>>,
     pub backlog: Arc<dyn ScrobbleBacklog>,
     pub lyrics: Arc<dyn LyricsIndex>,
     pub playlist_covers: Arc<dyn PlaylistCovers>,
@@ -193,6 +198,10 @@ impl Browser {
         Self {
             id: PageId::next(),
             playback,
+            playback_state: loom_domain::PlaybackState::Stopped,
+            menu_playback_task: None,
+            menu_library: MenuLibrary::default(),
+            track_covers: None,
             backlog,
             lyrics,
             playlist_covers,

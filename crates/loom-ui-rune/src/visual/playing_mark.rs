@@ -24,7 +24,11 @@ pub fn playing_mark<S: 'static>(
     palette: &Palette,
     cx: &Cx<S>,
 ) -> El {
-    let heights = if playback != PlaybackState::Playing || !cx.window_focused() {
+    playing_bars(key, palette, playing_heights(playback, cx))
+}
+
+pub(crate) fn playing_heights<S: 'static>(playback: PlaybackState, cx: &Cx<S>) -> [f32; 3] {
+    if playback != PlaybackState::Playing || !cx.window_focused() {
         RESTING_HEIGHTS
     } else {
         let progress = if cx.is_reduced_motion() {
@@ -41,7 +45,10 @@ pub fn playing_mark<S: 'static>(
             let swing = HALF - HALF * (TAU * (progress + phase)).cos();
             BAR_MIN + (BAR_MAX - BAR_MIN) * swing
         })
-    };
+    }
+}
+
+pub(crate) fn playing_bars(key: impl Into<String>, palette: &Palette, heights: [f32; 3]) -> El {
     row()
         .key(key.into())
         .gap(BAR_GAP)

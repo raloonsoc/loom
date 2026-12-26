@@ -1,0 +1,166 @@
+mod drag;
+mod row_view;
+
+#[cfg(test)]
+mod tests;
+
+use std::borrow::Cow;
+use std::sync::Arc;
+
+use loom_domain::{PlaybackState, PlaylistId, Track, TrackId};
+use rune::{Cx, El, GrowthSpec, ScrollSpec, Tx, col};
+
+use super::{MenuTarget, PlaylistEntry, Shell};
+use crate::ActiveTheme;
+use crate::visual::playing_heights;
+
+use row_view::Rows;
+
+pub(super) const ROW_HEIGHT: f32 = 56.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableEdit {
+    Remove(usize),
+    Move { from: usize, to: usize },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableHeight {
+    Fill,
+    Content,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowEditing {
+    Locked,
+    Playlist(PlaylistId),
+}
+
+type Edit = fn(&mut Shell, TableEdit, &mut Tx);
+
+pub struct TrackTable {
+    id: &'static str,
+    height: TableHeight,
+    editing: RowEditing,
+    covers: bool,
+    tracks: Arc<[Track]>,
+    on_edit: Option<Edit>,
+    now_playing: Option<(TrackId, PlaybackState)>,
+}
+
+impl TrackTable {
+    #[must_use]
+    pub fn new(id: &'static str, height: TableHeight) -> Self {
+        Self {
+            id,
+            height,
+            editing: RowEditing::Locked,
+            covers: false,
+            tracks: Arc::from([]),
+            on_edit: None,
+            now_playing: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_covers(mut self) -> Self {
+        self.covers = true;
+        self
+    }
+
+    #[must_use]
+    pub fn with_editing(mut self, editing: RowEditing, on_edit: Edit) -> Self {
+        self.editing = editing;
+        self.on_edit = Some(on_edit);
+        self
+    }
+
+    pub fn set_tracks(&mut self, tracks: Vec<Track>) {
+        self.tracks = tracks.into();
+    }
+
+    pub fn set_now_playing(&mut self, now_playing: Option<(TrackId, PlaybackState)>) {
+        self.now_playing = now_playing;
+    }
+
+    pub fn play_from(&self, shell: &mut Shell, index: usize) {
+        if index < self.tracks.len() {
+            shell.play_tracks(self.tracks.to_vec(), index);
+        }
+    }
+
+    #[must_use]
+    pub fn render(&self, cx: &Cx<Shell>, theme: &ActiveTheme) -> El {
+        let id = self.id;
+        let len = self.tracks.len();
+        let playlist_edit = match self.editing {
+            RowEditing::Locked => None,
+            RowEditing::Playlist(_) => self.on_edit,
+        };
+        let playing = self
+            .now_playing
+            .as_ref()
+            .map(|(track, state)| (track.clone(), playing_heights(*state, cx)));
+        let rows = Rows {
+            id,
+            tracks: Arc::clone(&self.tracks),
+            editing: self.editing.clone(),
+            playlist_edit,
+            covers: self.covers,
+            playing,
+            palette: theme.palette,
+            scale: cx.env().scale,
+        };
+        let editable = playlist_edit.is_some();
+        let list = col()
+            .key(id)
+            .w_full()
+            .min_h(0.0)
+            .growth(GrowthSpec::default())
+            .virtual_rows::<Shell>(
+                len,
+                ROW_HEIGHT,
+                move |_, index| Cow::Owned(format!("{id}-{index}")),
+                move |shell, index| rows.render(shell, index),
+            )
+            .no_scroll_anchor();
+        match self.height {
+            TableHeight::Fill => {
+                let viewport = col()
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .scroll(ScrollSpec::default())
+                    .no_scroll_anchor()
+                    .child(list);
+                if editable {
+                    viewport.scroll_drag_auto_scroll(rune::DragAutoScroll::default())
+                } else {
+                    viewport
+                }
+            }
+            TableHeight::Content => {
+                let rows = f32::from(u16::try_from(len).unwrap_or(u16::MAX));
+                list.h(ROW_HEIGHT * rows).shrink_by(0.0)
+            }
+        }
+    }
+}
+
+fn menu_target(track: &Track, editing: &RowEditing, index: usize) -> MenuTarget {
+    let entry = match editing {
+        RowEditing::Locked => None,
+        RowEditing::Playlist(playlist) => Some(PlaylistEntry {
+            playlist: playlist.clone(),
+            index,
+        }),
+    };
+    MenuTarget::Track {
+        track: Box::new(track.clone()),
+        entry,
+    }
+}
+
+fn move_edit(from: usize, to: usize, count: usize) -> Option<TableEdit> {
+    (from != to && from < count && to < count).then_some(TableEdit::Move { from, to })
+}

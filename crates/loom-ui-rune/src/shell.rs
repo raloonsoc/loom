@@ -14,9 +14,11 @@ use crate::theme::{FONT_FAMILIES, FONTS};
 use crate::window_material;
 use window_close::Closing;
 
+mod action_menu;
 #[cfg(test)]
 mod captures;
 mod connect;
+mod cover_thumb;
 mod library;
 mod library_refresh;
 mod library_scan;
@@ -25,6 +27,7 @@ mod navigation;
 mod notice;
 mod output_device;
 mod page_scroll;
+mod playback_commands;
 mod saves;
 mod screen;
 mod settings;
@@ -32,8 +35,10 @@ mod sidebar;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod title_bar;
+mod track_table;
 mod window_close;
 
+pub use action_menu::{MenuTarget, PlaylistEntry};
 pub use connect::{ConnectFailure, ConnectForm, ConnectStatus};
 pub use library::{
     AlbumFilter, AlbumList, AlbumLoad, AlbumPage, ArtistPage, Browser, FilteredPage, LibraryExtras,
@@ -48,6 +53,7 @@ pub use screen::{LibraryContent, Page, Screen};
 pub use settings::SettingsSection;
 pub use sidebar::LibraryView;
 pub use title_bar::Breadcrumb;
+pub use track_table::{RowEditing, TableEdit, TableHeight, TrackTable};
 
 const APP_NAME: &str = "Loom";
 pub(crate) const INITIAL_SIZE: (f32, f32) = (1280.0, 800.0);
@@ -82,6 +88,8 @@ pub struct Shell {
     closing: Closing,
     close_timeout: Option<Task>,
     window: Option<WindowHandle>,
+    action_menu: Option<action_menu::OpenMenu>,
+    track_drop_hover: Option<(&'static str, usize)>,
 }
 
 #[must_use]
@@ -100,13 +108,23 @@ pub(crate) fn app_with_executor(
     settings_store: Arc<dyn crate::SettingsStore>,
     executor: Arc<dyn Executor>,
 ) -> App<Shell> {
+    app_with_view(startup, connector, settings_store, executor, view)
+}
+
+fn app_with_view(
+    startup: Startup,
+    connector: Arc<dyn crate::ServerConnector>,
+    settings_store: Arc<dyn crate::SettingsStore>,
+    executor: Arc<dyn Executor>,
+    render: fn(&Shell, &mut Cx<Shell>) -> El,
+) -> App<Shell> {
     let material = startup.settings.window_material;
     let app = App::new(AppSpec {
         #[cfg(test)]
         scenes: captures::SCENES,
         fonts: FONTS,
         families: FONT_FAMILIES,
-        ..AppSpec::without_init(APP_NAME, INITIAL_SIZE, view)
+        ..AppSpec::without_init(APP_NAME, INITIAL_SIZE, render)
     });
     let background_handle = app.handle();
     let saves_handle = app.handle();
@@ -142,6 +160,8 @@ pub(crate) fn app_with_executor(
             closing: Closing::Open,
             close_timeout: None,
             window: None,
+            action_menu: None,
+            track_drop_hover: None,
         };
         if let Some(server) = saved_server {
             shell.resume_saved_server(server);
@@ -280,7 +300,7 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     if let Some(notice) = &shell.notice {
         root = root.child(notice::render(notice, &theme, scale));
     }
-    root
+    root.children(action_menu::render(shell, cx, &theme))
 }
 
 fn on_quit(shell: &mut Shell, tx: &mut Tx) -> bool {

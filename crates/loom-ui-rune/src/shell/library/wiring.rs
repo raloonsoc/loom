@@ -12,6 +12,7 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
     let store = Arc::clone(&shell.settings_store);
     let saves = shell.saves.clone();
     let browser = Browser::new(session, shell.settings, store, saves, now);
+    shell.close_action_menu();
     shell.screen = Screen::Library {
         server,
         page,
@@ -29,6 +30,8 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
         shell.start_album_load(owner, AlbumSlot::View(LibraryView::Albums), page);
     }
     shell.load_library_scan();
+    shell.reload_menu_playlists();
+    shell.probe_menu_sharing();
     shell.load_music_folders();
     shell.load_library_extras();
     shell.start_library_refresh(owner);
