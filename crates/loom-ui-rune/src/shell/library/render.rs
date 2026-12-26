@@ -78,8 +78,8 @@ fn page_body(
 ) -> (String, El) {
     match page {
         Page::Settings(section) => (
-            section.entry_id().to_owned(),
-            super::pages::settings_page(section.label(), &shell.settings_scroll, theme, scale),
+            format!("{TRANSITION_PREFIX}{}", section.entry_id()),
+            super::super::settings::render(shell, section, server, content, cx, theme, scale),
         ),
         Page::Library(view) => library_body(shell, cx, view, server, content, theme, scale),
     }

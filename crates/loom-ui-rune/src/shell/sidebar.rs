@@ -131,11 +131,11 @@ impl From<StartView> for LibraryView {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct SidebarEntry {
-    id: &'static str,
-    icon: IconName,
-    label: &'static str,
-    selected: bool,
+pub(super) struct SidebarEntry {
+    pub(super) id: &'static str,
+    pub(super) icon: IconName,
+    pub(super) label: &'static str,
+    pub(super) selected: bool,
 }
 
 impl Shell {
@@ -279,7 +279,7 @@ fn search_button(theme: &ActiveTheme, scale: f32) -> El {
         )
 }
 
-fn sidebar_entry(
+pub(super) fn sidebar_entry(
     entry: SidebarEntry,
     on_click: impl Fn(&mut Shell, &mut Tx) + 'static,
     theme: &ActiveTheme,

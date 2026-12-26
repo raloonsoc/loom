@@ -109,6 +109,7 @@ pub struct Shell {
     pub settings: Settings,
     pub screen: Screen,
     settings_scroll: PageScroll,
+    settings_ui: settings::SettingsUi,
     pub notice: Option<Notice>,
     pub output_device: Option<OutputDeviceId>,
     saves: saves::Saves,
@@ -147,7 +148,7 @@ fn app_with_view(
     executor: Arc<dyn Executor>,
     render: fn(&Shell, &mut Cx<Shell>) -> El,
 ) -> App<Shell> {
-    let material = startup.settings.window_material;
+    let material = window_material::usable_material(startup.settings.window_material);
     let app = App::new(AppSpec {
         #[cfg(test)]
         scenes: captures::SCENES,
@@ -185,6 +186,7 @@ fn app_with_view(
             settings,
             screen,
             settings_scroll: settings::section_scroll(SettingsSection::default()),
+            settings_ui: settings::SettingsUi::new(settings),
             notice: None,
             output_device,
             saves,
@@ -224,7 +226,7 @@ impl Shell {
             return;
         }
         self.change_settings(|settings| settings.window_material = material);
-        window_material::apply(material, tx);
+        window_material::apply(window_material::usable_material(material), tx);
     }
 
     pub(super) fn resume_saved_server(&mut self, server: Server) {
@@ -322,7 +324,7 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     root = root
         .children(window_material::layer(material))
         .children(window_material::tint(
-            material,
+            window_material::usable_material(material),
             theme.palette.page_background,
         ));
     let content = match &shell.screen {

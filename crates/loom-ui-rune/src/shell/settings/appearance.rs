@@ -1,0 +1,286 @@
+use loom_domain::{AccentColor, Hue, MotionPreference, Settings, Theme, WindowMaterial};
+use rune::{Align, Cursor, El, Spring, TextEdit, TextStyle, Tx, el, row};
+
+use super::controls::{card, row as setting_row};
+use crate::text_field::text_field;
+use crate::theme::{FOCUS_RING_WIDTH, accent_color};
+use crate::window_material::{offered_materials, usable_material};
+use crate::{ActiveTheme, Choice, Palette, Rgba, Shell, hue_color, segmented};
+
+const THEMES: [Choice<Theme>; 3] = [
+    Choice {
+        value: Theme::Light,
+        id: "theme-light",
+        label: "Light",
+    },
+    Choice {
+        value: Theme::Dark,
+        id: "theme-dark",
+        label: "Dark",
+    },
+    Choice {
+        value: Theme::System,
+        id: "theme-system",
+        label: "System",
+    },
+];
+
+const MATERIALS: [Choice<WindowMaterial>; 3] = [
+    Choice {
+        value: WindowMaterial::Opaque,
+        id: "material-opaque",
+        label: "Opaque",
+    },
+    Choice {
+        value: WindowMaterial::Blurred,
+        id: "material-blurred",
+        label: "Blurred",
+    },
+    Choice {
+        value: WindowMaterial::Glass,
+        id: "material-glass",
+        label: "Glass",
+    },
+];
+
+const MOTIONS: [Choice<MotionPreference>; 3] = [
+    Choice {
+        value: MotionPreference::System,
+        id: "motion-system",
+        label: "System",
+    },
+    Choice {
+        value: MotionPreference::Always,
+        id: "motion-always",
+        label: "Always",
+    },
+    Choice {
+        value: MotionPreference::Reduced,
+        id: "motion-reduced",
+        label: "Reduced",
+    },
+];
+
+const ACCENT_THEME_ID: &str = "accent-theme";
+const CUSTOM_ACCENT_INPUT_ID: &str = "accent-custom";
+const CUSTOM_LABEL: &str = "Custom color";
+const CUSTOM_PLACEHOLDER: &str = "#rrggbb";
+
+const SWATCH_GAP: f32 = 6.0;
+const SWATCH_SIZE: f32 = 24.0;
+const SWATCH_RADIUS: f32 = SWATCH_SIZE / 2.0;
+const SWATCH_BORDER: f32 = 2.0;
+const DOT_SIZE: f32 = 16.0;
+const DOT_RADIUS: f32 = DOT_SIZE / 2.0;
+const HALF_WIDTH: f32 = 0.5;
+const CUSTOM_CONTROL_GAP: f32 = 8.0;
+const CUSTOM_FIELD_WIDTH: f32 = 112.0;
+
+const INPUT_HEIGHT: f32 = 32.0;
+const INPUT_PADDING_X: f32 = 10.0;
+const INPUT_RADIUS: f32 = 6.0;
+const INPUT_BORDER: f32 = 1.0;
+const INPUT_FONT_SIZE: f32 = 14.0;
+const INPUT_LINE_HEIGHT: f32 = 20.0;
+const INPUT_FOCUS_OFFSET: f32 = 1.0;
+const INPUT_WEIGHT: f32 = 400.0;
+const INPUT_FONT: TextStyle = TextStyle::new(INPUT_FONT_SIZE, INPUT_WEIGHT).lh(INPUT_LINE_HEIGHT);
+
+pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
+    let settings = shell.settings;
+    let palette = &theme.palette;
+    card(
+        "Theme",
+        "Applies to every window",
+        [
+            setting_row(
+                "Appearance",
+                Some("System follows your operating system"),
+                segmented(THEMES, settings.theme, palette, scale, on_select_theme),
+                palette,
+                scale,
+            ),
+            setting_row(
+                "Window",
+                Some(material_description(settings.window_material)),
+                segmented(
+                    MATERIALS
+                        .into_iter()
+                        .filter(|choice| offered_materials().contains(&choice.value)),
+                    settings.window_material,
+                    palette,
+                    scale,
+                    on_select_material,
+                ),
+                palette,
+                scale,
+            ),
+            setting_row(
+                "Animations",
+                Some("System follows your accessibility settings"),
+                segmented(MOTIONS, settings.motion, palette, scale, on_select_motion),
+                palette,
+                scale,
+            ),
+            setting_row(
+                "Accent",
+                Some("Colors play buttons, switches and progress"),
+                swatches(settings.accent, palette),
+                palette,
+                scale,
+            ),
+            setting_row(
+                CUSTOM_LABEL,
+                Some("Any #rrggbb color, labels on it stay readable"),
+                custom_accent_row(shell, theme),
+                palette,
+                scale,
+            ),
+        ],
+        palette,
+        scale,
+    )
+}
+
+fn on_select_theme(shell: &mut Shell, theme: Theme, tx: &mut Tx) {
+    shell.change_look(|settings: &mut Settings| settings.theme = theme, tx);
+}
+
+fn on_select_material(shell: &mut Shell, material: WindowMaterial, tx: &mut Tx) {
+    shell.change_look(
+        |settings: &mut Settings| settings.window_material = material,
+        tx,
+    );
+}
+
+fn on_select_motion(shell: &mut Shell, motion: MotionPreference, tx: &mut Tx) {
+    shell.change_look(|settings: &mut Settings| settings.motion = motion, tx);
+}
+
+pub(super) fn material_description(chosen: WindowMaterial) -> &'static str {
+    let usable = usable_material(chosen);
+    if usable == chosen {
+        "Let the desktop show through"
+    } else if usable == WindowMaterial::Opaque {
+        "Transparency is off on this system, so Loom stays opaque"
+    } else {
+        "Not available on this system, so Loom blurs instead"
+    }
+}
+
+pub(super) const fn swatch_id(hue: Hue) -> &'static str {
+    match hue {
+        Hue::Blue => "accent-blue",
+        Hue::Purple => "accent-purple",
+        Hue::Pink => "accent-pink",
+        Hue::Red => "accent-red",
+        Hue::Orange => "accent-orange",
+        Hue::Yellow => "accent-yellow",
+        Hue::Green => "accent-green",
+        Hue::Teal => "accent-teal",
+    }
+}
+
+fn swatches(selected: AccentColor, palette: &Palette) -> El {
+    row()
+        .items_center()
+        .gap(SWATCH_GAP)
+        .child(swatch(
+            ACCENT_THEME_ID,
+            AccentColor::Theme,
+            selected == AccentColor::Theme,
+            split_dot(palette.text, palette.page_background),
+            palette,
+        ))
+        .children(Hue::ALL.map(|hue| {
+            swatch(
+                swatch_id(hue),
+                AccentColor::Swatch(hue),
+                selected == AccentColor::Swatch(hue),
+                dot(hue_color(hue)),
+                palette,
+            )
+        }))
+}
+
+fn swatch(
+    key: &'static str,
+    accent: AccentColor,
+    selected: bool,
+    dot: El,
+    palette: &Palette,
+) -> El {
+    let ring = if selected {
+        palette.text
+    } else {
+        palette.border
+    };
+    row()
+        .key(key)
+        .size(SWATCH_SIZE, SWATCH_SIZE)
+        .center()
+        .radius(SWATCH_RADIUS)
+        .border_layout()
+        .border(SWATCH_BORDER, ring.into())
+        .cursor(Cursor::Pointer)
+        .motion(Spring::NONE)
+        .on_press(move |shell: &mut Shell, tx: &mut Tx| shell.pick_accent(accent, tx))
+        .focusable(false)
+        .child(dot)
+}
+
+fn dot(color: Rgba) -> El {
+    el().size(DOT_SIZE, DOT_SIZE)
+        .radius(DOT_RADIUS)
+        .fill(color.into())
+}
+
+fn split_dot(left: Rgba, right: Rgba) -> El {
+    row()
+        .size(DOT_SIZE, DOT_SIZE)
+        .radius(DOT_RADIUS)
+        .clip_rounded(DOT_RADIUS)
+        .child(el().w_frac(HALF_WIDTH).h_full().fill(left.into()))
+        .child(el().w_frac(HALF_WIDTH).h_full().fill(right.into()))
+}
+
+fn custom_accent_row(shell: &Shell, theme: &ActiveTheme) -> El {
+    let mut control = row().items_center().gap(CUSTOM_CONTROL_GAP);
+    if let Some(color) = accent_color(shell.settings.accent)
+        .filter(|_| matches!(shell.settings.accent, AccentColor::Custom(_)))
+    {
+        control = control.child(dot(color));
+    }
+    let colors = theme.input_colors();
+    let input = text_field(
+        &shell.settings_ui.custom_accent,
+        INPUT_FONT,
+        CUSTOM_LABEL,
+        custom_accent_lens,
+    )
+    .key(CUSTOM_ACCENT_INPUT_ID)
+    .placeholder(CUSTOM_PLACEHOLDER, colors.placeholder.into())
+    .w_full()
+    .h(INPUT_HEIGHT)
+    .px(INPUT_PADDING_X)
+    .align_y(Align::Center)
+    .fill(colors.background.into())
+    .border_layout()
+    .border(INPUT_BORDER, colors.border.into())
+    .radius(INPUT_RADIUS)
+    .color(colors.foreground.into())
+    .motion(Spring::NONE)
+    .focus_border(colors.ring.into())
+    .focus_ring(
+        FOCUS_RING_WIDTH,
+        INPUT_FOCUS_OFFSET,
+        theme.focus_ring().into(),
+    )
+    .focus_ring_always()
+    .on_input_change(|shell: &mut Shell, tx: &mut Tx| shell.on_custom_accent_typed(tx));
+    control.child(row().w(CUSTOM_FIELD_WIDTH).child(input))
+}
+
+fn custom_accent_lens(shell: &mut Shell) -> &mut TextEdit {
+    &mut shell.settings_ui.custom_accent
+}

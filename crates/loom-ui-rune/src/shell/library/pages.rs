@@ -13,10 +13,7 @@ use crate::theme::gpui_text_style;
 const PAGE_PADDING: f32 = 40.0;
 const TITLE_SIZE: f32 = 32.0;
 const TITLE_WEIGHT: f32 = 700.0;
-const SETTINGS_TITLE_SIZE: f32 = 28.0;
-const SETTINGS_TITLE_WEIGHT: f32 = 700.0;
 const TITLE_CONTENT_KEY: &str = "title-content";
-const SETTINGS_CONTENT_KEY: &str = "settings-content";
 
 pub(super) fn radio_page(
     shell: &Shell,
@@ -77,23 +74,6 @@ pub(super) fn home_page(
     cx: &Cx<Shell>,
 ) -> El {
     home::home_page(browser, page, theme, scale, cx)
-}
-
-pub(super) fn settings_page(
-    title: &str,
-    scroll: &PageScroll,
-    theme: &ActiveTheme,
-    scale: f32,
-) -> El {
-    titled_page(
-        SETTINGS_CONTENT_KEY,
-        title,
-        SETTINGS_TITLE_SIZE,
-        SETTINGS_TITLE_WEIGHT,
-        scroll,
-        theme,
-        scale,
-    )
 }
 
 fn titled_page(

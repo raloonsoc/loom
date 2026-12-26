@@ -29,6 +29,7 @@ use crate::{CoverArea, Marquee, Playback, PlaybackControl, Task};
 pub(super) use events::{EVENT_POLL_INTERVAL, EVENTS_TASK};
 pub(super) use shortcuts::on_playback_keys;
 pub(super) use view::render;
+pub(in crate::shell) use volume::volume_at;
 
 pub(super) const COVER_AREA: CoverArea = CoverArea::new("player-bar");
 
@@ -148,6 +149,19 @@ impl Player {
         }
     }
 
+    pub(super) fn set_stream_quality(&mut self, quality: StreamQuality) {
+        self.stream_quality = quality;
+        self.send(Command::SetStreamQuality(quality));
+    }
+
+    pub(super) fn set_normalization(&self, normalization: Normalization) {
+        self.send(Command::SetNormalization(normalization));
+    }
+
+    pub(super) const fn modes(&self) -> (ShuffleMode, RepeatMode) {
+        (self.shuffle, self.repeat)
+    }
+
     fn current(&self) -> Option<&Track> {
         self.now.as_ref().and_then(|id| self.tracks.get(id))
     }
@@ -219,11 +233,11 @@ impl Player {
 }
 
 impl Shell {
-    fn player(&self) -> Option<&Player> {
+    pub(super) fn player(&self) -> Option<&Player> {
         self.browser()?.player.as_ref()
     }
 
-    fn player_mut(&mut self) -> Option<&mut Player> {
+    pub(super) fn player_mut(&mut self) -> Option<&mut Player> {
         self.browser_mut()?.player.as_mut()
     }
 
