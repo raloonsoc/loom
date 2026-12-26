@@ -1,0 +1,280 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use loom_audio::Command;
+use loom_domain::{LyricLine, Lyrics, LyricsOffset, PlaybackEvent, Settings, SyncedLyrics, TrackId};
+use rune::Runtime;
+
+use super::super::side_panel::{LYRICS_TAB_KEY, UP_NEXT_TAB_KEY};
+use super::super::tests::{
+    EVENT_POLL_INTERVAL, FIRST_TRACK, SECOND_TRACK, clocked_runtime, default_tracks, last_command,
+    player, start_track, tick,
+};
+use super::super::view::EXPAND_KEY;
+use super::super::SHEET_SLIDE;
+use super::*;
+use crate::background::manual::ManualExecutor;
+use crate::fixtures::{FakeConnector, FakeLibrary};
+use crate::shell::test_support::{click, pump, settle};
+
+const LINE_STARTS: [u64; 3] = [0, 12_500, 30_000];
+const PLAIN_TEXT: &str = "First verse\nSecond verse";
+const LONG_LYRICS_LINES: u64 = 40;
+const LONG_LINE_SPACING_MS: u64 = 4_000;
+const MIDDLE_LINE: u64 = 10;
+const LATE_LINE: u64 = 25;
+const SETTLE_TIME: Duration = Duration::from_secs(2);
+const FOCUS_TOLERANCE: f32 = 1.0;
+
+type LyricsRuntime = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
+
+fn synced() -> Lyrics {
+    let lines = LINE_STARTS
+        .iter()
+        .enumerate()
+        .map(|(index, &millis)| LyricLine {
+            start: Duration::from_millis(millis),
+            text: format!("Line {index}"),
+        })
+        .collect();
+    Lyrics::Synced(SyncedLyrics::new(lines, LyricsOffset::default()))
+}
+
+fn long_synced() -> Lyrics {
+    let lines = (0..LONG_LYRICS_LINES)
+        .map(|index| LyricLine {
+            start: Duration::from_millis(index * LONG_LINE_SPACING_MS),
+            text: format!("Line {index}"),
+        })
+        .collect();
+    Lyrics::Synced(SyncedLyrics::new(lines, LyricsOffset::default()))
+}
+
+fn runtime_with_lyrics(lyrics: Option<Lyrics>) -> LyricsRuntime {
+    let library = lyrics.map_or_else(FakeLibrary::default, FakeLibrary::with_lyrics);
+    let (mut runtime, executor, connector) = clocked_runtime(library, Settings::default());
+    start_track(&mut runtime, &connector, default_tracks());
+    tick(&mut runtime, &executor);
+    runtime.frame(0.0);
+    (runtime, executor, connector)
+}
+
+fn lyrics_open(lyrics: Option<Lyrics>) -> LyricsRuntime {
+    let (mut runtime, executor, connector) = runtime_with_lyrics(lyrics);
+    click(&mut runtime, EXPAND_KEY);
+    super::super::tests::advance(&mut runtime, &executor, SHEET_SLIDE);
+    click(&mut runtime, LYRICS_TAB_KEY);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    (runtime, executor, connector)
+}
+
+fn deliver(
+    runtime: &mut Runtime<Shell>,
+    executor: &ManualExecutor,
+    connector: &FakeConnector,
+    events: Vec<PlaybackEvent>,
+) {
+    for event in events {
+        connector.emit(event);
+    }
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(runtime, executor);
+    settle(runtime);
+    runtime.frame(0.0);
+}
+
+fn progress(
+    runtime: &mut Runtime<Shell>,
+    executor: &ManualExecutor,
+    connector: &FakeConnector,
+    millis: u64,
+) {
+    deliver(
+        runtime,
+        executor,
+        connector,
+        vec![PlaybackEvent::Progress {
+            position: Duration::from_millis(millis),
+        }],
+    );
+}
+
+fn highlighted(runtime: &Runtime<Shell>) -> Option<usize> {
+    player(runtime).and_then(|player| player.lyrics_view.line)
+}
+
+fn requests(connector: &FakeConnector) -> Vec<TrackId> {
+    connector.library.lyrics_requests()
+}
+
+fn scroll_offset(runtime: &Runtime<Shell>) -> f32 {
+    runtime
+        .scroll_offset_f64(LINES_KEY)
+        .map_or(0.0, |(_, y)| y as f32)
+}
+
+fn run_for(runtime: &mut Runtime<Shell>, duration: Duration) {
+    const STEP: f64 = 1.0 / 30.0;
+    let target = duration.as_secs_f64();
+    let mut elapsed = 0.0;
+    while elapsed < target {
+        runtime.frame(STEP);
+        elapsed += STEP;
+    }
+}
+
+fn sing_line(
+    runtime: &mut Runtime<Shell>,
+    executor: &ManualExecutor,
+    connector: &FakeConnector,
+    line: u64,
+) {
+    progress(runtime, executor, connector, line * LONG_LINE_SPACING_MS);
+    run_for(runtime, SETTLE_TIME);
+    runtime.frame(0.0);
+}
+
+#[test]
+fn a_started_track_keeps_its_lyrics_for_search_with_the_tab_closed() {
+    let (runtime, _executor, connector) = runtime_with_lyrics(Some(synced()));
+
+    let fetched = requests(&connector);
+
+    assert_eq!(fetched.len(), 1, "the started track's lyrics are fetched");
+    assert_eq!(connector.lyrics.kept(), fetched);
+    assert!(runtime.presented(LINES_KEY).is_none());
+}
+
+#[test]
+fn opening_the_lyrics_tab_fetches_the_playing_tracks_lyrics_once() {
+    let (mut runtime, _executor, connector) = lyrics_open(Some(synced()));
+
+    click(&mut runtime, UP_NEXT_TAB_KEY);
+    click(&mut runtime, LYRICS_TAB_KEY);
+
+    assert_eq!(
+        requests(&connector),
+        TrackId::try_from(FIRST_TRACK)
+            .into_iter()
+            .collect::<Vec<_>>()
+    );
+    assert!(runtime.presented(LINES_KEY).is_some());
+}
+
+#[test]
+fn the_highlight_follows_progress_and_seeks_backwards() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(synced()));
+
+    assert_eq!(highlighted(&runtime), Some(0));
+    progress(&mut runtime, &executor, &connector, 13_000);
+    assert_eq!(highlighted(&runtime), Some(1));
+    progress(&mut runtime, &executor, &connector, 31_000);
+    assert_eq!(highlighted(&runtime), Some(2));
+    progress(&mut runtime, &executor, &connector, 5_000);
+
+    assert_eq!(highlighted(&runtime), Some(0));
+}
+
+#[test]
+fn clicking_a_line_seeks_to_where_it_is_sung() {
+    let (mut runtime, _executor, connector) = lyrics_open(Some(synced()));
+
+    click(&mut runtime, &lyrics_line(2));
+
+    let target = Duration::from_millis(LINE_STARTS[2]);
+    assert_eq!(last_command(&connector), Some(Command::Seek(target)));
+    assert_eq!(
+        player(&runtime).map(|player| player.position),
+        Some(target)
+    );
+    assert_eq!(highlighted(&runtime), Some(2));
+}
+
+#[test]
+fn plain_lyrics_show_as_static_text() {
+    let (mut runtime, executor, connector) =
+        lyrics_open(Some(Lyrics::Plain(PLAIN_TEXT.to_owned())));
+
+    progress(&mut runtime, &executor, &connector, 13_000);
+
+    assert!(runtime.presented(PLAIN_KEY).is_some());
+    assert_eq!(highlighted(&runtime), None);
+}
+
+#[test]
+fn a_track_without_lyrics_shows_the_empty_state() {
+    let (runtime, _executor, _connector) = lyrics_open(None);
+
+    assert!(runtime.presented(STATUS_KEY).is_some());
+    assert!(runtime.presented(PLAIN_KEY).is_none());
+}
+
+#[test]
+fn the_next_track_brings_its_own_lyrics() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(synced()));
+
+    let second = TrackId::try_from(SECOND_TRACK);
+    assert!(second.is_ok());
+    if let Ok(second) = second {
+        deliver(
+            &mut runtime,
+            &executor,
+            &connector,
+            vec![PlaybackEvent::TrackStarted(second)],
+        );
+    }
+
+    let expected = [FIRST_TRACK, SECOND_TRACK]
+        .map(TrackId::try_from)
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>();
+    assert_eq!(requests(&connector), expected.unwrap_or_default());
+}
+
+#[test]
+fn the_current_line_settles_a_third_of_the_way_down_after_scrolling() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(long_synced()));
+    settle(&mut runtime);
+    run_for(&mut runtime, SETTLE_TIME);
+
+    sing_line(&mut runtime, &executor, &connector, MIDDLE_LINE);
+    sing_line(&mut runtime, &executor, &connector, LATE_LINE);
+
+    let line = runtime.presented(&lyrics_line(LATE_LINE as usize));
+    let viewport = runtime.presented(LINES_KEY);
+    assert!(line.is_some() && viewport.is_some());
+    if let (Some((line, _)), Some((viewport, _))) = (line, viewport) {
+        let focus = viewport[1] + viewport[3] / 3.0;
+        let distance = (line[1] - focus).abs();
+        assert!(
+            distance <= FOCUS_TOLERANCE,
+            "the line sits {distance} px away from the focus point"
+        );
+    }
+}
+
+#[test]
+fn the_next_track_starts_its_lyrics_from_the_top() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(long_synced()));
+    settle(&mut runtime);
+    run_for(&mut runtime, SETTLE_TIME);
+    sing_line(&mut runtime, &executor, &connector, LATE_LINE);
+    assert!(scroll_offset(&runtime) > 0.0, "the lyrics scrolled down");
+
+    let second = TrackId::try_from(SECOND_TRACK);
+    assert!(second.is_ok());
+    if let Ok(second) = second {
+        deliver(
+            &mut runtime,
+            &executor,
+            &connector,
+            vec![PlaybackEvent::TrackStarted(second)],
+        );
+    }
+    run_for(&mut runtime, SETTLE_TIME);
+
+    assert!(scroll_offset(&runtime).abs() <= FLOAT_EPSILON);
+}
+
+const FLOAT_EPSILON: f32 = 0.001;

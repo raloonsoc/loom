@@ -32,7 +32,7 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(1);
 const FETCH_TASK: &str = "fetch cover";
 const TIMEOUT_TASK: &str = "expire cover download";
 const RETRY_TASK: &str = "expire cover retry delay";
-const COLORS_TASK: &str = "extract cover colors";
+pub(crate) const COLORS_TASK: &str = "extract cover colors";
 
 type CoverSource = dyn Fn(&CoverArtId, NonZeroU32) -> Result<Vec<u8>, SubsonicError> + Send + Sync;
 

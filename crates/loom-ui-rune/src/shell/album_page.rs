@@ -23,6 +23,8 @@ use crate::{ActiveTheme, CoverArea, status_text};
 pub(in crate::shell) const ALBUM_COVER_AREA: &str = "album-page";
 pub(in crate::shell) const FILTER_ID: &str = "album-filter";
 pub(in crate::shell) const FILTER_PLACEHOLDER: &str = "Filter songs";
+#[cfg(test)]
+pub(in crate::shell) use header::PLAY_ID;
 const PAGE_ID: &str = "album-page";
 const FEATURING_PREFIX: &str = "feat.";
 const LOADING_LABEL: &str = "Loading album…";

@@ -44,19 +44,19 @@ pub(in crate::shell) fn lyrics_line(index: usize) -> String {
     format!("{LINE_ID_PREFIX}-{index}")
 }
 
-pub(super) struct TrackLyrics {
+pub(in crate::shell) struct TrackLyrics {
     pub(super) track: TrackId,
     pub(super) state: LyricsState,
 }
 
-pub(super) enum LyricsState {
+pub(in crate::shell) enum LyricsState {
     Loading,
     Found(Lyrics),
     Missing,
 }
 
 #[derive(Default)]
-pub(super) struct LyricsView {
+pub(in crate::shell) struct LyricsView {
     pub(super) line: Option<usize>,
     previous_line: Option<usize>,
     generation: usize,

@@ -240,7 +240,7 @@ impl Browser {
         self.views.get(view)
     }
 
-    pub(crate) fn sheet(&self) -> super::player_bar::Sheet {
+    pub(super) fn sheet(&self) -> super::player_bar::Sheet {
         self.player
             .as_ref()
             .map_or(super::player_bar::Sheet::Closed, |player| player.sheet)

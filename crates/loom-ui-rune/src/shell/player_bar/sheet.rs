@@ -27,7 +27,7 @@ const ARTIST_SEPARATOR: &str = " · ";
 const SHEET_CLOSE_TASK: &str = "loom-close-now-playing";
 const WAKE_FRAME: Duration = Duration::from_millis(16);
 
-const PLAYING_COLUMN_KEY: &str = "now-playing-column";
+pub(in crate::shell) const PLAYING_COLUMN_KEY: &str = "now-playing-column";
 const SHEET_CONTROLS: ControlSizes = ControlSizes {
     gap: 0.0,
     icon: 20.0,
@@ -71,6 +71,7 @@ impl Player {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn immersion(&self) -> Immersion {
         self.immersion.get()
     }
@@ -167,9 +168,12 @@ impl Shell {
         if player.sheet != Sheet::Open {
             return;
         }
+        if reduced {
+            player.set_sheet(Sheet::Closed, now);
+            return;
+        }
         player.set_sheet(Sheet::Closing, now);
-        let slide = if reduced { Duration::ZERO } else { SHEET_SLIDE };
-        let closing = self.background.after(SHEET_CLOSE_TASK, slide, move |shell, tx| {
+        let closing = self.background.after(SHEET_CLOSE_TASK, SHEET_SLIDE, move |shell, tx| {
             let Some(player) = shell
                 .browser_owned_mut(owner)
                 .and_then(|browser| browser.player.as_mut())
@@ -305,7 +309,11 @@ fn render_playing_column(
         .child(render_cover(cover, palette))
         .child(el().pt(TITLE_TOP).w_full().child(title))
         .child(el().pt(SUBTITLE_TOP).w_full().child(subtitle));
-    let reveal = entrance(format!("{TRACK_REVEAL_KEY}-{}", track.id), reveal, &TRACK_RISE_BEATS);
+    let reveal = entrance(
+        format!("{TRACK_REVEAL_KEY}-{}", track.id),
+        el().child(reveal),
+        &TRACK_RISE_BEATS,
+    );
     let format = shell.render_playback_format(theme, scale, immersion.backdrop);
     let controls = el()
         .pt(CONTROLS_TOP)

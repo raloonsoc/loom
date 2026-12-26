@@ -41,8 +41,6 @@ pub(in crate::shell) use sheet::NOW_PLAYING_LABEL;
 pub(in crate::shell) use sheet::{
     COLLAPSE_KEY, SHEET_KEY, SHEET_SLIDE, TRACK_REVEAL, TRACK_REVEAL_KEY,
 };
-#[cfg(test)]
-pub(in crate::shell) use backdrop::DRIFT_KEY;
 pub(super) use shortcuts::on_playback_keys;
 pub(super) use view::render;
 

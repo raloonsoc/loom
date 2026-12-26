@@ -22,7 +22,7 @@ const MEDIUM: f32 = 500.0;
 const PANEL_BORDER: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum PanelTab {
+pub(in crate::shell) enum PanelTab {
     #[default]
     UpNext,
     Lyrics,
@@ -58,7 +58,6 @@ impl Shell {
             return;
         };
         player.panel = tab;
-        drop(player);
         self.load_lyrics(owner, tx);
     }
 }

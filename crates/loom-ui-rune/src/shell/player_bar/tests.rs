@@ -1,3 +1,4 @@
+mod backdrop;
 mod bar;
 mod output;
 mod playback;
@@ -5,12 +6,13 @@ mod shortcuts;
 mod volume;
 
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use loom_audio::Command;
 use loom_domain::{AlbumId, OutputDeviceId, PlaybackEvent, PlaybackState, Settings, Track};
 use rune::{Env, Key, KeyEvent, KeyPlatform, Mods, Runtime};
 
-use super::events::EVENT_POLL_INTERVAL;
+pub(super) use super::events::EVENT_POLL_INTERVAL;
 use super::{Player, Shell};
 use crate::ServerConnector;
 use crate::SettingsStore;
@@ -23,7 +25,37 @@ use crate::shell::{INITIAL_SIZE, Startup, app_with_executor};
 type Started = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
 pub(super) const FIRST_TRACK: &str = "album-0-track-0";
+pub(super) const SECOND_TRACK: &str = "album-0-track-1";
 pub(super) const OTHER_ALBUM: &str = "album-1";
+
+pub(super) fn clocked_runtime(library: FakeLibrary, settings: Settings) -> Started {
+    let connector = Arc::new(FakeConnector::with_library(library));
+    let store = Arc::new(MemorySettings::default());
+    let (mut runtime, executor) = runtime_with(&connector, &store, settings, None);
+    runtime.set_wall_time(SystemTime::UNIX_EPOCH);
+    runtime.window_focus(true);
+    (runtime, executor, connector)
+}
+
+pub(super) fn advance(
+    runtime: &mut Runtime<Shell>,
+    executor: &ManualExecutor,
+    delta: Duration,
+) {
+    runtime.frame(delta.as_secs_f64());
+    executor.advance(delta);
+    pump(runtime, executor);
+    runtime.frame(0.0);
+}
+
+pub(super) fn start_track(runtime: &mut Runtime<Shell>, connector: &FakeConnector, tracks: Vec<Track>) {
+    let Some(track) = tracks.first().map(|track| track.id.clone()) else {
+        unreachable!("the fixture album has a track");
+    };
+    runtime.update(move |shell, _| shell.play_tracks(tracks, 0));
+    connector.emit(PlaybackEvent::TrackStarted(track));
+    connector.emit(PlaybackEvent::StateChanged(PlaybackState::Playing));
+}
 
 pub(super) fn default_tracks() -> Vec<Track> {
     let Ok(album) = AlbumId::try_from("album-0") else {
@@ -141,4 +173,12 @@ pub(super) fn element_label(runtime: &Runtime<Shell>, key: &str) -> Option<Strin
 pub(super) fn press(runtime: &mut Runtime<Shell>, key: Key, mods: Mods) {
     runtime.key(KeyEvent { key, mods });
     runtime.frame(0.0);
+}
+
+pub(super) fn covered_tracks() -> Vec<Track> {
+    let mut tracks = default_tracks();
+    for track in &mut tracks {
+        track.cover_art = FakeLibrary::track_cover(&track.id).ok();
+    }
+    tracks
 }
