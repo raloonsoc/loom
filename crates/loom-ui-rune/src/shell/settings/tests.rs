@@ -365,3 +365,40 @@ fn shortcuts_section_lists_navigation_and_playback_shortcuts() {
     assert!(text_present(&opened.runtime, "Open settings"));
     assert!(opened.runtime.presented("settings-shortcuts").is_some());
 }
+
+#[test]
+fn settings_content_respects_max_width_and_available_space() {
+    const HEIGHT: f32 = 800.0;
+    const SIDEBAR_AND_NAV: f32 = 232.0 + 200.0;
+    const PADDING_X: f32 = 40.0;
+    const MAX_WIDTH: f32 = 880.0;
+
+    let mut opened = Opened::memory(FakeLibrary::default(), Settings::default());
+    for section in [SettingsSection::General, SettingsSection::Playback] {
+        opened.open_section(section);
+        for width in [1000.0_f32, 1280.0_f32, 1800.0_f32] {
+            opened.runtime.set_viewport((width, HEIGHT), 1.0);
+            settle(&mut opened.runtime);
+            let available = width - SIDEBAR_AND_NAV - PADDING_X * 2.0;
+            let expected = available.min(MAX_WIDTH);
+            let card_rect = opened
+                .runtime
+                .elements()
+                .into_iter()
+                .find(|element| {
+                    element
+                        .path
+                        .ends_with(&format!("scroll-{}/#0/#1", section.entry_id()))
+                })
+                .map(|element| element.rect);
+            let Some(rect) = card_rect else {
+                unreachable!("settings card missing for {section:?} at {width}");
+            };
+            assert!(
+                (rect[2] - expected).abs() <= 1.0,
+                "{section:?} at {width}px: card width {} expected {expected}",
+                rect[2]
+            );
+        }
+    }
+}
