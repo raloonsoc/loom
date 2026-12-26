@@ -4,6 +4,8 @@ use super::super::page_scroll::PageScroll;
 use super::{Browser, ViewPage, home};
 use crate::ActiveTheme;
 use crate::shell::Shell;
+use crate::shell::favorites;
+use crate::shell::folder_view;
 use crate::shell::podcast_view;
 use crate::shell::radio_view;
 use crate::theme::gpui_text_style;
@@ -33,6 +35,26 @@ pub(super) fn podcasts_page(
     scale: f32,
 ) -> El {
     podcast_view::render(shell, scroll, cx, theme, scale)
+}
+
+pub(super) fn favorites_page(
+    shell: &Shell,
+    cx: &Cx<Shell>,
+    scroll: &PageScroll,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    favorites::render(shell, cx, scroll, theme, scale)
+}
+
+pub(super) fn folders_page(
+    shell: &Shell,
+    cx: &Cx<Shell>,
+    scroll: &PageScroll,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    folder_view::render(shell, cx, scroll, theme, scale)
 }
 
 pub(super) fn title_page(title: &str, scroll: &PageScroll, theme: &ActiveTheme, scale: f32) -> El {

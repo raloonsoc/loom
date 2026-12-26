@@ -146,7 +146,7 @@ impl Shell {
         }
         self.reload_home_at(std::time::SystemTime::now());
         self.load_artists();
-        self.probe_folders(owner);
+        self.show_folder_root(owner);
     }
 }
 

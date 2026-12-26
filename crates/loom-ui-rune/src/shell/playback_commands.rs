@@ -17,7 +17,9 @@ fn random_seed() -> ShuffleSeed {
 
 impl Shell {
     pub fn play_tracks(&mut self, tracks: Vec<Track>, start: usize) {
-        self.play_queue(tracks, start, self.settings.shuffle == ShuffleMode::On);
+        let shuffle_on = self.settings.mode_memory == ModeMemory::Remember
+            && self.settings.shuffle == ShuffleMode::On;
+        self.play_queue(tracks, start, shuffle_on);
     }
 
     pub fn play_tracks_shuffled(&mut self, tracks: Vec<Track>) {
@@ -41,7 +43,9 @@ impl Shell {
                 return;
             }
         };
-        queue.set_repeat(self.settings.repeat);
+        if self.settings.mode_memory == ModeMemory::Remember {
+            queue.set_repeat(self.settings.repeat);
+        }
         if shuffle_on {
             queue.enable_shuffle(random_seed());
         }

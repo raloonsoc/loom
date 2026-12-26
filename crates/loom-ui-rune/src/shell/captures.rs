@@ -16,8 +16,8 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, GPUI, LISTEN_NOW, PAIRS, PLAYLIST, PNG,
-    PODCASTS, RADIO, RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels, connector,
+    ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, FAVORITES, FOLDERS, GPUI, LISTEN_NOW, PAIRS,
+    PLAYLIST, PNG, PODCASTS, RADIO, RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
@@ -37,6 +37,8 @@ pub(super) const SCENES: &[SceneRoute] = &[
     (ALBUM_SCENE, album),
     (ARTIST.name, artist),
     (PLAYLIST.name, playlist),
+    (FAVORITES.name, favorites),
+    (FOLDERS.name, folders),
     (RADIO.name, radio),
     (PODCASTS.name, podcasts),
 ];
@@ -54,6 +56,37 @@ fn open_albums(shell: &mut Shell) {
         shell,
         session,
         super::Page::Library(super::LibraryView::Albums),
+        UNIX_EPOCH,
+    );
+}
+
+fn favorites(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Favorites),
+        UNIX_EPOCH,
+    );
+    shell.show_view(LibraryView::Favorites);
+}
+
+fn folders(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Folders),
         UNIX_EPOCH,
     );
 }
@@ -130,8 +163,15 @@ fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
 
 fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
     let executor = Arc::new(ManualExecutor::new());
-    let saved_server = if [CONNECT.name, ALBUMS.name, ALBUMS_LIST.name, PLAYLIST.name]
-        .contains(&capture.scene.name)
+    let saved_server = if [
+        CONNECT.name,
+        ALBUMS.name,
+        ALBUMS_LIST.name,
+        PLAYLIST.name,
+        FAVORITES.name,
+        FOLDERS.name,
+    ]
+    .contains(&capture.scene.name)
     {
         None
     } else {
