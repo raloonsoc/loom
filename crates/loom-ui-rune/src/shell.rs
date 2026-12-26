@@ -6,6 +6,7 @@ use rune::{App, AppSpec, Cx, El, Tx, WindowHandle, col};
 use thiserror::Error;
 
 use crate::background::{Background, Executor, Task, ThreadExecutor};
+use crate::theme::{FONT_FAMILIES, FONTS};
 use crate::window_material;
 use window_close::Closing;
 
@@ -46,7 +47,11 @@ pub(crate) fn app_with_executor(
     save: Option<SaveJob>,
     executor: Arc<dyn Executor>,
 ) -> App<Shell> {
-    let app = App::new(AppSpec::without_init(APP_NAME, INITIAL_SIZE, view));
+    let app = App::new(AppSpec {
+        fonts: FONTS,
+        families: FONT_FAMILIES,
+        ..AppSpec::without_init(APP_NAME, INITIAL_SIZE, view)
+    });
     let handle = app.handle();
     let window_handle = app.handle();
     let released_handle = app.handle();
@@ -58,6 +63,7 @@ pub(crate) fn app_with_executor(
         save,
         close_timeout: None,
     })
+    .srgb_blend(true)
     .centered()
     .transparent(window_material::transparent(material))
     .window_backdrop(window_material::backdrop(material))
