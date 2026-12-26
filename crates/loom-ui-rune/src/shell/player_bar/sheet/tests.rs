@@ -17,6 +17,7 @@ use super::super::view::{BAR_KEY, TOGGLE_KEY};
 use super::*;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FIRST_ALBUM_TITLE, FakeConnector, FakeLibrary};
+use crate::shell::Shell;
 use crate::shell::album_page::FILTER_ID;
 use crate::shell::test_support::{click, pump, settle};
 use crate::shell::title_bar::BREADCRUMB_ROOT_ID;
