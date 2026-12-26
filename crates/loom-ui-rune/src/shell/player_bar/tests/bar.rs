@@ -133,7 +133,7 @@ fn artist_links_hover_and_open_the_artist_page() -> TestResult {
         }],
     );
     let track_id = track.id.clone();
-    runtime.update(move |shell, _| shell.play_tracks_for_tests(tracks, 0));
+    runtime.update(move |shell, _| shell.play_tracks(tracks, 0));
     connector.emit(PlaybackEvent::TrackStarted(track_id.clone()));
     connector.emit(PlaybackEvent::StateChanged(PlaybackState::Playing));
     tick(&mut runtime, &executor);

@@ -17,6 +17,8 @@ use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings};
 use crate::shell::Screen;
 use crate::shell::test_support::{reset_view_renders, view_renders};
 
+mod integration;
+
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 const HALF_TRACK_SECONDS: u64 = 90;
 
@@ -198,7 +200,7 @@ fn play_tracks_starts_the_queue_at_the_given_index() {
     let Some(second) = tracks.get(1).map(|track| track.id.clone()) else {
         unreachable!("the fixture album has two tracks");
     };
-    runtime.update(|shell, _| shell.play_tracks_for_tests(tracks, 1));
+    runtime.update(|shell, _| shell.play_tracks(tracks, 1));
     let Some(Command::Play(queue)) = last_command(&connector) else {
         unreachable!("play sends a queue");
     };
@@ -309,7 +311,7 @@ fn starting_a_track_loads_its_cover_for_the_bar() -> TestResult {
     let cover = track.cover_art.clone();
     connector.emit(PlaybackEvent::TrackStarted(id));
     connector.emit(PlaybackEvent::StateChanged(PlaybackState::Playing));
-    runtime.update(move |shell, _| shell.play_tracks_for_tests(tracks, 0));
+    runtime.update(move |shell, _| shell.play_tracks(tracks, 0));
     tick(&mut runtime, &executor);
     runtime.frame(0.0);
     let Some(cover) = cover else {

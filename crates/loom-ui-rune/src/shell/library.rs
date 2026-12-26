@@ -31,7 +31,7 @@ use super::sidebar::LibraryView;
 use super::{Screen, Shell};
 use crate::CoverCache;
 use crate::background::{Background, Task};
-use crate::{LyricsIndex, MusicLibrary, Playback, PlaylistCovers, ScrobbleBacklog, SettingsStore};
+use crate::{LyricsIndex, MusicLibrary, PlaylistCovers, ScrobbleBacklog, SettingsStore};
 
 pub use album_filter::AlbumFilter;
 pub(crate) use album_list::AlbumSlot;
@@ -164,8 +164,6 @@ pub struct Browser {
     pub library: Arc<dyn MusicLibrary>,
     pub covers: CoverCache<Shell>,
     pub(super) player: Option<Player>,
-    pub playback: Option<Playback>,
-    pub(crate) playback_state: loom_domain::PlaybackState,
     pub(crate) menu_playback_task: Option<Task>,
     pub(super) menu_library: MenuLibrary,
     pub backlog: Arc<dyn ScrobbleBacklog>,
@@ -215,8 +213,6 @@ impl Browser {
             id: PageId::next(),
             covers,
             player: playback.map(|playback| Player::new(playback, settings)),
-            playback: None,
-            playback_state: loom_domain::PlaybackState::Stopped,
             menu_playback_task: None,
             menu_library: MenuLibrary::default(),
             backlog,

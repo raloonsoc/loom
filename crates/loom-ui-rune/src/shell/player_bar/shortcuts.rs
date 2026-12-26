@@ -71,7 +71,7 @@ impl Shell {
         }
     }
 
-    pub(super) fn toggle_playback(&self) {
+    pub(in crate::shell) fn toggle_playback(&self) {
         if let Some(player) = self.player() {
             player.send(match player.state {
                 PlaybackState::Playing | PlaybackState::Loading => Command::Pause,

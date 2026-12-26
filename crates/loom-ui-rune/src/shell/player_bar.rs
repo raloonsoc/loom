@@ -16,19 +16,21 @@ use std::time::Duration;
 
 use loom_audio::Command;
 use loom_domain::{
-    DecodedFormat, ModeMemory, Normalization, PlaybackEvent, PlaybackQueue, PlaybackState,
+    AlbumId, DecodedFormat, ModeMemory, Normalization, PlaybackEvent, PlaybackQueue, PlaybackState,
     QueuePlacement, RepeatMode, Settings, ShuffleMode, ShuffleSeed, StreamQuality, Track, TrackId,
     Volume,
 };
 use rune::{Live, LiveText};
 
 use super::Shell;
-use crate::{Marquee, Playback, PlaybackControl, Task};
+use crate::{CoverArea, Marquee, Playback, PlaybackControl, Task};
 
 #[cfg(test)]
 pub(super) use events::EVENT_POLL_INTERVAL;
 pub(super) use shortcuts::on_playback_keys;
 pub(super) use view::render;
+
+pub(super) const COVER_AREA: CoverArea = CoverArea::new("player-bar");
 
 const TITLE_MARQUEE_KEY: &str = "player-title-marquee";
 const SECONDS_PER_MINUTE: u64 = 60;
@@ -146,6 +148,18 @@ impl Player {
         self.now.as_ref().and_then(|id| self.tracks.get(id))
     }
 
+    #[must_use]
+    pub(super) fn now_playing(&self) -> Option<(TrackId, PlaybackState)> {
+        let track = self.current()?;
+        track.album_id.as_ref()?;
+        Some((track.id.clone(), self.state))
+    }
+
+    #[must_use]
+    pub(in crate::shell) fn now_playing_album(&self) -> Option<(AlbumId, PlaybackState)> {
+        Some((self.current()?.album_id.clone()?, self.state))
+    }
+
     fn duration(&self) -> Option<Duration> {
         self.current().and_then(|track| track.duration)
     }
@@ -209,8 +223,17 @@ impl Shell {
         self.browser_mut()?.player.as_mut()
     }
 
-    #[cfg(test)]
-    pub(in crate::shell) fn play_tracks_for_tests(&mut self, tracks: Vec<Track>, start: usize) {
+    #[must_use]
+    pub fn now_playing(&self) -> Option<(TrackId, PlaybackState)> {
+        self.player()?.now_playing()
+    }
+
+    #[must_use]
+    pub(in crate::shell) fn now_playing_album(&self) -> Option<(AlbumId, PlaybackState)> {
+        self.player()?.now_playing_album()
+    }
+
+    pub fn play_tracks(&mut self, tracks: Vec<Track>, start: usize) {
         if let Some(player) = self.player_mut() {
             player.play(tracks, start);
         }

@@ -33,7 +33,6 @@ mod navigation;
 mod notice;
 mod output_device;
 mod page_scroll;
-mod playback_commands;
 mod player_bar;
 mod podcast_view;
 mod radio_view;

@@ -51,6 +51,7 @@ pub(crate) fn playing_heights<S: 'static>(playback: PlaybackState, cx: &Cx<S>) -
 pub(crate) fn playing_bars(key: impl Into<String>, palette: &Palette, heights: [f32; 3]) -> El {
     row()
         .key(key.into())
+        .shrink_by(0.0)
         .gap(BAR_GAP)
         .items_end()
         .motion(Spring::NONE)

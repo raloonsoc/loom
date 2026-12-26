@@ -1,10 +1,11 @@
+use std::collections::HashSet;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
 use loom_audio::Command;
 use loom_domain::PlaybackEvent;
 
-use super::{PlayedStream, Player, Shell};
+use super::{COVER_AREA, PlayedStream, Player, Shell};
 use crate::background::Change;
 use crate::shell::PageId;
 
@@ -49,11 +50,14 @@ impl Shell {
                 for event in events {
                     visible |= player.receive(event);
                 }
+                let cover = player.current().and_then(|track| track.cover_art.clone());
                 if player.now != previous_track
-                    && let Some(cover) = player.current().and_then(|track| track.cover_art.clone())
                     && let Some(browser) = shell.browser_owned_mut(owner)
                 {
-                    browser.covers.cover(&cover);
+                    match cover {
+                        Some(cover) => browser.covers.show(COVER_AREA, HashSet::from([cover])),
+                        None => browser.covers.hide(COVER_AREA),
+                    }
                 }
                 if let Some(receiver) = receiver {
                     shell.poll_player(owner, receiver);

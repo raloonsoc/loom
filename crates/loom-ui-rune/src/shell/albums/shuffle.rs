@@ -1,8 +1,5 @@
-use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 
-use loom_audio::Command;
-use loom_domain::{ModeMemory, PlaybackQueue, ShuffleMode, ShuffleSeed};
 use loom_subsonic::{RandomSongFilter, SongCount};
 use rune::{Cx, El, Tx};
 
@@ -39,9 +36,9 @@ impl Shell {
             SHUFFLE_TASK,
             move || library.random_songs(&RandomSongFilter::default(), count),
             move |shell, result, _| {
-                let Some(browser) = shell.browser_owned(owner) else {
+                if shell.browser_owned(owner).is_none() {
                     return Change::Silent;
-                };
+                }
                 let songs = match result {
                     Ok(songs) if !songs.is_empty() => songs,
                     Ok(_) => {
@@ -54,22 +51,7 @@ impl Shell {
                         return Change::Visible;
                     }
                 };
-                let Some(playback) = &browser.playback else {
-                    return Change::Silent;
-                };
-                let Ok(mut queue) = PlaybackQueue::new(songs, 0) else {
-                    return Change::Silent;
-                };
-                let settings = shell.settings;
-                if settings.mode_memory == ModeMemory::Remember {
-                    queue.set_repeat(settings.repeat);
-                    if settings.shuffle == ShuffleMode::On {
-                        queue.enable_shuffle(ShuffleSeed(RandomState::new().hash_one(())));
-                    }
-                }
-                if let Err(error) = playback.control.send(Command::Play(queue)) {
-                    tracing::warn!(%error, "could not play the shuffled library");
-                }
+                shell.play_tracks(songs, 0);
                 Change::Silent
             },
         );

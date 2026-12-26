@@ -87,7 +87,7 @@ pub(super) fn play_first(
     let Some(track) = tracks.first().map(|track| track.id.clone()) else {
         unreachable!("the fixture album has a track");
     };
-    runtime.update(|shell, _| shell.play_tracks_for_tests(tracks, 0));
+    runtime.update(|shell, _| shell.play_tracks(tracks, 0));
     connector.emit(PlaybackEvent::TrackStarted(track));
     connector.emit(PlaybackEvent::StateChanged(state));
 }

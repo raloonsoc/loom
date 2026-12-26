@@ -5,16 +5,21 @@ pub(super) mod sort;
 use std::collections::HashSet;
 use std::ops::Range;
 
-use loom_domain::{Album, AlbumLayout};
+use loom_domain::{Album, AlbumId, AlbumLayout, PlaybackState};
 use rune::{
-    Cursor, Cx, El, GrowthSpec, ScrollSpec, Spring, TextDecoration, Transition, col, el, row, text,
+    Cursor, Cx, El, GrowthSpec, ScrollSpec, Spring, TextDecoration, Transition, Tx, col, el, icon,
+    row, text,
 };
 
 use super::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, album_grid_layout};
 use super::library::{AlbumList, AlbumLoad, AlbumSlot, Browser, PageId};
 use super::{PageScroll, Shell};
 use crate::theme::gpui_text_style;
-use crate::{ActiveTheme, AlbumSubtitle, CoverArea, MenuTarget, Palette, Tile, TileStyle};
+use crate::visual::{playing_bars, playing_heights};
+use crate::{
+    ActiveTheme, AlbumSubtitle, CoverArea, IconName, MenuTarget, Palette, Tile, TileStyle,
+    shadow_sm,
+};
 
 const GRID_KEY: &str = "album-grid";
 const LIST_KEY: &str = "album-list";
@@ -27,6 +32,12 @@ const SUBTITLE_SIZE: f32 = 14.0;
 const SUBTITLE_WEIGHT: f32 = 400.0;
 const LOADING: &str = "Loading albums…";
 const FAILED: &str = "Couldn't load the albums from the server.";
+const PLAYING_MARK_KEY: &str = "playing-mark";
+pub(in crate::shell) const NOW_PLAYING_TOGGLE_KEY: &str = "album-card-toggle";
+const TOGGLE_SIZE: f32 = 28.0;
+const TOGGLE_ICON_SIZE: f32 = 11.0;
+const TOGGLE_INSET: f32 = 10.0;
+const TOGGLE_BORDER: f32 = 1.0;
 
 #[derive(Clone, Copy)]
 struct Location {
@@ -90,6 +101,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
     let count = shown.list.albums.len();
     let revision = shown.list.revision;
     let area = cover_area(shown.layout, shown.page);
+    let playing = playing_album(shell, cx);
     let rows = col()
         .w_full()
         .growth(GrowthSpec::default())
@@ -101,6 +113,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
             let (columns, card_width) = album_grid_layout(width);
             let columns = usize::from(columns);
             let height = style.height(card_width) + ROW_GAP;
+            let playing = playing.clone();
             let rows = rows
                 .key(GRID_KEY)
                 .virtual_rows(
@@ -116,6 +129,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
                             index * columns..(index + 1) * columns,
                             &style,
                             card_width,
+                            playing.as_ref(),
                         )
                     },
                 )
@@ -124,13 +138,16 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
             (rows, columns)
         }
         AlbumLayout::List => {
+            let playing = playing.clone();
             let rows = rows
                 .key(LIST_KEY)
                 .virtual_rows(
                     count,
                     list::ROW_HEIGHT,
                     move |_: &Shell, index| format!("album-list-row-{revision}-{index}").into(),
-                    move |shell, index| list::render_row(shell, location, index, &style),
+                    move |shell, index| {
+                        list::render_row(shell, location, index, &style, playing.as_ref())
+                    },
                 )
                 .virtual_row_heights(move |_: &Shell, _| list::ROW_HEIGHT)
                 .virtual_rows_version(revision);
@@ -169,6 +186,12 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
         .fill(palette.surface.into())
         .child(header(shell, cx, theme, shown, scale))
         .child(viewport)
+}
+
+fn playing_album(shell: &Shell, cx: &Cx<Shell>) -> Option<PlayingAlbum> {
+    shell
+        .now_playing_album()
+        .map(|(album, state)| (album, state, playing_heights(state, cx)))
 }
 
 fn cover_area(layout: AlbumLayout, page: PageId) -> CoverArea {
@@ -243,12 +266,15 @@ pub(super) fn heading(title: &str, subtitle: &str, palette: &Palette, scale: f32
         )
 }
 
+type PlayingAlbum = (AlbumId, PlaybackState, [f32; 3]);
+
 fn render_grid_row(
     shell: &Shell,
     location: Location,
     range: Range<usize>,
     style: &TileStyle,
     width: f32,
+    playing: Option<&PlayingAlbum>,
 ) -> El {
     let Some(browser) = shell.browser() else {
         return el();
@@ -276,9 +302,13 @@ fn render_grid_row(
         } else {
             subtitle
         };
+        let playing = album_playing_state(playing, album);
+        let mark =
+            playing.map(|(_, heights)| playing_bars(PLAYING_MARK_KEY, &style.palette, heights));
+        let overlay = playing.map(|(state, _)| now_playing_toggle(state, &style.palette));
         let id = album.id.clone();
         let card = tile
-            .render_with_subtitle(width, style, artist_line)
+            .render_album_card(width, style, artist_line, mark, overlay)
             .key(id.as_ref())
             .on_press(move |shell: &mut Shell| shell.open_album(id.clone()))
             .focusable(false);
@@ -292,6 +322,40 @@ fn render_grid_row(
         .pb(ROW_GAP)
         .motion(Spring::NONE)
         .children(cards)
+}
+
+fn album_playing_state(
+    playing: Option<&PlayingAlbum>,
+    album: &Album,
+) -> Option<(PlaybackState, [f32; 3])> {
+    let (id, state, heights) = playing?;
+    (id == &album.id).then_some((*state, *heights))
+}
+
+fn now_playing_toggle(state: PlaybackState, palette: &Palette) -> El {
+    let icon_name = match state {
+        PlaybackState::Playing | PlaybackState::Loading => IconName::Pause,
+        PlaybackState::Paused | PlaybackState::Stopped => IconName::Play,
+    };
+    shadow_sm(
+        row()
+            .key(NOW_PLAYING_TOGGLE_KEY)
+            .size(TOGGLE_SIZE, TOGGLE_SIZE)
+            .shrink_by(0.0)
+            .pin(Some(TOGGLE_INSET), None, None, Some(TOGGLE_INSET))
+            .items_center()
+            .justify_center()
+            .radius(TOGGLE_SIZE / 2.0)
+            .border_layout()
+            .border(TOGGLE_BORDER, palette.glass_edge.into())
+            .fill(palette.accent.into())
+            .cursor(Cursor::Pointer)
+            .on_press(|shell: &mut Shell, tx: &mut Tx| {
+                shell.toggle_playback();
+                tx.live_only();
+            })
+            .child(icon(icon_name.icon(), TOGGLE_ICON_SIZE).color(palette.on_accent.into())),
+    )
 }
 
 fn with_menu(card: El, album: &Album) -> El {

@@ -1,15 +1,34 @@
-use loom_domain::{AlbumId, Favorite, Settings};
+use std::sync::Arc;
+
+use loom_domain::{AlbumId, Favorite, PlaybackEvent, PlaybackState, Settings, Track};
 use loom_subsonic::StarTarget;
-use rune::{Key, KeyEvent, Mods};
+use rune::{Key, KeyEvent, Mods, Runtime};
 
 use super::{MENU_KEY, MenuTarget};
 use crate::MusicLibrary;
+use crate::background::manual::ManualExecutor;
+use crate::fixtures::FakeConnector;
 use crate::fixtures::FakeLibrary;
+use crate::shell::player_bar::EVENT_POLL_INTERVAL;
 use crate::shell::test_support::{open_library, pump, require_fixture, settle};
 
 fn tracks() -> Vec<loom_domain::Track> {
     let album = require_fixture("album-0".parse::<AlbumId>().ok());
     require_fixture(FakeLibrary::default().album(&album).ok()).tracks
+}
+
+fn start_playing(
+    runtime: &mut Runtime<crate::Shell>,
+    executor: &Arc<ManualExecutor>,
+    connector: &FakeConnector,
+    track: &Track,
+) {
+    runtime.update(|shell, _| shell.play_tracks(vec![track.clone()], 0));
+    connector.emit(PlaybackEvent::TrackStarted(track.id.clone()));
+    connector.emit(PlaybackEvent::StateChanged(PlaybackState::Playing));
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(runtime, executor);
+    runtime.frame(0.0);
 }
 
 #[test]
@@ -121,10 +140,10 @@ fn arrow_keys_play_next_and_the_queue_shortcut_appends() {
     use loom_audio::Command;
     use loom_domain::QueuePlacement;
 
-    let (mut runtime, _, connector) =
+    let (mut runtime, executor, connector) =
         require_fixture(open_library(FakeLibrary::default(), Settings::default()));
     let tracks = tracks();
-    runtime.update(|shell, _| shell.play_tracks(vec![tracks[0].clone()], 0));
+    start_playing(&mut runtime, &executor, &connector, &tracks[0]);
     runtime.update(|shell, tx| {
         shell.open_action_menu(MenuTarget::track(tracks[1].clone()), (12.0, 12.0), tx);
     });
@@ -160,7 +179,7 @@ fn queueing_an_album_appends_all_tracks_in_order() {
         require_fixture(open_library(FakeLibrary::default(), Settings::default()));
     let album = require_fixture(AlbumId::try_from("album-1").ok());
     let detail = require_fixture(connector.library.album(&album).ok());
-    runtime.update(|shell, _| shell.play_tracks(vec![tracks().remove(0)], 0));
+    start_playing(&mut runtime, &executor, &connector, &tracks()[0]);
     runtime.update(|shell, tx| {
         shell.open_action_menu(
             MenuTarget::Album(Box::new(detail.album.clone())),

@@ -249,14 +249,14 @@ impl Shell {
 
         let apply: fn(&mut Self, Vec<loom_domain::Track>) = match command {
             MenuCommand::Play => |shell, tracks| shell.play_tracks(tracks, 0),
-            MenuCommand::PlayNext => Self::play_tracks_next,
-            MenuCommand::AddToQueue => Self::add_tracks_to_queue,
+            MenuCommand::PlayNext => Self::play_next,
+            MenuCommand::AddToQueue => Self::add_to_queue,
             _ => return,
         };
         match target {
             MenuTarget::Track { track, .. } => apply(self, vec![*track]),
             MenuTarget::Album(album) => {
-                let Some(browser) = self.browser().filter(|browser| browser.playback.is_some())
+                let Some(browser) = self.browser().filter(|browser| browser.player.is_some())
                 else {
                     return;
                 };

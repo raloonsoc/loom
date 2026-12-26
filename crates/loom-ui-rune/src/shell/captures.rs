@@ -50,7 +50,7 @@ fn player_bar(shell: &mut Shell) {
         UNIX_EPOCH,
     );
     shell.open_album(album);
-    shell.play_tracks_for_tests(tracks, 0);
+    shell.play_tracks(tracks, 0);
     connector.emit(PlaybackEvent::TrackStarted(track));
     connector.emit(PlaybackEvent::StateChanged(PlaybackState::Paused));
     connector.emit(PlaybackEvent::Progress {
@@ -128,17 +128,16 @@ fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
 
 fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
     let executor = Arc::new(ManualExecutor::new());
-    let saved_server =
-        if [CONNECT.name, PLAYER_BAR.name, ALBUMS.name, ALBUMS_LIST.name]
-            .contains(&capture.scene.name)
-        {
-            None
-        } else {
-            let Some(server) = saved_server().ok() else {
-                unreachable!("the test setup is available");
-            };
-            Some(server)
+    let saved_server = if [CONNECT.name, PLAYER_BAR.name, ALBUMS.name, ALBUMS_LIST.name]
+        .contains(&capture.scene.name)
+    {
+        None
+    } else {
+        let Some(server) = saved_server().ok() else {
+            unreachable!("the test setup is available");
         };
+        Some(server)
+    };
     let startup = Startup {
         saved_server,
         settings: capture.settings(),
@@ -293,6 +292,40 @@ fn capture_session_matches_the_fixture() -> TestResult {
     assert_eq!(
         albums.first().map(|album| album.name.as_str()),
         Some(FIRST_ALBUM_TITLE)
+    );
+    Ok(())
+}
+
+#[test]
+fn player_bar_capture_loads_its_cover() -> TestResult {
+    let Some(capture) = Capture::all().find(|capture| {
+        capture.scene.name == PLAYER_BAR.name && capture.appearance == Theme::Light
+    }) else {
+        unreachable!("the player bar capture is registered");
+    };
+    let (app, executor) = app(capture);
+    let mut runtime = app.headless_runtime(
+        (f32::from(capture.width), f32::from(capture.height)),
+        Env::default(),
+    );
+    runtime.set_wall_time(UNIX_EPOCH);
+    player_bar(&mut runtime.state);
+    executor.run_pending();
+    runtime.frame(0.0);
+    settle_capture(&mut runtime, &executor);
+    let cover = loom_domain::CoverArtId::try_from("track-cover-album-0-track-0")?;
+    let Some(browser) = runtime.state.browser() else {
+        unreachable!("the capture opens the library");
+    };
+    assert!(
+        browser.covers.image(&cover).is_some(),
+        "the capture loads the bar cover"
+    );
+    assert!(
+        browser
+            .covers
+            .shows_cover(super::player_bar::COVER_AREA, &cover),
+        "the bar area owns the cover"
     );
     Ok(())
 }
