@@ -1,4 +1,5 @@
 mod shell;
+mod window_material;
 
 #[path = "../../loom-ui/src"]
 mod shared {
@@ -24,4 +25,4 @@ pub use shared::server_connector::{ConnectError, ServerConnector, Session, Subso
 pub use shared::settings_store::SettingsStore;
 pub use shared::system_media::{MediaSessionPort, SystemMedia};
 pub use shared::updater::Updater;
-pub use shell::{Shell, app};
+pub use shell::{SaveJob, Shell, app};
