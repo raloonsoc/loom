@@ -73,7 +73,7 @@ impl AnnotationSync {
         }
     }
 
-    fn reconcile_favorite(&mut self, target: &StarTarget, favorite: Favorite) {
+    pub(in crate::shell) fn reconcile_favorite(&mut self, target: &StarTarget, favorite: Favorite) {
         reconcile(&mut self.favorites, target, favorite);
     }
 
@@ -117,19 +117,17 @@ impl Shell {
         let Some(owner) = self.browser().map(|browser| browser.id) else {
             return;
         };
-        self.toggle_favorite(owner, target.star_target(), target.favorite());
+        let star = target.star_target();
+        self.toggle_favorite(owner, &star, target.favorite());
     }
 
     pub(in crate::shell) fn toggle_favorite(
         &mut self,
         owner: PageId,
-        target: StarTarget,
+        target: &StarTarget,
         fallback: Favorite,
     ) {
-        let should_send = {
-            let Some(browser) = self.browser_owned_mut(owner) else {
-                return;
-            };
+        let Some((desired, should_send)) = self.browser_owned_mut(owner).map(|browser| {
             let update = browser
                 .annotations
                 .favorites
@@ -143,10 +141,17 @@ impl Shell {
                 Favorite::Starred => Favorite::Unstarred,
                 Favorite::Unstarred => Favorite::Starred,
             };
-            update.pending.is_none()
+            (update.desired, update.pending.is_none())
+        }) else {
+            return;
         };
         if should_send {
-            self.send_favorite(owner, target);
+            self.send_favorite(owner, target.clone());
+        }
+        if desired == Favorite::Unstarred
+            && self.favorite_for(target, Favorite::Unstarred) == Favorite::Unstarred
+        {
+            self.apply_favorite_change(target, Favorite::Unstarred);
         }
     }
 
@@ -225,7 +230,7 @@ impl Shell {
         favorite: Favorite,
         accepted: bool,
     ) -> Change {
-        {
+        let (restored, settled) = {
             let Some(update) = self
                 .browser_owned_mut(owner)
                 .and_then(|browser| browser.annotations.favorites.get_mut(&star))
@@ -235,15 +240,24 @@ impl Shell {
             update.pending = None;
             if accepted {
                 update.confirmed = favorite;
+                let settled = update.desired == update.confirmed;
+                (None, settled)
             } else {
                 update.desired = update.confirmed;
+                (Some(update.confirmed), false)
             }
-        }
+        };
         if accepted {
             self.send_favorite(owner, star);
-        } else {
-            self.show_notice(FAVORITE_FAILED);
+            if settled && favorite == Favorite::Starred {
+                self.reload_favorites();
+            }
+            return Change::Visible;
         }
+        if let Some(confirmed) = restored {
+            self.apply_favorite_change(&star, confirmed);
+        }
+        self.show_notice(FAVORITE_FAILED);
         Change::Visible
     }
 

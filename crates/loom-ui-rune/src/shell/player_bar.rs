@@ -1,17 +1,22 @@
-pub(super) mod backdrop;
+pub(in crate::shell) mod backdrop;
+mod bookmarks;
 mod events;
-pub(super) mod format_badge;
-pub(super) mod lyrics;
-pub(in crate::shell) mod output_picker;
+mod format_badge;
+mod lyrics;
+mod media_requests;
+mod output_picker;
+mod queue_edits;
+mod queue_sync;
+mod scrobbling;
 mod sheet;
 mod shortcuts;
 mod side_panel;
 mod up_next;
-pub(super) mod view;
+mod view;
 mod volume;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -23,19 +28,20 @@ use std::time::{Duration, SystemTime};
 use loom_audio::Command;
 use loom_domain::{
     AlbumId, DecodedFormat, ModeMemory, Normalization, PlaybackEvent, PlaybackQueue, PlaybackState,
-    QueuePlacement, RepeatMode, Settings, ShuffleMode, ShuffleSeed, StreamQuality, Track, TrackId,
-    Volume,
+    RepeatMode, Settings, ShuffleMode, ShuffleSeed, StreamQuality, Track, TrackId, Volume,
 };
-use rune::{Live, LiveText};
+use rune::{Cx, El, Live, LiveText};
 
 use super::Shell;
 use super::immersive::Immersion;
 use super::library::PageId;
+use super::saves::Saves;
 use crate::background::Background;
-use crate::{CoverArea, Marquee, Playback, PlaybackControl, Task};
+use crate::{CoverArea, Marquee, MusicLibrary, Playback, PlaybackControl, Task};
+use scrobbling::Listening;
 
 #[cfg(test)]
-pub(super) use events::EVENT_POLL_INTERVAL;
+pub(super) use events::{EVENT_POLL_INTERVAL, EVENTS_TASK};
 pub(in crate::shell) use sheet::NOW_PLAYING_LABEL;
 #[cfg(test)]
 pub(in crate::shell) use sheet::{
@@ -49,11 +55,11 @@ pub(super) use view::render;
 pub(in crate::shell) fn render_sheet(
     shell: &Shell,
     browser: &super::library::Browser,
-    cx: &rune::Cx<Shell>,
+    cx: &Cx<Shell>,
     theme: &crate::ActiveTheme,
     scale: f32,
     immersion: Immersion,
-) -> Option<rune::El> {
+) -> Option<El> {
     sheet::render(shell, browser, cx, theme, scale, immersion)
 }
 
@@ -110,6 +116,10 @@ pub(super) struct Player {
     control: Arc<dyn PlaybackControl>,
     receiver: Option<Receiver<PlaybackEvent>>,
     listener: Option<Task>,
+    library: Arc<dyn MusicLibrary>,
+    background: Background<Shell>,
+    saves: Saves,
+    owner: PageId,
     tracks: HashMap<TrackId, Track>,
     now: Option<TrackId>,
     state: PlaybackState,
@@ -120,18 +130,20 @@ pub(super) struct Player {
     sheet_since: SystemTime,
     sheet_from: f32,
     sheet_closing: Option<Task>,
-    pub(super) panel: side_panel::PanelTab,
     pub(super) lyrics: Option<lyrics::TrackLyrics>,
     pub(super) lyrics_view: lyrics::LyricsView,
     lyrics_fetch: Option<Task>,
     pub(super) backdrop: backdrop::Backdrop,
     immersion: Cell<Immersion>,
+    queue_revision: u64,
     shuffle: ShuffleMode,
     repeat: RepeatMode,
     seeking: bool,
     progress: Live<f32>,
     elapsed: LiveText,
     remaining: LiveText,
+    volume_level: Live<f32>,
+    volume_fraction: Live<f32>,
     volume: Volume,
     muted_from: Option<Volume>,
     pending_volume: Option<volume::PendingVolume>,
@@ -141,15 +153,22 @@ pub(super) struct Player {
     marquee: Marquee,
     sheet_title_marquee: Marquee,
     sheet_subtitle_marquee: Marquee,
-    hovered_artist: Option<(TrackId, usize)>,
+    listening: Option<Listening>,
+    bookmarks: bookmarks::Bookmarks,
+    queue_sync: queue_sync::QueueSync,
+    restore_task: Option<Task>,
+    periodic_queue_task: Option<Task>,
+    panel: side_panel::PanelTab,
 }
 
 impl Player {
     pub(super) fn new(
         playback: Playback,
         settings: Settings,
-        owner: PageId,
+        library: Arc<dyn MusicLibrary>,
         background: Background<Shell>,
+        saves: Saves,
+        owner: PageId,
     ) -> Self {
         let Playback { control, events } = playback;
         let PlayerPreferences {
@@ -159,10 +178,15 @@ impl Player {
             stream_quality,
             normalization,
         } = settings.into();
+        let backdrop = backdrop::Backdrop::new(owner, background.clone());
         let player = Self {
             control,
             receiver: Some(events),
             listener: None,
+            library,
+            background,
+            saves,
+            owner,
             tracks: HashMap::new(),
             now: None,
             state: PlaybackState::Stopped,
@@ -173,18 +197,22 @@ impl Player {
             sheet_since: SystemTime::UNIX_EPOCH,
             sheet_from: 0.0,
             sheet_closing: None,
-            panel: side_panel::PanelTab::default(),
             lyrics: None,
             lyrics_view: lyrics::LyricsView::default(),
             lyrics_fetch: None,
-            backdrop: backdrop::Backdrop::new(owner, background),
+            backdrop,
             immersion: Cell::new(Immersion::default()),
+            queue_revision: 0,
             shuffle,
             repeat,
             seeking: false,
             progress: Live::new(0.0),
             elapsed: LiveText::new(format_duration(Duration::ZERO)),
             remaining: LiveText::new(UNKNOWN_TIME.to_owned()),
+            volume_level: Live::new(f32::from(volume.percent())),
+            volume_fraction: Live::new(
+                f32::from(volume.percent()) / f32::from(volume::MAX_VOLUME_PERCENT),
+            ),
             volume,
             muted_from: None,
             pending_volume: None,
@@ -194,7 +222,12 @@ impl Player {
             marquee: Marquee::new(TITLE_MARQUEE_KEY),
             sheet_title_marquee: Marquee::new(SHEET_TITLE_MARQUEE_KEY),
             sheet_subtitle_marquee: Marquee::new(SHEET_SUBTITLE_MARQUEE_KEY),
-            hovered_artist: None,
+            listening: None,
+            bookmarks: bookmarks::Bookmarks::default(),
+            queue_sync: queue_sync::QueueSync::default(),
+            restore_task: None,
+            periodic_queue_task: None,
+            panel: side_panel::PanelTab::default(),
         };
         if volume != Volume::default() {
             player.send(Command::SetVolume(volume));
@@ -285,24 +318,12 @@ impl Player {
             .into_iter()
             .map(|track| (track.id.clone(), track))
             .collect();
+        self.restore_task = None;
         queue.set_repeat(self.repeat);
         if self.shuffle == ShuffleMode::On {
             queue.enable_shuffle(random_seed());
         }
         self.send(Command::Play(queue));
-    }
-
-    fn insert(&mut self, tracks: Vec<Track>, placement: QueuePlacement) {
-        if tracks.is_empty() {
-            return;
-        }
-        if self.state == PlaybackState::Stopped {
-            self.play(tracks, 0);
-            return;
-        }
-        self.tracks
-            .extend(tracks.iter().map(|track| (track.id.clone(), track.clone())));
-        self.send(Command::Insert { tracks, placement });
     }
 }
 
@@ -328,18 +349,6 @@ impl Shell {
     pub fn play_tracks(&mut self, tracks: Vec<Track>, start: usize) {
         if let Some(player) = self.player_mut() {
             player.play(tracks, start);
-        }
-    }
-
-    pub fn play_next(&mut self, tracks: Vec<Track>) {
-        if let Some(player) = self.player_mut() {
-            player.insert(tracks, QueuePlacement::Next);
-        }
-    }
-
-    pub fn add_to_queue(&mut self, tracks: Vec<Track>) {
-        if let Some(player) = self.player_mut() {
-            player.insert(tracks, QueuePlacement::Last);
         }
     }
 

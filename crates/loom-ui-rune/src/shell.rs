@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use loom_cache::CoverArtStore;
 use loom_domain::{OutputDeviceId, Server, Settings, WindowMaterial};
 use rune::raw_window_handle::WindowHandle as RawWindowHandle;
 use rune::{App, AppSpec, CloseResponse, Cx, El, Tx, WindowHandle, col};
@@ -14,7 +15,10 @@ use crate::keymap::{
 };
 use crate::theme::{FONT_FAMILIES, FONTS};
 use crate::window_material;
+use media_bridge::MediaBridge;
 use window_close::Closing;
+
+pub use media_bridge::MediaSource;
 
 mod action_menu;
 mod album_page;
@@ -31,10 +35,14 @@ mod artist_page;
 
 mod connect;
 mod cover_thumb;
+mod favorites;
+mod folder_view;
 mod immersive;
+mod instant_mix;
 mod library;
 mod library_refresh;
 mod library_scan;
+mod media_bridge;
 mod music_folders;
 mod navigation;
 mod notice;
@@ -49,6 +57,7 @@ mod podcast_view;
 mod radio_view;
 mod saves;
 mod screen;
+mod scrobble_sync;
 mod settings;
 mod shares;
 mod sidebar;
@@ -63,6 +72,7 @@ pub use action_menu::{MenuTarget, PlaylistEntry};
 pub use album_page::AlbumPage;
 pub use artist_page::ArtistPage;
 pub use connect::{ConnectFailure, ConnectForm, ConnectStatus};
+pub use instant_mix::MixSeed;
 pub use library::{
     AlbumFilter, AlbumList, AlbumLoad, Browser, FilteredPage, LibraryExtras, PageId, ViewPage,
 };
@@ -91,12 +101,12 @@ pub enum NativeWindowError {
     HandleUnavailable(String),
 }
 
-#[derive(Clone)]
 pub struct Startup {
     pub saved_server: Option<Server>,
     pub settings: Settings,
     pub output_device: Option<OutputDeviceId>,
     pub updater: Option<Arc<dyn crate::Updater>>,
+    pub media: Option<MediaSource>,
 }
 
 pub struct Shell {
@@ -119,6 +129,8 @@ pub struct Shell {
     custom_covers: Option<crate::CustomCovers<Shell>>,
     motion_reduced: Cell<bool>,
     wall_now: Cell<SystemTime>,
+    media: Option<MediaBridge>,
+    artwork: Option<Arc<CoverArtStore>>,
 }
 
 #[must_use]
@@ -168,6 +180,7 @@ fn app_with_view(
             settings,
             output_device,
             updater,
+            media,
         } = startup;
         let screen = match &saved_server {
             Some(server) => Screen::Library {
@@ -176,6 +189,11 @@ fn app_with_view(
                 content: LibraryContent::Connecting,
             },
             None => Screen::Connect(Box::default()),
+        };
+        let (prepared_media, artwork) = match media {
+            Some(MediaSource::Prepared(system)) => (Some(system), None),
+            Some(MediaSource::Native(artwork)) => (None, Some(artwork)),
+            None => (None, None),
         };
         let mut shell = Shell {
             background,
@@ -197,7 +215,12 @@ fn app_with_view(
             custom_covers: None,
             motion_reduced: Cell::new(false),
             wall_now: Cell::new(SystemTime::UNIX_EPOCH),
+            media: None,
+            artwork,
         };
+        if let Some(media) = prepared_media {
+            shell.install_media(media);
+        }
         if let Some(server) = saved_server {
             shell.resume_saved_server(server);
         }
@@ -211,9 +234,9 @@ fn app_with_view(
     .titlebar(title_bar::titlebar())
     .on_window(move |window| {
         let window = window.clone();
-        window_handle.update(move |shell, _| shell.window = Some(window));
+        window_handle.update(move |shell, _| shell.attach_window(window));
     })
-    .on_window_released(move |_| released_handle.update(|shell, _| shell.window = None))
+    .on_window_released(move |_| released_handle.update(|shell, _| shell.release_window()))
     .on_close_request(window_close::on_close_request)
     .on_quit_request(window_close::on_quit_request)
     .menu_item(settings_item())
@@ -370,8 +393,8 @@ fn on_show_artists(shell: &mut Shell, _: &mut Tx) -> bool {
     true
 }
 
-fn on_refresh_library(shell: &mut Shell, _: &mut Tx) -> bool {
-    shell.refresh_library();
+fn on_refresh_library(shell: &mut Shell, tx: &mut Tx) -> bool {
+    shell.refresh_library_at(tx.wall_time());
     true
 }
 

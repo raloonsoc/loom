@@ -93,6 +93,7 @@ pub struct CoverCache<S: 'static> {
     waiting: VecDeque<CoverArtId>,
     downloads: usize,
     colors: HashMap<CoverArtId, Option<CoverColors>>,
+    color_requests: HashSet<CoverArtId>,
     encoded: Arc<Mutex<EncodedCovers>>,
     decoded_budget: usize,
     access: u64,
@@ -130,6 +131,7 @@ impl<S: 'static> CoverCache<S> {
             waiting: VecDeque::new(),
             downloads: 0,
             colors: HashMap::new(),
+            color_requests: HashSet::new(),
             encoded: Arc::new(Mutex::new(EncodedCovers::new(ENCODED_BUDGET))),
             decoded_budget: DECODED_BUDGET,
             access: 0,
@@ -274,14 +276,18 @@ impl<S: 'static> CoverCache<S> {
             self.mark_unavailable(&id);
             return;
         };
+        let requested = self.color_requests.remove(&id);
         self.covers.insert(
-            id,
+            id.clone(),
             Cover::Ready(ReadyCover {
                 image,
                 used,
                 extracting: None,
             }),
         );
+        if requested {
+            let _ = self.colors(&id);
+        }
     }
 
     pub fn show(&mut self, area: impl Into<CoverArea>, ids: HashSet<CoverArtId>) {
@@ -373,6 +379,17 @@ impl<S: 'static> CoverCache<S> {
         }
     }
 
+    pub fn request_colors(&mut self, id: &CoverArtId) -> CoverTint {
+        let tint = self.colors(id);
+        if matches!(tint, CoverTint::Pending)
+            && !self.colors.contains_key(id)
+            && self.image(id).is_none()
+        {
+            self.color_requests.insert(id.clone());
+        }
+        tint
+    }
+
     pub fn colors(&mut self, id: &CoverArtId) -> CoverTint {
         let tint = self.tint(id);
         if self.colors.contains_key(id) {
@@ -413,6 +430,7 @@ impl<S: 'static> CoverCache<S> {
     }
 
     fn mark_unavailable(&mut self, id: &CoverArtId) {
+        self.color_requests.remove(id);
         let select = self.select;
         let result_id = id.clone();
         let retry = match self

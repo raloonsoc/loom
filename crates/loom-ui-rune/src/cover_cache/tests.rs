@@ -464,6 +464,29 @@ fn cover_tint_remains_pending_until_background_extraction_finishes()
 }
 
 #[test]
+fn a_requested_tint_starts_once_the_cover_loads() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut runtime, executor, _) = open(|_| Ok(PNG.to_vec()));
+    let id = CoverArtId::try_from(FIRST_COVER)?;
+    executor.hold(COLORS_TASK);
+    assert_eq!(
+        select(&mut runtime.state).map(|cache| cache.request_colors(&id)),
+        Some(CoverTint::Pending)
+    );
+    settle(&mut runtime, &executor);
+    assert_eq!(
+        select(&mut runtime.state).map(|cache| cache.tint(&id)),
+        Some(CoverTint::Pending)
+    );
+    executor.release();
+    runtime.frame(FRAME);
+    assert!(matches!(
+        select(&mut runtime.state).map(|cache| cache.tint(&id)),
+        Some(CoverTint::Ready(_))
+    ));
+    Ok(())
+}
+
+#[test]
 fn an_error_from_the_library_makes_the_cover_and_its_tint_unavailable()
 -> Result<(), Box<dyn std::error::Error>> {
     let (mut runtime, executor, _) = open(|_| {

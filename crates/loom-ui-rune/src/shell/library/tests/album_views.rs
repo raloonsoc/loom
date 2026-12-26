@@ -52,6 +52,7 @@ fn the_sort_menu_loads_and_displays_all_five_gpui_orders() {
         settings: albums_settings(),
         output_device: None,
         updater: None,
+        media: None,
     };
     let (mut runtime, executor) = manual_runtime(startup, connector.clone(), store.clone());
     pump(&mut runtime, &executor);

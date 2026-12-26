@@ -8,7 +8,7 @@ use loom_domain::{
 use rune::Runtime;
 
 use super::super::SHEET_SLIDE;
-use super::super::side_panel::{LYRICS_TAB_KEY, UP_NEXT_TAB_KEY};
+use super::super::side_panel::{LYRICS_TAB_ID, UP_NEXT_TAB_ID};
 use super::super::tests::{
     EVENT_POLL_INTERVAL, FIRST_TRACK, SECOND_TRACK, clocked_runtime, default_tracks, last_command,
     player, start_track, tick,
@@ -65,7 +65,7 @@ fn lyrics_open(lyrics: Option<Lyrics>) -> LyricsRuntime {
     let (mut runtime, executor, connector) = runtime_with_lyrics(lyrics);
     click(&mut runtime, EXPAND_KEY);
     super::super::tests::advance(&mut runtime, &executor, SHEET_SLIDE);
-    click(&mut runtime, LYRICS_TAB_KEY);
+    click(&mut runtime, LYRICS_TAB_ID);
     pump(&mut runtime, &executor);
     settle(&mut runtime);
     (runtime, executor, connector)
@@ -150,8 +150,8 @@ fn a_started_track_keeps_its_lyrics_for_search_with_the_tab_closed() {
 fn opening_the_lyrics_tab_fetches_the_playing_tracks_lyrics_once() {
     let (mut runtime, _executor, connector) = lyrics_open(Some(synced()));
 
-    click(&mut runtime, UP_NEXT_TAB_KEY);
-    click(&mut runtime, LYRICS_TAB_KEY);
+    click(&mut runtime, UP_NEXT_TAB_ID);
+    click(&mut runtime, LYRICS_TAB_ID);
 
     assert_eq!(
         requests(&connector),

@@ -7,7 +7,6 @@ use rune::{
 };
 
 use super::super::immersive::Immersion;
-use super::side_panel;
 use super::view::{self, ControlSizes, PROGRESS_KEY, TABULAR_FEATURES, VOLUME_KEY};
 use super::{Player, Sheet, Shell};
 use crate::ActiveTheme;
@@ -144,7 +143,7 @@ impl Shell {
             .and_then(|track| track.cover_art.clone())
             && let Some(browser) = self.browser_mut()
         {
-            browser.covers.colors(&cover);
+            browser.covers.request_colors(&cover);
         }
         if let Some(player) = self.player_mut() {
             player.sheet_closing = None;
@@ -213,6 +212,7 @@ impl Shell {
         };
         player.send(loom_audio::Command::Seek(target));
         player.show_position(target);
+        self.media_changed();
     }
 }
 
@@ -261,8 +261,12 @@ fn render_sheet(
         .child(render_playing_column(
             shell, browser, player, cx, theme, scale, immersion,
         ))
-        .child(side_panel::render(
-            shell, browser, player, cx, theme, immersion, scale,
+        .children(shell.render_side_panel(
+            cx,
+            theme,
+            scale,
+            immersion.backdrop,
+            immersion.chrome(palette.sheet_panel),
         ))
 }
 
@@ -413,6 +417,7 @@ fn render_progress(player: &Player, palette: &Palette, scale: f32) -> El {
             "Playback position",
             palette,
             &player.progress,
+            &player.progress,
             Shell::on_progress_slider,
         )
         .wheel_passes_below()
@@ -445,10 +450,17 @@ fn render_volume(shell: &Shell, player: &Player, theme: &ActiveTheme, scale: f32
         .map(|range| {
             LineSlider {
                 range,
-                value: f32::from(player.volume.percent()),
+                value: player.volume_level.get(),
                 disabled: false,
             }
-            .render(VOLUME_KEY, "Volume", palette, Shell::on_volume_slider)
+            .render_live(
+                VOLUME_KEY,
+                "Volume",
+                palette,
+                &player.volume_fraction,
+                &player.volume_level,
+                Shell::on_volume_slider,
+            )
             .wheel_passes_below()
         });
     row()

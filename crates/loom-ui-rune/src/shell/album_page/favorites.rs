@@ -11,7 +11,8 @@ impl Shell {
         track: TrackId,
         fallback: Favorite,
     ) {
-        self.toggle_favorite(owner, StarTarget::Track(track), fallback);
+        let target = StarTarget::Track(track);
+        self.toggle_favorite(owner, &target, fallback);
     }
 
     pub(super) fn toggle_album_favorite(
@@ -20,6 +21,7 @@ impl Shell {
         album: AlbumId,
         fallback: Favorite,
     ) {
-        self.toggle_favorite(owner, StarTarget::Album(album), fallback);
+        let target = StarTarget::Album(album);
+        self.toggle_favorite(owner, &target, fallback);
     }
 }

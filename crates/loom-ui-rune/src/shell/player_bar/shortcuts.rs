@@ -42,16 +42,19 @@ pub(in crate::shell) fn on_playback_keys(element: El) -> El {
             tx.live_only();
             true
         })
-        .on_action::<Shell, VolumeUp>(|shell, _| {
+        .on_action::<Shell, VolumeUp>(|shell, tx| {
             shell.step_volume(true);
+            tx.live_only();
             true
         })
-        .on_action::<Shell, VolumeDown>(|shell, _| {
+        .on_action::<Shell, VolumeDown>(|shell, tx| {
             shell.step_volume(false);
+            tx.live_only();
             true
         })
-        .on_action::<Shell, ToggleMute>(|shell, _| {
+        .on_action::<Shell, ToggleMute>(|shell, tx| {
             shell.toggle_playback_mute();
+            tx.live_only();
             true
         })
         .on_action::<Shell, ToggleShuffle>(|shell, _| {
@@ -81,19 +84,22 @@ impl Shell {
     }
 
     fn seek_relative(&mut self, direction: SeekDirection) {
-        let Some(player) = self.player_mut() else {
-            return;
-        };
-        if player.current().is_none_or(Track::is_live) {
-            return;
+        {
+            let Some(player) = self.player_mut() else {
+                return;
+            };
+            if player.current().is_none_or(Track::is_live) {
+                return;
+            }
+            let offset = SeekOffset {
+                direction,
+                amount: SEEK_STEP,
+            };
+            let target = offset.apply(player.position, player.duration());
+            player.send(Command::Seek(target));
+            player.show_position(target);
         }
-        let offset = SeekOffset {
-            direction,
-            amount: SEEK_STEP,
-        };
-        let target = offset.apply(player.position, player.duration());
-        player.send(Command::Seek(target));
-        player.show_position(target);
+        self.media_changed();
     }
 
     fn step_volume(&mut self, louder: bool) {

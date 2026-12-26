@@ -18,7 +18,11 @@ pub(super) struct PendingVolume {
 
 impl Player {
     fn apply_volume(&mut self, volume: Volume) {
+        let percent = f32::from(volume.percent());
         self.volume = volume;
+        self.volume_level.set(percent);
+        self.volume_fraction
+            .set(percent / f32::from(MAX_VOLUME_PERCENT));
         self.send(Command::SetVolume(volume));
     }
 }
@@ -84,7 +88,8 @@ impl Shell {
         }
     }
 
-    pub(super) fn on_volume_slider(&mut self, event: LineSliderEvent, _: &mut Tx) {
+    pub(super) fn on_volume_slider(&mut self, event: LineSliderEvent, tx: &mut Tx) {
+        tx.live_only();
         let (LineSliderEvent::Change(value) | LineSliderEvent::Release(value)) = event;
         let volume = (0..=MAX_VOLUME_PERCENT)
             .find(|percent| f32::from(*percent) >= value.round())

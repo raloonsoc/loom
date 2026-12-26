@@ -1,9 +1,8 @@
-use std::cell::RefCell;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use loom_domain::{AlbumId, ArtistId, PlaybackEvent, PlaybackState, Theme};
 use loom_subsonic::{AlbumListType, Page};
@@ -17,8 +16,9 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, GPUI, PAIRS, PLAYER_BAR, PLAYLIST, PNG,
-    PODCASTS, RADIO, RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels, connector,
+    ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, FAVORITES, FOLDERS, GPUI, LISTEN_NOW, PAIRS,
+    PLAYER_BAR, PLAYLIST, PNG, PODCASTS, RADIO, RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels,
+    connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
@@ -27,27 +27,27 @@ type SceneRoute = (&'static str, fn(&mut Shell));
 
 const LOAD_ROUNDS: usize = 8;
 const ALBUM_SCENE: &str = "album";
+const QUEUE_SCENE: &str = "queue";
 const NOW_PLAYING_SCENE: &str = "now-playing";
 const LYRICS_SCENE: &str = "lyrics";
 const FIRST_ALBUM: &str = "album-0";
 const CAPTURE_ARTIST_ID: &str = "artist-0";
 const PLAYLIST_TO_OPEN: &str = "playlist-1";
 const TRACK_POSITION: Duration = Duration::from_secs(36);
-
-thread_local! {
-    static CAPTURE_CONNECTORS: RefCell<Vec<crate::fixtures::FakeConnector>> =
-        const { RefCell::new(Vec::new()) };
-}
 pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (PLAYER_BAR.name, player_bar),
     (ALBUMS.name, albums),
     (ALBUMS_LIST.name, albums),
+    (LISTEN_NOW.name, listen_now),
     (ALBUM_SCENE, album),
+    (QUEUE_SCENE, queue),
     (NOW_PLAYING_SCENE, now_playing),
     (LYRICS_SCENE, lyrics),
     (ARTIST.name, artist),
     (PLAYLIST.name, playlist),
+    (FAVORITES.name, favorites),
+    (FOLDERS.name, folders),
     (RADIO.name, radio),
     (PODCASTS.name, podcasts),
 ];
@@ -77,15 +77,19 @@ fn player_bar(shell: &mut Shell) {
     });
 }
 
+fn queue(shell: &mut Shell) {
+    playback_sheet(shell, true, false);
+}
+
 fn now_playing(shell: &mut Shell) {
-    playback_sheet(shell, false);
+    playback_sheet(shell, false, false);
 }
 
 fn lyrics(shell: &mut Shell) {
-    playback_sheet(shell, true);
+    playback_sheet(shell, true, true);
 }
 
-fn playback_sheet(shell: &mut Shell, with_upcoming: bool) {
+fn playback_sheet(shell: &mut Shell, with_upcoming: bool, open_lyrics: bool) {
     let connector = connector();
     let Ok((session, album, tracks)) = fixture_playback(&connector) else {
         unreachable!("the playback capture fixture opens");
@@ -120,11 +124,10 @@ fn playback_sheet(shell: &mut Shell, with_upcoming: bool) {
         position: TRACK_POSITION,
     });
     shell.open_sheet_at(UNIX_EPOCH);
-    if with_upcoming {
+    if open_lyrics {
         let mut tx = rune::Tx::default();
         shell.show_panel(super::player_bar::PanelTab::Lyrics, &mut tx);
     }
-    CAPTURE_CONNECTORS.with(|kept| kept.borrow_mut().push(connector));
 }
 
 fn fixture_playback(
@@ -178,6 +181,37 @@ fn open_albums(shell: &mut Shell) {
     );
 }
 
+fn favorites(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Favorites),
+        UNIX_EPOCH,
+    );
+    shell.show_view(LibraryView::Favorites);
+}
+
+fn folders(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Folders),
+        UNIX_EPOCH,
+    );
+}
+
 fn albums(shell: &mut Shell) {
     open_albums(shell);
 }
@@ -224,6 +258,21 @@ fn podcasts(shell: &mut Shell) {
     shell.show_view(LibraryView::Podcasts);
 }
 
+fn listen_now(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Home),
+        SystemTime::now(),
+    );
+}
+
 fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
     Capture::all().filter_map(|capture| {
         SCENES
@@ -237,10 +286,12 @@ fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
     let executor = Arc::new(ManualExecutor::new());
     let saved_server = if [
         CONNECT.name,
-        PLAYER_BAR.name,
         ALBUMS.name,
         ALBUMS_LIST.name,
         PLAYLIST.name,
+        FAVORITES.name,
+        FOLDERS.name,
+        PLAYER_BAR.name,
     ]
     .contains(&capture.scene.name)
     {
@@ -256,6 +307,7 @@ fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
         settings: capture.settings(),
         output_device: None,
         updater: None,
+        media: None,
     };
     let server_connector: Arc<dyn ServerConnector> = Arc::new(connector());
     let settings_store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());

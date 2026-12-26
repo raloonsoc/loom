@@ -73,6 +73,7 @@ fn table_and_grid_runtime() -> (
             },
             output_device: None,
             updater: None,
+            media: None,
         },
         Arc::clone(&connector) as Arc<dyn ServerConnector>,
         Arc::clone(&store) as Arc<dyn SettingsStore>,

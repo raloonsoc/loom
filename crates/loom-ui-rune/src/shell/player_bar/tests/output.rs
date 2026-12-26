@@ -53,6 +53,7 @@ fn overlay_runtime(
             settings,
             output_device,
             updater: None,
+            media: None,
         },
         Arc::clone(&connector) as Arc<dyn ServerConnector>,
         Arc::clone(store) as Arc<dyn SettingsStore>,

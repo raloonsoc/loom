@@ -1,25 +1,25 @@
 use rune::{Cursor, Cx, El, Spring, Tx, col, row, text};
 
-use super::{Player, Shell, up_next};
-use crate::shell::immersive::Immersion;
-use crate::shell::library::Browser;
-use crate::theme::{ActiveTheme, Veil, gpui_text_style, veil};
+use super::super::library::Browser;
+use super::{Shell, lyrics, up_next};
+use crate::theme::gpui_text_style;
+use crate::{ActiveTheme, Palette, Rgba, Veil, veil};
 
-pub(in crate::shell) const UP_NEXT_TAB_KEY: &str = "sheet-tab-up-next";
-pub(in crate::shell) const LYRICS_TAB_KEY: &str = "sheet-tab-lyrics";
-const SIDE_PANEL_KEY: &str = "now-playing-panel";
+pub(in crate::shell) const UP_NEXT_TAB_ID: &str = "sheet-tab-up-next";
+pub(in crate::shell) const LYRICS_TAB_ID: &str = "sheet-tab-lyrics";
 const UP_NEXT_LABEL: &str = "Up next";
 const LYRICS_LABEL: &str = "Lyrics";
 
 const PANEL_WIDTH: f32 = 460.0;
 const PANEL_PADDING: f32 = 20.0;
+const PANEL_BORDER: f32 = 1.0;
+const PANEL_BORDER_SIDES: [f32; 4] = [0.0, 0.0, 0.0, PANEL_BORDER];
 const TAB_PADDING_X: f32 = 12.0;
 const TAB_PADDING_Y: f32 = 6.0;
 const TAB_STRIP_PADDING: f32 = 3.0;
 const TAB_RADIUS: f32 = 8.0;
 const TAB_TEXT_SIZE: f32 = 14.0;
 const MEDIUM: f32 = 500.0;
-const PANEL_BORDER: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(in crate::shell) enum PanelTab {
@@ -31,10 +31,10 @@ pub(in crate::shell) enum PanelTab {
 impl PanelTab {
     const ALL: [Self; 2] = [Self::UpNext, Self::Lyrics];
 
-    const fn key(self) -> &'static str {
+    const fn id(self) -> &'static str {
         match self {
-            Self::UpNext => UP_NEXT_TAB_KEY,
-            Self::Lyrics => LYRICS_TAB_KEY,
+            Self::UpNext => UP_NEXT_TAB_ID,
+            Self::Lyrics => LYRICS_TAB_ID,
         }
     }
 
@@ -46,95 +46,107 @@ impl PanelTab {
     }
 }
 
-impl Shell {
-    pub(in crate::shell) fn show_panel(&mut self, tab: PanelTab, tx: &mut Tx) {
-        let Some(owner) = self.browser().map(|browser| browser.id) else {
-            return;
-        };
-        let Some(player) = self
-            .browser_owned_mut(owner)
-            .and_then(|browser| browser.player.as_mut())
-        else {
-            return;
-        };
-        player.panel = tab;
-        self.load_lyrics(owner, tx);
-    }
-}
-
-pub(super) fn render(
-    _shell: &Shell,
+fn render(
     browser: &Browser,
-    player: &Player,
     cx: &Cx<Shell>,
     theme: &ActiveTheme,
-    immersion: Immersion,
     scale: f32,
-) -> El {
+    backdrop: bool,
+    chrome: Rgba,
+) -> Option<El> {
+    let player = browser.player.as_ref()?;
     let palette = &theme.palette;
-    let panel = col()
-        .key(SIDE_PANEL_KEY)
-        .w(PANEL_WIDTH)
-        .shrink_by(0.0)
-        .h_full()
-        .padding(PANEL_PADDING)
-        .border_layout()
-        .border_sides(PANEL_BORDER, palette.border.into())
-        .fill(immersion.chrome(palette.sheet_panel).into())
-        .transition(rune::Transition::none())
-        .child(render_tabs(player, theme, immersion, scale));
-    match player.panel {
-        PanelTab::UpNext => up_next::render(panel, browser, player, cx, theme, scale),
-        PanelTab::Lyrics => super::lyrics::render(player, panel, cx, theme, scale),
-    }
-}
-
-fn render_tabs(player: &Player, theme: &ActiveTheme, immersion: Immersion, scale: f32) -> El {
-    let palette = &theme.palette;
-    let (strip, selected) = if immersion.backdrop {
+    let (strip, selected) = if backdrop {
         (veil(palette, Veil::Faint), veil(palette, Veil::Strong))
     } else {
         (palette.selected_background, palette.raised_surface)
     };
-    row().child(
+    let tabs =
+        PanelTab::ALL.map(|tab| render_tab(tab, player.panel == tab, selected, palette, scale));
+    let strip = row().child(
         row()
             .padding(TAB_STRIP_PADDING)
             .radius(TAB_RADIUS)
             .fill(strip.into())
-            .children(
-                PanelTab::ALL
-                    .into_iter()
-                    .map(|tab| render_tab(tab, player.panel == tab, selected, theme, scale)),
-            ),
+            .children(tabs),
+    );
+    let content = match player.panel {
+        PanelTab::UpNext => up_next::render(browser, player, cx, palette, scale),
+        PanelTab::Lyrics => lyrics::render(
+            player,
+            col().w_full().grow(1.0).min_h(0.0),
+            cx,
+            theme,
+            scale,
+        ),
+    };
+    Some(
+        col()
+            .w(PANEL_WIDTH)
+            .shrink_by(0.0)
+            .h_full()
+            .padding(PANEL_PADDING)
+            .border_layout()
+            .border_sides(PANEL_BORDER_SIDES, palette.border.into())
+            .fill(chrome.into())
+            .child(strip)
+            .child(col().w_full().grow(1.0).min_h(0.0).child(content)),
     )
 }
 
 fn render_tab(
     tab: PanelTab,
     selected: bool,
-    selected_surface: crate::Rgba,
-    theme: &ActiveTheme,
+    selected_surface: Rgba,
+    palette: &Palette,
     scale: f32,
 ) -> El {
-    let palette = &theme.palette;
-    let label = text(tab.label()).font(gpui_text_style(TAB_TEXT_SIZE, MEDIUM, scale));
-    let label = if selected {
-        label.color(palette.text.into())
-    } else {
-        label.color(palette.muted_text.into())
-    };
-    let tab_el = row()
-        .key(tab.key())
+    let label = text(tab.label())
+        .font(gpui_text_style(TAB_TEXT_SIZE, MEDIUM, scale))
+        .motion(Spring::NONE);
+    let element = row()
+        .key(tab.id())
         .px(TAB_PADDING_X)
         .py(TAB_PADDING_Y)
-        .radius(TAB_RADIUS)
-        .motion(Spring::NONE)
-        .child(label);
+        .items_center()
+        .radius(TAB_RADIUS);
     if selected {
-        tab_el.fill(selected_surface.into())
+        element
+            .fill(selected_surface.into())
+            .child(label.color(palette.text.into()))
     } else {
-        tab_el
+        element
+            .motion(Spring::NONE)
             .cursor(Cursor::Pointer)
+            .wheel_passes_below()
+            .role("button")
+            .label(tab.label())
             .on_press(move |shell: &mut Shell, tx: &mut Tx| shell.show_panel(tab, tx))
+            .child(label.color(palette.muted_text.into()))
+    }
+}
+
+impl Shell {
+    #[must_use]
+    pub fn render_side_panel(
+        &self,
+        cx: &Cx<Shell>,
+        theme: &ActiveTheme,
+        scale: f32,
+        backdrop: bool,
+        chrome: Rgba,
+    ) -> Option<El> {
+        let browser = self.browser()?;
+        render(browser, cx, theme, scale, backdrop, chrome)
+    }
+
+    pub(in crate::shell) fn show_panel(&mut self, tab: PanelTab, tx: &mut Tx) {
+        let Some(owner) = self.browser().map(|browser| browser.id) else {
+            return;
+        };
+        if let Some(player) = self.player_mut() {
+            player.panel = tab;
+        }
+        self.load_lyrics(owner, tx);
     }
 }

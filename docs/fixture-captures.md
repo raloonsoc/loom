@@ -25,13 +25,14 @@ clock. The GPUI harness runs on the main thread for native text rendering on
 macOS and registers the app's Inter fonts. Rune uses the pinned
 `HeadlessStepper` with the test-only `AppSpec` scenes.
 
-GPUI references cover connect, albums, album detail, artist, playlist, search,
-queue, now playing, lyrics, settings, radio, and podcasts. The Rune connect
-capture covers the ported connect screen with the shell and title bar; the radio
-and podcasts captures cover those library views. To add a Rune pair for a
-ported screen, register its route in `crates/loom-ui-rune/src/shell/captures.rs`
-using the matching name from the shared capture registry in
-`crates/loom-ui/src/fixtures/captures.rs`.
+GPUI references cover connect, listen now, albums, album detail, artist,
+playlist, search, queue, now playing, lyrics, settings, favorites, folders,
+radio, and podcasts. Rune captures cover connect, albums (grid and list),
+album detail, artist, listen now (with its greeting, featured album, mixes,
+recent rows, and shelves), playlist, favorites, folders, radio, and podcasts.
+To add a Rune pair for a ported screen, register its route in
+`crates/loom-ui-rune/src/shell/captures.rs` using the matching name from the
+shared capture registry in `crates/loom-ui/src/fixtures/captures.rs`.
 
 The checks below compare the element tree and the pixels of every screen in two
 fresh app instances, and reject blank GPUI frames. Without a headless renderer

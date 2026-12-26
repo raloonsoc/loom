@@ -10,6 +10,7 @@ use rune::Runtime;
 use super::super::backdrop::{BACKDROP_KEY, DRIFT_FRAME, DRIFT_KEY};
 use super::super::format_badge::FORMAT_BADGE_KEY;
 use super::super::sheet::SHEET_SLIDE;
+use super::super::side_panel::LYRICS_TAB_ID;
 use super::super::tests::{
     EVENT_POLL_INTERVAL, FIRST_TRACK, SECOND_TRACK, advance, clocked_runtime, covered_tracks,
     player, start_track,
@@ -51,6 +52,8 @@ fn expanded(settings: Settings) -> BackdropRuntime {
     let (mut runtime, executor, connector) = playing(settings);
     click(&mut runtime, EXPAND_KEY);
     advance(&mut runtime, &executor, SHEET_SLIDE);
+    click(&mut runtime, LYRICS_TAB_ID);
+    settle(&mut runtime);
     advance(&mut runtime, &executor, FADE_SETTLE);
     pump(&mut runtime, &executor);
     runtime.frame(0.0);
