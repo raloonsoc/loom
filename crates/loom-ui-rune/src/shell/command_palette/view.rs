@@ -257,7 +257,9 @@ fn palette_body(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .children(render_results(browser, palette_state, &theme, scale));
     col()
         .w_full()
-        .shrink_by(0.0)
+        .min_h(0.0)
+        .max_h_full()
+        .shrink_by(1.0)
         .child(input_row(palette_state, &theme))
         .child(chips::render(palette_state, &theme, scale))
         .child(results)
@@ -273,7 +275,9 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> El {
     let body = col()
         .key(PALETTE_BODY_ID)
         .w_full()
-        .shrink_by(0.0)
+        .min_h(0.0)
+        .max_h_full()
+        .shrink_by(1.0)
         .retained(&browser.palette.region, palette_body);
     let panel = col()
         .key(PALETTE_ID)
