@@ -33,6 +33,8 @@ const LYRICS_SCENE: &str = "lyrics";
 const FIRST_ALBUM: &str = "album-0";
 const CAPTURE_ARTIST_ID: &str = "artist-0";
 const PLAYLIST_TO_OPEN: &str = "playlist-1";
+const SEARCH_SCENE: &str = "search";
+const SEARCH_QUERY: &str = "track";
 const TRACK_POSITION: Duration = Duration::from_secs(36);
 pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
@@ -46,6 +48,7 @@ pub(super) const SCENES: &[SceneRoute] = &[
     (LYRICS_SCENE, lyrics),
     (ARTIST.name, artist),
     (PLAYLIST.name, playlist),
+    (SEARCH_SCENE, search),
     (FAVORITES.name, favorites),
     (FOLDERS.name, folders),
     (RADIO.name, radio),
@@ -250,6 +253,11 @@ fn playlist(shell: &mut Shell) {
         let mut tx = rune::Tx::default();
         shell.open_playlist(id, &mut tx);
     }
+}
+
+fn search(shell: &mut Shell) {
+    open_albums(shell);
+    shell.capture_palette_search(SEARCH_QUERY);
 }
 
 fn radio(shell: &mut Shell) {
