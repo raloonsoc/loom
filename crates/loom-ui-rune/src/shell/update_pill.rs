@@ -1,0 +1,172 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use loom_update::{AvailableUpdate, PreparedUpdate, UpdateError};
+use rune::{CloseResponse, Tx};
+
+use super::Shell;
+use super::window_close::Closing;
+use crate::Updater;
+use crate::background::{Change, Task};
+
+mod view;
+
+#[cfg(test)]
+mod tests;
+
+const UPDATE_CHECK_INTERVAL: Duration = Duration::from_mins(15);
+const UPDATE_CHECK_TASK: &str = "loom-update-check";
+const PREPARE_UPDATE_TASK: &str = "loom-update-prepare";
+
+pub(super) struct SelfUpdates {
+    updater: Arc<dyn Updater>,
+    stage: UpdateStage,
+    prepared: Option<PreparedUpdate>,
+    check: Option<Task>,
+    prepare: Option<Task>,
+}
+
+enum UpdateStage {
+    Hidden,
+    Available(AvailableUpdate, String),
+    Preparing(AvailableUpdate),
+    Failed(AvailableUpdate, String),
+}
+
+impl SelfUpdates {
+    pub(super) fn new(updater: Arc<dyn Updater>) -> Self {
+        Self {
+            updater,
+            stage: UpdateStage::Hidden,
+            prepared: None,
+            check: None,
+            prepare: None,
+        }
+    }
+
+    fn fail_preparing(&mut self, update: AvailableUpdate) {
+        let message = format!("Update to {} failed · Retry", update.version);
+        self.stage = UpdateStage::Failed(update, message);
+    }
+}
+
+impl Shell {
+    pub(super) fn schedule_update_check(&mut self, delay: Duration) {
+        let Some(updates) = self.self_updates.as_mut() else {
+            return;
+        };
+        let checker = Arc::clone(&updates.updater);
+        match self.background.run_after(
+            UPDATE_CHECK_TASK,
+            delay,
+            move || checker.check(),
+            |shell, found, _| shell.finish_update_check(found),
+        ) {
+            Ok(task) => updates.check = Some(task),
+            Err(error) => tracing::warn!(%error, "could not schedule a Loom update check"),
+        }
+    }
+
+    fn finish_update_check(
+        &mut self,
+        found: Result<Option<AvailableUpdate>, UpdateError>,
+    ) -> Change {
+        if self.closing == Closing::Closed {
+            return Change::Silent;
+        }
+        self.schedule_update_check(UPDATE_CHECK_INTERVAL);
+        let Some(updates) = self.self_updates.as_mut() else {
+            return Change::Silent;
+        };
+        let update = match found {
+            Ok(Some(update)) => update,
+            Ok(None) => return Change::Silent,
+            Err(error) => {
+                tracing::warn!(%error, "could not check for a Loom update");
+                return Change::Silent;
+            }
+        };
+        if !matches!(
+            updates.stage,
+            UpdateStage::Hidden | UpdateStage::Available(..)
+        ) {
+            return Change::Silent;
+        }
+        tracing::info!(version = %update.version, "a Loom update is available");
+        let message = format!("Update to {}", update.version);
+        updates.stage = UpdateStage::Available(update, message);
+        Change::Visible
+    }
+
+    fn restart_to_update(&mut self, _: &mut Tx) {
+        if self.closing == Closing::Closed {
+            return;
+        }
+        let Some(updates) = self.self_updates.as_mut() else {
+            return;
+        };
+        let (UpdateStage::Available(update, _) | UpdateStage::Failed(update, _)) = &updates.stage
+        else {
+            return;
+        };
+        let update = update.clone();
+        let pending = update.clone();
+        let preparer = Arc::clone(&updates.updater);
+        match self.background.run(
+            PREPARE_UPDATE_TASK,
+            move || preparer.prepare(&pending),
+            Self::finish_preparing_update,
+        ) {
+            Ok(task) => {
+                updates.prepare = Some(task);
+                updates.stage = UpdateStage::Preparing(update);
+            }
+            Err(error) => {
+                tracing::error!(%error, "could not schedule preparing the Loom update");
+                updates.fail_preparing(update);
+            }
+        }
+    }
+
+    fn finish_preparing_update(
+        &mut self,
+        prepared: Result<PreparedUpdate, UpdateError>,
+        tx: &mut Tx,
+    ) -> Change {
+        if self.closing == Closing::Closed {
+            return Change::Silent;
+        }
+        let Some(updates) = self.self_updates.as_mut() else {
+            return Change::Silent;
+        };
+        updates.prepare = None;
+        match prepared {
+            Ok(prepared) => updates.prepared = Some(prepared),
+            Err(error) => {
+                tracing::error!(%error, "could not prepare the Loom update");
+                if let UpdateStage::Preparing(update) = &updates.stage {
+                    updates.fail_preparing(update.clone());
+                }
+                return Change::Visible;
+            }
+        }
+        if self.close_requested() == CloseResponse::Close {
+            tx.quit();
+        }
+        Change::Silent
+    }
+
+    pub(super) fn relaunch_into_update(&mut self) {
+        let Some(updates) = self.self_updates.as_mut() else {
+            return;
+        };
+        updates.check = None;
+        updates.prepare = None;
+        let Some(prepared) = updates.prepared.take() else {
+            return;
+        };
+        if let Err(error) = updates.updater.apply(&prepared) {
+            tracing::error!(%error, "could not start the updated Loom");
+        }
+    }
+}

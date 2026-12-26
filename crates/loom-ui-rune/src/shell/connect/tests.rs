@@ -29,6 +29,7 @@ fn manual_runtime(
         saved_server,
         settings: Settings::default(),
         output_device: None,
+        updater: None,
     };
     let conn: Arc<dyn ServerConnector> = connector;
     let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());

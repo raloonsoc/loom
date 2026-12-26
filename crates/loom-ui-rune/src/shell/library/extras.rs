@@ -149,6 +149,7 @@ mod tests {
             saved_server: Some(server),
             settings: Settings::default(),
             output_device: None,
+            updater: None,
         };
         let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
         let (mut runtime, executor) = manual_runtime(startup, connection, store);

@@ -46,6 +46,7 @@ pub struct TrackTable {
     tracks: Arc<[Track]>,
     on_edit: Option<Edit>,
     now_playing: Option<(TrackId, PlaybackState)>,
+    lists_playing_track: bool,
 }
 
 impl TrackTable {
@@ -59,6 +60,7 @@ impl TrackTable {
             tracks: Arc::from([]),
             on_edit: None,
             now_playing: None,
+            lists_playing_track: false,
         }
     }
 
@@ -77,10 +79,19 @@ impl TrackTable {
 
     pub fn set_tracks(&mut self, tracks: Vec<Track>) {
         self.tracks = tracks.into();
+        self.find_playing_track();
     }
 
     pub fn set_now_playing(&mut self, now_playing: Option<(TrackId, PlaybackState)>) {
         self.now_playing = now_playing;
+        self.find_playing_track();
+    }
+
+    fn find_playing_track(&mut self) {
+        self.lists_playing_track = self
+            .now_playing
+            .as_ref()
+            .is_some_and(|(playing, _)| self.tracks.iter().any(|track| &track.id == playing));
     }
 
     pub fn play_from(&self, shell: &mut Shell, index: usize) {
@@ -100,6 +111,7 @@ impl TrackTable {
         let playing = self
             .now_playing
             .as_ref()
+            .filter(|_| self.lists_playing_track)
             .map(|(track, state)| (track.clone(), playing_heights(*state, cx)));
         let rows = Rows {
             id,

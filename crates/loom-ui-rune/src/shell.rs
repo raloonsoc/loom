@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use loom_domain::{OutputDeviceId, Server, Settings, WindowMaterial};
 use rune::raw_window_handle::WindowHandle as RawWindowHandle;
@@ -39,6 +40,7 @@ mod sidebar;
 pub(crate) mod test_support;
 mod title_bar;
 mod track_table;
+mod update_pill;
 mod window_close;
 
 pub use action_menu::{MenuTarget, PlaylistEntry};
@@ -71,11 +73,12 @@ pub enum NativeWindowError {
     HandleUnavailable(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Startup {
     pub saved_server: Option<Server>,
     pub settings: Settings,
     pub output_device: Option<OutputDeviceId>,
+    pub updater: Option<Arc<dyn crate::Updater>>,
 }
 
 pub struct Shell {
@@ -90,6 +93,7 @@ pub struct Shell {
     saves: saves::Saves,
     closing: Closing,
     close_timeout: Option<Task>,
+    self_updates: Option<update_pill::SelfUpdates>,
     window: Option<WindowHandle>,
     action_menu: Option<action_menu::OpenMenu>,
     track_drop_hover: Option<(&'static str, usize)>,
@@ -141,6 +145,7 @@ fn app_with_view(
             saved_server,
             settings,
             output_device,
+            updater,
         } = startup;
         let screen = match &saved_server {
             Some(server) => Screen::Library {
@@ -162,6 +167,7 @@ fn app_with_view(
             saves,
             closing: Closing::Open,
             close_timeout: None,
+            self_updates: updater.map(update_pill::SelfUpdates::new),
             window: None,
             action_menu: None,
             track_drop_hover: None,
@@ -169,6 +175,7 @@ fn app_with_view(
         if let Some(server) = saved_server {
             shell.resume_saved_server(server);
         }
+        shell.schedule_update_check(Duration::ZERO);
         shell
     })
     .srgb_blend(true)

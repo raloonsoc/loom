@@ -75,6 +75,7 @@ impl Shell {
     }
 
     pub fn open_settings(&mut self, section: SettingsSection) {
+        self.close_action_menu();
         let Screen::Library { page, .. } = &mut self.screen else {
             return;
         };

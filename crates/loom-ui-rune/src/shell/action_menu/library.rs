@@ -8,6 +8,7 @@ use super::{MenuPage, MenuTarget};
 use crate::background::{Change, Task};
 use crate::shell::Shell;
 
+const LOAD_ALBUM_TRACKS: &str = "loom-menu-album-tracks";
 const LOAD_PLAYLISTS: &str = "loom-menu-playlists";
 const ADD_TRACKS: &str = "loom-menu-add-tracks";
 const SET_FAVORITE: &str = "loom-menu-set-favorite";
@@ -261,7 +262,7 @@ impl Shell {
                 };
                 let (owner, library) = (browser.id, Arc::clone(&browser.library));
                 match self.background.run(
-                    "loom-menu-album-tracks",
+                    LOAD_ALBUM_TRACKS,
                     move || library.album(&album.id),
                     move |shell, result, _| {
                         if let Some(browser) = shell.browser_owned_mut(owner) {
