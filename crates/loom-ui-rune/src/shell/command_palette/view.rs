@@ -1,5 +1,5 @@
 use loom_domain::ResultKind;
-use rune::{El, ScrollSpec, Spring, TextEdit, TextStyle, Tx, col, icon, row, text};
+use rune::{Cx, El, ScrollSpec, Spring, TextEdit, TextStyle, Tx, col, icon, row, text};
 
 use super::actions::{self, PaletteAction};
 use super::chips;
@@ -8,8 +8,8 @@ use super::footer;
 use super::rows::{self, RowPlace};
 use super::{CommandPalette, Results};
 use crate::keymap::{
-    COMMAND_PALETTE_CONTEXT, CloseCommandPalette, NextPaletteFilter, PaletteAddToQueue,
-    PalettePlayNext, PaletteStartRadio, PreviousPaletteFilter, SelectNextResult,
+    APP_SHELL_CONTEXT, COMMAND_PALETTE_CONTEXT, CloseCommandPalette, NextPaletteFilter,
+    PaletteAddToQueue, PalettePlayNext, PaletteStartRadio, PreviousPaletteFilter, SelectNextResult,
     SelectPreviousResult,
 };
 use crate::shell::library::LibraryContent;
@@ -22,6 +22,7 @@ use crate::{ActiveTheme, IconName, Palette, glass_surface, menu_entrance};
 pub(in crate::shell) const PALETTE_ID: &str = "command-palette";
 pub(in crate::shell) const PALETTE_INPUT_ID: &str = "command-palette-input";
 const RESULTS_ID: &str = "command-palette-results";
+const PALETTE_BODY_ID: &str = "command-palette-body";
 const STATUS_ID: &str = "palette-status";
 const INPUT_ROW_ID: &str = "palette-input";
 const PALETTE_ENTRANCE_ID: &str = "command-palette-entrance";
@@ -176,7 +177,13 @@ fn input_row(palette_state: &CommandPalette, theme: &ActiveTheme) -> El {
     .placeholder(PLACEHOLDER, colors.placeholder.into())
     .color(colors.foreground.into())
     .motion(Spring::NONE)
-    .on_input_change(|shell: &mut Shell, _| shell.schedule_palette_search())
+    .on_input_change(|shell: &mut Shell, tx: &mut Tx| {
+        if shell.schedule_palette_search()
+            && let Some(browser) = shell.browser()
+        {
+            tx.retained_only(browser.palette.region.token());
+        }
+    })
     .on_submit(|shell: &mut Shell, _| shell.activate_palette_selected());
     row()
         .key(INPUT_ROW_ID)
@@ -230,9 +237,15 @@ fn add_to_queue_handler(shell: &mut Shell, _: &mut Tx) -> bool {
     true
 }
 
-pub(super) fn render(browser: &Browser, theme: &ActiveTheme, scale: f32) -> El {
+fn palette_body(shell: &Shell, cx: &mut Cx<Shell>) -> El {
+    let Some(browser) = shell.browser() else {
+        return rune::el();
+    };
+    let theme = shell.active_theme(cx.system_dark());
+    let scale = cx.env().scale;
+    cx.foreground(theme.palette.text.into());
+    cx.reduced_motion(shell.reduces_motion(cx.system_reduced_motion()));
     let palette_state = &browser.palette;
-    let palette = &theme.palette;
     let results = col()
         .key(RESULTS_ID)
         .w_full()
@@ -241,10 +254,31 @@ pub(super) fn render(browser: &Browser, theme: &ActiveTheme, scale: f32) -> El {
         .shrink_by(1.0)
         .scroll(ScrollSpec::default())
         .no_scroll_anchor()
-        .children(render_results(browser, palette_state, theme, scale));
+        .children(render_results(browser, palette_state, &theme, scale));
+    col()
+        .w_full()
+        .shrink_by(0.0)
+        .child(input_row(palette_state, &theme))
+        .child(chips::render(palette_state, &theme, scale))
+        .child(results)
+        .children(actions::render(palette_state, &theme, scale))
+        .child(footer::render(palette_state, &theme, scale))
+}
+
+pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> El {
+    let Some(browser) = shell.browser() else {
+        return rune::el();
+    };
+    let palette = &theme.palette;
+    let body = col()
+        .key(PALETTE_BODY_ID)
+        .w_full()
+        .shrink_by(0.0)
+        .retained(&browser.palette.region, palette_body);
     let panel = col()
         .key(PALETTE_ID)
         .key_context(COMMAND_PALETTE_CONTEXT)
+        .key_context(APP_SHELL_CONTEXT)
         .w_full()
         .max_w(PALETTE_WIDTH)
         .max_h_full()
@@ -259,12 +293,9 @@ pub(super) fn render(browser: &Browser, theme: &ActiveTheme, scale: f32) -> El {
         .on_action::<Shell, PaletteStartRadio>(start_radio_handler)
         .on_action::<Shell, PalettePlayNext>(play_next_handler)
         .on_action::<Shell, PaletteAddToQueue>(add_to_queue_handler)
-        .child(input_row(palette_state, theme))
-        .child(chips::render(palette_state, theme, scale))
-        .child(results)
-        .children(actions::render(palette_state, theme, scale))
-        .child(footer::render(palette_state, theme, scale));
+        .child(body);
     let panel = glass_surface(panel, PALETTE_RADIUS, palette);
+    let panel = super::super::shell_keys(panel);
     let frame = row()
         .absolute(0.0, 0.0)
         .w_full()

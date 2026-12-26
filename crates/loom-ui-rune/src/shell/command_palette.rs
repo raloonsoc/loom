@@ -9,17 +9,21 @@ mod view;
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashSet;
 use std::time::Duration;
 
-use loom_domain::{AlbumId, ArtistId, SearchQuery, Track, TrackCount};
-use rune::{El, TextEdit, Tx};
+use loom_domain::{AlbumId, ArtistId, CoverArtId, SearchQuery, Track, TrackCount};
+use rune::{El, RetainedRegion, TextEdit, Tx};
 
 use entries::{Entry, Filter, Found, Line, lines};
 use view::PALETTE_INPUT_ID;
 
 use super::Shell;
 use crate::ActiveTheme;
+use crate::CoverArea;
 use crate::background::Task;
+
+const PALETTE_COVER_AREA: CoverArea = CoverArea::new("command-palette");
 
 #[derive(Default)]
 enum Results {
@@ -46,6 +50,7 @@ pub(crate) struct CommandPalette {
     track_count_requested: bool,
     pending: Option<Task>,
     counting: Option<Task>,
+    region: RetainedRegion,
 }
 
 enum Prepared {
@@ -81,6 +86,11 @@ impl CommandPalette {
         self.entries().get(self.selected).copied()
     }
 
+    fn covers(&self) -> HashSet<CoverArtId> {
+        self.found()
+            .map_or_else(HashSet::new, |found| rows::covers(found, self.filter))
+    }
+
     #[cfg(test)]
     fn shown_query(&self) -> Option<&SearchQuery> {
         match &self.results {
@@ -90,12 +100,12 @@ impl CommandPalette {
     }
 }
 
-pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> Option<El> {
-    let browser = shell.browser()?;
-    browser
+pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> Option<El> {
+    shell
+        .browser()?
         .palette
         .open
-        .then(|| view::render(browser, theme, scale))
+        .then(|| view::render(shell, theme))
 }
 
 pub(in crate::shell) fn on_open_command_palette(shell: &mut Shell, tx: &mut Tx) -> bool {
@@ -114,6 +124,7 @@ impl Shell {
         let reopened = browser.palette.open;
         browser.palette.open = true;
         self.load_palette_track_count();
+        self.sync_palette_covers();
         reopened
     }
 
@@ -122,6 +133,23 @@ impl Shell {
             return;
         };
         browser.palette.open = false;
+        browser.covers.hide(PALETTE_COVER_AREA);
+    }
+
+    fn sync_palette_covers(&mut self) {
+        let Some(browser) = self.browser_mut() else {
+            return;
+        };
+        let covers = if browser.palette.open {
+            browser.palette.covers()
+        } else {
+            HashSet::new()
+        };
+        if covers.is_empty() {
+            browser.covers.hide(PALETTE_COVER_AREA);
+        } else {
+            browser.covers.show(PALETTE_COVER_AREA, covers);
+        }
     }
 
     fn set_palette_filter(&mut self, filter: Filter, tx: &mut Tx) {
@@ -133,6 +161,7 @@ impl Shell {
         }
         browser.palette.filter = filter;
         browser.palette.clamp_selection();
+        self.sync_palette_covers();
         self.reveal_palette_selection(tx);
     }
 

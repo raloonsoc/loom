@@ -373,3 +373,4 @@ mod entrance;
 mod layout;
 mod lyrics;
 mod search;
+mod shortcuts;

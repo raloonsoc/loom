@@ -5,8 +5,8 @@ use loom_cache::LyricsMatch;
 use loom_domain::{LibraryItems, RankedResults, SearchQuery, TrackCount};
 use loom_subsonic::{Page, PageError, SearchPages, SubsonicError};
 
-use super::Results;
 use super::entries::Found;
+use super::{PALETTE_COVER_AREA, Results};
 use crate::background::Change;
 use crate::shell::PageId;
 use crate::shell::Shell;
@@ -58,23 +58,24 @@ impl Shell {
         let _ = self.begin_palette_search(owner, generation, query, library, lyrics, pages);
     }
 
-    pub(super) fn schedule_palette_search(&mut self) {
+    pub(super) fn schedule_palette_search(&mut self) -> bool {
         let background = self.background.clone();
         let Some(browser) = self.browser_mut() else {
-            return;
+            return false;
         };
         browser.palette.generation = browser.palette.generation.wrapping_add(1);
         let generation = browser.palette.generation;
         let Some(query) = SearchQuery::try_from(browser.palette.input.text.as_str()).ok() else {
             browser.palette.pending = None;
             browser.palette.results = Results::Idle;
-            return;
+            browser.covers.hide(PALETTE_COVER_AREA);
+            return false;
         };
         let pages = match search_pages() {
             Ok(pages) => pages,
             Err(error) => {
                 tracing::error!(%error, "the search page sizes are invalid");
-                return;
+                return false;
             }
         };
         let owner = browser.id;
@@ -90,6 +91,7 @@ impl Shell {
             Ok(task) => browser.palette.pending = Some(task),
             Err(error) => tracing::warn!(%error, "could not schedule the palette search"),
         }
+        true
     }
 
     fn begin_palette_search(
@@ -108,7 +110,8 @@ impl Shell {
         if browser.palette.generation != generation {
             return Change::Silent;
         }
-        if matches!(browser.palette.results, Results::Idle | Results::Failed) {
+        let visible = matches!(browser.palette.results, Results::Idle | Results::Failed);
+        if visible {
             browser.palette.results = Results::Searching;
         }
         let requested = query.clone();
@@ -138,7 +141,11 @@ impl Shell {
             Ok(task) => browser.palette.pending = Some(task),
             Err(error) => tracing::warn!(%error, "could not schedule the palette search"),
         }
-        Change::Visible
+        if visible {
+            Change::Visible
+        } else {
+            Change::Silent
+        }
     }
 
     pub(super) fn finish_palette_search(
@@ -155,24 +162,42 @@ impl Shell {
             tracing::debug!("dropped results for a query the palette no longer shows");
             return Change::Silent;
         }
-        match searched.result {
+        let change = match searched.result {
             Ok(items) => {
                 let found = Found {
                     ranked: RankedResults::new(items, &query),
                     lyrics: searched.lyrics,
                 };
+                let changed = match &browser.palette.results {
+                    Results::Ready {
+                        query: old_query,
+                        found: old_found,
+                    } => old_query != &query || old_found != &found,
+                    Results::Idle | Results::Searching | Results::Failed => true,
+                } || browser.palette.latency != Some(searched.latency);
+                let previous_selected = browser.palette.selected;
                 browser.palette.results = Results::Ready { query, found };
                 browser.palette.latency = Some(searched.latency);
                 browser.palette.clamp_selection();
+                if changed || browser.palette.selected != previous_selected {
+                    Change::Visible
+                } else {
+                    Change::Silent
+                }
             }
             Err(error) => {
                 tracing::warn!(%error, "the search failed");
-                if !matches!(browser.palette.results, Results::Ready { .. }) {
-                    browser.palette.results = Results::Failed;
+                match browser.palette.results {
+                    Results::Ready { .. } | Results::Failed => return Change::Silent,
+                    Results::Idle | Results::Searching => {
+                        browser.palette.results = Results::Failed;
+                        Change::Visible
+                    }
                 }
             }
-        }
-        Change::Visible
+        };
+        self.sync_palette_covers();
+        change
     }
 
     pub(super) fn load_palette_track_count(&mut self) {
@@ -210,7 +235,15 @@ impl Shell {
                 tracing::debug!(%error, "the server does not report its track count");
             })
             .unwrap_or_default();
+        let changed = browser.palette.open && browser.palette.track_count != count;
         browser.palette.track_count = count;
-        Change::Visible
+        if changed {
+            Change::Visible
+        } else {
+            Change::Silent
+        }
     }
 }
+
+#[cfg(test)]
+mod tests;

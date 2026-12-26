@@ -1,20 +1,25 @@
 use std::time::Duration;
 
-use loom_domain::{LibraryItems, SearchQuery};
-use rune::{Key, Mods};
+use loom_domain::{
+    AlbumId, CoverArtId, LibraryItems, LyricLine, Lyrics, LyricsOffset, SearchQuery, SyncedLyrics,
+};
+use rune::{Key, Mods, Runtime};
 
 use super::super::footer::stats_label;
+use super::super::rows::LYRICS_ROW_PREFIX;
 use super::super::search::{PALETTE_COUNT_TASK, PALETTE_SEARCH_TASK, SEARCH_DEBOUNCE, Searched};
+use super::super::view::PALETTE_INPUT_ID;
 use super::{
-    FINAL_QUERY, open, open_with_connector, palette, press, search, search_for, shown_query,
-    type_chars, type_text, typed,
+    FINAL_QUERY, FIRST_ALBUM, open, open_with_connector, palette, press, search, search_for,
+    shown_query, type_chars, type_text, typed,
 };
+use crate::CoverArea;
+use crate::LyricsIndex;
 use crate::ServerConnector;
 use crate::fixtures::{FakeConnector, FakeLibrary, LIBRARY_TRACKS, saved_server};
 use crate::shell::sidebar::LibraryView;
-use crate::shell::test_support::{pump, require_fixture, settle};
+use crate::shell::test_support::{pump, require_fixture, reset_view_renders, settle, view_renders};
 use crate::shell::{Page, Shell};
-use rune::Runtime;
 
 const SLOW_QUERY: &str = "lem";
 const LATER_TYPING: &str = "onade";
@@ -192,4 +197,172 @@ fn a_late_track_count_after_switching_server_is_dropped() {
         palette(&opened.0).and_then(|palette| palette.track_count),
         None
     );
+}
+
+const COVER_AREA_NAME: &str = "command-palette";
+
+fn cover_area() -> CoverArea {
+    CoverArea::new(COVER_AREA_NAME)
+}
+
+fn shows_covers(runtime: &Runtime<Shell>) -> bool {
+    runtime
+        .state
+        .browser()
+        .is_some_and(|browser| browser.covers.shows(cover_area()))
+}
+
+fn shows_cover(runtime: &Runtime<Shell>, cover: &CoverArtId) -> bool {
+    runtime.state.browser().is_some_and(|browser| {
+        browser.covers.shows(cover_area()) && browser.covers.shows_cover(cover_area(), cover)
+    })
+}
+
+fn cover_lyrics(line: &str) -> Lyrics {
+    Lyrics::Synced(SyncedLyrics::new(
+        vec![LyricLine {
+            start: Duration::ZERO,
+            text: line.to_owned(),
+        }],
+        LyricsOffset::default(),
+    ))
+}
+
+#[test]
+fn result_covers_follow_the_filter_and_clear_on_close() {
+    let mut opened = open();
+    search(&mut opened);
+    let cover = require_fixture(CoverArtId::try_from("cover-0").ok());
+    assert!(shows_cover(&opened.0, &cover));
+
+    press(&mut opened.0, Key::Tab, Mods::NONE);
+    assert!(!shows_covers(&opened.0));
+
+    press(&mut opened.0, Key::Tab, Mods::SHIFT);
+    assert!(shows_cover(&opened.0, &cover));
+
+    press(&mut opened.0, Key::Escape, Mods::NONE);
+    assert!(!shows_covers(&opened.0));
+
+    press(&mut opened.0, Key::Command('k'), Mods::CMD);
+    assert!(shows_cover(&opened.0, &cover));
+    for _ in 0..FINAL_QUERY.len() {
+        press(&mut opened.0, Key::Backspace, Mods::NONE);
+    }
+    assert_eq!(typed(&opened.0).as_deref(), Some(""));
+    assert!(!shows_covers(&opened.0));
+}
+
+#[test]
+fn a_new_query_loads_the_new_cover_in_the_same_lyrics_row() {
+    let mut opened = open_with_connector(FakeConnector::with_library(FakeLibrary::default()));
+    let album = require_fixture(AlbumId::try_from(FIRST_ALBUM).ok());
+    let tracks = require_fixture(FakeLibrary::tracks(&album).ok());
+    let mut first = tracks[0].clone();
+    first.title = "Alpha".to_owned();
+    first.cover_art = Some(require_fixture(
+        CoverArtId::try_from("palette-cover-a").ok(),
+    ));
+    let mut second = tracks[1].clone();
+    second.title = "Beta".to_owned();
+    second.cover_art = Some(require_fixture(
+        CoverArtId::try_from("palette-cover-b").ok(),
+    ));
+    let cover_a = require_fixture(first.cover_art.clone());
+    let cover_b = require_fixture(second.cover_art.clone());
+    require_fixture(
+        opened
+            .2
+            .lyrics
+            .keep(&first, &cover_lyrics("alpha sky"))
+            .ok(),
+    );
+    require_fixture(
+        opened
+            .2
+            .lyrics
+            .keep(&second, &cover_lyrics("beta rain"))
+            .ok(),
+    );
+
+    search_for(&mut opened, "alpha");
+    pump(&mut opened.0, &opened.1);
+    assert!(shows_cover(&opened.0, &cover_a));
+    assert!(
+        opened
+            .0
+            .find(&format!("{LYRICS_ROW_PREFIX}-0-{cover_a}"))
+            .is_some(),
+        "the lyrics row cover key carries its cover id"
+    );
+
+    press(&mut opened.0, Key::Command('a'), Mods::CMD);
+    type_text(&mut opened.0, &opened.1, "beta");
+    pump(&mut opened.0, &opened.1);
+
+    assert_eq!(typed(&opened.0).as_deref(), Some("beta"));
+    assert!(shows_cover(&opened.0, &cover_b));
+    assert!(!shows_cover(&opened.0, &cover_a));
+    assert!(
+        opened
+            .0
+            .state
+            .browser()
+            .is_some_and(|browser| browser.covers.image(&cover_b).is_some()),
+        "the new cover loads for the same row"
+    );
+    assert!(
+        opened
+            .0
+            .find(&format!("{LYRICS_ROW_PREFIX}-0-{cover_b}"))
+            .is_some(),
+        "the lyrics row key now carries the new cover id"
+    );
+}
+
+#[test]
+fn typing_that_only_arms_the_debounce_skips_the_shell_view() {
+    let mut opened = open();
+    press(&mut opened.0, Key::Command('k'), Mods::CMD);
+    let stats = opened.0.retained_stats();
+    reset_view_renders();
+
+    press(&mut opened.0, Key::Text("j".to_owned()), Mods::NONE);
+
+    assert_eq!(
+        view_renders(),
+        0,
+        "typing that only arms the debounce skips the shell view"
+    );
+    let after = opened.0.retained_stats();
+    assert_eq!(after.splices, stats.splices + 1);
+    assert_eq!(after.fallbacks, stats.fallbacks);
+    let shown = opened
+        .0
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(PALETTE_INPUT_ID))
+        .and_then(|element| element.text);
+    assert_eq!(shown.as_deref(), Some("j"));
+
+    type_text(&mut opened.0, &opened.1, "oni");
+    assert_eq!(typed(&opened.0).as_deref(), Some(FINAL_QUERY));
+    let stats = opened.0.retained_stats();
+    reset_view_renders();
+    press(&mut opened.0, Key::Text("x".to_owned()), Mods::NONE);
+    assert_eq!(
+        view_renders(),
+        0,
+        "typing over ready results skips the shell view"
+    );
+    let after = opened.0.retained_stats();
+    assert_eq!(after.splices, stats.splices + 1);
+    assert_eq!(after.fallbacks, stats.fallbacks);
+    let shown = opened
+        .0
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(PALETTE_INPUT_ID))
+        .and_then(|element| element.text);
+    assert_eq!(shown.as_deref(), Some("jonix"));
 }

@@ -1,10 +1,11 @@
+use std::collections::HashSet;
 use std::time::Duration;
 
 use loom_cache::LyricsMatch;
 use loom_domain::{CoverArtId, MatchField, Ranked};
 use rune::{Cursor, El, Spring, col, row, text};
 
-use super::entries::{Entry, Found};
+use super::entries::{Entry, Filter, Found, entries as listed_entries};
 use crate::shell::album_page::format_duration;
 use crate::shell::{Browser, Shell};
 use crate::theme::gpui_text_style;
@@ -15,7 +16,6 @@ pub(in crate::shell) const ALBUM_ROW_PREFIX: &str = "palette-album";
 pub(in crate::shell) const ARTIST_ROW_PREFIX: &str = "palette-artist";
 pub(in crate::shell) const TOP_RESULT_ID: &str = "palette-top-result";
 pub(in crate::shell) const LYRICS_ROW_PREFIX: &str = "palette-lyrics";
-const COVER_SUFFIX: &str = "-cover";
 const LYRICS_TAG: &str = "LYRICS";
 const LINE_NOUN: (&str, &str) = ("matching line", "matching lines");
 
@@ -91,6 +91,33 @@ pub(super) fn row_key(entry: Entry, top: bool) -> String {
         (false, Entry::Album(index)) => format!("{ALBUM_ROW_PREFIX}-{index}"),
         (false, Entry::Artist(index)) => format!("{ARTIST_ROW_PREFIX}-{index}"),
     }
+}
+
+pub(super) fn covers(found: &Found, filter: Filter) -> HashSet<CoverArtId> {
+    listed_entries(found, filter)
+        .into_iter()
+        .filter_map(|entry| match entry {
+            Entry::Song(index) => found
+                .ranked
+                .tracks
+                .get(index)
+                .and_then(|ranked| ranked.item.cover_art.clone()),
+            Entry::Album(index) => found
+                .ranked
+                .albums
+                .get(index)
+                .and_then(|ranked| ranked.item.cover_art.clone()),
+            Entry::Artist(index) => found
+                .ranked
+                .artists
+                .get(index)
+                .and_then(|ranked| ranked.item.cover_art.clone()),
+            Entry::Lyrics(index) => found
+                .lyrics
+                .get(index)
+                .and_then(|found| found.track.cover_art.clone()),
+        })
+        .collect()
 }
 
 pub(super) fn row_for(found: &Found, entry: Entry, top: bool) -> Option<Row> {
@@ -186,18 +213,20 @@ fn cover(
     size: f32,
     shape: TileShape,
     palette: &Palette,
-    key: String,
+    row_id: &str,
 ) -> El {
     let image = id.and_then(|id| browser.covers.image(id));
     let frame = render_cover(image, placeholder, size, shape, palette);
     let Some(id) = id.cloned() else {
         return frame;
     };
-    frame.key(key).on_mount(move |shell: &mut Shell, _| {
-        if let Some(browser) = shell.browser_mut() {
-            browser.covers.cover(&id);
-        }
-    })
+    frame
+        .key(format!("{row_id}-{id}"))
+        .on_mount(move |shell: &mut Shell, _| {
+            if let Some(browser) = shell.browser_mut() {
+                browser.covers.cover(&id);
+            }
+        })
 }
 
 pub(super) fn render(
@@ -218,7 +247,6 @@ pub(super) fn render(
     } else {
         (ROW_HEIGHT, ROW_COVER_SIZE)
     };
-    let cover_key = format!("{}{COVER_SUFFIX}", entry_row.id);
     let mut element = row()
         .key(entry_row.id.clone())
         .shrink_by(0.0)
@@ -239,7 +267,7 @@ pub(super) fn render(
             cover_size,
             entry_row.shape,
             palette,
-            cover_key,
+            &entry_row.id,
         ))
         .child(
             col()

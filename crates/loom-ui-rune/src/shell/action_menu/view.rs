@@ -3,6 +3,7 @@ use rune::{Cursor, Cx, El, ScrollSpec, Spring, Tx, col, el, icon, row, text};
 
 use super::keys::menu_keys;
 use super::{MenuCommand, MenuPage, MenuTarget, OpenMenu};
+use crate::keymap::APP_SHELL_CONTEXT;
 use crate::shell::Shell;
 use crate::shell::cover_thumb::thumbnail;
 use crate::theme::gpui_text_style;
@@ -106,6 +107,7 @@ pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveThem
     };
     let panel = col()
         .key(MENU_KEY)
+        .key_context(APP_SHELL_CONTEXT)
         .role("menu")
         .w_full()
         .h_full()
@@ -125,6 +127,7 @@ pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveThem
                 .child(divider(palette))
                 .child(body),
         );
+    let panel = super::super::shell_keys(panel);
     let panel = menu_entrance(
         ENTRANCE_KEY,
         col()

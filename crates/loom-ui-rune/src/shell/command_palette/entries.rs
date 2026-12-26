@@ -3,6 +3,7 @@ use loom_domain::{RankedResults, ResultKind};
 
 const ALL_SECTION_LIMIT: usize = 3;
 
+#[derive(PartialEq, Eq)]
 pub(super) struct Found {
     pub(super) ranked: RankedResults,
     pub(super) lyrics: Vec<LyricsMatch>,
