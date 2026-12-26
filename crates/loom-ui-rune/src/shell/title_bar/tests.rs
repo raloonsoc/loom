@@ -292,14 +292,17 @@ fn translucent_windows_keep_the_theme_tint_over_the_material() {
 }
 
 #[test]
-fn clicking_refresh_takes_no_focus() {
+fn clicking_refresh_leaves_the_focus_where_it_was() {
     let Some((mut runtime, _executor, _connector)) =
         open_library(FakeLibrary::default(), albums_settings())
     else {
         unreachable!("the test setup is available");
     };
-    let before = runtime.presented_focus_key().map(str::to_owned);
     click(&mut runtime, REFRESH_ID);
-    assert_ne!(before.as_deref(), Some(REFRESH_ID));
-    assert_eq!(runtime.presented_focus_key().map(str::to_owned), before);
+    assert_eq!(runtime.presented_focus_key(), None);
+
+    runtime.update(|_, tx| tx.focus(REFRESH_ID, false));
+    runtime.frame(0.0);
+    click(&mut runtime, REFRESH_ID);
+    assert_eq!(runtime.presented_focus_key(), Some(REFRESH_ID));
 }
