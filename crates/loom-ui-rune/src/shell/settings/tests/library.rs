@@ -92,6 +92,7 @@ fn a_saved_folder_limits_the_library_after_restart() {
             settings: Settings::default(),
             output_device: None,
             updater: None,
+            media: None,
         },
         connector as std::sync::Arc<dyn crate::ServerConnector>,
         store,

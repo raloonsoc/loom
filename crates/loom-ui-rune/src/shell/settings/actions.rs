@@ -5,6 +5,7 @@ use loom_domain::{
 };
 use rune::Tx;
 
+use super::super::player_bar::{Player, volume_at};
 use super::super::{Page, Screen};
 use super::{SettingsSection, Shell, section_scroll};
 use crate::background::Change;
@@ -82,7 +83,7 @@ impl Shell {
     }
 
     pub(super) fn on_settings_volume_slider(&mut self, value: f32, release: bool) {
-        let volume = super::super::player_bar::volume_at(value);
+        let volume = volume_at(value);
         self.settings_ui.volume_draft = (!release).then_some(value);
         if let Some(volume) = volume {
             self.set_volume_from_settings(volume);
@@ -107,7 +108,7 @@ impl Shell {
     }
 
     pub(super) fn set_mode_memory(&mut self, memory: ModeMemory) {
-        let modes = self.player().map(crate::shell::player_bar::Player::modes);
+        let modes = self.player().map(Player::modes);
         self.change_settings(|settings| {
             settings.mode_memory = memory;
             if let Some((shuffle, repeat)) = modes {
