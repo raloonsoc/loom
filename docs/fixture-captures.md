@@ -18,7 +18,7 @@ The files are under the ignored `target/captures/` directory.
 | `pairs/` | GPUI on the left and Rune on the right |
 
 Both builds use the test-only fixtures from `crates/loom-ui/src/fixtures/`.
-Captures use a 1280 × 800 logical viewport at 1× and a fixed virtual animation
+Captures use a 1280 × 800 logical viewport at 2× and a fixed virtual animation
 clock. The GPUI harness runs on the main thread for native text rendering on
 macOS and registers the app's Inter fonts. Rune uses the pinned
 `HeadlessStepper` with the test-only `AppSpec` scenes.

@@ -60,7 +60,7 @@ mod tests {
     }
 
     #[test]
-    fn the_opaque_title_bar_uses_the_theme_surface() {
+    fn the_opaque_title_bar_shows_the_page_background_like_gpui() {
         use crate::theme::{DARK, LIGHT};
 
         for (dark, palette) in [(false, LIGHT), (true, DARK)] {
@@ -68,12 +68,18 @@ mod tests {
                 .headless_runtime(INITIAL_SIZE, Env::new(dark, 1.0));
             runtime.frame(0.0);
             let elements = runtime.elements();
-            let title = elements
+            let filled: Vec<_> = elements
                 .iter()
-                .find(|element| element.key.as_deref() == Some(TITLE_BAR_KEY));
+                .filter(|element| element.fill.a > 0.0)
+                .map(|element| element.fill)
+                .collect();
             assert_eq!(
-                title.map(|element| element.fill),
-                Some(palette.surface.into())
+                filled.first().copied(),
+                Some(palette.page_background.into())
+            );
+            assert!(
+                !filled.contains(&palette.surface.into()),
+                "nothing covers the page background"
             );
         }
     }

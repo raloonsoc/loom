@@ -117,14 +117,11 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     if let Some(layer) = window_material::layer(shell.material) {
         root = root.child(layer);
     }
-    let title_bar = title_bar::render(cx);
     if shell.material == WindowMaterial::Opaque {
         let palette = if cx.system_dark() { DARK } else { LIGHT };
-        return root
-            .fill(palette.page_background.into())
-            .child(title_bar.fill(palette.surface.into()));
+        root = root.fill(palette.page_background.into());
     }
-    root.child(title_bar)
+    root.child(title_bar::render(cx))
 }
 
 fn on_quit(shell: &mut Shell, tx: &mut Tx) -> bool {

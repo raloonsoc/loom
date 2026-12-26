@@ -67,7 +67,7 @@ pub struct Capture {
 impl Capture {
     const WIDTH: u16 = 1280;
     const HEIGHT: u16 = 800;
-    const SCALE: u16 = 1;
+    const SCALE: u16 = 2;
 
     pub fn all() -> impl Iterator<Item = Self> {
         SCENES.iter().flat_map(|&scene| {
