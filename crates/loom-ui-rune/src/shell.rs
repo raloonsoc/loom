@@ -42,6 +42,10 @@ mod notice;
 mod output_device;
 mod page_scroll;
 mod playback_commands;
+mod playlist_button;
+mod playlist_page;
+mod playlist_shelf;
+mod playlists;
 mod podcast_view;
 mod radio_view;
 mod saves;
@@ -62,14 +66,14 @@ pub use artist_page::ArtistPage;
 pub use connect::{ConnectFailure, ConnectForm, ConnectStatus};
 pub use instant_mix::MixSeed;
 pub use library::{
-    AlbumFilter, AlbumList, AlbumLoad, Browser, FilteredPage, LibraryExtras, PageId, PlaylistPage,
-    ViewPage,
+    AlbumFilter, AlbumList, AlbumLoad, Browser, FilteredPage, LibraryExtras, PageId, ViewPage,
 };
 pub use library_refresh::LIBRARY_REFRESH_INTERVAL;
 pub use library_scan::{LibraryScan, SCAN_POLL_INTERVAL};
 pub use music_folders::MusicFolders;
 pub use notice::Notice;
 pub use page_scroll::PageScroll;
+pub use playlist_page::PlaylistPage;
 pub use screen::{LibraryContent, Page, Screen};
 pub use settings::SettingsSection;
 pub use sidebar::LibraryView;
@@ -114,6 +118,7 @@ pub struct Shell {
     window: Option<WindowHandle>,
     action_menu: Option<action_menu::OpenMenu>,
     track_drop_hover: Option<(&'static str, usize)>,
+    custom_covers: Option<crate::CustomCovers<Shell>>,
 }
 
 #[must_use]
@@ -189,6 +194,7 @@ fn app_with_view(
             window: None,
             action_menu: None,
             track_drop_hover: None,
+            custom_covers: None,
         };
         if let Some(server) = saved_server {
             shell.resume_saved_server(server);

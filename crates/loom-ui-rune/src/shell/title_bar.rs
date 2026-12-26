@@ -97,7 +97,10 @@ impl Shell {
                 } else if let Some(filtered) = &browser.filtered {
                     Some(filtered.title.clone())
                 } else {
-                    browser.playlist.as_ref().map(|page| page.title.clone())
+                    browser
+                        .playlist
+                        .as_ref()
+                        .and_then(|page| page.title.clone())
                 }
             }
             LibraryContent::Connecting | LibraryContent::Failed(_) => None,

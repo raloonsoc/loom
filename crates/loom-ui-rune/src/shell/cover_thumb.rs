@@ -1,5 +1,5 @@
 use loom_domain::CoverArtId;
-use rune::El;
+use rune::{El, Image};
 
 use super::Shell;
 use crate::{IconName, Palette, TileShape, render_cover};
@@ -25,4 +25,20 @@ pub(super) fn thumbnail(
                 browser.covers.cover(&id);
             }
         })
+}
+
+pub(super) fn cover_key(covers: &[CoverArtId]) -> String {
+    let mut keys: Vec<&str> = covers.iter().map(AsRef::as_ref).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    keys.join(",")
+}
+
+pub(super) fn cover_image(
+    image: &Image,
+    placeholder: IconName,
+    size: f32,
+    palette: &Palette,
+) -> El {
+    render_cover(Some(image), placeholder, size, TileShape::Square, palette)
 }
