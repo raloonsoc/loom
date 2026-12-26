@@ -1,0 +1,147 @@
+use super::library::FakeLibrary;
+use super::player::FakePlayer;
+use super::stores::MemoryBacklog;
+use super::stores::MemoryLyricsIndex;
+use super::stores::MemoryPlaylistCovers;
+use crate::ConnectError;
+use crate::LyricsIndex;
+use crate::MusicLibrary;
+use crate::Playback;
+use crate::PlaybackControl;
+use crate::PlaylistCovers;
+use crate::ScrobbleBacklog;
+use crate::ServerConnector;
+use crate::Session;
+use loom_cache::CacheError;
+use loom_domain::{CredentialKind, Credentials, PlaybackEvent, Server, ServerId, ServerUrl};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
+
+pub const VALID_URL: &str = "https://music.example.com";
+pub const UNREACHABLE_URL: &str = "https://offline.example.com";
+pub const USERNAME: &str = "alice";
+pub const PASSWORD: &str = "correct horse";
+pub const WRONG_PASSWORD: &str = "wrong horse";
+pub const API_KEY: &str = "nd-9f8e7d6c5b4a";
+pub const WRONG_API_KEY: &str = "nd-revoked";
+pub const SERVER_ID: &str = "server-1";
+
+#[derive(Default)]
+pub struct FakeConnector {
+    attempts: Mutex<Vec<ServerUrl>>,
+    pub library: Arc<FakeLibrary>,
+    pub player: Arc<FakePlayer>,
+    pub backlog: Arc<MemoryBacklog>,
+    pub lyrics: Arc<MemoryLyricsIndex>,
+    pub playlist_covers: Arc<MemoryPlaylistCovers>,
+    engine_events: Mutex<Option<Sender<PlaybackEvent>>>,
+    forgotten: Mutex<Vec<Server>>,
+}
+
+impl FakeConnector {
+    pub fn with_library(library: FakeLibrary) -> Self {
+        Self {
+            attempts: Mutex::default(),
+            library: Arc::new(library),
+            player: Arc::default(),
+            backlog: Arc::default(),
+            lyrics: Arc::default(),
+            playlist_covers: Arc::default(),
+            engine_events: Mutex::default(),
+            forgotten: Mutex::default(),
+        }
+    }
+
+    pub fn forgotten(&self) -> Vec<Server> {
+        self.forgotten
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// # Panics
+    ///
+    /// Panics if the fixture player has no listening event receiver.
+    pub fn emit(&self, event: PlaybackEvent) {
+        let sent = self
+            .engine_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|events| events.send(event));
+        assert!(matches!(sent, Some(Ok(()))), "the player bar is listening");
+    }
+
+    fn session(&self, server: Server) -> Session {
+        self.library.set_music_folder(server.music_folder.clone());
+        let (sender, events) = mpsc::channel();
+        *self
+            .engine_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(sender);
+        Session {
+            server,
+            library: Arc::clone(&self.library) as Arc<dyn MusicLibrary>,
+            playback: Some(Playback {
+                control: Arc::clone(&self.player) as Arc<dyn PlaybackControl>,
+                events,
+            }),
+            backlog: Arc::clone(&self.backlog) as Arc<dyn ScrobbleBacklog>,
+            lyrics: Arc::clone(&self.lyrics) as Arc<dyn LyricsIndex>,
+            playlist_covers: Arc::clone(&self.playlist_covers) as Arc<dyn PlaylistCovers>,
+        }
+    }
+
+    pub fn attempts(&self) -> Vec<ServerUrl> {
+        self.attempts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl ServerConnector for FakeConnector {
+    fn connect(&self, url: ServerUrl, credentials: Credentials) -> Result<Session, ConnectError> {
+        self.attempts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(url.clone());
+
+        if url.as_str() != VALID_URL {
+            return Err(ConnectError::Unreachable);
+        }
+        let credential_kind = CredentialKind::from(&credentials);
+        let username = match credentials {
+            Credentials::Password { username, password } if password.expose() == PASSWORD => {
+                username
+            }
+            Credentials::Password { .. } => return Err(ConnectError::WrongCredentials),
+            Credentials::ApiKey(key) if key.expose() == API_KEY => USERNAME.to_owned(),
+            Credentials::ApiKey(_) => return Err(ConnectError::InvalidApiKey),
+        };
+
+        Ok(self.session(Server {
+            id: ServerId::try_from(SERVER_ID).map_err(|_| ConnectError::NotSaved)?,
+            url,
+            username,
+            credential_kind,
+            music_folder: None,
+        }))
+    }
+
+    fn resume(&self, server: Server) -> Result<Session, ConnectError> {
+        if server.url.as_str() != VALID_URL {
+            return Err(ConnectError::Unreachable);
+        }
+
+        Ok(self.session(server))
+    }
+
+    fn forget(&self, server: &Server) -> Result<(), CacheError> {
+        self.forgotten
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(server.clone());
+        Ok(())
+    }
+}

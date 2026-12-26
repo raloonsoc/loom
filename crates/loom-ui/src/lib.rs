@@ -1,3 +1,6 @@
+#[cfg(test)]
+pub mod fixtures;
+
 mod app_menu;
 mod app_shell;
 mod assets;

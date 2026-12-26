@@ -8,10 +8,12 @@ use thiserror::Error;
 use crate::app_menu::settings_item;
 use crate::background::{Background, Executor, Task, ThreadExecutor};
 use crate::keymap::{APP_SHELL_CONTEXT, Quit, keymap};
-use crate::theme::{FONT_FAMILIES, FONTS};
+use crate::theme::{DARK, FONT_FAMILIES, FONTS, LIGHT};
 use crate::window_material;
 use window_close::Closing;
 
+#[cfg(test)]
+mod captures;
 mod title_bar;
 mod window_close;
 
@@ -50,6 +52,8 @@ pub(crate) fn app_with_executor(
     executor: Arc<dyn Executor>,
 ) -> App<Shell> {
     let app = App::new(AppSpec {
+        #[cfg(test)]
+        scenes: captures::SCENES,
         fonts: FONTS,
         families: FONT_FAMILIES,
         ..AppSpec::without_init(APP_NAME, INITIAL_SIZE, view)
@@ -113,7 +117,14 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     if let Some(layer) = window_material::layer(shell.material) {
         root = root.child(layer);
     }
-    root.child(title_bar::render(cx))
+    let title_bar = title_bar::render(cx);
+    if shell.material == WindowMaterial::Opaque {
+        let palette = if cx.system_dark() { DARK } else { LIGHT };
+        return root
+            .fill(palette.page_background.into())
+            .child(title_bar.fill(palette.surface.into()));
+    }
+    root.child(title_bar)
 }
 
 fn on_quit(shell: &mut Shell, tx: &mut Tx) -> bool {

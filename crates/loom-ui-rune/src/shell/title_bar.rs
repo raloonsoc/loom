@@ -58,4 +58,23 @@ mod tests {
             Some([0.0, 0.0, 1280.0, 52.0]),
         );
     }
+
+    #[test]
+    fn the_opaque_title_bar_uses_the_theme_surface() {
+        use crate::theme::{DARK, LIGHT};
+
+        for (dark, palette) in [(false, LIGHT), (true, DARK)] {
+            let mut runtime = app(WindowMaterial::Opaque, None)
+                .headless_runtime(INITIAL_SIZE, Env::new(dark, 1.0));
+            runtime.frame(0.0);
+            let elements = runtime.elements();
+            let title = elements
+                .iter()
+                .find(|element| element.key.as_deref() == Some(TITLE_BAR_KEY));
+            assert_eq!(
+                title.map(|element| element.fill),
+                Some(palette.surface.into())
+            );
+        }
+    }
 }
