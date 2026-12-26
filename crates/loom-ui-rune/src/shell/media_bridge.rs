@@ -1,9 +1,7 @@
 use std::collections::HashMap;
 use std::num::NonZeroU32;
-use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
 use loom_cache::CoverArtStore;
@@ -13,7 +11,7 @@ use rune::WindowHandle;
 
 use super::Shell;
 use super::screen::{LibraryContent, Screen};
-use crate::background::{Background, Change, Task, Tick};
+use crate::background::{Background, Change, Task};
 use crate::{MediaSessionPort, MusicLibrary, SystemMedia};
 
 pub(in crate::shell) const MEDIA_POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -53,7 +51,6 @@ pub(super) struct MediaBridge {
     source: Option<ArtworkSource>,
     artwork: HashMap<CoverArtId, Artwork>,
     playing: Option<MediaUpdate>,
-    requests: Receiver<MediaControlRequest>,
     _requests: Option<Task>,
 }
 
@@ -64,10 +61,11 @@ impl MediaBridge {
             requests,
             artwork,
         } = media;
-        let scheduled = background.every(
+        let scheduled = background.listen(
             MEDIA_REQUESTS_TASK,
             MEDIA_POLL_INTERVAL,
-            |shell: &mut Shell, _| shell.poll_media_requests(),
+            requests,
+            |shell: &mut Shell, requests, _| shell.handle_media_requests(requests),
         );
         let requests_task = match scheduled {
             Ok(task) => Some(task),
@@ -82,7 +80,6 @@ impl MediaBridge {
             source: None,
             artwork: HashMap::new(),
             playing: None,
-            requests,
             _requests: requests_task,
         }
     }
@@ -139,6 +136,7 @@ impl MediaBridge {
         self.artwork.insert(cover.clone(), Artwork::Fetching);
         let store = Arc::clone(&self.store);
         let server = source.server.clone();
+        let stored_server = server.clone();
         let library = Arc::clone(&source.library);
         let stored_cover = cover.clone();
         let fetched = cover.clone();
@@ -146,7 +144,7 @@ impl MediaBridge {
             MEDIA_ARTWORK_TASK,
             move || store_artwork(&store, &server, library.as_ref(), &fetched),
             move |shell, artwork, _| {
-                shell.apply_media_artwork(&stored_cover, artwork);
+                shell.apply_media_artwork(&stored_server, &stored_cover, artwork);
                 Change::Silent
             },
         );
@@ -171,10 +169,16 @@ impl Shell {
         self.start_system_media();
     }
 
+    pub(in crate::shell) fn release_window(&mut self) {
+        self.media = None;
+        self.window = None;
+    }
+
     fn start_system_media(&mut self) {
         let Some(artwork) = self.artwork.clone() else {
             return;
         };
+        self.media = None;
         let (sender, requests) = request_channel();
         let session =
             match self.with_native_window(|handle| MediaSession::new(handle.as_raw(), sender)) {
@@ -218,26 +222,32 @@ impl Shell {
         Some((server.id.clone(), Arc::clone(&browser.library)))
     }
 
-    fn poll_media_requests(&mut self) -> Tick {
-        let (received, open) = match self.media.as_ref() {
-            Some(media) => drain(&media.requests),
-            None => return ControlFlow::Break(Change::Silent),
-        };
-        for request in received {
+    fn handle_media_requests(&mut self, requests: Vec<MediaControlRequest>) -> Change {
+        let mut visible = false;
+        for request in requests {
+            if matches!(request, MediaControlRequest::SetVolume(_)) {
+                visible = true;
+            }
             self.handle_media_request(request);
         }
-        if open {
-            ControlFlow::Continue(Change::Silent)
+        if visible {
+            Change::Visible
         } else {
-            ControlFlow::Break(Change::Silent)
+            Change::Silent
         }
     }
 
-    fn apply_media_artwork(&mut self, cover: &CoverArtId, artwork: Artwork) {
+    fn apply_media_artwork(&mut self, server: &ServerId, cover: &CoverArtId, artwork: Artwork) {
         let background = self.background.clone();
         let Some(media) = self.media.as_mut() else {
             return;
         };
+        let Some(source) = media.source.as_ref() else {
+            return;
+        };
+        if &source.server != server {
+            return;
+        }
         let ready = matches!(artwork, Artwork::Stored(_));
         media.artwork.insert(cover.clone(), artwork);
         let still_playing = media
@@ -246,17 +256,6 @@ impl Shell {
             .is_some_and(|update| update.track.cover_art.as_ref() == Some(cover));
         if ready && still_playing {
             media.publish(&background);
-        }
-    }
-}
-
-fn drain(requests: &Receiver<MediaControlRequest>) -> (Vec<MediaControlRequest>, bool) {
-    let mut received = Vec::new();
-    loop {
-        match requests.try_recv() {
-            Ok(request) => received.push(request),
-            Err(TryRecvError::Empty) => return (received, true),
-            Err(TryRecvError::Disconnected) => return (received, false),
         }
     }
 }
@@ -294,3 +293,6 @@ fn store_artwork(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

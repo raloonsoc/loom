@@ -20,7 +20,7 @@ use crate::fixtures::{
     FakeConnector, FakeLibrary, MediaProbe, MemorySettings, SERVER_ID, fake_media, saved_server,
 };
 use crate::shell::media_bridge::MEDIA_POLL_INTERVAL;
-use crate::shell::test_support::{pump, settle};
+use crate::shell::test_support::{pump, reset_view_renders, settle, view_renders};
 use crate::shell::{INITIAL_SIZE, MediaSource, Shell, Startup, app_with_executor};
 
 const ALBUM: &str = "album-0";
@@ -280,4 +280,22 @@ fn a_volume_request_sets_the_volume() {
     );
 
     assert_eq!(last_command(&connector), Some(Command::SetVolume(volume)));
+}
+
+#[test]
+fn a_volume_request_rebuilds_the_view() {
+    let (mut runtime, executor, _, probe) = start_with_media();
+    let Ok(volume) = Volume::try_from(VOLUME_PERCENT) else {
+        unreachable!("the fixture volume is in range");
+    };
+
+    reset_view_renders();
+    request(
+        &probe,
+        &mut runtime,
+        &executor,
+        MediaControlRequest::SetVolume(volume),
+    );
+
+    assert!(view_renders() > 0, "the volume slider is rebuilt");
 }

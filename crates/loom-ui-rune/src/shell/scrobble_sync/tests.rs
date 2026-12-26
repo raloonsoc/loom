@@ -1,16 +1,26 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
+use loom_cache::{CacheError, PendingScrobble, PendingScrobbleId};
 use loom_domain::{PlaybackEvent, PlaybackState, Settings, Submission, TrackId};
 use rune::Runtime;
 
-use super::SCROBBLE_RETRY_INTERVAL;
+use super::{SCROBBLE_FLUSH_TASK, SCROBBLE_RETRY_INTERVAL};
 use crate::ScrobbleBacklog;
+use crate::ServerConnector;
+use crate::Session;
+use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
-use crate::fixtures::{FakeConnector, MemorySettings};
-use crate::shell::Shell;
+use crate::fixtures::{
+    FakeConnector, FakeLibrary, MemoryBacklog, MemoryLyricsIndex, MemoryPlaylistCovers,
+    MemorySettings, saved_server,
+};
+use crate::shell::library::open_session;
 use crate::shell::player_bar::tests::{deliver, play_first, runtime_with, tick};
-use crate::shell::test_support::pump;
+use crate::shell::test_support::{manual_runtime, pump};
+use crate::shell::{Shell, Startup};
+use crate::{LibraryView, MusicLibrary, Page};
 
 const TRACKS: [&str; 3] = ["album-0-track-0", "album-0-track-1", "album-0-track-2"];
 const STEP: Duration = Duration::from_secs(1);
@@ -70,6 +80,33 @@ fn started(connector: &Arc<FakeConnector>) -> (Runtime<Shell>, Arc<ManualExecuto
     tick(&mut runtime, &executor);
     runtime.frame(0.0);
     (runtime, executor)
+}
+
+#[derive(Default)]
+struct CountingBacklog {
+    inner: MemoryBacklog,
+    pending_calls: AtomicUsize,
+}
+
+impl CountingBacklog {
+    fn pending_calls(&self) -> usize {
+        self.pending_calls.load(Ordering::SeqCst)
+    }
+}
+
+impl ScrobbleBacklog for CountingBacklog {
+    fn keep(&self, track: &TrackId, started_at: SystemTime) -> Result<(), CacheError> {
+        self.inner.keep(track, started_at)
+    }
+
+    fn pending(&self) -> Result<Vec<PendingScrobble>, CacheError> {
+        self.pending_calls.fetch_add(1, Ordering::SeqCst);
+        self.inner.pending()
+    }
+
+    fn remove(&self, id: PendingScrobbleId) -> Result<(), CacheError> {
+        self.inner.remove(id)
+    }
 }
 
 #[test]
@@ -135,4 +172,81 @@ fn plays_sent_online_leave_nothing_waiting() {
 
     assert_eq!(played(&connector).len(), 1);
     assert_eq!(connector.backlog.plays(), Vec::new());
+}
+
+#[test]
+fn a_flush_requested_while_sending_runs_after_the_first_finishes() {
+    let backlog = Arc::new(CountingBacklog::default());
+    assert!(
+        backlog
+            .keep(&track_id(TRACKS[0]), SystemTime::UNIX_EPOCH)
+            .is_ok()
+    );
+    assert!(
+        backlog
+            .keep(&track_id(TRACKS[1]), SystemTime::UNIX_EPOCH)
+            .is_ok()
+    );
+    let library = Arc::new(FakeLibrary::default());
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let session = Session {
+        server,
+        library: Arc::clone(&library) as Arc<dyn MusicLibrary>,
+        playback: None,
+        backlog: Arc::clone(&backlog) as Arc<dyn ScrobbleBacklog>,
+        lyrics: Arc::new(MemoryLyricsIndex::default()),
+        playlist_covers: Arc::new(MemoryPlaylistCovers::default()),
+    };
+    let connector: Arc<dyn ServerConnector> = Arc::new(FakeConnector::default());
+    let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
+    let startup = Startup {
+        saved_server: None,
+        settings: Settings::default(),
+        output_device: None,
+        updater: None,
+        media: None,
+    };
+    let (mut runtime, executor) = manual_runtime(startup, connector, store);
+    executor.hold(SCROBBLE_FLUSH_TASK);
+    runtime.update(|shell, _| {
+        open_session(
+            shell,
+            session,
+            Page::Library(LibraryView::Albums),
+            SystemTime::UNIX_EPOCH,
+        );
+    });
+    pump(&mut runtime, &executor);
+    assert_eq!(backlog.pending_calls(), 0);
+
+    let owner = runtime.state.browser().map(|browser| browser.id);
+    let Some(owner) = owner else {
+        unreachable!("the library is open");
+    };
+    runtime.update(|shell, _| {
+        let Some(browser) = shell.browser_owned_mut(owner) else {
+            unreachable!("the library is open");
+        };
+        browser.scrobbles.report(
+            track_id(TRACKS[2]),
+            Submission::Played {
+                started_at: SystemTime::UNIX_EPOCH,
+            },
+        );
+    });
+    executor.run_pending();
+    runtime.frame(0.0);
+    assert_eq!(backlog.pending_calls(), 0);
+
+    executor.release();
+    assert_eq!(backlog.pending_calls(), 1);
+    runtime.frame(0.0);
+    pump(&mut runtime, &executor);
+    runtime.frame(0.0);
+
+    assert_eq!(backlog.pending_calls(), 2);
+    assert_eq!(backlog.inner.plays(), Vec::new());
+    assert_eq!(library.scrobbles().len(), 3);
 }

@@ -225,7 +225,7 @@ fn app_with_view(
         let window = window.clone();
         window_handle.update(move |shell, _| shell.attach_window(window));
     })
-    .on_window_released(move |_| released_handle.update(|shell, _| shell.window = None))
+    .on_window_released(move |_| released_handle.update(|shell, _| shell.release_window()))
     .on_close_request(window_close::on_close_request)
     .on_quit_request(window_close::on_quit_request)
     .menu_item(settings_item())
