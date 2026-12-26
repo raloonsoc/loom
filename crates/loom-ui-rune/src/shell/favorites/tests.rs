@@ -26,6 +26,9 @@ const WHEEL_DELTA: f32 = -150.0;
 const FRAME: f64 = 1.0 / 60.0;
 const SETTLE_FRAMES: f64 = 0.5;
 const SERVER_STARRED_ALBUM: &str = "album-2";
+const STARRED_TRACK_ALBUM: &str = "album-0";
+const ALBUM_HEART_ID: &str = "album-heart";
+const TRACK_HEART_ID: &str = "album-track-heart-3";
 
 type Opened = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
@@ -345,4 +348,36 @@ fn scroll_is_restored_on_going_back() {
     assert_eq!(scroll_y(&runtime, &key), saved);
     runtime.frame(1.0);
     assert_eq!(scroll_y(&runtime, &key), saved);
+}
+
+#[test]
+fn hearts_removed_on_the_album_page_leave_the_favorites_page() {
+    let (mut runtime, executor, _connector) = open_favorites(FakeLibrary::default());
+    assert_eq!(counts(&runtime), Some((0, 1, 1)));
+
+    click(&mut runtime, &album_tile(0));
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    click(&mut runtime, ALBUM_HEART_ID);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    click(&mut runtime, "title-bar-root");
+    settle(&mut runtime);
+    assert_eq!(counts(&runtime), Some((0, 0, 1)));
+    assert!(runtime.find(&album_tile(0)).is_none());
+
+    let Some(album) = AlbumId::try_from(STARRED_TRACK_ALBUM).ok() else {
+        unreachable!("the fixture album id is valid");
+    };
+    runtime.update(move |shell, _| shell.open_album(album));
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    click(&mut runtime, TRACK_HEART_ID);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    click(&mut runtime, "title-bar-root");
+    settle(&mut runtime);
+
+    assert_eq!(counts(&runtime), Some((0, 0, 0)));
+    assert!(has_text(&runtime, EMPTY_LABEL));
 }

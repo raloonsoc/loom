@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use loom_audio::Command;
 use loom_domain::{ArtistId, CreditedArtist, Favorite, Settings, StartView, Theme, WindowMaterial};
 use loom_subsonic::StarTarget;
 use rune::Runtime;
@@ -10,8 +11,9 @@ use super::{
     TOP_SONGS_LIST_ID,
 };
 use crate::background::manual::ManualExecutor;
-use crate::fixtures::{ARTIST_BIOGRAPHY, FakeConnector, FakeLibrary, SIMILAR_ARTIST};
-use crate::shell::action_menu::INSTANT_MIX_UNAVAILABLE;
+use crate::fixtures::{
+    ARTIST_BIOGRAPHY, FakeConnector, FakeLibrary, MIX_ARTIST_PREFIX, MIX_SONGS, SIMILAR_ARTIST,
+};
 use crate::shell::test_support::{click, open_library, pump, require_fixture, settle};
 use crate::shell::{Browser, LibraryView, PageId, Shell};
 
@@ -252,19 +254,38 @@ fn a_page_without_biography_similar_artists_or_top_songs_skips_those_sections() 
 }
 
 #[test]
-fn the_mix_button_shows_the_port_placeholder_notice() {
-    let Some((mut runtime, _executor, _connector)) = open_artist(FakeLibrary::default()) else {
+fn the_mix_button_starts_an_artist_mix() {
+    let Some((mut runtime, executor, connector)) = open_artist(FakeLibrary::default()) else {
         unreachable!("the test setup is available");
     };
     click(&mut runtime, START_MIX_ID);
-    assert_eq!(
-        runtime
-            .state
-            .notice
-            .as_ref()
-            .map(|notice| notice.message.as_str()),
-        Some(INSTANT_MIX_UNAVAILABLE)
-    );
+    pump(&mut runtime, &executor);
+
+    let queued = connector
+        .player
+        .commands()
+        .into_iter()
+        .rev()
+        .find_map(|command| match command {
+            Command::Play(queue) => Some(queue),
+            _ => None,
+        });
+    let Some(queue) = queued else {
+        unreachable!("the mix button starts playback");
+    };
+    let tracks: Vec<_> = queue
+        .current()
+        .into_iter()
+        .chain(queue.upcoming())
+        .collect();
+    assert_eq!(tracks.len(), MIX_SONGS);
+    assert!(tracks.iter().all(|track| {
+        track
+            .artists
+            .display
+            .as_deref()
+            .is_some_and(|artist| artist.starts_with(MIX_ARTIST_PREFIX))
+    }));
 }
 
 #[test]

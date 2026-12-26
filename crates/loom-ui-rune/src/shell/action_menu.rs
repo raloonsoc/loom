@@ -13,8 +13,6 @@ use rune::Tx;
 use super::instant_mix::MixSeed;
 use super::{PageId, Shell};
 
-pub(in crate::shell) const INSTANT_MIX_UNAVAILABLE: &str = "Instant mix is not available yet";
-
 pub(in crate::shell) use commands::{FAVORITE_LABEL, UNFAVORITE_LABEL};
 
 use commands::MenuCommand;
