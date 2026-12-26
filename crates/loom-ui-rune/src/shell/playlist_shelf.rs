@@ -207,7 +207,7 @@ fn entry(
         .radius(ENTRY_RADIUS)
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .on_press(move |shell: &mut Shell, _: &mut Tx| shell.open_playlist(id.clone()))
+        .on_press(move |shell: &mut Shell, tx: &mut Tx| shell.open_playlist(id.clone(), tx))
         .child(entry_cover(shell, playlist, theme))
         .child(
             col()

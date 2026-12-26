@@ -149,7 +149,7 @@ impl Shell {
 
     pub fn close_output_picker(&mut self) {
         if let Some(player) = self.player_mut() {
-            player.output.anchor = None;
+            player.output.close();
         }
     }
 
@@ -246,6 +246,10 @@ impl Shell {
 }
 
 impl OutputPicker {
+    pub(super) fn close(&mut self) {
+        self.anchor = None;
+    }
+
     fn playing(&self, chosen: Option<&OutputDeviceId>) -> Option<&OutputDevice> {
         match &self.listing {
             Listing::Ready(listed) => listed.playing(chosen),

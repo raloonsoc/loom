@@ -200,7 +200,7 @@ fn settings_nav(active: SettingsSection, theme: &ActiveTheme, scale: f32) -> El 
                     label: section.label(),
                     selected: section == active,
                 },
-                move |shell: &mut Shell, _tx: &mut Tx| shell.open_settings(section),
+                move |shell: &mut Shell, tx: &mut Tx| shell.open_settings(section, tx),
                 theme,
                 scale,
             )

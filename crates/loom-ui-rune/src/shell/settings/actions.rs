@@ -30,7 +30,7 @@ impl Shell {
         });
     }
 
-    pub fn open_settings(&mut self, section: SettingsSection) {
+    pub fn open_settings(&mut self, section: SettingsSection, _tx: &mut Tx) {
         self.close_album_sort_menu();
         self.close_action_menu();
         let Screen::Library { page, .. } = &mut self.screen else {
@@ -56,6 +56,10 @@ impl Shell {
             MotionPreference::Always => false,
             MotionPreference::Reduced => true,
         }
+    }
+
+    pub(in crate::shell) fn motion_reduced(&self) -> bool {
+        self.motion_reduced.get()
     }
 
     pub(super) fn change_look(&mut self, change: impl FnOnce(&mut Settings), tx: &mut Tx) {

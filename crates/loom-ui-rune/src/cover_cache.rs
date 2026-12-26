@@ -32,7 +32,7 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(1);
 const FETCH_TASK: &str = "fetch cover";
 const TIMEOUT_TASK: &str = "expire cover download";
 const RETRY_TASK: &str = "expire cover retry delay";
-const COLORS_TASK: &str = "extract cover colors";
+pub(crate) const COLORS_TASK: &str = "extract cover colors";
 
 type CoverSource = dyn Fn(&CoverArtId, NonZeroU32) -> Result<Vec<u8>, SubsonicError> + Send + Sync;
 
@@ -93,6 +93,7 @@ pub struct CoverCache<S: 'static> {
     waiting: VecDeque<CoverArtId>,
     downloads: usize,
     colors: HashMap<CoverArtId, Option<CoverColors>>,
+    color_requests: HashSet<CoverArtId>,
     encoded: Arc<Mutex<EncodedCovers>>,
     decoded_budget: usize,
     access: u64,
@@ -130,6 +131,7 @@ impl<S: 'static> CoverCache<S> {
             waiting: VecDeque::new(),
             downloads: 0,
             colors: HashMap::new(),
+            color_requests: HashSet::new(),
             encoded: Arc::new(Mutex::new(EncodedCovers::new(ENCODED_BUDGET))),
             decoded_budget: DECODED_BUDGET,
             access: 0,
@@ -217,7 +219,7 @@ impl<S: 'static> CoverCache<S> {
                     return Change::Silent;
                 };
                 tracing::warn!(cover_art_id = %id, "a cover download took too long");
-                cache.finish(id, None);
+                cache.finish(&id, None);
                 cache.start_waiting();
                 Change::Visible
             })
@@ -255,15 +257,15 @@ impl<S: 'static> CoverCache<S> {
                 let Some(cache) = select(state) else {
                     return Change::Silent;
                 };
-                cache.finish(result_id, image);
+                cache.finish(&result_id, image);
                 cache.start_waiting();
                 Change::Visible
             },
         )
     }
 
-    fn finish(&mut self, id: CoverArtId, image: Option<Image>) {
-        let Some(Cover::Loading { stage, used }) = self.covers.get(&id) else {
+    fn finish(&mut self, id: &CoverArtId, image: Option<Image>) {
+        let Some(Cover::Loading { stage, used }) = self.covers.get(id) else {
             return;
         };
         if matches!(stage, Stage::Downloading { .. }) {
@@ -271,17 +273,21 @@ impl<S: 'static> CoverCache<S> {
         }
         let used = *used;
         let Some(image) = image else {
-            self.mark_unavailable(&id);
+            self.mark_unavailable(id);
             return;
         };
+        let requested = self.color_requests.remove(id);
         self.covers.insert(
-            id,
+            id.clone(),
             Cover::Ready(ReadyCover {
                 image,
                 used,
                 extracting: None,
             }),
         );
+        if requested {
+            let _ = self.colors(id);
+        }
     }
 
     pub fn show(&mut self, area: impl Into<CoverArea>, ids: HashSet<CoverArtId>) {
@@ -373,6 +379,17 @@ impl<S: 'static> CoverCache<S> {
         }
     }
 
+    pub fn request_colors(&mut self, id: &CoverArtId) -> CoverTint {
+        let tint = self.colors(id);
+        if matches!(tint, CoverTint::Pending)
+            && !self.colors.contains_key(id)
+            && self.image(id).is_none()
+        {
+            self.color_requests.insert(id.clone());
+        }
+        tint
+    }
+
     pub fn colors(&mut self, id: &CoverArtId) -> CoverTint {
         let tint = self.tint(id);
         if self.colors.contains_key(id) {
@@ -413,6 +430,7 @@ impl<S: 'static> CoverCache<S> {
     }
 
     fn mark_unavailable(&mut self, id: &CoverArtId) {
+        self.color_requests.remove(id);
         let select = self.select;
         let result_id = id.clone();
         let retry = match self

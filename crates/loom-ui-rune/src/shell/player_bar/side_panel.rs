@@ -1,7 +1,7 @@
 use rune::{Cursor, Cx, El, Spring, Tx, col, row, text};
 
 use super::super::library::Browser;
-use super::{Shell, up_next};
+use super::{Shell, lyrics, up_next};
 use crate::theme::gpui_text_style;
 use crate::{ActiveTheme, Palette, Rgba, Veil, veil};
 
@@ -22,7 +22,7 @@ const TAB_TEXT_SIZE: f32 = 14.0;
 const MEDIUM: f32 = 500.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum PanelTab {
+pub(in crate::shell) enum PanelTab {
     #[default]
     UpNext,
     Lyrics,
@@ -72,7 +72,13 @@ fn render(
     );
     let content = match player.panel {
         PanelTab::UpNext => up_next::render(browser, player, cx, palette, scale),
-        PanelTab::Lyrics => col(),
+        PanelTab::Lyrics => lyrics::render(
+            player,
+            col().w_full().grow(1.0).min_h(0.0),
+            cx,
+            theme,
+            scale,
+        ),
     };
     Some(
         col()
@@ -115,7 +121,7 @@ fn render_tab(
             .wheel_passes_below()
             .role("button")
             .label(tab.label())
-            .on_press(move |shell: &mut Shell, _: &mut Tx| shell.show_panel(tab))
+            .on_press(move |shell: &mut Shell, tx: &mut Tx| shell.show_panel(tab, tx))
             .child(label.color(palette.muted_text.into()))
     }
 }
@@ -134,9 +140,13 @@ impl Shell {
         render(browser, cx, theme, scale, backdrop, chrome)
     }
 
-    fn show_panel(&mut self, tab: PanelTab) {
+    pub(in crate::shell) fn show_panel(&mut self, tab: PanelTab, tx: &mut Tx) {
+        let Some(owner) = self.browser().map(|browser| browser.id) else {
+            return;
+        };
         if let Some(player) = self.player_mut() {
             player.panel = tab;
         }
+        self.load_lyrics(owner, tx);
     }
 }

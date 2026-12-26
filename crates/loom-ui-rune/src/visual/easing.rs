@@ -6,7 +6,7 @@ const QUINT_TABLE: [[f32; 2]; QUINT_STOPS] = quint_table();
 
 pub(crate) const EASE_IN_QUAD: Easing = Easing::cubic(1.0 / 3.0, 0.0, 2.0 / 3.0, 1.0 / 3.0);
 pub(crate) const EASE_OUT_QUAD: Easing = Easing::cubic(1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 1.0);
-pub(super) const EASE_OUT_QUINT: Easing = Easing::Piecewise(&QUINT_TABLE);
+pub(crate) const EASE_OUT_QUINT: Easing = Easing::Piecewise(&QUINT_TABLE);
 
 const fn quint_table() -> [[f32; 2]; QUINT_STOPS] {
     let mut stops = [[0.0; 2]; QUINT_STOPS];

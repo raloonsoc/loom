@@ -3,7 +3,7 @@ use rune::{El, row, text};
 use super::Shell;
 use crate::ActiveTheme;
 use crate::shared::playback_format::format_badge;
-use crate::theme::gpui_text_style;
+use crate::theme::{Veil, gpui_text_style, veil};
 
 pub(super) const FORMAT_BADGE_KEY: &str = "now-playing-format";
 const BADGE_TOP: f32 = 10.0;
@@ -17,7 +17,12 @@ const MEDIUM: f32 = 500.0;
 
 impl Shell {
     #[must_use]
-    pub fn render_playback_format(&self, theme: &ActiveTheme, scale: f32) -> Option<El> {
+    pub fn render_playback_format(
+        &self,
+        theme: &ActiveTheme,
+        scale: f32,
+        backdrop: bool,
+    ) -> Option<El> {
         let player = self.player()?;
         let track = player.current()?;
         let stream = player
@@ -27,6 +32,11 @@ impl Shell {
         let quality = stream.map_or(player.stream_quality, |stream| stream.quality);
         let badge = format_badge(&track.format, stream.map(|stream| stream.format), quality)?;
         let palette = &theme.palette;
+        let surface = if backdrop {
+            veil(palette, Veil::Faint)
+        } else {
+            palette.icon_surface
+        };
 
         Some(
             row().pt(BADGE_TOP).child(
@@ -37,7 +47,7 @@ impl Shell {
                     .items_center()
                     .gap(BADGE_GAP)
                     .radius(BADGE_RADIUS)
-                    .fill(palette.icon_surface.into())
+                    .fill(surface.into())
                     .child(
                         text(badge.playing)
                             .font(gpui_text_style(BADGE_TEXT_SIZE, MEDIUM, scale))

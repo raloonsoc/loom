@@ -139,14 +139,14 @@ fn settings_written_by_rune_ui_are_read_identically_by_gpui_loader() -> TestResu
         crate::shell::test_support::click(runtime, key);
     };
 
-    runtime.update(|shell, _| shell.open_settings(SettingsSection::Appearance));
+    runtime.update(|shell, tx| shell.open_settings(SettingsSection::Appearance, tx));
     runtime.frame(0.0);
     click(&mut runtime, DARK_THEME_ID);
     click(&mut runtime, BLURRED_MATERIAL_ID);
     click(&mut runtime, ALWAYS_ANIMATE_ID);
     click(&mut runtime, ACCENT_PINK_ID);
 
-    runtime.update(|shell, _| shell.open_settings(SettingsSection::Playback));
+    runtime.update(|shell, tx| shell.open_settings(SettingsSection::Playback, tx));
     runtime.frame(0.0);
     click(&mut runtime, CAP_128_ID);
     click(&mut runtime, MP3_FORMAT_ID);

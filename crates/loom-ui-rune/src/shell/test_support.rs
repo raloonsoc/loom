@@ -64,7 +64,14 @@ fn frame_view(shell: &Shell, cx: &mut Cx<Shell>, frame: WindowFrame) -> El {
         .w_full()
         .h_full()
         .fill(theme.palette.page_background.into())
-        .child(title_bar::render_on(shell, cx, &theme, scale, frame))
+        .child(title_bar::render_on(
+            shell,
+            cx,
+            &theme,
+            scale,
+            frame,
+            crate::shell::immersive::Immersion::default(),
+        ))
 }
 
 fn app_on_frame(

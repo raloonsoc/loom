@@ -324,9 +324,9 @@ fn material_descriptions_explain_unusable_materials() {
         "Not available on this system, so Loom blurs instead"
     );
     let mut opened = Opened::memory(FakeLibrary::default(), Settings::default());
-    opened.runtime.update(|shell, _| {
+    opened.runtime.update(|shell, tx| {
         shell.settings.window_material = WindowMaterial::Glass;
-        shell.open_settings(SettingsSection::Appearance);
+        shell.open_settings(SettingsSection::Appearance, tx);
     });
     opened.runtime.frame(0.0);
     assert!(text_present(

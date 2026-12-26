@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use loom_domain::AlbumId;
 use loom_domain::{Server, Settings, Track};
-use rune::{Env, Key, KeyEvent, KeyPlatform, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, KeyPlatform, Mods, Runtime, Tx};
 
 use super::super::sidebar::SETTINGS_ENTRY_ID;
 use super::super::{LibraryContent, Page, Shell, Startup, app_with_executor};
@@ -90,7 +90,7 @@ impl Opened {
 
     pub fn open_section(&mut self, section: SettingsSection) {
         self.runtime
-            .update(|shell: &mut Shell, _| shell.open_settings(section));
+            .update(|shell: &mut Shell, tx: &mut Tx| shell.open_settings(section, tx));
         settle(&mut self.runtime);
         self.runtime.frame(0.0);
     }

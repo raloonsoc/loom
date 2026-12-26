@@ -28,11 +28,15 @@ type SceneRoute = (&'static str, fn(&mut Shell));
 
 const LOAD_ROUNDS: usize = 8;
 const ALBUM_SCENE: &str = "album";
+const QUEUE_SCENE: &str = "queue";
+const NOW_PLAYING_SCENE: &str = "now-playing";
+const LYRICS_SCENE: &str = "lyrics";
 const FIRST_ALBUM: &str = "album-0";
 const CAPTURE_ARTIST_ID: &str = "artist-0";
 const PLAYLIST_TO_OPEN: &str = "playlist-1";
 const SEARCH_SCENE: &str = "search";
 const SEARCH_QUERY: &str = "track";
+const TRACK_POSITION: Duration = Duration::from_secs(36);
 pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (PLAYER_BAR.name, player_bar),
@@ -40,6 +44,9 @@ pub(super) const SCENES: &[SceneRoute] = &[
     (ALBUMS_LIST.name, albums),
     (LISTEN_NOW.name, listen_now),
     (ALBUM_SCENE, album),
+    (QUEUE_SCENE, queue),
+    (NOW_PLAYING_SCENE, now_playing),
+    (LYRICS_SCENE, lyrics),
     (ARTIST.name, artist),
     (PLAYLIST.name, playlist),
     (SEARCH_SCENE, search),
@@ -78,6 +85,59 @@ fn player_bar(shell: &mut Shell) {
     connector.emit(PlaybackEvent::Progress {
         position: Duration::from_secs(36),
     });
+}
+
+fn queue(shell: &mut Shell) {
+    playback_sheet(shell, true, false);
+}
+
+fn now_playing(shell: &mut Shell) {
+    playback_sheet(shell, false, false);
+}
+
+fn lyrics(shell: &mut Shell) {
+    playback_sheet(shell, true, true);
+}
+
+fn playback_sheet(shell: &mut Shell, with_upcoming: bool, open_lyrics: bool) {
+    let connector = connector();
+    let Ok((session, album, tracks)) = fixture_playback(&connector) else {
+        unreachable!("the playback capture fixture opens");
+    };
+    let Some(track) = tracks.first().map(|track| track.id.clone()) else {
+        unreachable!("the playback capture fixture has a track");
+    };
+    let upcoming = if with_upcoming {
+        tracks
+            .iter()
+            .skip(1)
+            .map(|track| track.id.clone())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Albums),
+        UNIX_EPOCH,
+    );
+    shell.open_album(album);
+    shell.play_tracks(tracks, 0);
+    connector.emit(PlaybackEvent::QueueChanged {
+        played: Vec::new(),
+        upcoming,
+    });
+    connector.emit(PlaybackEvent::TrackStarted(track));
+    connector.emit(PlaybackEvent::StateChanged(PlaybackState::Paused));
+    connector.emit(PlaybackEvent::Progress {
+        position: TRACK_POSITION,
+    });
+    shell.open_sheet_at(UNIX_EPOCH);
+    if open_lyrics {
+        let mut tx = rune::Tx::default();
+        shell.show_panel(super::player_bar::PanelTab::Lyrics, &mut tx);
+    }
 }
 
 fn fixture_playback(
@@ -144,7 +204,8 @@ fn favorites(shell: &mut Shell) {
         super::Page::Library(super::LibraryView::Favorites),
         UNIX_EPOCH,
     );
-    shell.show_view(LibraryView::Favorites);
+    let mut tx = rune::Tx::default();
+    shell.show_view(LibraryView::Favorites, &mut tx);
 }
 
 fn folders(shell: &mut Shell) {
@@ -196,7 +257,8 @@ fn playlist(shell: &mut Shell) {
         UNIX_EPOCH,
     );
     if let Ok(id) = loom_domain::PlaylistId::try_from(PLAYLIST_TO_OPEN) {
-        shell.open_playlist(id);
+        let mut tx = rune::Tx::default();
+        shell.open_playlist(id, &mut tx);
     }
 }
 
@@ -206,11 +268,13 @@ fn search(shell: &mut Shell) {
 }
 
 fn radio(shell: &mut Shell) {
-    shell.show_view(LibraryView::Radio);
+    let mut tx = rune::Tx::default();
+    shell.show_view(LibraryView::Radio, &mut tx);
 }
 
 fn podcasts(shell: &mut Shell) {
-    shell.show_view(LibraryView::Podcasts);
+    let mut tx = rune::Tx::default();
+    shell.show_view(LibraryView::Podcasts, &mut tx);
 }
 
 fn listen_now(shell: &mut Shell) {
@@ -230,7 +294,7 @@ fn listen_now(shell: &mut Shell) {
 
 fn settings_section(shell: &mut Shell, section: SettingsSection) {
     open_albums(shell);
-    shell.open_settings(section);
+    shell.open_settings(section, &mut rune::Tx::default());
 }
 
 fn settings_appearance(shell: &mut Shell) {

@@ -33,7 +33,7 @@ fn overlay_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .w_full()
         .h_full()
         .children(shell.render_playback_output(&theme, scale))
-        .children(shell.render_playback_format(&theme, scale))
+        .children(shell.render_playback_format(&theme, scale, false))
         .children(shell.render_playback_output_menu(&theme, scale))
 }
 
