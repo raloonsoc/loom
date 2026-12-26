@@ -16,6 +16,8 @@ enum RefreshTarget {
     Artist(PageId),
     Genres,
     Artists,
+    Radio,
+    Podcasts,
     None,
 }
 
@@ -31,6 +33,8 @@ impl Shell {
             RefreshTarget::Artist(page) => self.load_artist(owner, page),
             RefreshTarget::Genres => self.load_genres(),
             RefreshTarget::Artists => self.load_artists(),
+            RefreshTarget::Radio => self.reload_radio(),
+            RefreshTarget::Podcasts => self.reload_podcasts(),
             RefreshTarget::None => {}
         }
     }
@@ -60,11 +64,11 @@ impl Shell {
                     }),
                 LibraryView::Genres => RefreshTarget::Genres,
                 LibraryView::Artists => RefreshTarget::Artists,
+                LibraryView::Radio => RefreshTarget::Radio,
+                LibraryView::Podcasts => RefreshTarget::Podcasts,
                 LibraryView::Home
                 | LibraryView::Favorites
                 | LibraryView::Folders
-                | LibraryView::Radio
-                | LibraryView::Podcasts
                 | LibraryView::Playlists => RefreshTarget::None,
             }
         };

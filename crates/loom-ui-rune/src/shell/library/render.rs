@@ -36,7 +36,7 @@ pub(crate) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
         return el();
     };
     let palette = &theme.palette;
-    let (key, body) = page_body(shell, *page, server, content, cx, theme, scale);
+    let (key, body) = page_body(shell, cx, *page, server, content, theme, scale);
     let main = col()
         .key(PAGE_LAYER_ID)
         .w_full()
@@ -64,10 +64,10 @@ fn transition_key(page: PageId) -> String {
 
 fn page_body(
     shell: &Shell,
+    cx: &Cx<Shell>,
     page: Page,
     server: &Server,
     content: &LibraryContent,
-    cx: &Cx<Shell>,
     theme: &ActiveTheme,
     scale: f32,
 ) -> (String, El) {
@@ -76,16 +76,16 @@ fn page_body(
             section.entry_id().to_owned(),
             super::pages::settings_page(section.label(), &shell.settings_scroll, theme, scale),
         ),
-        Page::Library(view) => library_body(shell, view, server, content, cx, theme, scale),
+        Page::Library(view) => library_body(shell, cx, view, server, content, theme, scale),
     }
 }
 
 fn library_body(
     shell: &Shell,
+    cx: &Cx<Shell>,
     view: LibraryView,
     server: &Server,
     content: &LibraryContent,
-    cx: &Cx<Shell>,
     theme: &ActiveTheme,
     scale: f32,
 ) -> (String, El) {
@@ -104,15 +104,15 @@ fn library_body(
             FAILED_PAGE_KEY.to_owned(),
             placeholder(view.label(), error.to_string(), true, theme, scale),
         ),
-        LibraryContent::Ready(browser) => ready_body(shell, view, browser, cx, theme, scale),
+        LibraryContent::Ready(browser) => ready_body(shell, cx, view, browser, theme, scale),
     }
 }
 
 fn ready_body(
     shell: &Shell,
+    cx: &Cx<Shell>,
     view: LibraryView,
     browser: &Browser,
-    cx: &Cx<Shell>,
     theme: &ActiveTheme,
     scale: f32,
 ) -> (String, El) {
@@ -181,7 +181,15 @@ fn ready_body(
             } else if view == LibraryView::Artists {
                 crate::shell::artist_grid::render(browser, view, cx, theme)
             } else {
-                super::pages::title_page(view.label(), &page.scroll, theme, scale)
+                match view {
+                    LibraryView::Radio => {
+                        super::pages::radio_page(shell, &page.scroll, theme, scale)
+                    }
+                    LibraryView::Podcasts => {
+                        super::pages::podcasts_page(shell, cx, &page.scroll, theme, scale)
+                    }
+                    _ => super::pages::title_page(view.label(), &page.scroll, theme, scale),
+                }
             }
         }),
     };

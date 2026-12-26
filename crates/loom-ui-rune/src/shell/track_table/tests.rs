@@ -562,3 +562,63 @@ fn unmounting_the_table_hides_its_cover_area() {
         "the table hides its cover area when it unmounts"
     );
 }
+
+#[test]
+fn replacing_the_table_with_a_new_instance_forgets_the_old_cover_area()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (mut runtime, executor, _) = covers_table_runtime(
+        FakeLibrary::default(),
+        TableHeight::Fill,
+        RowEditing::Locked,
+    );
+    let Some(old_area) = TABLE.with_borrow(|table| {
+        table
+            .as_ref()
+            .map(|table| CoverArea::owned(TABLE_ID, table.instance))
+    }) else {
+        unreachable!("the table is available");
+    };
+    assert!(
+        runtime
+            .state
+            .browser()
+            .is_some_and(|browser| browser.covers.shows(old_area)),
+        "the old table shows its cover area"
+    );
+    let mut replacement = TrackTable::new(TABLE_ID, TableHeight::Fill).with_covers();
+    replacement.set_tracks(covered_tracks("new", 3));
+    let new_instance = replacement.instance;
+    TABLE.set(Some(replacement));
+    runtime.update(|_, _| {});
+    settle(&mut runtime);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let new_area = CoverArea::owned(TABLE_ID, new_instance);
+    assert!(
+        !runtime
+            .state
+            .browser()
+            .is_some_and(|browser| browser.covers.shows(old_area)),
+        "the replaced table forgets its cover area"
+    );
+    assert!(
+        runtime
+            .state
+            .browser()
+            .is_some_and(|browser| browser.covers.shows(new_area)),
+        "the new table shows its cover area"
+    );
+    for index in 0..3 {
+        let id = CoverArtId::try_from(format!("new-{index}"))?;
+        let browser = runtime.state.browser().ok_or("the browser is open")?;
+        assert!(
+            browser.covers.shows_cover(new_area, &id),
+            "the new visible cover {index} belongs to the new table"
+        );
+        assert!(
+            browser.covers.image(&id).is_some(),
+            "the new visible cover {index} is not hidden"
+        );
+    }
+    Ok(())
+}

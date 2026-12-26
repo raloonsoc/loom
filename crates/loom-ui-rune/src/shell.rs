@@ -37,9 +37,12 @@ mod notice;
 mod output_device;
 mod page_scroll;
 mod playback_commands;
+mod podcast_view;
+mod radio_view;
 mod saves;
 mod screen;
 mod settings;
+mod shares;
 mod sidebar;
 #[cfg(test)]
 pub(crate) mod test_support;
