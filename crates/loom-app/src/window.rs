@@ -1,48 +1,15 @@
-use gpui_kit::{
-    App, AppContext, QuitMode, Window, WindowBounds, WindowOptions, application, init, open_window,
-    px, size,
-};
 use std::sync::Arc;
 
-use loom_cache::CoverArtStore;
-use loom_os::{MediaSession, request_channel};
-use loom_ui::{
-    AppAssets, AppShell, ServerConnector, SettingsStore, Startup, SystemMedia, Updater, bind_keys,
-    register_fonts, set_app_menus, shell_window_options,
-};
-use raw_window_handle::HasWindowHandle;
+use anyhow::Result;
+use loom_ui::{MediaSource, ServerConnector, SettingsStore, Startup, Updater, app};
 
 use crate::self_update::self_update;
 use crate::storage::Storage;
 
-const INITIAL_WIDTH: f32 = 1280.0;
-const INITIAL_HEIGHT: f32 = 800.0;
+#[cfg(target_os = "windows")]
+const WINDOWS_ICON_RESOURCE: u16 = 1;
 
-pub(crate) fn run(storage: Storage) {
-    application()
-        .with_assets(AppAssets)
-        .with_quit_mode(QuitMode::LastWindowClosed)
-        .run(|cx| {
-            init(cx);
-            if let Err(error) = register_fonts(cx) {
-                tracing::error!(%error, "could not register the UI fonts");
-                cx.quit();
-                return;
-            }
-            if let Err(error) = bind_keys(cx) {
-                tracing::error!(%error, "could not register the keyboard shortcuts");
-                cx.quit();
-                return;
-            }
-            set_app_menus(cx);
-            if let Err(error) = open_app_shell(storage, cx) {
-                tracing::error!(%error, "could not open the main window");
-                cx.quit();
-            }
-        });
-}
-
-fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
+pub(crate) fn run(storage: Storage) -> Result<()> {
     let Storage {
         connector,
         database,
@@ -57,50 +24,15 @@ fn open_app_shell(storage: Storage, cx: &mut App) -> gpui_kit::Result<()> {
         saved_server,
         settings,
         output_device,
+        updater: self_update().map(|updater| Arc::new(updater) as Arc<dyn Updater>),
+        media: Some(MediaSource::Native(artwork)),
     };
-    let updater = self_update().map(|updater| Arc::new(updater) as Arc<dyn Updater>);
-    let window_bounds =
-        WindowBounds::centered(None, size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)), cx);
-
-    open_window(
-        WindowOptions {
-            window_bounds: Some(window_bounds),
-            is_resizable: true,
-            ..shell_window_options(&startup.settings)
-        },
-        cx,
-        |window, cx| {
-            let media = system_media(window, artwork);
-            cx.new(|cx| {
-                AppShell::new(
-                    connector,
-                    settings_store,
-                    startup,
-                    media,
-                    updater,
-                    window,
-                    cx,
-                )
-            })
-        },
-    )?;
-
-    tracing::info!("main window opened");
-    Ok(())
-}
-
-fn system_media(window: &Window, artwork: Arc<CoverArtStore>) -> SystemMedia {
-    let (sender, requests) = request_channel();
-    let session = match HasWindowHandle::window_handle(window) {
-        Ok(handle) => MediaSession::new(handle.as_raw(), sender),
-        Err(error) => {
-            tracing::warn!(%error, "the window handle is unavailable for the system media controls");
-            MediaSession::disabled()
-        }
-    };
-    SystemMedia {
-        session: Box::new(session),
-        requests,
-        artwork,
+    #[cfg(target_os = "windows")]
+    rune::set_app_icon_resource(WINDOWS_ICON_RESOURCE);
+    rune::orderly_exit();
+    if let Err(error) = app(startup, connector, settings_store).try_run() {
+        tracing::error!(%error, "could not open the main window");
+        anyhow::bail!("{error}");
     }
+    Ok(())
 }
