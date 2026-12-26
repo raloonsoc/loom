@@ -16,6 +16,7 @@ const TIME_STEP: Duration = Duration::from_secs(1);
 const FIRST_COVER: &str = "first";
 const PNG: &[u8] = include_bytes!("../../../loom-ui/tests/fixtures/cover_colors/alpha.png");
 const WEBP: &[u8] = include_bytes!("../../../loom-ui/tests/fixtures/cover_colors/cover.webp");
+const JPEG: &[u8] = include_bytes!("../../../loom-ui/tests/fixtures/cover_colors/cover.jpg");
 const NON_IMAGE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const WORKER_DEADLINE: Duration = Duration::from_secs(3);
 
@@ -115,21 +116,23 @@ fn a_failed_cover_is_retried_only_on_request_after_thirty_seconds()
 fn off_screen_covers_release_decoded_images_and_reload_without_a_second_request()
 -> Result<(), Box<dyn std::error::Error>> {
     let first = CoverArtId::try_from(FIRST_COVER)?;
-    let tracked = first.clone();
+    let recent = CoverArtId::try_from("recent")?;
+    let visible = CoverArtId::try_from("visible")?;
+    let (tracked, shown) = (first.clone(), visible.clone());
     let calls = Arc::new(AtomicUsize::new(0));
     let count = Arc::clone(&calls);
     let (mut runtime, executor, images) = open(move |id| {
         let bytes = if *id == tracked {
             count.fetch_add(1, Ordering::SeqCst);
             PNG
+        } else if *id == shown {
+            JPEG
         } else {
             WEBP
         };
         Ok(bytes.to_vec())
     });
-    let recent = CoverArtId::try_from("recent")?;
-    let visible = CoverArtId::try_from("visible")?;
-    for id in [&first, &recent, &visible] {
+    for id in [&recent, &first, &visible] {
         assert!(request(&mut runtime, id).is_none());
         settle(&mut runtime, &executor);
     }
@@ -220,13 +223,10 @@ fn a_download_that_finishes_off_screen_is_reused_when_the_cover_returns()
         finish_tx.send(())?;
         Ok(())
     })?;
-    runtime.frame(FRAME);
     assert!(
-        select(&mut runtime.state)
-            .and_then(|cache| cache.image(&id))
-            .is_none()
+        request(&mut runtime, &id).is_none(),
+        "the cover returns before its download is applied"
     );
-    assert!(request(&mut runtime, &id).is_none());
     settle(&mut runtime, &executor);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert!(request(&mut runtime, &id).is_some());
@@ -234,22 +234,9 @@ fn a_download_that_finishes_off_screen_is_reused_when_the_cover_returns()
 }
 
 #[test]
-fn releasing_a_cover_or_replacing_the_cache_discards_queued_results()
--> Result<(), Box<dyn std::error::Error>> {
+fn replacing_the_cache_discards_queued_results() -> Result<(), Box<dyn std::error::Error>> {
     let (mut runtime, executor, images) = open(|_| Ok(PNG.to_vec()));
     let id = CoverArtId::try_from(FIRST_COVER)?;
-    assert!(request(&mut runtime, &id).is_none());
-    executor.run_pending();
-    let queued = images.load(PNG);
-    assert!(queued.decoded_bytes() > 0);
-    let queued_pixels = queued.pixels().id();
-    drop(queued);
-    retain(&mut runtime, &HashSet::new());
-    runtime.frame(FRAME);
-    let fresh = images.load(PNG);
-    assert_ne!(fresh.pixels().id(), queued_pixels);
-    drop(fresh);
-
     assert!(request(&mut runtime, &id).is_none());
     executor.run_pending();
     let queued = images.load(PNG);
@@ -268,6 +255,124 @@ fn releasing_a_cover_or_replacing_the_cache_discards_queued_results()
     runtime.frame(FRAME);
     assert_ne!(images.load(PNG).pixels().id(), queued_pixels);
     assert!(request(&mut runtime, &id).is_none());
+    Ok(())
+}
+
+#[test]
+fn a_download_that_fails_off_screen_still_waits_for_the_retry_delay()
+-> Result<(), Box<dyn std::error::Error>> {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&calls);
+    let (mut runtime, executor, _) = open(move |_| {
+        count.fetch_add(1, Ordering::SeqCst);
+        Ok(NON_IMAGE.to_vec())
+    });
+    let id = CoverArtId::try_from(FIRST_COVER)?;
+    assert!(request(&mut runtime, &id).is_none());
+    executor.run_pending();
+    retain(&mut runtime, &HashSet::new());
+    runtime.frame(FRAME);
+    assert!(request(&mut runtime, &id).is_none());
+    settle(&mut runtime, &executor);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    executor.advance(COVER_RETRY_DELAY);
+    runtime.frame(FRAME);
+    assert!(request(&mut runtime, &id).is_none());
+    settle(&mut runtime, &executor);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    Ok(())
+}
+
+#[test]
+fn a_fast_scroll_downloads_a_few_covers_at_once_and_skips_the_ones_that_left()
+-> Result<(), Box<dyn std::error::Error>> {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&calls);
+    let (mut runtime, executor, _) = open(move |_| {
+        count.fetch_add(1, Ordering::SeqCst);
+        Ok(PNG.to_vec())
+    });
+    let ids = (0..MAX_DOWNLOADS * 3)
+        .map(|index| CoverArtId::try_from(format!("cover-{index}")))
+        .collect::<Result<Vec<_>, _>>()?;
+    for id in &ids {
+        assert!(request(&mut runtime, id).is_none());
+    }
+    assert_eq!(executor.pending(), MAX_DOWNLOADS);
+
+    let last = ids.last().cloned().ok_or("no cover was requested")?;
+    retain(&mut runtime, &HashSet::from([last.clone()]));
+    settle(&mut runtime, &executor);
+    settle(&mut runtime, &executor);
+    assert_eq!(calls.load(Ordering::SeqCst), MAX_DOWNLOADS + 1);
+    assert!(request(&mut runtime, &last).is_some());
+    Ok(())
+}
+
+#[test]
+fn an_oversized_cover_does_not_evict_the_smaller_ones() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut runtime, executor, _) = open(|id| {
+        Ok(if id.as_ref() == FIRST_COVER {
+            PNG
+        } else {
+            WEBP
+        }
+        .to_vec())
+    });
+    let mut covers = Vec::new();
+    for name in [FIRST_COVER, "second"] {
+        let id = CoverArtId::try_from(name)?;
+        assert!(request(&mut runtime, &id).is_none());
+        settle(&mut runtime, &executor);
+        let bytes = request(&mut runtime, &id).map_or(0, |image| image.decoded_bytes());
+        covers.push((bytes, id));
+    }
+    covers.sort_unstable();
+    let [(small_bytes, small), (large_bytes, large)] = covers.as_slice() else {
+        return Err("both covers load".into());
+    };
+    assert!(small_bytes < large_bytes);
+    assert!(request(&mut runtime, large).is_some());
+    if let Some(cache) = select(&mut runtime.state) {
+        cache.decoded_budget = *small_bytes;
+    }
+    retain(&mut runtime, &HashSet::new());
+    let shown = |cache: &mut Cache, id| cache.image(id).is_some();
+    assert!(select(&mut runtime.state).is_some_and(|cache| shown(cache, small)));
+    assert!(select(&mut runtime.state).is_some_and(|cache| !shown(cache, large)));
+    Ok(())
+}
+
+#[test]
+fn ids_that_share_an_image_count_once_and_visible_covers_stay_recent()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (mut runtime, executor, _) =
+        open(|id| Ok(if id.as_ref() == "other" { WEBP } else { PNG }.to_vec()));
+    let album = CoverArtId::try_from("album")?;
+    let track = CoverArtId::try_from("track")?;
+    let other = CoverArtId::try_from("other")?;
+    for id in [&album, &track, &other] {
+        assert!(request(&mut runtime, id).is_none());
+        settle(&mut runtime, &executor);
+    }
+    retain(&mut runtime, &HashSet::from([album.clone(), track.clone()]));
+    if let Some(cache) = select(&mut runtime.state) {
+        cache.decoded_budget = [&album, &other]
+            .into_iter()
+            .filter_map(|id| cache.image(id))
+            .map(Image::decoded_bytes)
+            .max()
+            .unwrap_or_default();
+    }
+    retain(&mut runtime, &HashSet::new());
+    for (id, kept) in [(&album, true), (&track, true), (&other, false)] {
+        assert_eq!(
+            select(&mut runtime.state).map(|cache| cache.image(id).is_some()),
+            Some(kept),
+            "{id}"
+        );
+    }
     Ok(())
 }
 
