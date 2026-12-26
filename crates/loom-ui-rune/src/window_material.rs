@@ -85,6 +85,32 @@ pub(super) fn apply_dark(shell: &crate::Shell, dark: bool) {
     platform::apply_dark(shell, dark);
 }
 
+#[cfg(any(target_os = "windows", test))]
+pub(super) struct DarkMemo {
+    last: std::sync::Mutex<Option<(isize, bool)>>,
+}
+
+#[cfg(any(target_os = "windows", test))]
+impl DarkMemo {
+    pub(super) const fn new() -> Self {
+        Self {
+            last: std::sync::Mutex::new(None),
+        }
+    }
+
+    pub(super) fn claim(&self, hwnd: isize, dark: bool) -> bool {
+        let mut last = self
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *last == Some((hwnd, dark)) {
+            return false;
+        }
+        *last = Some((hwnd, dark));
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,5 +229,18 @@ mod tests {
             offered.contains(&WindowMaterial::Glass),
             cfg!(target_os = "macos")
         );
+    }
+
+    #[test]
+    fn dark_is_applied_only_when_the_window_or_dark_mode_changes() {
+        let memo = super::DarkMemo::new();
+
+        assert!(memo.claim(10, false));
+        assert!(!memo.claim(10, false));
+        assert!(memo.claim(10, true));
+        assert!(!memo.claim(10, true));
+        assert!(memo.claim(11, true));
+        assert!(!memo.claim(11, true));
+        assert!(memo.claim(11, false));
     }
 }

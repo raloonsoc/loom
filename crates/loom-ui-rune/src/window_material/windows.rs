@@ -5,7 +5,7 @@ use loom_domain::WindowMaterial;
 use rune::raw_window_handle::RawWindowHandle;
 use rune::{El, Tx, WindowBackdrop};
 
-use super::SystemMaterials;
+use super::{DarkMemo, SystemMaterials};
 
 pub(super) const OFFERED: &[WindowMaterial] = &[WindowMaterial::Opaque, WindowMaterial::Blurred];
 
@@ -96,10 +96,15 @@ pub(super) fn apply(material: WindowMaterial, tx: &mut Tx) {
 }
 
 pub(super) fn apply_dark(shell: &crate::Shell, dark: bool) {
+    static LAST_DARK: DarkMemo = DarkMemo::new();
+
     shell
         .with_native_window(|handle| {
             if let RawWindowHandle::Win32(win32) = handle.as_raw() {
-                set_immersive_dark(win32.hwnd.get() as Hwnd, dark);
+                let hwnd = win32.hwnd.get();
+                if LAST_DARK.claim(hwnd, dark) {
+                    set_immersive_dark(hwnd as Hwnd, dark);
+                }
             }
         })
         .unwrap_or(());
