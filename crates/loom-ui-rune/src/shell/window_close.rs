@@ -43,7 +43,7 @@ impl Shell {
             tracing::warn!(%error, "could not start saving queued changes before closing");
         }
         if self.saves.is_idle() {
-            self.closing = Closing::Closed;
+            self.mark_closed();
             return CloseResponse::Close;
         }
         self.closing = Closing::Saving;
@@ -56,7 +56,7 @@ impl Shell {
             Err(error) => {
                 tracing::warn!(%error, "could not limit waiting for queued saves to finish");
                 if worker.is_err() {
-                    self.closing = Closing::Closed;
+                    self.mark_closed();
                     return CloseResponse::Close;
                 }
             }
@@ -76,9 +76,14 @@ impl Shell {
             return Change::Silent;
         }
         tracing::info!("closing the window after the queued saves finish or their timeout");
-        self.close_timeout = None;
-        self.closing = Closing::Closed;
+        self.mark_closed();
         tx.quit();
         Change::Silent
+    }
+
+    fn mark_closed(&mut self) {
+        self.close_timeout = None;
+        self.closing = Closing::Closed;
+        self.relaunch_into_update();
     }
 }

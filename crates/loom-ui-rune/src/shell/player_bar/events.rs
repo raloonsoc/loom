@@ -53,7 +53,7 @@ impl Shell {
                     && let Some(cover) = player.current().and_then(|track| track.cover_art.clone())
                     && let Some(browser) = shell.browser_owned_mut(owner)
                 {
-                    browser.player_covers.cover(&cover);
+                    browser.covers.cover(&cover);
                 }
                 if let Some(receiver) = receiver {
                     shell.poll_player(owner, receiver);

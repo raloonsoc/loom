@@ -2,7 +2,9 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use loom_domain::{Lyrics, StartView, Theme, WindowMaterial};
+use loom_domain::{AlbumLayout, AlbumSort, Lyrics, StartView, Theme, WindowMaterial};
+
+use loom_subsonic::AlbumListType;
 
 use super::{FakeConnector, FakeLibrary};
 
@@ -18,6 +20,7 @@ pub const TREE: &str = "tree.txt";
 pub enum Screen {
     Connect,
     Albums,
+    AlbumsList,
     Album,
     Artist,
     Playlist,
@@ -27,6 +30,8 @@ pub enum Screen {
     NowPlaying,
     Lyrics,
     Settings,
+    Radio,
+    Podcasts,
 }
 
 #[derive(Clone, Copy)]
@@ -36,13 +41,18 @@ pub struct Scene {
 }
 
 pub const CONNECT: Scene = Scene::new("connect", Screen::Connect);
+pub const ALBUMS: Scene = Scene::new("albums", Screen::Albums);
+pub const ALBUMS_LIST: Scene = Scene::new("albums-list", Screen::AlbumsList);
+pub const RADIO: Scene = Scene::new("radio", Screen::Radio);
+pub const PODCASTS: Scene = Scene::new("podcasts", Screen::Podcasts);
 
 pub const PLAYER_BAR: Scene = Scene::new("player-bar", Screen::PlayerBar);
 
 pub const SCENES: &[Scene] = &[
     CONNECT,
     PLAYER_BAR,
-    Scene::new("albums", Screen::Albums),
+    ALBUMS,
+    ALBUMS_LIST,
     Scene::new("album", Screen::Album),
     Scene::new("artist", Screen::Artist),
     Scene::new("playlist", Screen::Playlist),
@@ -51,6 +61,8 @@ pub const SCENES: &[Scene] = &[
     Scene::new("now-playing", Screen::NowPlaying),
     Scene::new("lyrics", Screen::Lyrics),
     Scene::new("settings", Screen::Settings),
+    RADIO,
+    PODCASTS,
 ];
 
 impl Scene {
@@ -117,11 +129,45 @@ impl Capture {
     pub fn settings(self) -> loom_domain::Settings {
         loom_domain::Settings {
             start_view: StartView::Albums,
+            album_layout: if self.scene.screen == Screen::AlbumsList {
+                AlbumLayout::List
+            } else {
+                AlbumLayout::Grid
+            },
             theme: self.appearance,
             window_material: WindowMaterial::Opaque,
             ..loom_domain::Settings::default()
         }
     }
+}
+
+pub const ALBUM_SCROLL_OFFSET: f32 = 137.5;
+
+#[must_use]
+pub fn album_order_cases() -> [(AlbumSort, AlbumListType, [usize; 3]); 5] {
+    [
+        (
+            AlbumSort::Title,
+            AlbumListType::AlphabeticalByName,
+            [0, 1, 2],
+        ),
+        (
+            AlbumSort::Artist,
+            AlbumListType::AlphabeticalByArtist,
+            [1, 0, 2],
+        ),
+        (AlbumSort::RecentlyAdded, AlbumListType::Newest, [2, 0, 1]),
+        (AlbumSort::MostPlayed, AlbumListType::Frequent, [1, 2, 0]),
+        (AlbumSort::RecentlyPlayed, AlbumListType::Recent, [2, 1, 0]),
+    ]
+}
+
+pub fn library_with_album_orders() -> FakeLibrary {
+    let orders = album_order_cases()
+        .into_iter()
+        .map(|(_, request, indices)| (request, Vec::from(indices)))
+        .collect();
+    FakeLibrary::default().with_album_orders(orders)
 }
 
 const LYRICS: &str = "The evening folds into blue\nStreetlights echo on the avenue\nWe watch the windows catch the sun\nAnd leave the long way home undone";

@@ -7,6 +7,7 @@ use super::{LibraryContent, Shell};
 use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
 use crate::{ActiveTheme, IconName, LOGO};
 
+mod album_layout;
 mod window_frame;
 
 const TITLE_BAR_KEY: &str = "title-bar";
@@ -159,6 +160,8 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
                         .h_full()
                         .window_drag(),
                 )
+                .children(album_layout::render(shell, theme))
+                .children(shell.render_update_pill(theme, scale))
                 .children(shell.library_ready().then(|| render_refresh_button(theme)))
                 .child(render_window_controls(cx)),
         ),
@@ -171,6 +174,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
                     .h_full()
                     .window_drag(),
             )
+            .children(shell.render_update_pill(theme, scale))
             .child(render_window_controls(cx)),
     }
 }

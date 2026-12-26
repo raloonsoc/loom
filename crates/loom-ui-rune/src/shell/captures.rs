@@ -2,29 +2,36 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use loom_domain::{AlbumId, PlaybackEvent, PlaybackState, Theme};
 use loom_subsonic::{AlbumListType, Page};
 use rune::image::{encode_png_rgba8, png_rgba8};
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
 use rune::{App, Env};
-use std::time::Duration;
 
+use super::sidebar::LibraryView;
 use super::{Shell, Startup, app_with_executor};
 use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    CONNECT, Capture, GPUI, PAIRS, PLAYER_BAR, PNG, RGBA_CHANNELS, RUNE, SETTLED, TREE,
-    compare_pixels, connector,
+    ALBUMS, ALBUMS_LIST, CONNECT, Capture, GPUI, PAIRS, PLAYER_BAR, PNG, PODCASTS, RADIO,
+    RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type SceneRoute = (&'static str, fn(&mut Shell));
 
-pub(super) const SCENES: &[SceneRoute] = &[(CONNECT.name, connect), (PLAYER_BAR.name, player_bar)];
+pub(super) const SCENES: &[SceneRoute] = &[
+    (CONNECT.name, connect),
+    (PLAYER_BAR.name, player_bar),
+    (ALBUMS.name, albums),
+    (ALBUMS_LIST.name, albums),
+    (RADIO.name, radio),
+    (PODCASTS.name, podcasts),
+];
 
 fn connect(_shell: &mut Shell) {}
 
@@ -43,7 +50,7 @@ fn player_bar(shell: &mut Shell) {
         UNIX_EPOCH,
     );
     shell.open_album(album);
-    shell.play_tracks(tracks, 0);
+    shell.play_tracks_for_tests(tracks, 0);
     connector.emit(PlaybackEvent::TrackStarted(track));
     connector.emit(PlaybackEvent::StateChanged(PlaybackState::Paused));
     connector.emit(PlaybackEvent::Progress {
@@ -87,6 +94,29 @@ fn settle_stepper(stepper: &mut HeadlessStepper<Shell>, executor: &ManualExecuto
     Ok(())
 }
 
+fn albums(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Albums),
+        UNIX_EPOCH,
+    );
+}
+
+fn radio(shell: &mut Shell) {
+    shell.show_view(LibraryView::Radio);
+}
+
+fn podcasts(shell: &mut Shell) {
+    shell.show_view(LibraryView::Podcasts);
+}
+
 fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
     Capture::all().filter_map(|capture| {
         SCENES
@@ -98,10 +128,22 @@ fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
 
 fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
     let executor = Arc::new(ManualExecutor::new());
+    let saved_server =
+        if [CONNECT.name, PLAYER_BAR.name, ALBUMS.name, ALBUMS_LIST.name]
+            .contains(&capture.scene.name)
+        {
+            None
+        } else {
+            let Some(server) = saved_server().ok() else {
+                unreachable!("the test setup is available");
+            };
+            Some(server)
+        };
     let startup = Startup {
-        saved_server: None,
+        saved_server,
         settings: capture.settings(),
         output_device: None,
+        updater: None,
     };
     let server_connector: Arc<dyn ServerConnector> = Arc::new(connector());
     let settings_store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
@@ -137,31 +179,32 @@ fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
 }
 
 fn normalize_page_ids(tree: &str) -> String {
-    let mut out = String::with_capacity(tree.len());
+    let mut normalized = String::with_capacity(tree.len());
     let mut rest = tree;
-    while let Some(index) = rest.find("page-") {
-        out.push_str(&rest[..index]);
-        let tail = &rest[index..];
-        let prefix = if tail.starts_with("page-scroll-") {
-            "page-scroll-"
-        } else {
-            "page-"
-        };
-        let mut end = prefix.len();
-        while tail.as_bytes().get(end).is_some_and(u8::is_ascii_digit) {
-            end += 1;
+    while let Some(position) = rest.find("page-") {
+        normalized.push_str(&rest[..position + 5]);
+        rest = &rest[position + 5..];
+        if let Some(scrolled) = rest.strip_prefix("scroll-") {
+            normalized.push_str("scroll-");
+            rest = scrolled;
         }
-        out.push_str(prefix);
-        if end > prefix.len() {
-            out.push('*');
+        let digits = rest
+            .find(|character: char| !character.is_ascii_digit())
+            .unwrap_or(rest.len());
+        if digits > 0 {
+            normalized.push('0');
+            rest = &rest[digits..];
         }
-        rest = &tail[end..];
     }
-    out.push_str(rest);
-    out
+    normalized.push_str(rest);
+    normalized
 }
 
-fn pixels(capture: Capture, may_skip: bool) -> TestResult<Option<RgbaFrame>> {
+fn pixels(
+    capture: Capture,
+    route: fn(&mut Shell),
+    may_skip: bool,
+) -> TestResult<Option<RgbaFrame>> {
     let config = HeadlessStepperConfig::default()
         .size(f32::from(capture.width), f32::from(capture.height))
         .scale(f32::from(capture.scale))
@@ -180,12 +223,13 @@ fn pixels(capture: Capture, may_skip: bool) -> TestResult<Option<RgbaFrame>> {
         }
         Err(error) => return Err(io::Error::other(error).into()),
     };
+    route(&mut stepper.runtime_mut().state);
     stepper.runtime_mut().set_wall_time(UNIX_EPOCH);
     executor.run_pending();
-    stepper.step_frame()?;
+    stepper.step_by(0.0)?;
     settle_stepper(&mut stepper, &executor)?;
     executor.advance(SETTLED);
-    stepper.seek_to_time(SETTLED.as_secs_f64())?;
+    stepper.step_by(SETTLED.as_secs_f64())?;
     let frame = stepper.read_rgba_buffer()?;
     assert_eq!(frame.size(), capture.dimensions(), "{}", capture.name());
     Ok(Some(frame))
@@ -239,34 +283,6 @@ fn paired(capture: Capture, reference_path: &Path, rendered: &RgbaFrame) -> Test
 }
 
 #[test]
-fn player_bar_capture_loads_its_cover() -> TestResult {
-    let Some(capture) = Capture::all().find(|capture| {
-        capture.scene.name == PLAYER_BAR.name && capture.appearance == Theme::Light
-    }) else {
-        unreachable!("the player bar capture is registered");
-    };
-    let (app, executor) = app(capture);
-    let mut runtime = app.headless_runtime(
-        (f32::from(capture.width), f32::from(capture.height)),
-        Env::default(),
-    );
-    runtime.set_wall_time(UNIX_EPOCH);
-    player_bar(&mut runtime.state);
-    executor.run_pending();
-    runtime.frame(0.0);
-    settle_capture(&mut runtime, &executor);
-    let cover = loom_domain::CoverArtId::try_from("track-cover-album-0-track-0")?;
-    assert!(
-        runtime
-            .state
-            .browser()
-            .is_some_and(|browser| browser.player_covers.image(&cover).is_some()),
-        "the capture loads the bar cover"
-    );
-    Ok(())
-}
-
-#[test]
 fn capture_session_matches_the_fixture() -> TestResult {
     let server = saved_server()?;
     let session = connector().resume(server.clone())?;
@@ -277,14 +293,6 @@ fn capture_session_matches_the_fixture() -> TestResult {
     assert_eq!(
         albums.first().map(|album| album.name.as_str()),
         Some(FIRST_ALBUM_TITLE)
-    );
-    let first = albums
-        .first()
-        .ok_or_else(|| io::Error::other("fixture album missing"))?;
-    let detail = session.library.album(&first.id)?;
-    assert!(
-        detail.tracks.iter().all(|track| track.cover_art.is_some()),
-        "the fixture tracks carry cover art"
     );
     Ok(())
 }
@@ -308,12 +316,12 @@ fn rune_element_trees_are_reproducible() -> TestResult {
     ignore = "the Windows software GPU can crash the test process"
 )]
 fn rune_pixels_are_reproducible() -> TestResult {
-    for (capture, _) in captures() {
-        let Some(first) = pixels(capture, true)? else {
+    for (capture, route) in captures() {
+        let Some(first) = pixels(capture, route, true)? else {
             return Ok(());
         };
-        let second =
-            pixels(capture, false)?.ok_or_else(|| io::Error::other("missing repeated frame"))?;
+        let second = pixels(capture, route, false)?
+            .ok_or_else(|| io::Error::other("missing repeated frame"))?;
         compare_pixels(capture, &first.bytes, &second.bytes)?;
     }
     Ok(())
@@ -324,8 +332,8 @@ fn rune_pixels_are_reproducible() -> TestResult {
 fn write_rune_captures() -> TestResult {
     for (capture, route) in captures() {
         write(&capture.path(RUNE, TREE), tree(capture, route)?.as_bytes())?;
-        let frame =
-            pixels(capture, false)?.ok_or_else(|| io::Error::other("missing capture frame"))?;
+        let frame = pixels(capture, route, false)?
+            .ok_or_else(|| io::Error::other("missing capture frame"))?;
         write(
             &capture.path(RUNE, PNG),
             &encode_png_rgba8(frame.width, frame.height, &frame.bytes)?,

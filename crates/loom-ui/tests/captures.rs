@@ -69,7 +69,7 @@ fn navigate(
     screen: Screen,
 ) -> TestResult {
     match screen {
-        Screen::Connect | Screen::Albums => {}
+        Screen::Connect | Screen::Albums | Screen::AlbumsList => {}
         Screen::Album => click(cx, window, FIRST_ALBUM)?,
         Screen::Artist => click(cx, window, FIRST_ARTIST)?,
         Screen::Playlist => click(cx, window, SHORT_PLAYLIST)?,
@@ -77,6 +77,8 @@ fn navigate(
             click(cx, window, SETTINGS_BUTTON)?;
             click(cx, window, APPEARANCE_SETTINGS)?;
         }
+        Screen::Radio => click(cx, window, "sidebar-radio")?,
+        Screen::Podcasts => click(cx, window, "sidebar-podcasts")?,
         Screen::Search => {
             click(cx, window, SEARCH_BUTTON)?;
             cx.update_window(window, |_, window, cx| {

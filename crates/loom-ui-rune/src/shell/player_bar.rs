@@ -209,7 +209,8 @@ impl Shell {
         self.browser_mut()?.player.as_mut()
     }
 
-    pub fn play_tracks(&mut self, tracks: Vec<Track>, start: usize) {
+    #[cfg(test)]
+    pub(in crate::shell) fn play_tracks_for_tests(&mut self, tracks: Vec<Track>, start: usize) {
         if let Some(player) = self.player_mut() {
             player.play(tracks, start);
         }

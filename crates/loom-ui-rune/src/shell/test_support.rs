@@ -32,6 +32,7 @@ pub(crate) fn startup() -> Startup {
         saved_server: None,
         settings: Settings::default(),
         output_device: None,
+        updater: None,
     }
 }
 
@@ -54,6 +55,7 @@ pub(crate) fn library_runtime(
         saved_server: Some(server),
         settings,
         output_device: None,
+        updater: None,
     };
     let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
     Some(manual_runtime(startup, connector, store))
@@ -109,4 +111,11 @@ pub(crate) fn manual_runtime(
 ) -> (Runtime<Shell>, Arc<ManualExecutor>) {
     let (app, executor) = manual_app(startup, connector, store);
     (app.headless_runtime(INITIAL_SIZE, Env::default()), executor)
+}
+
+pub(crate) fn require_fixture<T>(value: Option<T>) -> T {
+    let Some(value) = value else {
+        unreachable!("the test setup is available");
+    };
+    value
 }

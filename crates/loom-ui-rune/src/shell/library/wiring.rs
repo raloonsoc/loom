@@ -19,6 +19,8 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
         now,
         shell.background.clone(),
     );
+    shell.close_album_sort_menu();
+    shell.close_action_menu();
     shell.screen = Screen::Library {
         server,
         page,
@@ -35,7 +37,9 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
     if let Some(page) = albums_page {
         shell.start_album_load(owner, AlbumSlot::View(LibraryView::Albums), page);
     }
+    shell.load_genres();
     shell.load_library_scan();
+    shell.reload_menu_playlists();
     shell.load_music_folders();
     shell.load_library_extras();
     shell.start_library_refresh(owner);

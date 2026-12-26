@@ -101,7 +101,7 @@ fn render_track(
     if let Some(image) = track
         .cover_art
         .as_ref()
-        .and_then(|id| browser.player_covers.image(id))
+        .and_then(|id| browser.covers.image(id))
     {
         cover = cover.pixels_fit(image.pixels(), SurfaceFit::Fill);
     }

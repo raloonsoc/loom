@@ -13,6 +13,7 @@ use crate::shell::sidebar::LibraryView;
 use crate::shell::test_support::{click, library_runtime, open_library, pump, settle};
 use crate::shell::{Page, Shell};
 
+mod album_views;
 mod refresh;
 mod scroll;
 
