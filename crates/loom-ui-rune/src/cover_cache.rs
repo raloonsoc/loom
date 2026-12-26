@@ -1,10 +1,11 @@
 mod colors;
+mod encoded;
 pub(crate) mod format;
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use loom_domain::CoverArtId;
@@ -15,6 +16,7 @@ use crate::{Background, Change, MusicLibrary, Task};
 
 use colors::extract_colors;
 pub use colors::{CoverColors, CoverTint, MOST_COLORS};
+use encoded::EncodedCovers;
 use format::decode;
 
 const COVER_FETCH_SIZE: NonZeroU32 = match NonZeroU32::new(400) {
@@ -22,7 +24,8 @@ const COVER_FETCH_SIZE: NonZeroU32 = match NonZeroU32::new(400) {
     None => NonZeroU32::MIN,
 };
 const COVER_RETRY_DELAY: Duration = Duration::from_secs(30);
-const RECENT_COVERS: usize = 8;
+const ENCODED_BUDGET: usize = 64 * 1024 * 1024;
+const DECODED_BUDGET: usize = 48 * 1024 * 1024;
 const FETCH_TASK: &str = "fetch cover";
 const RETRY_TASK: &str = "expire cover retry delay";
 const COLORS_TASK: &str = "extract cover colors";
@@ -53,6 +56,8 @@ pub struct CoverCache<S: 'static> {
     select: fn(&mut S) -> Option<&mut Self>,
     covers: HashMap<CoverArtId, Cover>,
     colors: HashMap<CoverArtId, Option<CoverColors>>,
+    encoded: Arc<Mutex<EncodedCovers>>,
+    decoded_budget: usize,
     access: u64,
 }
 
@@ -85,6 +90,8 @@ impl<S: 'static> CoverCache<S> {
             select,
             covers: HashMap::new(),
             colors: HashMap::new(),
+            encoded: Arc::new(Mutex::new(EncodedCovers::new(ENCODED_BUDGET))),
+            decoded_budget: DECODED_BUDGET,
             access: 0,
         }
     }
@@ -116,12 +123,13 @@ impl<S: 'static> CoverCache<S> {
 
         let source = Arc::clone(&self.source);
         let images = Arc::clone(&self.images);
+        let encoded = Arc::clone(&self.encoded);
         let fetch_id = id.clone();
         let result_id = id.clone();
         let select = self.select;
         match self.background.run(
             FETCH_TASK,
-            move || fetch(source.as_ref(), &images, &fetch_id),
+            move || load(source.as_ref(), &encoded, &images, &fetch_id),
             move |state, image, _| {
                 let Some(cache) = select(state) else {
                     return Change::Silent;
@@ -169,14 +177,20 @@ impl<S: 'static> CoverCache<S> {
             .covers
             .iter()
             .filter_map(|(id, cover)| match cover {
-                Cover::Ready(cover) if !visible.contains(id) => Some((id.clone(), cover.used)),
+                Cover::Ready(cover) if !visible.contains(id) => {
+                    Some((id.clone(), cover.used, cover.image.decoded_bytes()))
+                }
                 _ => None,
             })
             .collect();
 
-        off_screen.sort_unstable_by_key(|(_, used)| Reverse(*used));
-        for (id, _) in off_screen.into_iter().skip(RECENT_COVERS) {
-            self.covers.remove(&id);
+        off_screen.sort_unstable_by_key(|(_, used, _)| Reverse(*used));
+        let mut kept = 0;
+        for (id, _, bytes) in off_screen {
+            kept += bytes;
+            if kept > self.decoded_budget {
+                self.covers.remove(&id);
+            }
         }
     }
 
@@ -253,10 +267,32 @@ impl<S: 'static> CoverCache<S> {
     }
 }
 
+fn load(
+    source: &CoverSource,
+    encoded: &Mutex<EncodedCovers>,
+    images: &ImageCache,
+    id: &CoverArtId,
+) -> Option<Image> {
+    let downloaded = encoded
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(id);
+    if let Some(bytes) = downloaded {
+        return decode(images, bytes);
+    }
+    let bytes = fetch(source, id)?;
+    let image = decode(images, Arc::clone(&bytes))?;
+    encoded
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(id, bytes);
+    Some(image)
+}
+
 #[tracing::instrument(skip_all, fields(cover_art_id = %id))]
-fn fetch(source: &CoverSource, images: &ImageCache, id: &CoverArtId) -> Option<Image> {
+fn fetch(source: &CoverSource, id: &CoverArtId) -> Option<Arc<[u8]>> {
     match source(id, COVER_FETCH_SIZE) {
-        Ok(bytes) => decode(images, Arc::from(bytes)),
+        Ok(bytes) => Some(Arc::from(bytes)),
         Err(error) => {
             tracing::debug!(%error, "cover art unavailable");
             None

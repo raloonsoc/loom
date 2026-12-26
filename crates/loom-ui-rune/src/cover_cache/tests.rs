@@ -1,4 +1,6 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
+use std::thread;
 
 use rune::{App, AppSpec, Cx, El, Env, Runtime, col};
 
@@ -14,7 +16,8 @@ const TIME_STEP: Duration = Duration::from_secs(1);
 const FIRST_COVER: &str = "first";
 const PNG: &[u8] = include_bytes!("../../../loom-ui/tests/fixtures/cover_colors/alpha.png");
 const WEBP: &[u8] = include_bytes!("../../../loom-ui/tests/fixtures/cover_colors/cover.webp");
-const NON_IMAGE: &[u8] = b"<html>not an image</html>";
+const NON_IMAGE: &[u8] = b"\x89PNG\r\n\x1a\n";
+const WORKER_DEADLINE: Duration = Duration::from_secs(3);
 
 type Cache = CoverCache<TestState>;
 
@@ -84,6 +87,14 @@ fn a_failed_cover_is_retried_only_on_request_after_thirty_seconds()
     assert!(request(&mut runtime, &id).is_none());
     assert!(request(&mut runtime, &id).is_none());
     settle(&mut runtime, &executor);
+    assert!(select(&mut runtime.state).is_some_and(|cache| {
+        cache
+            .encoded
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+            .is_none()
+    }));
     executor.advance(BEFORE_RETRY);
     runtime.frame(FRAME);
     assert!(request(&mut runtime, &id).is_none());
@@ -101,7 +112,7 @@ fn a_failed_cover_is_retried_only_on_request_after_thirty_seconds()
 }
 
 #[test]
-fn off_screen_covers_release_decoded_images_and_can_reload_immediately()
+fn off_screen_covers_release_decoded_images_and_reload_without_a_second_request()
 -> Result<(), Box<dyn std::error::Error>> {
     let first = CoverArtId::try_from(FIRST_COVER)?;
     let tracked = first.clone();
@@ -116,8 +127,13 @@ fn off_screen_covers_release_decoded_images_and_can_reload_immediately()
         };
         Ok(bytes.to_vec())
     });
-    assert!(request(&mut runtime, &first).is_none());
-    settle(&mut runtime, &executor);
+    let recent = CoverArtId::try_from("recent")?;
+    let visible = CoverArtId::try_from("visible")?;
+    for id in [&first, &recent, &visible] {
+        assert!(request(&mut runtime, id).is_none());
+        settle(&mut runtime, &executor);
+    }
+
     let original = request(&mut runtime, &first);
     assert!(
         original
@@ -126,14 +142,10 @@ fn off_screen_covers_release_decoded_images_and_can_reload_immediately()
     );
     let original_pixels = original.as_ref().map(|image| image.pixels().id());
     drop(original);
-
-    let recent: Vec<_> = (0..RECENT_COVERS)
-        .map(|index| CoverArtId::try_from(format!("recent-{index}")))
-        .collect::<Result<_, _>>()?;
-    let visible = CoverArtId::try_from("visible")?;
-    for id in recent.iter().chain(std::iter::once(&visible)) {
-        assert!(request(&mut runtime, id).is_none());
-        settle(&mut runtime, &executor);
+    let budget = request(&mut runtime, &recent).map_or(0, |image| image.decoded_bytes());
+    assert!(budget > 0);
+    if let Some(cache) = select(&mut runtime.state) {
+        cache.decoded_budget = budget;
     }
     retain(&mut runtime, &HashSet::from([visible.clone()]));
 
@@ -143,12 +155,81 @@ fn off_screen_covers_release_decoded_images_and_can_reload_immediately()
         original_pixels,
         "Rune can no longer find the decoded image"
     );
+    drop(fresh);
     assert!(request(&mut runtime, &visible).is_some());
-    assert!(request(&mut runtime, &recent[0]).is_some());
+    assert!(request(&mut runtime, &recent).is_some());
     assert!(request(&mut runtime, &first).is_none());
     settle(&mut runtime, &executor);
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert!(request(&mut runtime, &first).is_some());
+    Ok(())
+}
+
+#[test]
+fn visible_covers_remain_even_with_no_decoded_budget() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut runtime, executor, images) = open(|id| {
+        Ok(if id.as_ref() == FIRST_COVER {
+            PNG
+        } else {
+            WEBP
+        }
+        .to_vec())
+    });
+    let visible = CoverArtId::try_from(FIRST_COVER)?;
+    let hidden = CoverArtId::try_from("hidden")?;
+    for id in [&visible, &hidden] {
+        assert!(request(&mut runtime, id).is_none());
+        settle(&mut runtime, &executor);
+    }
+    let hidden_pixels = request(&mut runtime, &hidden).map(|image| image.pixels().id());
+    assert!(hidden_pixels.is_some());
+    if let Some(cache) = select(&mut runtime.state) {
+        cache.decoded_budget = 0;
+    }
+    retain(&mut runtime, &HashSet::from([visible.clone()]));
+    assert_ne!(Some(images.load(WEBP).pixels().id()), hidden_pixels);
+    assert!(request(&mut runtime, &visible).is_some_and(|image| image.decoded_bytes() > 0));
+    Ok(())
+}
+
+#[test]
+fn a_download_that_finishes_off_screen_is_reused_when_the_cover_returns()
+-> Result<(), Box<dyn std::error::Error>> {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&calls);
+    let (started_tx, started_rx) = mpsc::channel();
+    let (finish_tx, finish_rx) = mpsc::channel();
+    let finish_rx = Mutex::new(finish_rx);
+    let (mut runtime, executor, _) = open(move |_| {
+        if count.fetch_add(1, Ordering::SeqCst) == 0 {
+            assert!(started_tx.send(()).is_ok());
+            let _signal = finish_rx
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .recv_timeout(WORKER_DEADLINE);
+        }
+        Ok(PNG.to_vec())
+    });
+    let id = CoverArtId::try_from(FIRST_COVER)?;
+    assert!(request(&mut runtime, &id).is_none());
+    thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
+        let finish_tx = finish_tx;
+        scope.spawn(|| executor.run_pending());
+        started_rx.recv_timeout(WORKER_DEADLINE)?;
+        retain(&mut runtime, &HashSet::new());
+        finish_tx.send(())?;
+        Ok(())
+    })?;
+    runtime.frame(FRAME);
+    assert!(
+        select(&mut runtime.state)
+            .and_then(|cache| cache.image(&id))
+            .is_none()
+    );
+    assert!(request(&mut runtime, &id).is_none());
+    settle(&mut runtime, &executor);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert!(request(&mut runtime, &id).is_some());
     Ok(())
 }
 
