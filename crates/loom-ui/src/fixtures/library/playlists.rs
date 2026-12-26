@@ -3,11 +3,13 @@ use super::{
     TRACK_SECONDS,
 };
 use loom_domain::{
-    AlbumId, ArtistCredits, ArtistId, CreditedArtist, Favorite, Playlist, PlaylistDetail,
-    PlaylistId, PlaylistVisibility, Rating, ReplayGain, Track, TrackFormat, TrackId, TrackOrigin,
+    AlbumId, ArtistCredits, ArtistId, CoverArtId, CreditedArtist, Favorite, Playlist,
+    PlaylistDetail, PlaylistId, PlaylistVisibility, Rating, ReplayGain, Track, TrackFormat,
+    TrackId, TrackOrigin,
 };
 use loom_subsonic::{ErrorCode, PlaylistChanges, SubsonicError};
 use std::sync::PoisonError;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 impl FakeLibrary {
@@ -61,6 +63,35 @@ impl FakeLibrary {
         })
     }
 
+    pub fn with_playlist_covers(self) -> Self {
+        {
+            let mut playlists = self
+                .playlists
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            for (index, detail) in playlists.iter_mut().enumerate() {
+                assign_track_covers(detail, index);
+                if let Ok(id) = CoverArtId::try_from(format!("playlist-{index}-cover")) {
+                    detail.playlist.cover_art = Some(id);
+                }
+            }
+        }
+        self
+    }
+
+    pub fn with_playlist_mosaic(self) -> Self {
+        {
+            let mut playlists = self
+                .playlists
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            for (index, detail) in playlists.iter_mut().enumerate() {
+                assign_track_covers(detail, index);
+            }
+        }
+        self
+    }
+
     pub(super) fn playlist_header(id: PlaylistId, name: String, tracks: &[Track]) -> Playlist {
         Playlist {
             id,
@@ -101,6 +132,12 @@ impl FakeLibrary {
         id: &PlaylistId,
         edit: impl FnOnce(&mut PlaylistDetail) -> Result<(), SubsonicError>,
     ) -> Result<(), SubsonicError> {
+        if self.rejecting_playlist_edits.load(Ordering::SeqCst) {
+            return Err(SubsonicError::Server {
+                code: ErrorCode::Generic,
+                message: None,
+            });
+        }
         let mut playlists = self
             .playlists
             .lock()
@@ -201,5 +238,14 @@ impl FakeLibrary {
                 code: ErrorCode::NotFound,
                 message: None,
             })
+    }
+}
+
+fn assign_track_covers(detail: &mut PlaylistDetail, playlist: usize) {
+    for (position, track) in detail.tracks.iter_mut().enumerate() {
+        if let Ok(id) = CoverArtId::try_from(format!("playlist-{playlist}-track-cover-{position}"))
+        {
+            track.cover_art = Some(id);
+        }
     }
 }

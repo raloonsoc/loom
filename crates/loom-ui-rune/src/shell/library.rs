@@ -15,12 +15,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use jiff::tz::TimeZone;
-use loom_domain::{AlbumLayout, AlbumSort, PlaylistId, Settings};
+use loom_domain::{AlbumLayout, AlbumSort, Settings};
 use loom_subsonic::AlbumListType;
 use rune::ImageCache;
 
 pub(crate) use super::LibraryContent;
-use super::action_menu::MenuLibrary;
 use super::album_page::AlbumPage;
 use super::annotation_sync::AnnotationSync;
 use super::artist_grid::ArtistGrid;
@@ -28,13 +27,16 @@ use super::artist_page::ArtistPage;
 use super::library_scan::LibraryScan;
 use super::music_folders::MusicFolders;
 use super::page_scroll::PageScroll;
+use super::playlist_page::PlaylistPage;
+use super::playlist_shelf::PlaylistShelf;
+use super::playlists::Playlists;
 use super::saves::Saves;
 use super::screen::Page;
 use super::sidebar::LibraryView;
 use super::{Screen, Shell};
 use crate::CoverCache;
 use crate::background::{Background, Task};
-use crate::{LyricsIndex, MusicLibrary, Playback, PlaylistCovers, ScrobbleBacklog, SettingsStore};
+use crate::{LyricsIndex, MusicLibrary, Playback, ScrobbleBacklog, SettingsStore};
 
 pub use album_filter::AlbumFilter;
 pub(crate) use album_list::AlbumSlot;
@@ -47,24 +49,24 @@ pub(crate) use wiring::open_session;
 pub(crate) const PAGE_LAYER_ID: &str = "page-layer";
 const SCROLL_KEY_PREFIX: &str = "page-scroll-";
 
-static NEXT_PAGE_ID: AtomicU64 = AtomicU64::new(1);
+static NEXT_BROWSER_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PageId(u64);
 
 impl PageId {
-    fn next() -> Self {
-        Self(NEXT_PAGE_ID.fetch_add(1, Ordering::Relaxed))
+    fn browser() -> Self {
+        Self(NEXT_BROWSER_ID.fetch_add(1, Ordering::Relaxed))
+    }
+
+    fn scoped(next: &mut u64) -> Self {
+        *next += 1;
+        Self(*next)
     }
 
     pub(crate) const fn value(self) -> u64 {
         self.0
     }
-}
-
-pub(crate) fn new_page() -> (PageId, PageScroll) {
-    let id = PageId::next();
-    (id, page_scroll(id))
 }
 
 fn page_scroll(page: PageId) -> PageScroll {
@@ -84,13 +86,6 @@ pub struct FilteredPage {
     pub scroll: PageScroll,
     pub albums: AlbumList,
     pub layout: AlbumLayout,
-}
-
-pub struct PlaylistPage {
-    pub id: PageId,
-    pub playlist: PlaylistId,
-    pub title: String,
-    pub scroll: PageScroll,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,11 +114,11 @@ struct ViewPages {
 }
 
 impl ViewPages {
-    fn new(sort: AlbumSort) -> Self {
+    fn new(sort: AlbumSort, next_page: &mut u64) -> Self {
         let pages = LibraryView::ALL
             .into_iter()
             .map(|view| {
-                let id = PageId::next();
+                let id = PageId::scoped(next_page);
                 let albums = (view == LibraryView::Albums)
                     .then(|| AlbumList::new(AlbumListType::from(sort)));
                 (
@@ -155,11 +150,12 @@ pub struct Browser {
     pub playback: Option<Playback>,
     pub(crate) playback_state: loom_domain::PlaybackState,
     pub(crate) menu_playback_task: Option<Task>,
-    pub(super) menu_library: MenuLibrary,
     pub(super) annotations: AnnotationSync,
     pub backlog: Arc<dyn ScrobbleBacklog>,
     pub lyrics: Arc<dyn LyricsIndex>,
-    pub playlist_covers: Arc<dyn PlaylistCovers>,
+    pub(super) playlists: Playlists,
+    pub(super) playlist_shelf: PlaylistShelf,
+    next_page: u64,
     pub home_caption: Option<String>,
     pub(crate) album: Option<AlbumPage>,
     pub(crate) artist: Option<ArtistPage>,
@@ -191,10 +187,11 @@ impl Browser {
             playback,
             backlog,
             lyrics,
-            playlist_covers,
+            playlist_covers: _,
         } = session;
         let sort = settings.album_sort;
-        let views = ViewPages::new(sort);
+        let mut next_page = 0;
+        let views = ViewPages::new(sort, &mut next_page);
         let covers = CoverCache::new(
             Arc::clone(&library),
             Arc::new(ImageCache::new(Arc::new(|| {}))),
@@ -202,16 +199,17 @@ impl Browser {
             |shell: &mut Shell| Some(&mut shell.browser_mut()?.covers),
         );
         let mut browser = Self {
-            id: PageId::next(),
+            id: PageId::browser(),
             covers,
             playback,
             playback_state: loom_domain::PlaybackState::Stopped,
             menu_playback_task: None,
-            menu_library: MenuLibrary::default(),
             annotations: AnnotationSync::default(),
             backlog,
             lyrics,
-            playlist_covers,
+            playlists: Playlists::new(),
+            playlist_shelf: PlaylistShelf::new(),
+            next_page,
             home_caption: home_caption(now, TimeZone::system()),
             views,
             album: None,
@@ -240,6 +238,11 @@ impl Browser {
 
     pub(crate) fn view_page(&self, view: LibraryView) -> Option<&ViewPage> {
         self.views.get(view)
+    }
+
+    pub(super) fn new_page(&mut self) -> (PageId, PageScroll) {
+        let id = PageId::scoped(&mut self.next_page);
+        (id, page_scroll(id))
     }
 
     pub(crate) fn shown(&self, view: LibraryView) -> Option<ShownPage> {

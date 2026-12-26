@@ -3,36 +3,37 @@ use std::hash::BuildHasher;
 use std::sync::Arc;
 
 use loom_audio::Command;
-use loom_domain::{PlaybackQueue, PlaybackState, QueuePlacement, ShuffleMode, ShuffleSeed, Track};
+use loom_domain::{
+    ModeMemory, PlaybackQueue, PlaybackState, QueuePlacement, ShuffleMode, ShuffleSeed, Track,
+};
 
 use super::Shell;
 
 const FIRST_TRACK: usize = 0;
 
+fn random_seed() -> ShuffleSeed {
+    ShuffleSeed(RandomState::new().hash_one(()))
+}
+
 impl Shell {
     pub fn play_tracks(&mut self, tracks: Vec<Track>, start: usize) {
-        let mut queue = match PlaybackQueue::new(tracks, start) {
-            Ok(queue) => queue,
-            Err(error) => {
-                tracing::warn!(%error, "could not build the playback queue");
-                return;
-            }
-        };
-        queue.set_repeat(self.settings.repeat);
-        if self.settings.shuffle == ShuffleMode::On {
-            queue.enable_shuffle(ShuffleSeed(RandomState::new().hash_one(())));
-        }
-        if self.send_track_command(Command::Play(queue)) {
-            self.set_track_playback_state(PlaybackState::Loading);
-        }
+        self.play_queue(tracks, start, self.settings.shuffle == ShuffleMode::On);
     }
 
     pub fn play_tracks_shuffled(&mut self, tracks: Vec<Track>) {
         let Some(count) = u64::try_from(tracks.len()).ok().filter(|&count| count > 0) else {
             return;
         };
-        let seed = ShuffleSeed(RandomState::new().hash_one(()));
-        let start = usize::try_from(seed.0 % count).unwrap_or_default();
+        let start = usize::try_from(random_seed().0 % count).unwrap_or_default();
+        if self.settings.shuffle == ShuffleMode::Off
+            && self.settings.mode_memory == ModeMemory::Remember
+        {
+            self.change_settings(|settings| settings.shuffle = ShuffleMode::On);
+        }
+        self.play_queue(tracks, start, true);
+    }
+
+    fn play_queue(&mut self, tracks: Vec<Track>, start: usize, shuffle_on: bool) {
         let mut queue = match PlaybackQueue::new(tracks, start) {
             Ok(queue) => queue,
             Err(error) => {
@@ -41,7 +42,9 @@ impl Shell {
             }
         };
         queue.set_repeat(self.settings.repeat);
-        queue.enable_shuffle(ShuffleSeed(RandomState::new().hash_one(())));
+        if shuffle_on {
+            queue.enable_shuffle(random_seed());
+        }
         if self.send_track_command(Command::Play(queue)) {
             self.set_track_playback_state(PlaybackState::Loading);
         }

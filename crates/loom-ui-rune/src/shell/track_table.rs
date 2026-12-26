@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use loom_domain::{PlaybackState, PlaylistId, Track, TrackId};
 use rune::{Cx, El, GrowthSpec, ScrollSpec, Tx, col};
 
+use super::page_scroll::PageScroll;
 use super::{MenuTarget, PlaylistEntry, Shell};
 use crate::ActiveTheme;
 use crate::CoverArea;
@@ -106,6 +107,12 @@ impl TrackTable {
         self.tracks = tracks.into();
         self.find_playing_track();
     }
+
+    #[must_use]
+    pub fn tracks(&self) -> &[Track] {
+        &self.tracks
+    }
+
     pub fn set_now_playing(&mut self, now_playing: Option<(TrackId, PlaybackState)>) {
         self.now_playing = now_playing;
         self.find_playing_track();
@@ -116,6 +123,11 @@ impl TrackTable {
             .now_playing
             .as_ref()
             .is_some_and(|(playing, _)| self.tracks.iter().any(|track| &track.id == playing));
+    }
+
+    #[must_use]
+    pub(super) fn cover_area(&self) -> CoverArea {
+        CoverArea::owned(self.id, self.instance)
     }
 
     #[must_use]
@@ -131,6 +143,16 @@ impl TrackTable {
 
     #[must_use]
     pub fn render(&self, cx: &Cx<Shell>, theme: &ActiveTheme) -> El {
+        self.render_with_scroll(cx, theme, None)
+    }
+
+    #[must_use]
+    pub(super) fn render_with_scroll(
+        &self,
+        cx: &Cx<Shell>,
+        theme: &ActiveTheme,
+        scroll: Option<&PageScroll>,
+    ) -> El {
         let id = self.id;
         let len = self.tracks.len();
         let playlist_edit = match self.editing {
@@ -155,7 +177,7 @@ impl TrackTable {
         let editable = playlist_edit.is_some();
         let revisions = Arc::clone(&self.row_revisions);
         let revision = self.revision;
-        let area = CoverArea::owned(id, self.instance);
+        let area = self.cover_area();
         let list = col()
             .key(format!("{id}-table-{}", self.instance))
             .w_full()
@@ -209,10 +231,14 @@ impl TrackTable {
                     .scroll(ScrollSpec::default())
                     .no_scroll_anchor()
                     .child(table);
-                if editable {
+                let viewport = if editable {
                     viewport.scroll_drag_auto_scroll(rune::DragAutoScroll::default())
                 } else {
                     viewport
+                };
+                match scroll {
+                    Some(scroll) => scroll.attach(viewport),
+                    None => viewport,
                 }
             }
             TableHeight::Content => {

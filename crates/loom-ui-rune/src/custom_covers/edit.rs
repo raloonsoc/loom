@@ -22,6 +22,7 @@ pub(super) enum Saved {
 
 pub(super) struct PendingEdit {
     pub(super) sequence: u64,
+    pub(super) store: Arc<dyn PlaylistCovers>,
     pub(super) edit: Edit,
 }
 

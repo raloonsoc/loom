@@ -16,7 +16,7 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, GPUI, PAIRS, PNG, PODCASTS, RADIO,
+    ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, GPUI, PAIRS, PLAYLIST, PNG, PODCASTS, RADIO,
     RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
@@ -28,12 +28,14 @@ const LOAD_ROUNDS: usize = 8;
 const ALBUM_SCENE: &str = "album";
 const FIRST_ALBUM: &str = "album-0";
 const CAPTURE_ARTIST_ID: &str = "artist-0";
+const PLAYLIST_TO_OPEN: &str = "playlist-1";
 pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (ALBUMS.name, albums),
     (ALBUMS_LIST.name, albums),
     (ALBUM_SCENE, album),
     (ARTIST.name, artist),
+    (PLAYLIST.name, playlist),
     (RADIO.name, radio),
     (PODCASTS.name, podcasts),
 ];
@@ -75,6 +77,24 @@ fn artist(shell: &mut Shell) {
     shell.open_artist(id);
 }
 
+fn playlist(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Playlists),
+        UNIX_EPOCH,
+    );
+    if let Ok(id) = loom_domain::PlaylistId::try_from(PLAYLIST_TO_OPEN) {
+        shell.open_playlist(id);
+    }
+}
+
 fn radio(shell: &mut Shell) {
     shell.show_view(LibraryView::Radio);
 }
@@ -94,15 +114,16 @@ fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
 
 fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
     let executor = Arc::new(ManualExecutor::new());
-    let saved_server =
-        if [CONNECT.name, ALBUMS.name, ALBUMS_LIST.name].contains(&capture.scene.name) {
-            None
-        } else {
-            let Some(server) = saved_server().ok() else {
-                unreachable!("the test setup is available");
-            };
-            Some(server)
+    let saved_server = if [CONNECT.name, ALBUMS.name, ALBUMS_LIST.name, PLAYLIST.name]
+        .contains(&capture.scene.name)
+    {
+        None
+    } else {
+        let Some(server) = saved_server().ok() else {
+            unreachable!("the test setup is available");
         };
+        Some(server)
+    };
     let startup = Startup {
         saved_server,
         settings: capture.settings(),

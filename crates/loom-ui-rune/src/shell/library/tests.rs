@@ -140,7 +140,7 @@ fn loads_every_album_page_from_the_server() {
 
 #[test]
 fn refresh_is_ignored_while_the_first_load_runs() {
-    let Some((mut runtime, executor, _connector)) = manual_albums(FakeLibrary::default()) else {
+    let Some((mut runtime, executor, connector)) = manual_albums(FakeLibrary::default()) else {
         unreachable!("the test setup is available");
     };
     executor.hold(super::album_list::ALBUM_PAGE_TASK);
@@ -149,13 +149,14 @@ fn refresh_is_ignored_while_the_first_load_runs() {
         albums_list(&runtime).map(|list| list.load),
         Some(AlbumLoad::Loading)
     );
-    let pending = executor.pending();
-    assert!(pending > 0, "the first page is waiting");
+    assert!(executor.pending() > 0, "the first page is waiting");
+    let requests = connector.library.album_requests().len();
     press_f5(&mut runtime);
+    pump(&mut runtime, &executor);
     assert_eq!(
-        executor.pending(),
-        pending,
-        "a refresh during the first load schedules nothing"
+        connector.library.album_requests().len(),
+        requests,
+        "a refresh during the first load requests no album page"
     );
     assert_eq!(
         albums_list(&runtime).map(|list| list.load),
