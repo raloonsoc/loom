@@ -1,6 +1,8 @@
 # Fixture captures for the Rune port
 
-Run these commands from the workspace root on a machine with headless GPU support.
+Run these commands from the workspace root on macOS, or on Linux with a usable
+GPU adapter. GPUI has no headless renderer on Windows, so the references cannot
+be written there.
 
 ```sh
 cargo test -p loom-ui --test captures -- --write-references
@@ -30,9 +32,10 @@ ported screen, register its route in `crates/loom-ui-rune/src/shell/captures.rs`
 using the matching name from the shared capture registry in
 `crates/loom-ui/src/fixtures/captures.rs`.
 
-The checks below compare fresh app instances. They run the tree checks without a
-GPU and report when the headless renderer is unavailable. The pair images are
-for visual review across toolkits.
+The checks below compare the element tree and the pixels of every screen in two
+fresh app instances, and reject blank GPUI frames. Without a headless renderer
+they compare only the trees and report the skip, so the GPUI pixel check never
+runs on Windows. The pair images are for visual review across toolkits.
 
 ```sh
 cargo test -p loom-ui --test captures
