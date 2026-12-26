@@ -2,13 +2,14 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use loom_domain::{Settings, StartView, Theme, WindowMaterial};
-use rune::{App, Env, Runtime};
+use rune::{App, Cx, El, Env, Runtime, col};
 
-use super::{INITIAL_SIZE, Shell, Startup, app, app_with_executor};
+use super::title_bar::{self, window_frame::WindowFrame};
+use super::{INITIAL_SIZE, Shell, Startup, app, app_with_executor, app_with_view};
 use crate::ServerConnector;
 use crate::SettingsStore;
-use crate::background::Executor;
 use crate::background::manual::ManualExecutor;
+use crate::background::{Executor, ThreadExecutor};
 use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
 
 thread_local! {
@@ -46,6 +47,46 @@ pub(crate) fn runtime() -> Runtime<Shell> {
     runtime_in(startup(), Env::default())
 }
 
+fn macos_frame_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
+    frame_view(shell, cx, WindowFrame::Macos)
+}
+
+fn own_controls_frame_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
+    frame_view(shell, cx, WindowFrame::OwnControls)
+}
+
+fn frame_view(shell: &Shell, cx: &mut Cx<Shell>, frame: WindowFrame) -> El {
+    let theme = shell.active_theme(cx.system_dark());
+    let scale = cx.env().scale;
+    cx.foreground(theme.palette.text.into());
+    col()
+        .w_full()
+        .h_full()
+        .fill(theme.palette.page_background.into())
+        .child(title_bar::render_on(shell, cx, &theme, scale, frame))
+}
+
+fn app_on_frame(
+    frame: WindowFrame,
+    startup: Startup,
+    connector: Arc<dyn ServerConnector>,
+    store: Arc<dyn SettingsStore>,
+    executor: Arc<dyn Executor>,
+) -> App<Shell> {
+    let render = match frame {
+        WindowFrame::Macos => macos_frame_view,
+        WindowFrame::OwnControls => own_controls_frame_view,
+    };
+    app_with_view(startup, connector, store, executor, render)
+}
+
+pub(in crate::shell) fn runtime_on_frame(frame: WindowFrame, env: Env) -> Runtime<Shell> {
+    let connector: Arc<dyn ServerConnector> = Arc::new(FakeConnector::default());
+    let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
+    app_on_frame(frame, startup(), connector, store, Arc::new(ThreadExecutor))
+        .headless_runtime(INITIAL_SIZE, env)
+}
+
 pub(crate) fn library_runtime(
     connector: Arc<dyn ServerConnector>,
     settings: Settings,
@@ -76,6 +117,27 @@ pub(crate) fn open_library(
     let connector = Arc::new(FakeConnector::with_library(library));
     let connection: Arc<dyn ServerConnector> = Arc::clone(&connector) as Arc<dyn ServerConnector>;
     let (mut runtime, executor) = library_runtime(connection, settings)?;
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    Some((runtime, executor, connector))
+}
+
+pub(in crate::shell) fn open_library_on_frame(
+    frame: WindowFrame,
+    library: FakeLibrary,
+    settings: Settings,
+) -> Option<(Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>)> {
+    let connector = Arc::new(FakeConnector::with_library(library));
+    let connection: Arc<dyn ServerConnector> = Arc::clone(&connector) as Arc<dyn ServerConnector>;
+    let server = saved_server().ok()?;
+    let startup = Startup {
+        saved_server: Some(server),
+        settings,
+        output_device: None,
+        updater: None,
+    };
+    let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
+    let (mut runtime, executor) = manual_runtime_on_frame(frame, startup, connection, store);
     pump(&mut runtime, &executor);
     settle(&mut runtime);
     Some((runtime, executor, connector))
@@ -130,6 +192,18 @@ pub(crate) fn manual_runtime(
     store: Arc<dyn SettingsStore>,
 ) -> (Runtime<Shell>, Arc<ManualExecutor>) {
     let (app, executor) = manual_app(startup, connector, store);
+    (app.headless_runtime(INITIAL_SIZE, Env::default()), executor)
+}
+
+pub(in crate::shell) fn manual_runtime_on_frame(
+    frame: WindowFrame,
+    startup: Startup,
+    connector: Arc<dyn ServerConnector>,
+    store: Arc<dyn SettingsStore>,
+) -> (Runtime<Shell>, Arc<ManualExecutor>) {
+    let executor = Arc::new(ManualExecutor::new());
+    let shared: Arc<dyn Executor> = Arc::clone(&executor) as Arc<dyn Executor>;
+    let app = app_on_frame(frame, startup, connector, store, shared);
     (app.headless_runtime(INITIAL_SIZE, Env::default()), executor)
 }
 
