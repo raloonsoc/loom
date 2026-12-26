@@ -192,16 +192,17 @@ impl Browser {
         let sort = settings.album_sort;
         let mut next_page = 0;
         let views = ViewPages::new(sort, &mut next_page);
+        let id = PageId::browser();
         let covers = CoverCache::new(
             Arc::clone(&library),
             Arc::new(ImageCache::new(Arc::new(|| {}))),
-            background,
+            background.clone(),
             |shell: &mut Shell| Some(&mut shell.browser_mut()?.covers),
         );
         let mut browser = Self {
-            id: PageId::browser(),
+            id,
             covers,
-            player: playback.map(|playback| Player::new(playback, settings)),
+            player: playback.map(|playback| Player::new(playback, settings, id, background)),
             menu_playback_task: None,
             annotations: AnnotationSync::default(),
             backlog,
@@ -237,6 +238,12 @@ impl Browser {
 
     pub(crate) fn view_page(&self, view: LibraryView) -> Option<&ViewPage> {
         self.views.get(view)
+    }
+
+    pub(crate) fn sheet(&self) -> super::player_bar::Sheet {
+        self.player
+            .as_ref()
+            .map_or(super::player_bar::Sheet::Closed, |player| player.sheet)
     }
 
     pub(super) fn new_page(&mut self) -> (PageId, PageScroll) {

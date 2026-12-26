@@ -1,18 +1,24 @@
+pub(super) mod backdrop;
 mod events;
-mod format_badge;
-mod output_picker;
+pub(super) mod format_badge;
+pub(super) mod lyrics;
+pub(in crate::shell) mod output_picker;
+mod sheet;
 mod shortcuts;
-mod view;
+mod side_panel;
+mod up_next;
+pub(super) mod view;
 mod volume;
 
 #[cfg(test)]
 mod tests;
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use loom_audio::Command;
 use loom_domain::{
@@ -23,17 +29,50 @@ use loom_domain::{
 use rune::{Live, LiveText};
 
 use super::Shell;
+use super::immersive::Immersion;
+use super::library::PageId;
+use crate::background::Background;
 use crate::{CoverArea, Marquee, Playback, PlaybackControl, Task};
 
 #[cfg(test)]
 pub(super) use events::EVENT_POLL_INTERVAL;
+pub(in crate::shell) use sheet::NOW_PLAYING_LABEL;
+#[cfg(test)]
+pub(in crate::shell) use sheet::{
+    COLLAPSE_KEY, SHEET_KEY, SHEET_SLIDE, TRACK_REVEAL, TRACK_REVEAL_KEY,
+};
+#[cfg(test)]
+pub(in crate::shell) use backdrop::DRIFT_KEY;
 pub(super) use shortcuts::on_playback_keys;
 pub(super) use view::render;
+
+pub(in crate::shell) fn render_sheet(
+    shell: &Shell,
+    browser: &super::library::Browser,
+    cx: &rune::Cx<Shell>,
+    theme: &crate::ActiveTheme,
+    scale: f32,
+    immersion: Immersion,
+) -> Option<rune::El> {
+    sheet::render(shell, browser, cx, theme, scale, immersion)
+}
 
 pub(super) const COVER_AREA: CoverArea = CoverArea::new("player-bar");
 
 const TITLE_MARQUEE_KEY: &str = "player-title-marquee";
+const SHEET_TITLE_MARQUEE_KEY: &str = "now-playing-title-marquee";
+const SHEET_SUBTITLE_MARQUEE_KEY: &str = "now-playing-subtitle-marquee";
+const UNKNOWN_TIME: &str = "–:––";
+const LIVE_LABEL: &str = "LIVE";
 const SECONDS_PER_MINUTE: u64 = 60;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(in crate::shell) enum Sheet {
+    #[default]
+    Closed,
+    Open,
+    Closing,
+}
 
 #[derive(Clone, Copy)]
 struct PlayerPreferences {
@@ -77,11 +116,22 @@ pub(super) struct Player {
     position: Duration,
     played: Vec<TrackId>,
     upcoming: Vec<TrackId>,
+    pub(in crate::shell) sheet: Sheet,
+    sheet_since: SystemTime,
+    sheet_from: f32,
+    sheet_closing: Option<Task>,
+    pub(super) panel: side_panel::PanelTab,
+    pub(super) lyrics: Option<lyrics::TrackLyrics>,
+    pub(super) lyrics_view: lyrics::LyricsView,
+    lyrics_fetch: Option<Task>,
+    pub(super) backdrop: backdrop::Backdrop,
+    immersion: Cell<Immersion>,
     shuffle: ShuffleMode,
     repeat: RepeatMode,
     seeking: bool,
     progress: Live<f32>,
     elapsed: LiveText,
+    remaining: LiveText,
     volume: Volume,
     muted_from: Option<Volume>,
     pending_volume: Option<volume::PendingVolume>,
@@ -89,11 +139,18 @@ pub(super) struct Player {
     stream_format: Option<PlayedStream>,
     output: output_picker::OutputPicker,
     marquee: Marquee,
+    sheet_title_marquee: Marquee,
+    sheet_subtitle_marquee: Marquee,
     hovered_artist: Option<(TrackId, usize)>,
 }
 
 impl Player {
-    pub(super) fn new(playback: Playback, settings: Settings) -> Self {
+    pub(super) fn new(
+        playback: Playback,
+        settings: Settings,
+        owner: PageId,
+        background: Background<Shell>,
+    ) -> Self {
         let Playback { control, events } = playback;
         let PlayerPreferences {
             volume,
@@ -112,11 +169,22 @@ impl Player {
             position: Duration::ZERO,
             played: Vec::new(),
             upcoming: Vec::new(),
+            sheet: Sheet::Closed,
+            sheet_since: SystemTime::UNIX_EPOCH,
+            sheet_from: 0.0,
+            sheet_closing: None,
+            panel: side_panel::PanelTab::default(),
+            lyrics: None,
+            lyrics_view: lyrics::LyricsView::default(),
+            lyrics_fetch: None,
+            backdrop: backdrop::Backdrop::new(owner, background),
+            immersion: Cell::new(Immersion::default()),
             shuffle,
             repeat,
             seeking: false,
             progress: Live::new(0.0),
             elapsed: LiveText::new(format_duration(Duration::ZERO)),
+            remaining: LiveText::new(UNKNOWN_TIME.to_owned()),
             volume,
             muted_from: None,
             pending_volume: None,
@@ -124,6 +192,8 @@ impl Player {
             stream_format: None,
             output: output_picker::OutputPicker::default(),
             marquee: Marquee::new(TITLE_MARQUEE_KEY),
+            sheet_title_marquee: Marquee::new(SHEET_TITLE_MARQUEE_KEY),
+            sheet_subtitle_marquee: Marquee::new(SHEET_SUBTITLE_MARQUEE_KEY),
             hovered_artist: None,
         };
         if volume != Volume::default() {
@@ -164,11 +234,12 @@ impl Player {
         self.current().and_then(|track| track.duration)
     }
 
-    fn show_position(&mut self, position: Duration) {
+    fn show_position(&mut self, position: Duration) -> bool {
         let second_changed = self.position.as_secs() != position.as_secs();
         self.position = position;
         if second_changed {
             self.elapsed.set(format_duration(position));
+            self.remaining.set(self.remaining_label());
         }
         if !self.seeking {
             let fraction = self
@@ -179,6 +250,29 @@ impl Player {
                 });
             self.progress.set(fraction);
         }
+        self.follow_lyrics()
+    }
+
+    fn remaining_label(&self) -> String {
+        self.duration().map_or_else(
+            || self.total_label().to_string(),
+            |duration| {
+                format!(
+                    "-{}",
+                    format_duration(duration.saturating_sub(self.position))
+                )
+            },
+        )
+    }
+
+    fn total_label(&self) -> String {
+        if self.current().is_some_and(Track::is_live) {
+            return LIVE_LABEL.to_owned();
+        }
+        self.duration().map_or_else(
+            || UNKNOWN_TIME.to_owned(),
+            format_duration,
+        )
     }
 
     fn play(&mut self, tracks: Vec<Track>, start: usize) {

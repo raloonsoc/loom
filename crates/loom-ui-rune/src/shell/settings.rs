@@ -84,6 +84,8 @@ impl Shell {
             self.settings_scroll = section_scroll(section);
         }
         *page = Page::Settings(section);
+        let now = self.wall_now.get();
+        self.collapse_now_playing_at(now);
     }
 
     pub(super) fn active_theme(&self, system_dark: bool) -> ActiveTheme {
@@ -100,5 +102,9 @@ impl Shell {
             MotionPreference::Always => false,
             MotionPreference::Reduced => true,
         }
+    }
+
+    pub(super) fn motion_reduced(&self) -> bool {
+        self.motion_reduced.get()
     }
 }

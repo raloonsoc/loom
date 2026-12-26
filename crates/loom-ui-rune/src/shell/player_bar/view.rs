@@ -47,13 +47,28 @@ const EXPAND_LABEL: &str = "Now playing";
 const TIME_SIZE: f32 = 11.0;
 const TIME_WIDTH: f32 = 34.0;
 const PROGRESS_GAP: f32 = 8.0;
-const PROGRESS_STEP: f32 = 0.001;
+pub(super) const PROGRESS_STEP: f32 = 0.001;
 const UNKNOWN_TIME: &str = "–:––";
 const LIVE_LABEL: &str = "LIVE";
 const VOLUME_WIDTH: f32 = 64.0;
 const VOLUME_GAP: f32 = 8.0;
 const HOVER_OPACITY: f32 = 0.6;
-const TABULAR_FEATURES: [([u8; 4], u16); 1] = [(*b"tnum", 1)];
+pub(super) const TABULAR_FEATURES: [([u8; 4], u16); 1] = [(*b"tnum", 1)];
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct ControlSizes {
+    pub(super) gap: f32,
+    pub(super) icon: f32,
+    pub(super) toggle: f32,
+    pub(super) toggle_icon: f32,
+}
+
+const BAR_CONTROLS: ControlSizes = ControlSizes {
+    gap: CONTROL_GAP,
+    icon: CONTROL_SIZE,
+    toggle: TOGGLE_SIZE,
+    toggle_icon: TOGGLE_ICON_SIZE,
+};
 
 pub(in crate::shell) fn render(
     browser: &Browser,
@@ -78,7 +93,7 @@ pub(in crate::shell) fn render(
     Some(
         glass_surface(bar, BAR_RADIUS, palette)
             .child(render_track(browser, player, track, cx, palette, scale))
-            .child(render_transport(player, palette))
+            .child(render_controls(player, palette, BAR_CONTROLS, false))
             .child(render_progress(player, palette, scale))
             .child(render_volume(player, palette))
             .child(render_expand(palette)),
@@ -124,7 +139,12 @@ fn render_track(
         .child(info)
 }
 
-fn render_transport(player: &Player, palette: &Palette) -> El {
+pub(super) fn render_controls(
+    player: &Player,
+    palette: &Palette,
+    sizes: ControlSizes,
+    full_width: bool,
+) -> El {
     let (toggle, toggle_label) = match player.state {
         PlaybackState::Playing | PlaybackState::Loading => (IconName::Pause, "Pause"),
         PlaybackState::Paused | PlaybackState::Stopped => (IconName::Play, "Play"),
@@ -136,15 +156,16 @@ fn render_transport(player: &Player, palette: &Palette) -> El {
             palette.muted_control
         }
     };
-    row()
+    let controls = row()
         .shrink_by(0.0)
         .items_center()
-        .gap(CONTROL_GAP)
+        .justify_between()
+        .gap(sizes.gap)
         .child(control(
             SHUFFLE_KEY,
             "Shuffle",
             IconName::Shuffle,
-            CONTROL_SIZE,
+            sizes.icon,
             mode_color(player.shuffle == ShuffleMode::On),
             |shell, _| shell.toggle_shuffle(),
         ))
@@ -152,18 +173,24 @@ fn render_transport(player: &Player, palette: &Palette) -> El {
             PREVIOUS_KEY,
             "Previous track",
             IconName::Previous,
-            CONTROL_SIZE,
+            sizes.icon,
             palette.text,
             |shell, _| shell.send_playback(Command::Previous),
         ))
-        .child(toggle_button(toggle, toggle_label, palette, |shell, _| {
-            shell.toggle_playback();
-        }))
+        .child(toggle_button(
+            toggle,
+            toggle_label,
+            palette,
+            sizes,
+            |shell, _| {
+                shell.toggle_playback();
+            },
+        ))
         .child(control(
             NEXT_KEY,
             "Next track",
             IconName::Next,
-            CONTROL_SIZE,
+            sizes.icon,
             palette.text,
             |shell, _| shell.send_playback(Command::Next),
         ))
@@ -171,10 +198,11 @@ fn render_transport(player: &Player, palette: &Palette) -> El {
             REPEAT_KEY,
             "Repeat",
             IconName::Repeat,
-            CONTROL_SIZE,
+            sizes.icon,
             mode_color(player.repeat != RepeatMode::Off),
             |shell, _| shell.cycle_repeat(),
-        ))
+        ));
+    if full_width { controls.w_full() } else { controls }
 }
 
 fn control(
@@ -208,15 +236,16 @@ fn toggle_button(
     glyph: IconName,
     label: &'static str,
     palette: &Palette,
+    sizes: ControlSizes,
     on_press: impl Fn(&mut Shell, &mut Tx) + 'static,
 ) -> El {
     row()
         .key(TOGGLE_KEY)
-        .size(TOGGLE_SIZE, TOGGLE_SIZE)
+        .size(sizes.toggle, sizes.toggle)
         .shrink_by(0.0)
         .items_center()
         .justify_center()
-        .radius(TOGGLE_SIZE / 2.0)
+        .radius(sizes.toggle / 2.0)
         .fill(palette.accent.into())
         .role("button")
         .label(label)
@@ -224,7 +253,7 @@ fn toggle_button(
         .motion(Spring::NONE)
         .wheel_passes_below()
         .on_press(on_press)
-        .child(icon(glyph.icon(), TOGGLE_ICON_SIZE).color(palette.on_accent.into()))
+        .child(icon(glyph.icon(), sizes.toggle_icon).color(palette.on_accent.into()))
 }
 
 fn render_expand(palette: &Palette) -> El {
@@ -306,13 +335,13 @@ fn render_volume(player: &Player, palette: &Palette) -> El {
 }
 
 impl Shell {
-    fn on_progress_slider(&mut self, event: LineSliderEvent, tx: &mut Tx) {
-        tx.live_only();
+    pub(super) fn on_progress_slider(&mut self, event: LineSliderEvent, tx: &mut Tx) {
         let Some(player) = self.player_mut() else {
             return;
         };
         match event {
             LineSliderEvent::Change(value) => {
+                tx.live_only();
                 player.seeking = true;
                 player.progress.set(value);
             }
@@ -326,13 +355,5 @@ impl Shell {
                 }
             }
         }
-    }
-
-    pub(in crate::shell) fn expand_now_playing(&mut self, tx: &mut Tx) {
-        if self.player().is_none() {
-            return;
-        }
-        tx.live_only();
-        tracing::debug!("Now Playing expansion is awaiting the Rune sheet");
     }
 }

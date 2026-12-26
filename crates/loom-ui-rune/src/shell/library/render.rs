@@ -1,6 +1,8 @@
 use loom_domain::Server;
-use rune::{Cx, El, col, el, row, text};
+use rune::{Anim, Cx, El, Transition, col, el, row, text};
 
+use super::super::immersive::Immersion;
+use super::super::player_bar;
 use super::super::screen::{Page, Screen};
 use super::super::sidebar::{self, LibraryView};
 use super::{AlbumSlot, Browser, LibraryContent, PAGE_LAYER_ID, PageId, ShownPage};
@@ -26,7 +28,13 @@ const BODY_SIZE: f32 = 14.0;
 const BODY_WEIGHT: f32 = 400.0;
 const TRANSITION_PREFIX: &str = "page-";
 
-pub(crate) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: f32) -> El {
+pub(crate) fn render(
+    shell: &Shell,
+    cx: &Cx<Shell>,
+    theme: &ActiveTheme,
+    scale: f32,
+    immersion: Immersion,
+) -> El {
     let Screen::Library {
         server,
         page,
@@ -41,7 +49,21 @@ pub(crate) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
         .key(PAGE_LAYER_ID)
         .w_full()
         .h_full()
-        .child(page_transition(key, body));
+        .opacity(1.0 - immersion.level())
+        .opacity_motion(Anim::INSTANT)
+        .transition(Transition::none());
+    let main = if immersion.covers_page() {
+        main
+    } else {
+        main.child(page_transition(key, body))
+    };
+    let player = shell.browser().and_then(|browser| {
+        if browser.sheet() == player_bar::Sheet::Closed {
+            player_bar::render(browser, cx, theme, scale)
+        } else {
+            player_bar::render_sheet(shell, browser, cx, theme, scale, immersion)
+        }
+    });
     let page_area = col()
         .key(PAGE_AREA_KEY)
         .grow(1.0)
@@ -51,15 +73,13 @@ pub(crate) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
         .border_sides(PAGE_AREA_BORDER_SIDES, palette.border.into())
         .clip_corners([0.0; 4])
         .child(main)
-        .children(
-            shell
-                .browser()
-                .and_then(|browser| super::super::player_bar::render(browser, cx, theme, scale)),
-        );
+        .children(player);
     row()
         .w_full()
         .h_full()
-        .child(sidebar::render(shell, *page, content, theme, scale))
+        .child(sidebar::render(
+            shell, *page, content, theme, scale, immersion,
+        ))
         .child(page_area)
 }
 

@@ -1,5 +1,5 @@
 pub(crate) mod easing;
-mod entrance;
+pub(crate) mod entrance;
 mod glass;
 mod header_button;
 mod hover_ease;

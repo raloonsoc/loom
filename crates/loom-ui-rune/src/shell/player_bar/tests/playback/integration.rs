@@ -39,7 +39,13 @@ fn table_and_grid_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .child(
             el().w_full()
                 .h(GRID_HEIGHT)
-                .child(crate::shell::library::render(shell, cx, &theme, scale)),
+                .child(crate::shell::library::render(
+                    shell,
+                    cx,
+                    &theme,
+                    scale,
+                    crate::shell::immersive::Immersion::default(),
+                )),
         )
         .child(el().w_full().h(TABLE_HEIGHT).children(table))
 }

@@ -3,6 +3,7 @@ use rune::{Color, Cursor, El, Spring, Tx, col, icon, row, text};
 
 use super::screen::Page;
 use super::settings::SettingsSection;
+use super::immersive::Immersion;
 use super::{LibraryContent, Screen, Shell};
 use crate::keymap::{FOCUS_SEARCH_KEYS, OpenCommandPalette, shortcut_label};
 use crate::theme::gpui_text_style;
@@ -147,6 +148,8 @@ impl Shell {
         };
         let unchanged = *page == Page::Library(view);
         *page = Page::Library(view);
+        let now = self.wall_now.get();
+        self.collapse_now_playing_at(now);
         self.close_details();
         if view != LibraryView::Playlists {
             self.close_playlist();
@@ -180,6 +183,7 @@ pub(super) fn render(
     content: &LibraryContent,
     theme: &ActiveTheme,
     scale: f32,
+    immersion: Immersion,
 ) -> El {
     let palette = &theme.palette;
     let section = col()
@@ -221,7 +225,7 @@ pub(super) fn render(
         .shrink_by(0.0)
         .padding(SIDEBAR_PADDING)
         .gap(SECTION_GAP)
-        .fill(palette.sidebar_background.into())
+        .fill(immersion.chrome(palette.sidebar_background).into())
         .border_layout()
         .border_sides(SIDEBAR_BORDER_SIDES, palette.border.into());
     if matches!(content, LibraryContent::Ready(_)) {

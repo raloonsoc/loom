@@ -1,6 +1,8 @@
 use rune::{Color, Cursor, Cx, El, Spring, Tx, icon, row, text};
 
 use super::screen::{Page, Screen};
+use super::immersive::Immersion;
+use super::player_bar::{NOW_PLAYING_LABEL, Sheet};
 use super::settings::SettingsSection;
 use super::sidebar::{LibraryView, SIDEBAR_WIDTH};
 use super::{LibraryContent, Shell};
@@ -90,7 +92,9 @@ impl Shell {
         };
         let leaf = match content {
             LibraryContent::Ready(browser) => {
-                if let Some(album) = &browser.album {
+                if browser.sheet() != Sheet::Closed {
+                    Some(NOW_PLAYING_LABEL.to_owned())
+                } else if let Some(album) = &browser.album {
                     album.title.clone()
                 } else if let Some(artist) = &browser.artist {
                     artist.title.clone()
@@ -121,7 +125,16 @@ impl Shell {
         })
     }
 
-    fn leave_breadcrumb_leaf(&mut self) {
+    fn leave_breadcrumb_leaf(&mut self, tx: &mut Tx) {
+        if let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &self.screen
+            && browser.sheet() == Sheet::Open
+        {
+            self.collapse_now_playing(tx);
+            return;
+        }
         match &self.screen {
             Screen::Library {
                 page: Page::Settings(_),
@@ -143,7 +156,13 @@ impl Shell {
     }
 }
 
-pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: f32) -> El {
+pub(super) fn render(
+    shell: &Shell,
+    cx: &Cx<Shell>,
+    theme: &ActiveTheme,
+    scale: f32,
+    immersion: Immersion,
+) -> El {
     let palette = &theme.palette;
     let bar = row()
         .key(TITLE_BAR_KEY)
@@ -151,28 +170,33 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
         .h(TITLE_BAR_HEIGHT)
         .items_center();
     match shell.breadcrumb() {
-        Some(breadcrumb) => bar.child(render_brand(theme, scale)).child(
-            row()
-                .key(TITLE_BAR_MAIN_KEY)
-                .grow(1.0)
-                .min_w(0.0)
-                .h_full()
-                .items_center()
-                .fill(palette.surface.into())
-                .child(render_breadcrumb(breadcrumb, theme, scale))
-                .child(
-                    row()
-                        .key(TITLE_BAR_DRAG_KEY)
-                        .grow(1.0)
-                        .h_full()
-                        .window_drag(),
-                )
-                .children(filter::render(shell, theme))
-                .children(album_layout::render(shell, theme))
-                .children(shell.render_update_pill(theme, scale))
-                .children(shell.library_ready().then(|| render_refresh_button(theme)))
-                .child(render_window_controls(cx)),
-        ),
+        Some(breadcrumb) => {
+            let sheet_closed = shell
+                .browser()
+                .is_none_or(|browser| browser.sheet() == Sheet::Closed);
+            bar.child(render_brand(immersion, theme, scale)).child(
+                row()
+                    .key(TITLE_BAR_MAIN_KEY)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h_full()
+                    .items_center()
+                    .fill(immersion.chrome(palette.surface).into())
+                    .child(render_breadcrumb(breadcrumb, theme, scale))
+                    .child(
+                        row()
+                            .key(TITLE_BAR_DRAG_KEY)
+                            .grow(1.0)
+                            .h_full()
+                            .window_drag(),
+                    )
+                    .children(filter::render(shell, theme).filter(|_| sheet_closed))
+                    .children(album_layout::render(shell, theme).filter(|_| sheet_closed))
+                    .children(shell.render_update_pill(theme, scale))
+                    .children(shell.library_ready().then(|| render_refresh_button(theme)))
+                    .child(render_window_controls(cx)),
+            )
+        }
         None => bar
             .fill(palette.page_background.into())
             .child(
@@ -187,14 +211,14 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
     }
 }
 
-fn render_brand(theme: &ActiveTheme, scale: f32) -> El {
+fn render_brand(immersion: Immersion, theme: &ActiveTheme, scale: f32) -> El {
     let palette = &theme.palette;
     row()
         .key(TITLE_BAR_BRAND_KEY)
         .w(SIDEBAR_WIDTH)
         .h_full()
         .shrink_by(0.0)
-        .fill(palette.sidebar_background.into())
+        .fill(immersion.chrome(palette.sidebar_background).into())
         .border_layout()
         .border_sides(BRAND_BORDER_SIDES, palette.border.into())
         .child(
@@ -240,7 +264,7 @@ fn render_breadcrumb(breadcrumb: Breadcrumb, theme: &ActiveTheme, scale: f32) ->
         } else {
             Cursor::Default
         })
-        .on_press(|shell: &mut Shell, _: &mut Tx| shell.leave_breadcrumb_leaf())
+        .on_press(|shell: &mut Shell, tx: &mut Tx| shell.leave_breadcrumb_leaf(tx))
         .child(root_text);
     let root = if clickable {
         root.hover_group_pointer()
