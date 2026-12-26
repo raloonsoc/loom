@@ -1,6 +1,8 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
@@ -26,6 +28,29 @@ const ARTWORK_FETCH_SIZE: NonZeroU32 = match NonZeroU32::new(600) {
 pub enum MediaSource {
     Native(Arc<CoverArtStore>),
     Prepared(SystemMedia),
+}
+
+#[derive(Clone, Default)]
+pub(super) struct NativeMedia(Rc<RefCell<Option<MediaSession>>>);
+
+impl NativeMedia {
+    pub(super) fn release(&self) {
+        self.0.take();
+    }
+}
+
+impl MediaSessionPort for NativeMedia {
+    fn publish(&mut self, now: &NowPlaying) {
+        if let Some(session) = self.0.borrow_mut().as_mut() {
+            session.publish(now);
+        }
+    }
+
+    fn clear(&mut self) {
+        if let Some(session) = self.0.borrow_mut().as_mut() {
+            session.clear();
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -163,6 +188,7 @@ impl Shell {
     }
 
     pub(in crate::shell) fn release_window(&mut self) {
+        self.native_media.release();
         self.media = None;
         self.window = None;
     }
@@ -184,8 +210,9 @@ impl Shell {
                     MediaSession::disabled()
                 }
             };
+        self.native_media.0.replace(Some(session));
         let media = SystemMedia {
-            session: Box::new(session),
+            session: Box::new(self.native_media.clone()),
             requests,
             artwork,
         };

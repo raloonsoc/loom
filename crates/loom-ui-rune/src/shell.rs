@@ -133,6 +133,7 @@ pub struct Shell {
     motion_reduced: Cell<bool>,
     media: Option<MediaBridge>,
     artwork: Option<Arc<CoverArtStore>>,
+    native_media: media_bridge::NativeMedia,
 }
 
 #[must_use]
@@ -174,6 +175,8 @@ fn app_with_view(
     let window_handle = app.handle();
     let released_handle = app.handle();
     let saves_executor = Arc::clone(&executor);
+    let native_media = media_bridge::NativeMedia::default();
+    let released_media = native_media.clone();
     app.init(move || {
         let background = Background::new(background_handle, executor);
         let saves = saves::Saves::new(saves_handle, saves_executor);
@@ -219,6 +222,7 @@ fn app_with_view(
             motion_reduced: Cell::new(false),
             media: None,
             artwork,
+            native_media,
         };
         if let Some(media) = prepared_media {
             shell.install_media(media);
@@ -238,7 +242,11 @@ fn app_with_view(
         let window = window.clone();
         window_handle.update(move |shell, _| shell.attach_window(window));
     })
-    .on_window_released(move |_| released_handle.update(|shell, _| shell.release_window()))
+    .on_window_released(move |_| {
+        released_media.release();
+        released_handle.update(|shell, _| shell.release_window());
+    })
+    .on_close(|shell, _| shell.release_window())
     .on_close_request(window_close::on_close_request)
     .on_quit_request_with_reason(window_close::on_quit_request)
     .menu_item(settings_item())

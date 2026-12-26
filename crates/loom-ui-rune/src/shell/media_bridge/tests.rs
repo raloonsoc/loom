@@ -69,6 +69,20 @@ fn releasing_the_window_drops_the_media_session() {
 }
 
 #[test]
+fn closing_the_window_releases_the_media_session() {
+    let (media, _probe) = fake_media();
+    let dropped = Arc::new(AtomicBool::new(false));
+    let (mut runtime, _executor) = prepared_runtime(SystemMedia {
+        session: Box::new(DropSession(Arc::clone(&dropped))),
+        ..media
+    });
+    assert!(!dropped.load(Ordering::SeqCst));
+
+    assert_eq!(runtime.request_close(), rune::CloseResponse::Close);
+    assert!(dropped.load(Ordering::SeqCst));
+}
+
+#[test]
 fn artwork_for_a_previous_server_is_not_used_for_the_new_one() {
     let (media, probe) = fake_media();
     let (mut runtime, executor) = prepared_runtime(media);
