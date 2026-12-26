@@ -13,11 +13,14 @@ pub(super) const fn backdrop(material: WindowMaterial) -> WindowBackdrop {
     platform::backdrop(material)
 }
 
+pub(super) const fn transparent(material: WindowMaterial) -> bool {
+    platform::transparent(material)
+}
+
 pub(super) fn layer(material: WindowMaterial) -> Option<El> {
     platform::layer(material)
 }
 
 pub(super) fn apply(material: WindowMaterial, tx: &mut Tx) {
-    tx.set_window_transparent(material.is_translucent());
-    tx.set_window_backdrop(backdrop(material));
+    platform::apply(material, tx);
 }

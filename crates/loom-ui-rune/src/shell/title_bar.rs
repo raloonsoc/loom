@@ -23,8 +23,13 @@ pub(super) fn render(cx: &Cx<Shell>) -> El {
         .w_full()
         .h(TITLE_BAR_HEIGHT)
         .items_center()
-        .pl(window_frame::LEADING_INSET)
-        .child(row().grow(1.0).h_full().window_drag())
+        .child(
+            row()
+                .grow(1.0)
+                .h_full()
+                .pl(window_frame::LEADING_INSET)
+                .window_drag(),
+        )
         .child(
             row()
                 .h_full()

@@ -1,6 +1,7 @@
 use loom_domain::WindowMaterial;
 use rune::raw_window_handle::WindowHandle as RawWindowHandle;
 use rune::{App, AppHandle, AppSpec, Cx, El, Tx, WindowHandle, col};
+use thiserror::Error;
 
 use crate::window_material;
 use window_close::Closing;
@@ -11,9 +12,16 @@ mod window_close;
 const APP_NAME: &str = "Loom";
 pub(crate) const INITIAL_SIZE: (f32, f32) = (1280.0, 800.0);
 const SHELL_KEY: &str = "app-shell";
-const WINDOW_NOT_OPEN: &str = "window is not open";
 
 pub type SaveJob = Box<dyn FnOnce() + Send>;
+
+#[derive(Debug, PartialEq, Eq, Error)]
+pub enum NativeWindowError {
+    #[error("window is not open")]
+    NotOpen,
+    #[error("window handle unavailable: {0}")]
+    HandleUnavailable(String),
+}
 
 pub struct Shell {
     handle: AppHandle<Shell>,
@@ -28,6 +36,7 @@ pub fn app(material: WindowMaterial, save: Option<SaveJob>) -> App<Shell> {
     let app = App::new(AppSpec::without_init(APP_NAME, INITIAL_SIZE, view));
     let handle = app.handle();
     let window_handle = app.handle();
+    let released_handle = app.handle();
     app.init(move || Shell {
         handle,
         window: None,
@@ -36,13 +45,14 @@ pub fn app(material: WindowMaterial, save: Option<SaveJob>) -> App<Shell> {
         save,
     })
     .centered()
-    .transparent(material.is_translucent())
+    .transparent(window_material::transparent(material))
     .window_backdrop(window_material::backdrop(material))
     .titlebar(title_bar::titlebar())
     .on_window(move |window| {
         let window = window.clone();
         window_handle.update(move |shell, _| shell.window = Some(window));
     })
+    .on_window_released(move |_| released_handle.update(|shell, _| shell.window = None))
     .on_close_request(window_close::on_close_request)
     .on_quit_request(window_close::on_quit_request)
 }
@@ -59,11 +69,13 @@ impl Shell {
     pub fn with_native_window<R>(
         &self,
         f: impl for<'a> FnOnce(RawWindowHandle<'a>) -> R,
-    ) -> Result<R, String> {
+    ) -> Result<R, NativeWindowError> {
         let Some(window) = &self.window else {
-            return Err(WINDOW_NOT_OPEN.to_owned());
+            return Err(NativeWindowError::NotOpen);
         };
-        window.with_raw_handle(f)
+        window
+            .with_raw_handle(f)
+            .map_err(NativeWindowError::HandleUnavailable)
     }
 }
 
@@ -80,7 +92,7 @@ mod tests {
     use loom_domain::WindowMaterial;
     use rune::Env;
 
-    use super::{INITIAL_SIZE, SHELL_KEY, app};
+    use super::{INITIAL_SIZE, NativeWindowError, SHELL_KEY, app};
 
     #[test]
     fn the_shell_fills_the_window() {
@@ -98,6 +110,9 @@ mod tests {
         let mut runtime =
             app(WindowMaterial::Opaque, None).headless_runtime(INITIAL_SIZE, Env::default());
         runtime.frame(0.0);
-        assert!(runtime.state.with_native_window(|_| ()).is_err());
+        assert!(matches!(
+            runtime.state.with_native_window(|_| ()),
+            Err(NativeWindowError::NotOpen)
+        ));
     }
 }
