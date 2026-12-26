@@ -125,6 +125,7 @@ pub(super) fn render_episode(
 fn badge(palette: &Palette, scale: f32) -> El {
     flex_row()
         .h(BADGE_HEIGHT)
+        .shrink_by(0.0)
         .px(BADGE_PADDING_X)
         .items_center()
         .radius(BADGE_RADIUS)
