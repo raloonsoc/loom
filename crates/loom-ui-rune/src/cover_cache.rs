@@ -219,7 +219,7 @@ impl<S: 'static> CoverCache<S> {
                     return Change::Silent;
                 };
                 tracing::warn!(cover_art_id = %id, "a cover download took too long");
-                cache.finish(id, None);
+                cache.finish(&id, None);
                 cache.start_waiting();
                 Change::Visible
             })
@@ -257,15 +257,15 @@ impl<S: 'static> CoverCache<S> {
                 let Some(cache) = select(state) else {
                     return Change::Silent;
                 };
-                cache.finish(result_id, image);
+                cache.finish(&result_id, image);
                 cache.start_waiting();
                 Change::Visible
             },
         )
     }
 
-    fn finish(&mut self, id: CoverArtId, image: Option<Image>) {
-        let Some(Cover::Loading { stage, used }) = self.covers.get(&id) else {
+    fn finish(&mut self, id: &CoverArtId, image: Option<Image>) {
+        let Some(Cover::Loading { stage, used }) = self.covers.get(id) else {
             return;
         };
         if matches!(stage, Stage::Downloading { .. }) {
@@ -273,10 +273,10 @@ impl<S: 'static> CoverCache<S> {
         }
         let used = *used;
         let Some(image) = image else {
-            self.mark_unavailable(&id);
+            self.mark_unavailable(id);
             return;
         };
-        let requested = self.color_requests.remove(&id);
+        let requested = self.color_requests.remove(id);
         self.covers.insert(
             id.clone(),
             Cover::Ready(ReadyCover {
@@ -286,7 +286,7 @@ impl<S: 'static> CoverCache<S> {
             }),
         );
         if requested {
-            let _ = self.colors(&id);
+            let _ = self.colors(id);
         }
     }
 

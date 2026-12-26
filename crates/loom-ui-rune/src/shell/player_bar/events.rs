@@ -4,6 +4,7 @@ use std::time::{Duration, SystemTime};
 
 use loom_audio::Command;
 use loom_domain::{PlaybackEvent, PlaybackState};
+use rune::Tx;
 
 use super::{COVER_AREA, PlayedStream, Player, Sheet, Shell};
 use crate::background::Change;
@@ -46,95 +47,11 @@ impl Shell {
                 Some((events, receiver))
             },
             move |shell, (events, receiver), tx| {
-                let Some(browser) = shell.browser_owned_mut(owner) else {
-                    return Change::Silent;
-                };
-                let previous_track = browser
-                    .player
-                    .as_ref()
-                    .and_then(|player| player.now.clone());
-                let before = browser.player.as_ref().and_then(Player::now_playing);
-                let media_before = browser.player.as_ref().map(Player::media_key);
-                let mut visible = false;
-                {
-                    let Browser {
-                        player, scrobbles, ..
-                    } = browser;
-                    if let Some(player) = player.as_mut() {
-                        for event in events {
-                            visible |= player.receive(event, scrobbles);
-                        }
-                        player.sync_queue();
-                    }
-                }
-                let after = browser.player.as_ref().and_then(Player::now_playing);
-                let track_changed = browser
-                    .player
-                    .as_ref()
-                    .and_then(|player| player.now.clone())
-                    != previous_track;
-                let now_playing_changed = before != after;
-                let media_changed = browser.player.as_ref().map(Player::media_key) != media_before;
-                let cover = browser
-                    .player
-                    .as_ref()
-                    .and_then(Player::current)
-                    .and_then(|track| track.cover_art.clone());
-                let sheet_open = browser
-                    .player
-                    .as_ref()
-                    .is_some_and(|player| player.sheet != Sheet::Closed);
-                if (track_changed || now_playing_changed)
-                    && let Some(browser) = shell.browser_owned_mut(owner)
-                {
-                    if track_changed {
-                        match cover.clone() {
-                            Some(cover) => {
-                                browser.covers.show(COVER_AREA, HashSet::from([cover]));
-                            }
-                            None => browser.covers.hide(COVER_AREA),
-                        }
-                    }
-                    if now_playing_changed {
-                        if let Some(page) = browser.album.as_mut() {
-                            page.set_now_playing(after.clone());
-                        }
-                        if let Some(page) = browser.artist.as_mut() {
-                            page.set_now_playing(after.clone());
-                        }
-                        if let Some(page) = browser.playlist.as_mut() {
-                            page.set_now_playing(after.clone());
-                        }
-                        browser.favorites.set_now_playing(after.clone());
-                        browser.extras.folder_view.set_now_playing(after.clone());
-                    }
-                }
-                if sheet_open
-                    && let Some(cover) = cover.clone()
-                    && let Some(browser) = shell.browser_owned_mut(owner)
-                {
-                    browser.covers.request_colors(&cover);
-                }
-                if track_changed
-                    && shell
-                        .browser_owned(owner)
-                        .and_then(|browser| browser.player.as_ref())
-                        .and_then(Player::current)
-                        .is_some()
-                {
-                    shell.load_lyrics(owner, tx);
-                }
-                if media_changed {
-                    shell.media_changed();
-                }
+                let change = shell.apply_player_events(owner, events, tx);
                 if let Some(receiver) = receiver {
                     shell.poll_player(owner, receiver);
                 }
-                if visible {
-                    Change::Visible
-                } else {
-                    Change::Silent
-                }
+                change
             },
         );
         match task {
@@ -147,6 +64,100 @@ impl Shell {
                 }
             }
             Err(error) => tracing::warn!(%error, "could not schedule playback events"),
+        }
+    }
+
+    fn apply_player_events(
+        &mut self,
+        owner: PageId,
+        events: Vec<PlaybackEvent>,
+        tx: &mut Tx,
+    ) -> Change {
+        let Some(browser) = self.browser_owned_mut(owner) else {
+            return Change::Silent;
+        };
+        let previous_track = browser
+            .player
+            .as_ref()
+            .and_then(|player| player.now.clone());
+        let before = browser.player.as_ref().and_then(Player::now_playing);
+        let media_before = browser.player.as_ref().map(Player::media_key);
+        let mut visible = false;
+        {
+            let Browser {
+                player, scrobbles, ..
+            } = browser;
+            if let Some(player) = player.as_mut() {
+                for event in events {
+                    visible |= player.receive(event, scrobbles);
+                }
+                player.sync_queue();
+            }
+        }
+        let after = browser.player.as_ref().and_then(Player::now_playing);
+        let track_changed = browser
+            .player
+            .as_ref()
+            .and_then(|player| player.now.clone())
+            != previous_track;
+        let now_playing_changed = before != after;
+        let media_changed = browser.player.as_ref().map(Player::media_key) != media_before;
+        let cover = browser
+            .player
+            .as_ref()
+            .and_then(Player::current)
+            .and_then(|track| track.cover_art.clone());
+        let sheet_open = browser
+            .player
+            .as_ref()
+            .is_some_and(|player| player.sheet != Sheet::Closed);
+        if (track_changed || now_playing_changed)
+            && let Some(browser) = self.browser_owned_mut(owner)
+        {
+            if track_changed {
+                match cover.clone() {
+                    Some(cover) => {
+                        browser.covers.show(COVER_AREA, HashSet::from([cover]));
+                    }
+                    None => browser.covers.hide(COVER_AREA),
+                }
+            }
+            if now_playing_changed {
+                if let Some(page) = browser.album.as_mut() {
+                    page.set_now_playing(after.clone());
+                }
+                if let Some(page) = browser.artist.as_mut() {
+                    page.set_now_playing(after.clone());
+                }
+                if let Some(page) = browser.playlist.as_mut() {
+                    page.set_now_playing(after.clone());
+                }
+                browser.favorites.set_now_playing(after.clone());
+                browser.extras.folder_view.set_now_playing(after.clone());
+            }
+        }
+        if sheet_open
+            && let Some(cover) = cover
+            && let Some(browser) = self.browser_owned_mut(owner)
+        {
+            browser.covers.request_colors(&cover);
+        }
+        if track_changed
+            && self
+                .browser_owned(owner)
+                .and_then(|browser| browser.player.as_ref())
+                .and_then(Player::current)
+                .is_some()
+        {
+            self.load_lyrics(owner, tx);
+        }
+        if media_changed {
+            self.media_changed();
+        }
+        if visible {
+            Change::Visible
+        } else {
+            Change::Silent
         }
     }
 }
