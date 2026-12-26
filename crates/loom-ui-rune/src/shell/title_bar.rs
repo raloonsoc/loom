@@ -159,6 +159,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
                         .h_full()
                         .window_drag(),
                 )
+                .children(shell.render_update_pill(theme, scale))
                 .children(shell.library_ready().then(|| render_refresh_button(theme)))
                 .child(render_window_controls(cx)),
         ),
@@ -171,6 +172,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: 
                     .h_full()
                     .window_drag(),
             )
+            .children(shell.render_update_pill(theme, scale))
             .child(render_window_controls(cx)),
     }
 }
