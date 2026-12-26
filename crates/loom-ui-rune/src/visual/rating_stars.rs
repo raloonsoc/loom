@@ -33,7 +33,9 @@ pub fn rating_stars<S: 'static>(
             };
             el().key(format!("rating-{count}"))
                 .cursor(Cursor::Pointer)
+                .motion(Spring::NONE)
                 .on_press(move |state: &mut S, tx: &mut Tx| on_rate(state, next, tx))
+                .focusable(false)
                 .child(icon(glyph.icon(), size).color(color.into()))
         }))
 }

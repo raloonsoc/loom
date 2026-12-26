@@ -193,7 +193,7 @@ impl Shell {
         if let Some((name, favorites)) = refreshed {
             if let Some(browser) = self.browser_owned_mut(owner) {
                 for target in &favorites {
-                    browser.menu_library.forget_settled_favorite(target);
+                    browser.annotations.forget_settled_favorite(target);
                 }
             }
             self.start_artist_top_songs(owner, page, &name);
@@ -297,19 +297,18 @@ impl Shell {
     }
 
     fn toggle_artist_favorite(&mut self, artist: ArtistId) {
-        let favorite = self.browser().and_then(|browser| {
+        let Some((owner, favorite)) = self.browser().and_then(|browser| {
             let page = browser.artist.as_ref()?;
             match &page.state {
                 ArtistState::Ready(detail) if detail.artist.id == artist => {
-                    Some(detail.artist.favorite)
+                    Some((browser.id, detail.artist.favorite))
                 }
                 ArtistState::Ready(_) | ArtistState::Loading | ArtistState::Failed => None,
             }
-        });
-        let Some(favorite) = favorite else {
+        }) else {
             return;
         };
-        self.toggle_favorite(&StarTarget::Artist(artist), favorite);
+        self.toggle_favorite(owner, StarTarget::Artist(artist), favorite);
     }
 
     fn start_artist_mix(&mut self, _artist: ArtistId) {
