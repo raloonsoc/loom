@@ -4,7 +4,7 @@ use std::ops::ControlFlow;
 use std::time::{Duration, SystemTime};
 
 use loom_domain::CoverArtId;
-use rune::{Cx, El, Live, Shadow, Spring, Transition, Tx, el};
+use rune::{Anim, Cx, El, Live, Shadow, Spring, Transition, Tx, el};
 
 use super::Player;
 use crate::background::{Background, Change, Task};
@@ -276,6 +276,7 @@ pub(in crate::shell) fn render(
         el()
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .opacity(immersion.level())
+            .opacity_motion(Anim::INSTANT)
             .transition(Transition::none())
             .on_layout_tx(|shell: &mut Shell, [_, _, width, height], tx: &mut Tx| {
                 if let Some(player) = shell
@@ -315,6 +316,7 @@ fn render_shade(
         .key(key)
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .opacity(opacity)
+        .opacity_motion(Anim::INSTANT)
         .transition(Transition::none())
         .clip_corners([0.0; 4])
         .fill(backdrop_tone(shade.colors.primary(), palette).into())

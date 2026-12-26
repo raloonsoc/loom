@@ -1,7 +1,10 @@
 use std::time::{Duration, SystemTime};
 
 use loom_domain::PlaybackState;
-use rune::{Beat, Cursor, Cx, El, ScrollSpec, Spring, SurfaceFit, Transition, Tx, col, el, icon, row, text};
+use rune::{
+    Anim, Beat, Cursor, Cx, El, ScrollSpec, Spring, SurfaceFit, Transition, Tx, col, el, icon,
+    row, text,
+};
 
 use super::super::immersive::Immersion;
 use super::side_panel;
@@ -151,6 +154,9 @@ impl Shell {
     }
 
     pub(in crate::shell) fn collapse_now_playing(&mut self, tx: &mut Tx) {
+        if self.motion_reduced() {
+            tx.instant();
+        }
         self.collapse_now_playing_at(tx.wall_time());
     }
 
@@ -245,7 +251,7 @@ fn render_sheet(
         .wheel_passes_below()
         .on_background_press(|_: &mut Shell, tx: &mut Tx| tx.live_only());
     let sheet = if immersion.backdrop {
-        sheet.opacity(immersion.shown)
+        sheet.opacity(immersion.shown).opacity_motion(Anim::INSTANT)
     } else {
         sheet.fill(palette.sheet_surface.into())
     };

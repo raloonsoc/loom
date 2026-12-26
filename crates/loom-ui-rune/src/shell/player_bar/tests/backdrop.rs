@@ -248,18 +248,21 @@ fn the_backdrop_stops_drifting_while_the_window_is_inactive() {
     let (mut runtime, executor, _connector) = expanded(Settings::default());
     runtime.window_focus(false);
     settle(&mut runtime);
+    runtime.frame(0.0);
     let still = field_top(&runtime, 1);
     reset_view_renders();
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
     let unmoved = field_top(&runtime, 1);
 
+    assert_eq!(unmoved, still, "the field holds still while inactive");
+    assert_eq!(view_renders(), 0, "the inactive backdrop does not draw");
+
     runtime.window_focus(true);
     settle(&mut runtime);
+    runtime.frame(0.0);
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
     let active = field_top(&runtime, 1);
 
-    assert_eq!(unmoved, still, "the field holds still while inactive");
-    assert_eq!(view_renders(), 0);
     assert!(still.is_some());
     assert_ne!(active, still, "the drift resumes once the window is active");
 }
@@ -267,7 +270,11 @@ fn the_backdrop_stops_drifting_while_the_window_is_inactive() {
 #[test]
 fn the_veil_sits_behind_the_format_badge_over_the_backdrop() -> Result<(), Box<dyn std::error::Error>>
 {
-    let (mut runtime, executor, connector) = expanded(Settings::default());
+    let settings = Settings {
+        theme: loom_domain::Theme::Light,
+        ..Settings::default()
+    };
+    let (mut runtime, executor, connector) = expanded(settings);
     let track = TrackId::try_from(FIRST_TRACK)?;
     deliver(
         &mut runtime,
@@ -343,7 +350,12 @@ fn with_reduced_motion_the_sheet_closes_at_once() {
 
 #[test]
 fn without_a_cover_the_sheet_stays_opaque_over_opaque_chrome() {
-    let (mut runtime, executor, connector) = clocked_runtime(FakeLibrary::default(), Settings::default());
+    let settings = Settings {
+        theme: loom_domain::Theme::Light,
+        ..Settings::default()
+    };
+    let (mut runtime, executor, connector) =
+        clocked_runtime(FakeLibrary::default(), settings);
     start_track(&mut runtime, &connector, super::default_tracks());
     executor.advance(EVENT_POLL_INTERVAL);
     pump(&mut runtime, &executor);

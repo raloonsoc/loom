@@ -44,19 +44,16 @@ pub(crate) fn render(
         return el();
     };
     let palette = &theme.palette;
-    let (key, body) = page_body(shell, cx, *page, server, content, theme, scale);
+    let shown = (!immersion.covers_page())
+        .then(|| page_body(shell, cx, *page, server, content, theme, scale));
     let main = col()
         .key(PAGE_LAYER_ID)
         .w_full()
         .h_full()
         .opacity(1.0 - immersion.level())
         .opacity_motion(Anim::INSTANT)
-        .transition(Transition::none());
-    let main = if immersion.covers_page() {
-        main
-    } else {
-        main.child(page_transition(key, body))
-    };
+        .transition(Transition::none())
+        .children(shown.map(|(key, body)| page_transition(key, body)));
     let player = shell.browser().and_then(|browser| {
         if browser.sheet() == player_bar::Sheet::Closed {
             player_bar::render(browser, cx, theme, scale)
