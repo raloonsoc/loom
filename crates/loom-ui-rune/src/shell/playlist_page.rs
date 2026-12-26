@@ -7,7 +7,7 @@ mod tests;
 use std::sync::Arc;
 use std::time::Duration;
 
-use loom_domain::{Playlist, PlaylistDetail, PlaylistId, TrackId};
+use loom_domain::{PlaybackState, Playlist, PlaylistDetail, PlaylistId, TrackId};
 use loom_subsonic::SubsonicError;
 use rune::{Cx, El, Tx, col};
 
@@ -70,6 +70,10 @@ pub struct PlaylistPage {
 }
 
 impl PlaylistPage {
+    pub fn set_now_playing(&mut self, now_playing: Option<(TrackId, PlaybackState)>) {
+        self.tracks.set_now_playing(now_playing);
+    }
+
     pub(super) fn new(id: PageId, playlist: PlaylistId, scroll: PageScroll) -> Self {
         let editing = RowEditing::Playlist(playlist.clone());
         Self {

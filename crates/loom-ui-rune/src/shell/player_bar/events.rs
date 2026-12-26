@@ -73,6 +73,9 @@ impl Shell {
                         if let Some(page) = browser.artist.as_mut() {
                             page.set_now_playing(after.clone());
                         }
+                        if let Some(page) = browser.playlist.as_mut() {
+                            page.set_now_playing(after.clone());
+                        }
                     }
                 }
                 if let Some(receiver) = receiver {
