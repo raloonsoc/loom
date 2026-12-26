@@ -145,7 +145,7 @@ impl Shell {
             self.refresh_album_list(owner, AlbumSlot::Filtered, page);
         }
         self.load_artists();
-        self.probe_folders(owner);
+        self.show_folder_root(owner);
     }
 }
 

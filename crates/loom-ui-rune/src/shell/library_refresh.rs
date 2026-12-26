@@ -17,6 +17,8 @@ enum RefreshTarget {
     Playlist(PageId),
     Artist(PageId),
     Genres,
+    Favorites,
+    Folders,
     Artists,
     Radio,
     Podcasts,
@@ -39,6 +41,8 @@ impl Shell {
             }
             RefreshTarget::Artist(page) => self.load_artist(owner, page),
             RefreshTarget::Genres => self.load_genres(),
+            RefreshTarget::Favorites => self.reload_favorites(),
+            RefreshTarget::Folders => self.reload_folders(),
             RefreshTarget::Artists => self.load_artists(),
             RefreshTarget::Radio => self.reload_radio(),
             RefreshTarget::Podcasts => self.reload_podcasts(),
@@ -71,15 +75,15 @@ impl Shell {
                     }),
                 LibraryView::Genres => RefreshTarget::Genres,
                 LibraryView::Artists => RefreshTarget::Artists,
+                LibraryView::Favorites => RefreshTarget::Favorites,
+                LibraryView::Folders => RefreshTarget::Folders,
                 LibraryView::Radio => RefreshTarget::Radio,
                 LibraryView::Podcasts => RefreshTarget::Podcasts,
                 LibraryView::Playlists => browser
                     .playlist
                     .as_ref()
                     .map_or(RefreshTarget::None, |page| RefreshTarget::Playlist(page.id)),
-                LibraryView::Home | LibraryView::Favorites | LibraryView::Folders => {
-                    RefreshTarget::None
-                }
+                LibraryView::Home => RefreshTarget::None,
             }
         };
         Some((owner, target))

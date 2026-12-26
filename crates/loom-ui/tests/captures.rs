@@ -77,6 +77,8 @@ fn navigate(
             click(cx, window, SETTINGS_BUTTON)?;
             click(cx, window, APPEARANCE_SETTINGS)?;
         }
+        Screen::Favorites => click(cx, window, "sidebar-favorites")?,
+        Screen::Folders => click(cx, window, "sidebar-folders")?,
         Screen::Radio => click(cx, window, "sidebar-radio")?,
         Screen::Podcasts => click(cx, window, "sidebar-podcasts")?,
         Screen::Search => {
