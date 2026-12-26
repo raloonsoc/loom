@@ -12,7 +12,6 @@ use crate::background::Change;
 
 pub(in crate::shell) const QUEUE_SAVE_INTERVAL: Duration = Duration::from_secs(30);
 pub(in crate::shell) const RESTORE_QUEUE_TASK: &str = "loom-load-play-queue";
-pub(in crate::shell) const SAVE_QUEUE_TASK: &str = "loom-save-play-queue";
 pub(in crate::shell) const PERIODIC_QUEUE_TASK: &str = "loom-save-play-queue-periodic";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -102,19 +101,18 @@ impl Player {
         self.queue_sync = QueueSync::Saving;
         let library = Arc::clone(&self.library);
         let owner = self.owner;
-        let scheduled = self.background.run(
-            SAVE_QUEUE_TASK,
+        self.saves.push_then(
             move || {
                 if let Err(error) = library.save_play_queue(&snapshot) {
                     tracing::warn!(%error, "the server did not save the play queue");
                 }
             },
-            move |shell, (), _| {
+            move |shell| {
                 let Some(player) = shell
                     .browser_owned_mut(owner)
                     .and_then(|browser| browser.player.as_mut())
                 else {
-                    return Change::Silent;
+                    return;
                 };
                 let changed = player.queue_sync == QueueSync::SavingWithChanges;
                 player.queue_sync = if changed {
@@ -123,16 +121,8 @@ impl Player {
                     QueueSync::Saved
                 };
                 player.sync_queue();
-                Change::Silent
             },
         );
-        match scheduled {
-            Ok(task) => task.detach(),
-            Err(error) => {
-                tracing::warn!(%error, "could not save the play queue");
-                self.queue_sync = QueueSync::Saved;
-            }
-        }
     }
 
     fn queue_snapshot(&self) -> Option<SavedQueue> {

@@ -222,6 +222,53 @@ fn closing_saves_the_queue_at_the_current_position_before_going_idle() {
 }
 
 #[test]
+fn an_in_flight_queue_save_cannot_overwrite_the_close_save() {
+    let (mut runtime, executor, connector) = started();
+    let before = connector.library.queue_saves();
+    executor.hold(SAVE_WORKER_TASK);
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::Progress { position: LISTENED },
+            PlaybackEvent::QueueChanged {
+                played: Vec::new(),
+                upcoming: vec![mix_track(1)],
+            },
+        ],
+    );
+    assert_eq!(
+        connector.library.queue_saves(),
+        before,
+        "the queue save waits in the save worker"
+    );
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::Progress {
+            position: CLOSED_AT,
+        }],
+    );
+    assert_eq!(runtime.request_close(), CloseResponse::Defer);
+
+    executor.release();
+    pump(&mut runtime, &executor);
+    runtime.frame(0.0);
+
+    assert_eq!(
+        connector
+            .library
+            .queue_saves()
+            .last()
+            .map(|saved| saved.position),
+        Some(CLOSED_AT),
+        "the close save runs after the in-flight one"
+    );
+}
+
+#[test]
 fn closing_with_nothing_playing_saves_no_queue() {
     let connector = Arc::new(FakeConnector::default());
     let (mut runtime, executor) = manual(&connector);
