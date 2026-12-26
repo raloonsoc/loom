@@ -197,6 +197,17 @@ impl Browser {
         let sort = settings.album_sort;
         let mut next_page = 0;
         let views = ViewPages::new(sort, &mut next_page);
+        let id = PageId::browser();
+        let player = playback.map(|playback| {
+            Player::new(
+                playback,
+                settings,
+                Arc::clone(&library),
+                background.clone(),
+                saves.clone(),
+                id,
+            )
+        });
         let covers = CoverCache::new(
             Arc::clone(&library),
             Arc::new(ImageCache::new(Arc::new(|| {}))),
@@ -204,9 +215,9 @@ impl Browser {
             |shell: &mut Shell| Some(&mut shell.browser_mut()?.covers),
         );
         let mut browser = Self {
-            id: PageId::browser(),
+            id,
             covers,
-            player: playback.map(|playback| Player::new(playback, settings)),
+            player,
             menu_playback_task: None,
             annotations: AnnotationSync::default(),
             backlog,

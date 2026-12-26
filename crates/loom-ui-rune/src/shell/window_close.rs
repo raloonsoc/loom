@@ -38,6 +38,7 @@ impl Shell {
             Closing::Open => {}
         }
         self.flush_playback_volume();
+        self.save_queue_before_close();
         let worker = self.saves.ensure_worker();
         if let Err(error) = &worker {
             tracing::warn!(%error, "could not start saving queued changes before closing");

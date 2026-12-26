@@ -3,7 +3,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
 use loom_audio::Command;
-use loom_domain::PlaybackEvent;
+use loom_domain::{PlaybackEvent, PlaybackState};
 
 use super::{COVER_AREA, PlayedStream, Player, Shell};
 use crate::background::Change;
@@ -56,6 +56,7 @@ impl Shell {
                 for event in events {
                     visible |= player.receive(event);
                 }
+                player.sync_queue();
                 let after = player.now_playing();
                 let track_changed = player.now != previous_track;
                 let now_playing_changed = before != after;
@@ -114,13 +115,20 @@ impl Player {
         match event {
             PlaybackEvent::TrackStarted(track) => {
                 let changed = self.now.as_ref() != Some(&track);
+                let had_offer = self.bookmarks.offer.is_some();
+                self.leave_bookmarked_track();
                 self.now = Some(track);
                 self.show_position(Duration::ZERO);
-                changed
+                self.offer_resume();
+                changed || (had_offer && self.bookmarks.offer.is_none())
             }
             PlaybackEvent::StateChanged(state) => {
                 let changed = self.state != state;
                 self.state = state;
+                if matches!(state, PlaybackState::Paused | PlaybackState::Stopped) {
+                    self.bookmark_position();
+                }
+                self.queue_changed();
                 changed
             }
             PlaybackEvent::StreamFormat { track, format } => {
@@ -143,16 +151,20 @@ impl Player {
             }
             PlaybackEvent::QueueChanged { played, upcoming } => {
                 let changed = self.played != played || self.upcoming != upcoming;
+                self.queue_changed();
                 self.played = played;
                 self.upcoming = upcoming;
+                self.queue_revision = self.queue_revision.wrapping_add(1);
                 changed
             }
             PlaybackEvent::QueueFinished => {
+                self.leave_bookmarked_track();
                 let changed = self.now.take().is_some()
                     || !self.played.is_empty()
                     || !self.upcoming.is_empty();
                 self.played.clear();
                 self.upcoming.clear();
+                self.queue_revision = self.queue_revision.wrapping_add(1);
                 changed
             }
         }

@@ -1,7 +1,10 @@
 mod bar;
+mod bookmarks;
 mod output;
 mod playback;
+mod queue;
 mod shortcuts;
+mod up_next;
 mod volume;
 
 use std::sync::Arc;
