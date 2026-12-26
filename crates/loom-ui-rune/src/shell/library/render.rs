@@ -186,6 +186,12 @@ fn ready_body(
                     LibraryView::Podcasts => {
                         super::pages::podcasts_page(shell, cx, &page.scroll, theme, scale)
                     }
+                    LibraryView::Favorites => {
+                        super::pages::favorites_page(shell, cx, &page.scroll, theme, scale)
+                    }
+                    LibraryView::Folders => {
+                        super::pages::folders_page(shell, cx, &page.scroll, theme, scale)
+                    }
                     _ => super::pages::title_page(view.label(), &page.scroll, theme, scale),
                 }
             }

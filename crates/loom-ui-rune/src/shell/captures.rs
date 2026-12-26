@@ -16,8 +16,8 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    ALBUMS, ALBUMS_LIST, CONNECT, Capture, GPUI, PAIRS, PNG, PODCASTS, RADIO, RGBA_CHANNELS, RUNE,
-    SETTLED, TREE, compare_pixels, connector,
+    ALBUMS, ALBUMS_LIST, CONNECT, Capture, FAVORITES, FOLDERS, GPUI, PAIRS, PNG, PODCASTS, RADIO,
+    RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
@@ -29,6 +29,8 @@ pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (ALBUMS.name, albums),
     (ALBUMS_LIST.name, albums),
+    (FAVORITES.name, favorites),
+    (FOLDERS.name, folders),
     (RADIO.name, radio),
     (PODCASTS.name, podcasts),
 ];
@@ -46,6 +48,37 @@ fn albums(shell: &mut Shell) {
         shell,
         session,
         super::Page::Library(super::LibraryView::Albums),
+        UNIX_EPOCH,
+    );
+}
+
+fn favorites(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Favorites),
+        UNIX_EPOCH,
+    );
+    shell.show_view(LibraryView::Favorites);
+}
+
+fn folders(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Folders),
         UNIX_EPOCH,
     );
 }
@@ -69,15 +102,22 @@ fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
 
 fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
     let executor = Arc::new(ManualExecutor::new());
-    let saved_server =
-        if [CONNECT.name, ALBUMS.name, ALBUMS_LIST.name].contains(&capture.scene.name) {
-            None
-        } else {
-            let Some(server) = saved_server().ok() else {
-                unreachable!("the test setup is available");
-            };
-            Some(server)
+    let saved_server = if [
+        CONNECT.name,
+        ALBUMS.name,
+        ALBUMS_LIST.name,
+        FAVORITES.name,
+        FOLDERS.name,
+    ]
+    .contains(&capture.scene.name)
+    {
+        None
+    } else {
+        let Some(server) = saved_server().ok() else {
+            unreachable!("the test setup is available");
         };
+        Some(server)
+    };
     let startup = Startup {
         saved_server,
         settings: capture.settings(),
@@ -116,12 +156,18 @@ fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
 }
 
 fn normalize_page_ids(tree: &str) -> String {
+    let pages = normalized_after(tree, "page-", true);
+    normalized_after(&pages, "-table-", false)
+}
+
+fn normalized_after(tree: &str, marker: &str, keep_scroll: bool) -> String {
     let mut normalized = String::with_capacity(tree.len());
     let mut rest = tree;
-    while let Some(position) = rest.find("page-") {
-        normalized.push_str(&rest[..position + 5]);
-        rest = &rest[position + 5..];
-        if let Some(scrolled) = rest.strip_prefix("scroll-") {
+    while let Some(position) = rest.find(marker) {
+        let end = position + marker.len();
+        normalized.push_str(&rest[..end]);
+        rest = &rest[end..];
+        if keep_scroll && let Some(scrolled) = rest.strip_prefix("scroll-") {
             normalized.push_str("scroll-");
             rest = scrolled;
         }

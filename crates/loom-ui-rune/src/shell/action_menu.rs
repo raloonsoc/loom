@@ -10,6 +10,7 @@ use loom_domain::{Album, AlbumId, ArtistId, CoverArtId, Favorite, PlaylistId, Sh
 use loom_subsonic::StarTarget;
 use rune::Tx;
 
+use super::instant_mix::MixSeed;
 use super::{PageId, Shell};
 
 use commands::MenuCommand;
@@ -180,7 +181,7 @@ impl Shell {
             }
             MenuCommand::StartMix => {
                 if let MenuTarget::Track { track, .. } = target {
-                    self.start_track_mix(*track);
+                    self.start_mix(MixSeed::Track(track));
                 }
             }
             MenuCommand::Share => self.create_share(target.share_target()),
@@ -191,10 +192,6 @@ impl Shell {
             }
             MenuCommand::AddToPlaylist => {}
         }
-    }
-
-    fn start_track_mix(&mut self, _track: Track) {
-        self.show_notice("Instant mix is not available yet");
     }
 
     fn remove_menu_playlist_entry(&mut self, _entry: PlaylistEntry) {

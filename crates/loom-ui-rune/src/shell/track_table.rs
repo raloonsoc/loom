@@ -107,6 +107,11 @@ impl TrackTable {
         self.find_playing_track();
     }
 
+    #[must_use]
+    pub fn tracks(&self) -> &[Track] {
+        &self.tracks
+    }
+
     pub fn set_now_playing(&mut self, now_playing: Option<(TrackId, PlaybackState)>) {
         self.now_playing = now_playing;
         self.find_playing_track();

@@ -158,22 +158,26 @@ impl Shell {
     }
 
     pub(in crate::shell) fn toggle_menu_favorite(&mut self, target: &MenuTarget) {
-        let Some(browser) = self.browser_mut() else {
+        let Some((owner, star, desired, pending)) = self.browser_mut().map(|browser| {
+            let owner = browser.id;
+            let star = target.star_target();
+            let favorite = target.favorite();
+            let update = browser
+                .menu_library
+                .favorites
+                .entry(star.clone())
+                .or_insert_with(|| FavoriteUpdate {
+                    confirmed: favorite,
+                    desired: favorite,
+                    pending: None,
+                });
+            update.desired = !update.desired;
+            (owner, star, update.desired, update.pending.is_none())
+        }) else {
             return;
         };
-        let owner = browser.id;
-        let star = target.star_target();
-        let update = browser
-            .menu_library
-            .favorites
-            .entry(star.clone())
-            .or_insert_with(|| FavoriteUpdate {
-                confirmed: target.favorite(),
-                desired: target.favorite(),
-                pending: None,
-            });
-        update.desired = !update.desired;
-        if update.pending.is_none() {
+        self.apply_favorite_change(&star, desired);
+        if pending {
             self.send_favorite(owner, star);
         }
     }
@@ -225,20 +229,30 @@ impl Shell {
         favorite: Favorite,
         accepted: bool,
     ) -> Change {
-        let Some(update) = self
-            .browser_owned_mut(owner)
-            .and_then(|browser| browser.menu_library.favorites.get_mut(&star))
-        else {
-            return Change::Silent;
+        let restored = {
+            let Some(update) = self
+                .browser_owned_mut(owner)
+                .and_then(|browser| browser.menu_library.favorites.get_mut(&star))
+            else {
+                return Change::Silent;
+            };
+            update.pending = None;
+            if accepted {
+                update.confirmed = favorite;
+                None
+            } else {
+                update.desired = update.confirmed;
+                Some(update.confirmed)
+            }
         };
-        update.pending = None;
         if accepted {
-            update.confirmed = favorite;
             self.send_favorite(owner, star);
-        } else {
-            update.desired = update.confirmed;
-            self.show_notice(FAVORITE_FAILED);
+            return Change::Visible;
         }
+        if let Some(confirmed) = restored {
+            self.apply_favorite_change(&star, confirmed);
+        }
+        self.show_notice(FAVORITE_FAILED);
         Change::Visible
     }
 }

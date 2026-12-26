@@ -3,7 +3,9 @@ use std::hash::BuildHasher;
 use std::sync::Arc;
 
 use loom_audio::Command;
-use loom_domain::{PlaybackQueue, PlaybackState, QueuePlacement, ShuffleMode, ShuffleSeed, Track};
+use loom_domain::{
+    ModeMemory, PlaybackQueue, PlaybackState, QueuePlacement, ShuffleMode, ShuffleSeed, Track,
+};
 
 use super::Shell;
 
@@ -18,9 +20,11 @@ impl Shell {
                 return;
             }
         };
-        queue.set_repeat(self.settings.repeat);
-        if self.settings.shuffle == ShuffleMode::On {
-            queue.enable_shuffle(ShuffleSeed(RandomState::new().hash_one(())));
+        if self.settings.mode_memory == ModeMemory::Remember {
+            queue.set_repeat(self.settings.repeat);
+            if self.settings.shuffle == ShuffleMode::On {
+                queue.enable_shuffle(ShuffleSeed(RandomState::new().hash_one(())));
+            }
         }
         if self.send_track_command(Command::Play(queue)) {
             self.set_track_playback_state(PlaybackState::Loading);

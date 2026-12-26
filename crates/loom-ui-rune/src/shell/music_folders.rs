@@ -144,7 +144,7 @@ impl Shell {
         if let Some(page) = filtered_page {
             self.refresh_album_list(owner, AlbumSlot::Filtered, page);
         }
-        self.probe_folders(owner);
+        self.show_folder_root(owner);
     }
 }
 
