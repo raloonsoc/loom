@@ -199,6 +199,7 @@ impl Browser {
                 settings,
                 Arc::clone(&library),
                 background.clone(),
+                saves.clone(),
                 id,
             )
         });

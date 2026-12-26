@@ -14,7 +14,6 @@ use crate::{MusicLibrary, Palette};
 
 pub(in crate::shell) const RESUME_ID: &str = "player-resume";
 pub(in crate::shell) const BOOKMARK_LOOKUP_TASK: &str = "loom-player-bookmarks";
-pub(in crate::shell) const BOOKMARK_WRITE_TASK: &str = "loom-player-write-bookmark";
 const RESUME_LABEL: &str = "Resume at";
 const RESUME_HEIGHT: f32 = 24.0;
 const RESUME_PADDING_X: f32 = 10.0;
@@ -109,14 +108,11 @@ impl Player {
             return;
         }
         let library = Arc::clone(&self.library);
-        if let Err(error) = self.background.spawn(BOOKMARK_WRITE_TASK, move || {
-            let written = write(library.as_ref(), &change);
-            if let Err(error) = written {
+        self.saves.push(move || {
+            if let Err(error) = write(library.as_ref(), &change) {
                 tracing::debug!(%error, "could not update the bookmark");
             }
-        }) {
-            tracing::warn!(%error, "could not schedule the bookmark update");
-        }
+        });
     }
 }
 

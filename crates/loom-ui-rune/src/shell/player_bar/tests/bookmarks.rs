@@ -5,13 +5,14 @@ use loom_audio::Command;
 use loom_domain::{AlbumId, Bookmark, PlaybackEvent, PlaybackState, Track, TrackId};
 use rune::Runtime;
 
-use super::super::bookmarks::{BOOKMARK_LOOKUP_TASK, BOOKMARK_WRITE_TASK, RESUME_ID};
+use super::super::bookmarks::{BOOKMARK_LOOKUP_TASK, RESUME_ID};
 use super::{deliver, last_command, player, tick};
 use crate::ServerConnector;
 use crate::background::Change;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary, saved_server};
 use crate::shell::library::open_session;
+use crate::shell::saves::SAVE_WORKER_TASK;
 use crate::shell::sidebar::LibraryView;
 use crate::shell::test_support::{
     albums_settings, click, library_runtime, open_library, pump, settle,
@@ -133,6 +134,50 @@ fn a_server_without_bookmarks_offers_nothing() {
 }
 
 #[test]
+fn bookmark_writes_stay_in_order_so_a_finish_is_not_resurrected() {
+    let (mut runtime, executor, connector) =
+        play_mix(FakeLibrary::with_bookmark(mix_at(STOPPED_AT)));
+    executor.hold(SAVE_WORKER_TASK);
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::Progress {
+                position: WRITTEN_AT,
+            },
+            PlaybackEvent::StateChanged(PlaybackState::Paused),
+        ],
+    );
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::Progress {
+                position: AT_THE_END,
+            },
+            PlaybackEvent::QueueFinished,
+        ],
+    );
+    assert_eq!(
+        connector.library.extras.saved_bookmarks(),
+        vec![mix_at(STOPPED_AT)],
+        "the writes wait in order behind the save worker"
+    );
+
+    executor.release();
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(
+        connector.library.extras.saved_bookmarks(),
+        Vec::new(),
+        "finished mix deletes its bookmark after the earlier save"
+    );
+}
+
+#[test]
 fn loading_and_writing_bookmarks_runs_off_the_ui_thread() {
     let connector = Arc::new(FakeConnector::with_library(FakeLibrary::with_bookmark(
         mix_at(STOPPED_AT),
@@ -163,7 +208,7 @@ fn loading_and_writing_bookmarks_runs_off_the_ui_thread() {
         Some(mix_at(STOPPED_AT))
     );
 
-    executor.hold(BOOKMARK_WRITE_TASK);
+    executor.hold(SAVE_WORKER_TASK);
     deliver(
         &mut runtime,
         &executor,

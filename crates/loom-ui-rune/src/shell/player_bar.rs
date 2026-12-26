@@ -28,6 +28,7 @@ use rune::{Live, LiveText};
 
 use super::Shell;
 use super::library::PageId;
+use super::saves::Saves;
 use crate::background::Background;
 use crate::{CoverArea, Marquee, MusicLibrary, Playback, PlaybackControl, Task};
 
@@ -79,6 +80,7 @@ pub(super) struct Player {
     listener: Option<Task>,
     library: Arc<dyn MusicLibrary>,
     background: Background<Shell>,
+    saves: Saves,
     owner: PageId,
     tracks: HashMap<TrackId, Track>,
     now: Option<TrackId>,
@@ -113,6 +115,7 @@ impl Player {
         settings: Settings,
         library: Arc<dyn MusicLibrary>,
         background: Background<Shell>,
+        saves: Saves,
         owner: PageId,
     ) -> Self {
         let Playback { control, events } = playback;
@@ -129,6 +132,7 @@ impl Player {
             listener: None,
             library,
             background,
+            saves,
             owner,
             tracks: HashMap::new(),
             now: None,
