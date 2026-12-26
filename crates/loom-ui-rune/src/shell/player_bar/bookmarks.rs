@@ -141,9 +141,16 @@ impl Shell {
     }
 
     pub(super) fn resume_from_bookmark(&mut self) {
-        if let Some(player) = self.player_mut() {
+        {
+            let Some(player) = self.player_mut() else {
+                return;
+            };
+            if player.bookmarks.offer.is_none() {
+                return;
+            }
             player.resume_from_bookmark();
         }
+        self.media_changed();
     }
 }
 

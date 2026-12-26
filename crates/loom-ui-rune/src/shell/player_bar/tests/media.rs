@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use loom_audio::Command;
 use loom_domain::{
-    AlbumId, CoverArtId, MediaControlRequest, NowPlaying, PlaybackEvent, PlaybackState,
+    AlbumId, Bookmark, CoverArtId, MediaControlRequest, NowPlaying, PlaybackEvent, PlaybackState,
     SeekDirection, SeekOffset, ServerId, Settings, TrackId, Volume,
 };
 use loom_os::SEEK_STEP;
@@ -37,6 +37,7 @@ const HALFWAY: f32 = 0.5;
 const HALF_OF_THE_TRACK: Duration = Duration::from_secs(90);
 const VOLUME_FILL_KEY: &str = "player-volume/line-fill";
 const FILL_TOLERANCE: f32 = 0.5;
+const BOOKMARK_POSITION: Duration = Duration::from_secs(60);
 
 type Started = (
     Runtime<Shell>,
@@ -332,4 +333,36 @@ fn media_requests_are_handled_after_idle_polls() {
     request(&probe, &mut runtime, &executor, MediaControlRequest::Next);
 
     assert_eq!(last_command(&connector), Some(Command::Next));
+}
+
+#[test]
+fn resuming_a_bookmark_publishes_the_new_media_position() {
+    let (mut runtime, executor, connector, probe) = start_with_media();
+    let Ok(first) = TrackId::try_from(super::FIRST_TRACK) else {
+        unreachable!("the fixture track id is valid");
+    };
+    runtime.update(move |shell, _| {
+        let Some(player) = shell
+            .browser_mut()
+            .and_then(|browser| browser.player.as_mut())
+        else {
+            unreachable!("the browser has a player");
+        };
+        player.bookmarks.offer = Some(Bookmark {
+            track: first,
+            position: BOOKMARK_POSITION,
+        });
+    });
+    runtime.update(|shell, _| shell.resume_from_bookmark());
+    pump(&mut runtime, &executor);
+    runtime.frame(0.0);
+
+    assert_eq!(
+        last_command(&connector),
+        Some(Command::Seek(BOOKMARK_POSITION))
+    );
+    assert_eq!(
+        last_published(&probe).map(|now| now.position),
+        Some(BOOKMARK_POSITION)
+    );
 }
