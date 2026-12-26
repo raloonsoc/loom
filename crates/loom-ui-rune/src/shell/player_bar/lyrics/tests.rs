@@ -176,6 +176,14 @@ fn requests(connector: &FakeConnector) -> Vec<TrackId> {
     connector.library.lyrics_requests()
 }
 
+fn line_text_opacity(runtime: &Runtime<Shell>, label: &str) -> Option<f32> {
+    runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.text.as_deref() == Some(label))
+        .map(|element| element.opacity)
+}
+
 fn scroll_offset(runtime: &Runtime<Shell>) -> f64 {
     runtime.scroll_offset_f64(LINES_KEY).map_or(0.0, |(_, y)| y)
 }
@@ -403,6 +411,51 @@ fn restarting_the_same_track_moves_the_highlight_back_to_the_top() {
 
     assert_eq!(highlighted(&runtime), Some(0));
     assert!(view_renders() > 0, "the new highlight is drawn");
+}
+
+#[test]
+fn hidden_lyrics_follow_progress_without_redrawing() {
+    let (mut runtime, executor, connector) = runtime_with_lyrics(Some(synced()));
+    reset_view_renders();
+    connector.emit(PlaybackEvent::Progress {
+        position: Duration::from_secs(31),
+    });
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(&mut runtime, &executor);
+    runtime.frame(0.0);
+    assert_eq!(highlighted(&runtime), Some(2));
+    assert_eq!(view_renders(), 0, "closed lyrics do not rebuild the shell");
+
+    click(&mut runtime, EXPAND_KEY);
+    super::super::tests::advance(&mut runtime, &executor, SHEET_SLIDE);
+    reset_view_renders();
+    connector.emit(PlaybackEvent::Progress {
+        position: Duration::from_secs(13),
+    });
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(&mut runtime, &executor);
+    runtime.frame(0.0);
+    assert_eq!(highlighted(&runtime), Some(1));
+    assert_eq!(
+        view_renders(),
+        0,
+        "up next does not rebuild on a lyric line"
+    );
+
+    click(&mut runtime, LYRICS_TAB_ID);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    run_for(&mut runtime, SETTLE_TIME);
+    let current = line_text_opacity(&runtime, "Line 1");
+    let previous = line_text_opacity(&runtime, "Line 2");
+    assert!(
+        current.is_some_and(|opacity| opacity > 0.9),
+        "the current line highlights {current:?}"
+    );
+    assert!(
+        previous.is_some_and(|opacity| opacity < 0.5),
+        "the old line dims {previous:?}"
+    );
 }
 
 const FLOAT_EPSILON: f64 = 0.001;

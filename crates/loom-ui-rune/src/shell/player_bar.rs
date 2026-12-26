@@ -283,7 +283,7 @@ impl Player {
                 });
             self.progress.set(fraction);
         }
-        self.follow_lyrics()
+        self.follow_lyrics() && self.lyrics_shown()
     }
 
     fn remaining_label(&self) -> String {

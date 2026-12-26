@@ -7,6 +7,7 @@ use rune::{
 };
 
 use super::Player;
+use super::side_panel::PanelTab;
 use crate::background::Change;
 use crate::shell::Shell;
 use crate::shell::library::PageId;
@@ -76,6 +77,10 @@ impl LyricsView {
 }
 
 impl Player {
+    pub(super) fn lyrics_shown(&self) -> bool {
+        self.sheet == super::Sheet::Open && self.panel == PanelTab::Lyrics
+    }
+
     pub(super) fn follow_lyrics(&mut self) -> bool {
         let line = self
             .synced_lyrics()
