@@ -4,6 +4,7 @@ use std::time::Duration;
 use rune::{CloseResponse, QuitResponse, Tx};
 
 use super::{SaveJob, Shell};
+use crate::background::Change;
 
 pub(super) const QUIT_SAVE_TIMEOUT: Duration = Duration::from_secs(2);
 const FINAL_SAVE_TASK: &str = "loom-final-save";
@@ -55,7 +56,7 @@ impl Shell {
     fn start_final_save(&mut self, save: SaveJob) -> io::Result<()> {
         self.background
             .run(FINAL_SAVE_TASK, save, |shell, (), tx| {
-                shell.finish_closing(tx);
+                shell.finish_closing(tx)
             })?
             .detach();
         self.close_timeout = self
@@ -68,14 +69,15 @@ impl Shell {
         Ok(())
     }
 
-    fn finish_closing(&mut self, tx: &mut Tx) {
+    fn finish_closing(&mut self, tx: &mut Tx) -> Change {
         if self.closing == Closing::Closed {
-            return;
+            return Change::Silent;
         }
         tracing::info!("closing the window after the final save or its timeout");
         self.close_timeout = None;
         self.closing = Closing::Closed;
         tx.quit();
+        Change::Silent
     }
 }
 
@@ -208,6 +210,16 @@ mod tests {
         runtime.frame(0.0);
         assert_eq!(runtime.take_shell_request(), None);
         assert_eq!(runtime.state.closing, Closing::Closed);
+    }
+
+    #[test]
+    fn a_save_still_waiting_outlives_the_shell() {
+        let (save, saves) = counted_save();
+        let (mut runtime, executor) = manual_runtime(WindowMaterial::Opaque, Some(save));
+        assert_eq!(runtime.request_close(), CloseResponse::Defer);
+        drop(runtime);
+        executor.run_pending();
+        assert_eq!(saves.load(Ordering::SeqCst), 1);
     }
 
     #[test]

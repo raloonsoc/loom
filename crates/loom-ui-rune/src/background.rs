@@ -1,5 +1,6 @@
 use std::io;
 use std::marker::PhantomData;
+use std::ops::ControlFlow;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,6 +9,20 @@ use std::time::Duration;
 use rune::{AppHandle, Tx};
 
 pub type Job = Box<dyn FnOnce() + Send>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    Visible,
+    Silent,
+}
+
+impl Change {
+    fn redraws(self) -> bool {
+        self == Self::Visible
+    }
+}
+
+pub type Tick = ControlFlow<Change, Change>;
 
 pub trait Executor: Send + Sync {
     /// # Errors
@@ -46,6 +61,7 @@ impl<S: 'static> Clone for Background<S> {
 }
 
 impl<S: 'static> Background<S> {
+    #[must_use]
     pub fn new(handle: AppHandle<S>, executor: Arc<dyn Executor>) -> Self {
         Self {
             handle,
@@ -57,11 +73,23 @@ impl<S: 'static> Background<S> {
     /// # Errors
     ///
     /// Returns an error when the executor cannot schedule the work.
+    pub fn spawn(
+        &self,
+        name: &'static str,
+        work: impl FnOnce() + Send + 'static,
+    ) -> io::Result<()> {
+        self.executor
+            .run_after(name, Duration::ZERO, Box::new(work))
+    }
+
+    /// # Errors
+    ///
+    /// Returns an error when the executor cannot schedule the work.
     pub fn run<T: Send + 'static>(
         &self,
         name: &'static str,
         work: impl FnOnce() -> T + Send + 'static,
-        apply: impl FnOnce(&mut S, T, &mut Tx) + Send + 'static,
+        apply: impl FnOnce(&mut S, T, &mut Tx) -> Change + Send + 'static,
     ) -> io::Result<Task> {
         self.run_after(name, Duration::ZERO, work, apply)
     }
@@ -74,7 +102,7 @@ impl<S: 'static> Background<S> {
         name: &'static str,
         delay: Duration,
         work: impl FnOnce() -> T + Send + 'static,
-        apply: impl FnOnce(&mut S, T, &mut Tx) + Send + 'static,
+        apply: impl FnOnce(&mut S, T, &mut Tx) -> Change + Send + 'static,
     ) -> io::Result<Task> {
         let cancelled = Arc::new(AtomicBool::new(false));
         let seen = Arc::clone(&cancelled);
@@ -87,12 +115,14 @@ impl<S: 'static> Background<S> {
                     return;
                 }
                 let value = work();
+                if seen.load(Ordering::Acquire) {
+                    return;
+                }
                 handle.update_if(move |state, tx| {
                     if seen.load(Ordering::Acquire) {
                         return false;
                     }
-                    apply(state, value, tx);
-                    true
+                    apply(state, value, tx).redraws()
                 });
             }),
         )?;
@@ -106,7 +136,7 @@ impl<S: 'static> Background<S> {
         &self,
         name: &'static str,
         delay: Duration,
-        apply: impl FnOnce(&mut S, &mut Tx) + Send + 'static,
+        apply: impl FnOnce(&mut S, &mut Tx) -> Change + Send + 'static,
     ) -> io::Result<Task> {
         self.run_after(name, delay, || (), move |state, (), tx| apply(state, tx))
     }
@@ -118,7 +148,7 @@ impl<S: 'static> Background<S> {
         &self,
         name: &'static str,
         interval: Duration,
-        tick: impl FnMut(&mut S, &mut Tx) + Send + 'static,
+        tick: impl FnMut(&mut S, &mut Tx) -> Tick + Send + 'static,
     ) -> io::Result<Task> {
         let cancelled = Arc::new(AtomicBool::new(false));
         schedule_tick(
@@ -133,13 +163,13 @@ impl<S: 'static> Background<S> {
     }
 }
 
-fn schedule_tick<S: 'static, T: FnMut(&mut S, &mut Tx) + Send + 'static>(
+fn schedule_tick<S: 'static, T: FnMut(&mut S, &mut Tx) -> Tick + Send + 'static>(
     name: &'static str,
     interval: Duration,
     cancelled: Arc<AtomicBool>,
     handle: AppHandle<S>,
     executor: &Arc<dyn Executor>,
-    tick: T,
+    mut tick: T,
 ) -> io::Result<()> {
     let job_executor = Arc::clone(executor);
     executor.run_after(
@@ -152,17 +182,16 @@ fn schedule_tick<S: 'static, T: FnMut(&mut S, &mut Tx) + Send + 'static>(
             let next_cancelled = Arc::clone(&cancelled);
             let next_handle = handle.clone();
             let next_executor = Arc::clone(&job_executor);
-            let mut tick = Some(tick);
             handle.update_if(move |state, tx| {
                 if next_cancelled.load(Ordering::Acquire) {
                     return false;
                 }
-                let Some(mut tick) = tick.take() else {
-                    return false;
+                let change = match tick(state, tx) {
+                    ControlFlow::Continue(change) => change,
+                    ControlFlow::Break(change) => return change.redraws(),
                 };
-                tick(state, tx);
                 if next_cancelled.load(Ordering::Acquire) {
-                    return true;
+                    return change.redraws();
                 }
                 if let Err(error) = schedule_tick(
                     name,
@@ -174,7 +203,7 @@ fn schedule_tick<S: 'static, T: FnMut(&mut S, &mut Tx) + Send + 'static>(
                 ) {
                     tracing::error!(%error, task = name, "could not reschedule periodic task");
                 }
-                true
+                change.redraws()
             });
         }),
     )

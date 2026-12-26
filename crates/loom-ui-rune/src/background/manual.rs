@@ -1,5 +1,5 @@
 use std::io;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use super::{Executor, Job};
@@ -7,13 +7,13 @@ use super::{Executor, Job};
 const REFUSED: &str = "the executor refuses this job";
 
 pub(crate) struct ManualExecutor {
-    state: Arc<Mutex<Schedule>>,
+    state: Mutex<Schedule>,
 }
 
 impl ManualExecutor {
     pub(crate) fn new() -> Self {
         Self {
-            state: Arc::new(Mutex::new(Schedule::default())),
+            state: Mutex::new(Schedule::default()),
         }
     }
 
@@ -42,6 +42,10 @@ impl ManualExecutor {
         self.run_pending();
     }
 
+    pub(crate) fn pending(&self) -> usize {
+        self.lock().queue.len()
+    }
+
     fn lock(&self) -> MutexGuard<'_, Schedule> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -60,14 +64,6 @@ impl ManualExecutor {
             state.now = scheduled.due;
         }
         Some(scheduled.job)
-    }
-}
-
-impl Clone for ManualExecutor {
-    fn clone(&self) -> Self {
-        Self {
-            state: Arc::clone(&self.state),
-        }
     }
 }
 

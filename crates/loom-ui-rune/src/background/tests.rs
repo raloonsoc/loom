@@ -1,15 +1,18 @@
 use std::io;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
-use rune::{App, AppSpec, Cx, El, Env, Runtime, col};
+use rune::{App, AppSpec, Cx, El, Env, Runtime, Tx, col};
 
 use super::manual::ManualExecutor;
-use super::{Background, Executor, Job, Task};
+use super::{Background, Change, Executor, Job, Task, ThreadExecutor, Tick};
 
 const SIZE: (f32, f32) = (10.0, 10.0);
 const DELAY: Duration = Duration::from_millis(100);
+const SIGNAL_DEADLINE: Duration = Duration::from_secs(1);
 const HALF_DELAY: Duration = Duration::from_millis(50);
 
 struct TestState {
@@ -49,6 +52,17 @@ fn manual_runtime() -> (Runtime<TestState>, Arc<ManualExecutor>) {
     (runtime_with(shared), executor)
 }
 
+fn store_value(state: &mut TestState, value: u32, _: &mut Tx) -> Change {
+    state.applied.push(value);
+    state.value = value;
+    Change::Visible
+}
+
+fn count_tick(state: &mut TestState, _: &mut Tx) -> Tick {
+    state.ticks += 1;
+    ControlFlow::Continue(Change::Visible)
+}
+
 fn started(result: io::Result<Task>) -> Option<Task> {
     assert!(result.is_ok(), "the task starts");
     result.ok()
@@ -57,11 +71,7 @@ fn started(result: io::Result<Task>) -> Option<Task> {
 #[test]
 fn applies_a_finished_result() {
     let (mut runtime, executor) = manual_runtime();
-    let Some(_task) = started(runtime.state.background.run(
-        "work",
-        || 42u32,
-        |state, value, _| state.value = value,
-    )) else {
+    let Some(_task) = started(runtime.state.background.run("work", || 42u32, store_value)) else {
         return;
     };
     assert_eq!(runtime.state.value, 0);
@@ -84,7 +94,7 @@ fn drop_before_start_skips_the_work() {
             counted.fetch_add(1, Ordering::SeqCst);
             5u32
         },
-        |state, value, _| state.value = value,
+        store_value,
     )) else {
         return;
     };
@@ -98,11 +108,7 @@ fn drop_before_start_skips_the_work() {
 #[test]
 fn drop_while_the_result_is_queued_changes_nothing_and_requests_no_view_run() {
     let (mut runtime, executor) = manual_runtime();
-    let Some(task) = started(runtime.state.background.run(
-        "queued",
-        || 5u32,
-        |state, value, _| state.value = value,
-    )) else {
+    let Some(task) = started(runtime.state.background.run("queued", || 5u32, store_value)) else {
         return;
     };
     executor.run_pending();
@@ -116,57 +122,111 @@ fn drop_while_the_result_is_queued_changes_nothing_and_requests_no_view_run() {
 #[test]
 fn replacing_a_handle_applies_only_the_newer_result() {
     let (mut runtime, executor) = manual_runtime();
-    let older_work = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&older_work);
-    let Some(older) = started(runtime.state.background.run_after(
-        "older",
-        DELAY,
+    for value in [1u32, 2] {
+        let task = started(
+            runtime
+                .state
+                .background
+                .run("work", move || value, store_value),
+        );
+        runtime.state.task = task;
+        executor.run_pending();
+    }
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.applied, vec![2]);
+}
+
+#[test]
+fn dropping_a_task_while_it_works_discards_its_result() {
+    let mut runtime = runtime_with(Arc::new(ThreadExecutor));
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let (discarded_tx, discarded_rx) = mpsc::channel::<()>();
+    let task = started(runtime.state.background.run(
+        "work",
         move || {
-            counted.fetch_add(1, Ordering::SeqCst);
+            started_tx.send(()).unwrap_or(());
+            release_rx.recv().unwrap_or(());
             1u32
         },
-        |state, value, _| {
-            state.applied.push(value);
-            state.value = value;
+        move |state, value, tx| {
+            let _keeps_the_channel_open = &discarded_tx;
+            store_value(state, value, tx)
         },
-    )) else {
-        return;
-    };
-    runtime.state.task = Some(older);
-    executor.run_pending();
-    let Some(newer) = started(runtime.state.background.run(
-        "newer",
-        || 2u32,
-        |state, value, _| {
-            state.applied.push(value);
-            state.value = value;
-        },
-    )) else {
-        return;
-    };
-    runtime.state.task = Some(newer);
-    executor.run_pending();
+    ));
+    assert!(started_rx.recv_timeout(SIGNAL_DEADLINE).is_ok());
+    drop(task);
+    assert!(release_tx.send(()).is_ok());
+    assert_eq!(
+        discarded_rx.recv_timeout(SIGNAL_DEADLINE),
+        Err(RecvTimeoutError::Disconnected)
+    );
     runtime.frame(0.0);
-    assert_eq!(runtime.state.applied, vec![2]);
-    assert_eq!(runtime.state.value, 2);
+    assert_eq!(runtime.state.applied, Vec::<u32>::new());
+}
+
+#[test]
+fn silent_results_and_ticks_do_not_run_the_view() {
+    let (mut runtime, executor) = manual_runtime();
+    let task = started(runtime.state.background.run(
+        "work",
+        || 3u32,
+        |state, value, _| {
+            state.value = value;
+            Change::Silent
+        },
+    ));
+    let ticks = started(runtime.state.background.every("tick", DELAY, |state, _| {
+        state.ticks += 1;
+        ControlFlow::Continue(Change::Silent)
+    }));
+    assert!(task.is_some() && ticks.is_some());
+    let renders = runtime.state.renders.load(Ordering::SeqCst);
     executor.advance(DELAY);
-    assert_eq!(older_work.load(Ordering::SeqCst), 0);
     runtime.frame(0.0);
-    assert_eq!(runtime.state.applied, vec![2]);
-    assert_eq!(runtime.state.value, 2);
+    assert_eq!((runtime.state.value, runtime.state.ticks), (3, 1));
+    assert_eq!(runtime.state.renders.load(Ordering::SeqCst), renders);
+}
+
+#[test]
+fn every_stops_when_its_tick_says_so() {
+    let (mut runtime, executor) = manual_runtime();
+    let task = started(runtime.state.background.every("tick", DELAY, |state, _| {
+        state.ticks += 1;
+        ControlFlow::Break(Change::Visible)
+    }));
+    executor.advance(DELAY);
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.ticks, 1);
+    assert_eq!(executor.pending(), 0);
+    drop(task);
+}
+
+#[test]
+fn spawned_work_runs_without_touching_the_state() {
+    let (mut runtime, executor) = manual_runtime();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&calls);
+    let renders = runtime.state.renders.load(Ordering::SeqCst);
+    let spawned = runtime.state.background.spawn("write", move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+    });
+    assert!(spawned.is_ok());
+    executor.run_pending();
+    runtime.frame(0.0);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(runtime.state.renders.load(Ordering::SeqCst), renders);
 }
 
 #[test]
 fn detach_applies_the_result() {
     let (mut runtime, executor) = manual_runtime();
-    let Some(task) = started(runtime.state.background.run(
-        "detached",
-        || 7u32,
-        |state, value, _| {
-            state.applied.push(value);
-            state.value = value;
-        },
-    )) else {
+    let Some(task) = started(
+        runtime
+            .state
+            .background
+            .run("detached", || 7u32, store_value),
+    ) else {
         return;
     };
     task.detach();
@@ -188,7 +248,7 @@ fn run_after_does_nothing_before_its_delay_and_applies_at_it() {
             counted.fetch_add(1, Ordering::SeqCst);
             9u32
         },
-        |state, value, _| state.value = value,
+        store_value,
     )) else {
         return;
     };
@@ -217,7 +277,7 @@ fn a_debounce_runs_the_work_once_for_three_replaced_run_after_tasks() {
                 counted.fetch_add(1, Ordering::SeqCst);
                 value
             },
-            |state, value, _| state.value = value,
+            store_value,
         )) else {
             return;
         };
@@ -235,12 +295,10 @@ fn a_debounce_runs_the_work_once_for_three_replaced_run_after_tasks() {
 #[test]
 fn after_applies_after_its_delay() {
     let (mut runtime, executor) = manual_runtime();
-    let Some(_task) = started(
-        runtime
-            .state
-            .background
-            .after("timer", DELAY, |state, _| state.ticks += 1),
-    ) else {
+    let Some(_task) = started(runtime.state.background.after("timer", DELAY, |state, _| {
+        state.ticks += 1;
+        Change::Visible
+    })) else {
         return;
     };
     executor.run_pending();
@@ -254,12 +312,7 @@ fn after_applies_after_its_delay() {
 #[test]
 fn every_ticks_once_per_interval_and_stops_on_drop() {
     let (mut runtime, executor) = manual_runtime();
-    let Some(task) = started(
-        runtime
-            .state
-            .background
-            .every("tick", DELAY, |state, _| state.ticks += 1),
-    ) else {
+    let Some(task) = started(runtime.state.background.every("tick", DELAY, count_tick)) else {
         return;
     };
     executor.run_pending();
@@ -287,6 +340,7 @@ fn every_stops_when_dropped_from_inside_its_own_tick() {
     let Some(task) = started(runtime.state.background.every("tick", DELAY, |state, _| {
         state.task = None;
         state.ticks += 1;
+        ControlFlow::Continue(Change::Visible)
     })) else {
         return;
     };
@@ -295,6 +349,7 @@ fn every_stops_when_dropped_from_inside_its_own_tick() {
     runtime.frame(0.0);
     assert_eq!(runtime.state.ticks, 1);
     assert!(runtime.state.task.is_none());
+    assert_eq!(executor.pending(), 0);
     executor.advance(DELAY * 3);
     runtime.frame(0.0);
     assert_eq!(runtime.state.ticks, 1);
@@ -303,12 +358,7 @@ fn every_stops_when_dropped_from_inside_its_own_tick() {
 #[test]
 fn every_never_piles_up_ticks_while_the_window_is_busy() {
     let (mut runtime, executor) = manual_runtime();
-    let Some(_task) = started(
-        runtime
-            .state
-            .background
-            .every("tick", DELAY, |state, _| state.ticks += 1),
-    ) else {
+    let Some(_task) = started(runtime.state.background.every("tick", DELAY, count_tick)) else {
         return;
     };
     executor.advance(DELAY * 3);
@@ -325,12 +375,7 @@ fn every_never_piles_up_ticks_while_the_window_is_busy() {
 #[test]
 fn dropping_every_while_its_tick_is_queued_changes_nothing() {
     let (mut runtime, executor) = manual_runtime();
-    let Some(task) = started(
-        runtime
-            .state
-            .background
-            .every("tick", DELAY, |state, _| state.ticks += 1),
-    ) else {
+    let Some(task) = started(runtime.state.background.every("tick", DELAY, count_tick)) else {
         return;
     };
     executor.advance(DELAY);
@@ -353,12 +398,24 @@ impl Executor for FailingExecutor {
 fn an_executor_error_surfaces() {
     let runtime = runtime_with(Arc::new(FailingExecutor));
     let background = &runtime.state.background;
-    assert!(background.run("run", || (), |_, (), _| {}).is_err());
     assert!(
         background
-            .run_after("run-after", DELAY, || (), |_, (), _| {})
+            .run("run", || (), |_, (), _| Change::Silent)
             .is_err()
     );
-    assert!(background.after("after", DELAY, |_, _| {}).is_err());
-    assert!(background.every("every", DELAY, |_, _| {}).is_err());
+    assert!(
+        background
+            .run_after("run-after", DELAY, || (), |_, (), _| Change::Silent)
+            .is_err()
+    );
+    assert!(
+        background
+            .after("after", DELAY, |_, _| Change::Silent)
+            .is_err()
+    );
+    assert!(
+        background
+            .every("every", DELAY, |_, _| ControlFlow::Continue(Change::Silent))
+            .is_err()
+    );
 }
