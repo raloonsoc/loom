@@ -31,6 +31,11 @@ pub enum Screen {
     NowPlaying,
     Lyrics,
     Settings,
+    SettingsGeneral,
+    SettingsLibrary,
+    SettingsPlayback,
+    SettingsServers,
+    SettingsShortcuts,
     Favorites,
     Folders,
     Radio,
@@ -55,6 +60,12 @@ pub const RADIO: Scene = Scene::new("radio", Screen::Radio);
 pub const PODCASTS: Scene = Scene::new("podcasts", Screen::Podcasts);
 
 pub const PLAYER_BAR: Scene = Scene::new("player-bar", Screen::PlayerBar);
+pub const SETTINGS: Scene = Scene::new("settings", Screen::Settings);
+pub const SETTINGS_GENERAL: Scene = Scene::new("settings-general", Screen::SettingsGeneral);
+pub const SETTINGS_LIBRARY: Scene = Scene::new("settings-library", Screen::SettingsLibrary);
+pub const SETTINGS_PLAYBACK: Scene = Scene::new("settings-playback", Screen::SettingsPlayback);
+pub const SETTINGS_SERVERS: Scene = Scene::new("settings-servers", Screen::SettingsServers);
+pub const SETTINGS_SHORTCUTS: Scene = Scene::new("settings-shortcuts", Screen::SettingsShortcuts);
 
 pub const SCENES: &[Scene] = &[
     CONNECT,
@@ -69,7 +80,12 @@ pub const SCENES: &[Scene] = &[
     Scene::new("queue", Screen::Queue),
     Scene::new("now-playing", Screen::NowPlaying),
     Scene::new("lyrics", Screen::Lyrics),
-    Scene::new("settings", Screen::Settings),
+    SETTINGS,
+    SETTINGS_GENERAL,
+    SETTINGS_LIBRARY,
+    SETTINGS_PLAYBACK,
+    SETTINGS_SERVERS,
+    SETTINGS_SHORTCUTS,
     FAVORITES,
     FOLDERS,
     RADIO,

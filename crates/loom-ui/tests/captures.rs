@@ -34,6 +34,11 @@ const SEARCH_BUTTON: &str = "sidebar-search";
 const SETTINGS_BUTTON: &str = "sidebar-settings";
 const HOME_BUTTON: &str = "sidebar-home";
 const APPEARANCE_SETTINGS: &str = "settings-appearance";
+const GENERAL_SETTINGS: &str = "settings-general";
+const LIBRARY_SETTINGS: &str = "settings-library";
+const PLAYBACK_SETTINGS: &str = "settings-playback";
+const SERVERS_SETTINGS: &str = "settings-servers";
+const SHORTCUTS_SETTINGS: &str = "settings-shortcuts";
 const EXPAND_ID: &str = "player-expand";
 const NO_HEADLESS_ADAPTER: &str = "No usable headless GPU adapter found";
 const WRITE_REFERENCES: &str = "--write-references";
@@ -78,6 +83,26 @@ fn navigate(
         Screen::Settings => {
             click(cx, window, SETTINGS_BUTTON)?;
             click(cx, window, APPEARANCE_SETTINGS)?;
+        }
+        Screen::SettingsGeneral => {
+            click(cx, window, SETTINGS_BUTTON)?;
+            click(cx, window, GENERAL_SETTINGS)?;
+        }
+        Screen::SettingsLibrary => {
+            click(cx, window, SETTINGS_BUTTON)?;
+            click(cx, window, LIBRARY_SETTINGS)?;
+        }
+        Screen::SettingsPlayback => {
+            click(cx, window, SETTINGS_BUTTON)?;
+            click(cx, window, PLAYBACK_SETTINGS)?;
+        }
+        Screen::SettingsServers => {
+            click(cx, window, SETTINGS_BUTTON)?;
+            click(cx, window, SERVERS_SETTINGS)?;
+        }
+        Screen::SettingsShortcuts => {
+            click(cx, window, SETTINGS_BUTTON)?;
+            click(cx, window, SHORTCUTS_SETTINGS)?;
         }
         Screen::Favorites => click(cx, window, "sidebar-favorites")?,
         Screen::Folders => click(cx, window, "sidebar-folders")?,
