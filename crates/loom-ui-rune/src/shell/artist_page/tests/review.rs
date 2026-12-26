@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use loom_domain::{AlbumId, Artist, ArtistId, ArtistInfo, CoverArtId, CreditedArtist, Favorite};
-use rune::Runtime;
+use rune::{Key, KeyEvent, Mods, Runtime};
 
 use super::super::DETAIL_TASK;
 use super::{
@@ -14,6 +14,7 @@ use crate::ServerConnector;
 use crate::background::Change;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary, saved_server};
+use crate::shell::MenuTarget;
 use crate::shell::Shell;
 use crate::shell::test_support::{click, library_runtime, pump, settle};
 use crate::shell::title_bar::REFRESH_ID;
@@ -253,6 +254,40 @@ fn a_refreshed_artist_shows_the_favorite_state_of_the_server_after_a_settled_tog
         artist_favorite(&runtime),
         Some(Favorite::Unstarred),
         "the refresh shows the favorite state from the server"
+    );
+}
+
+#[test]
+fn loading_an_artist_keeps_unrelated_favorites_in_the_menu() {
+    let Some((mut runtime, executor, _connector)) = manual_library(FakeLibrary::default()) else {
+        unreachable!("the test setup is available");
+    };
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let track = require_fixture(
+        FakeLibrary::tracks(&album_id(0))
+            .ok()
+            .and_then(|tracks| tracks.into_iter().next()),
+    );
+    let target = MenuTarget::track(track);
+    runtime.update(|shell, tx| shell.open_action_menu(target.clone(), (40.0, 40.0), tx));
+    settle(&mut runtime);
+    runtime.key(KeyEvent {
+        key: Key::Text("l".into()),
+        mods: Mods::default(),
+    });
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(runtime.state.menu_favorite(&target), Favorite::Starred);
+
+    let artist = require_fixture(ArtistId::try_from(ARTIST).ok());
+    runtime.update(|shell, _| shell.open_artist(artist));
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(
+        runtime.state.menu_favorite(&target),
+        Favorite::Starred,
+        "loading the artist keeps unrelated favorites in the menu"
     );
 }
 

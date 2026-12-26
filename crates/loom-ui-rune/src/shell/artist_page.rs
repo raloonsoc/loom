@@ -157,7 +157,7 @@ impl Shell {
         artist: &ArtistId,
         result: Result<ArtistDetail, SubsonicError>,
     ) -> Change {
-        let (name, refreshed) = {
+        let refreshed = {
             let Some(current) = self
                 .artist_page_mut(owner, page)
                 .filter(|current| &current.artist == artist)
@@ -168,24 +168,34 @@ impl Shell {
             match result {
                 Ok(detail) => {
                     let name = detail.artist.name.clone();
+                    let favorites = std::iter::once(StarTarget::Artist(detail.artist.id.clone()))
+                        .chain(
+                            detail
+                                .albums
+                                .iter()
+                                .map(|album| StarTarget::Album(album.id.clone())),
+                        )
+                        .collect::<Vec<_>>();
                     current.title = Some(name.clone());
                     current.state = ArtistState::Ready(detail);
                     current.detail_revision += 1;
-                    (Some(name), true)
+                    Some((name, favorites))
                 }
                 Err(error) => {
                     tracing::warn!(%error, "could not load the artist");
                     if !matches!(current.state, ArtistState::Ready(_)) {
                         current.state = ArtistState::Failed;
                     }
-                    (None, false)
+                    None
                 }
             }
         };
-        if refreshed && let Some(browser) = self.browser_owned_mut(owner) {
-            browser.menu_library.forget_settled_favorites();
-        }
-        if let Some(name) = name {
+        if let Some((name, favorites)) = refreshed {
+            if let Some(browser) = self.browser_owned_mut(owner) {
+                for target in &favorites {
+                    browser.menu_library.forget_settled_favorite(target);
+                }
+            }
             self.start_artist_top_songs(owner, page, &name);
         }
         Change::Visible

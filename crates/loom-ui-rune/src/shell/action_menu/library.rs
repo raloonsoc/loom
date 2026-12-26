@@ -29,8 +29,14 @@ pub(in crate::shell) struct MenuLibrary {
 }
 
 impl MenuLibrary {
-    pub(in crate::shell) fn forget_settled_favorites(&mut self) {
-        self.favorites.retain(|_, update| update.pending.is_some());
+    pub(in crate::shell) fn forget_settled_favorite(&mut self, target: &StarTarget) {
+        if self
+            .favorites
+            .get(target)
+            .is_some_and(|update| update.pending.is_none())
+        {
+            self.favorites.remove(target);
+        }
     }
 }
 
