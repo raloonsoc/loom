@@ -145,6 +145,7 @@ impl Shell {
             self.refresh_album_list(owner, AlbumSlot::Filtered, page);
         }
         self.reload_home_at(std::time::SystemTime::now());
+        self.load_artists();
         self.probe_folders(owner);
     }
 }

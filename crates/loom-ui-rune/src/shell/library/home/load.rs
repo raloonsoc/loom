@@ -176,7 +176,7 @@ impl Shell {
                     return Change::Silent;
                 }
                 match result {
-                    Ok(tracks) if shuffled => shell.play_shuffled_tracks(tracks),
+                    Ok(tracks) if shuffled => shell.play_tracks_shuffled(tracks),
                     Ok(tracks) => shell.play_tracks(tracks, ZERO_START),
                     Err(error) => {
                         tracing::warn!(%error, "could not load the featured album's tracks");

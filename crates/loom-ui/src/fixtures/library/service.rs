@@ -5,9 +5,9 @@ use super::{
 };
 use crate::MusicLibrary;
 use loom_domain::{
-    Album, AlbumDetail, AlbumId, AlbumMetadata, Artist, ArtistDetail, ArtistId, ArtistInfo,
-    Bookmark, CoverArtId, DirectoryId, Favorite, FolderContents, Genre, LibraryItems, Lyrics,
-    MusicFolder, MusicFolderId, Playlist, PlaylistDetail, PlaylistId, PodcastChannel,
+    Album, AlbumDetail, AlbumId, AlbumMetadata, Artist, ArtistCredits, ArtistDetail, ArtistId,
+    ArtistInfo, Bookmark, CoverArtId, DirectoryId, Favorite, FolderContents, Genre, LibraryItems,
+    Lyrics, MusicFolder, MusicFolderId, Playlist, PlaylistDetail, PlaylistId, PodcastChannel,
     PodcastChannelId, PodcastEpisode, PodcastEpisodeId, RadioStation, Rating, SavedQueue,
     ScanPermission, ScanStatus, SearchQuery, Share, ShareTarget, Submission, Track, TrackCount,
     TrackId,
@@ -108,7 +108,18 @@ impl MusicLibrary for FakeLibrary {
         _artist_name: &str,
         _count: SongCount,
     ) -> Result<Vec<Track>, SubsonicError> {
-        self.mix()
+        let tracks = self.mix()?;
+        let Some(artists) = &self.top_song_artists else {
+            return Ok(tracks);
+        };
+        let credits = ArtistCredits::new(None, artists.clone());
+        Ok(tracks
+            .into_iter()
+            .map(|track| Track {
+                artists: credits.clone(),
+                ..track
+            })
+            .collect())
     }
 
     fn random_songs(

@@ -16,12 +16,17 @@ use crate::window_material;
 use window_close::Closing;
 
 mod action_menu;
+mod album_page;
 #[cfg(test)]
 mod captures;
 pub use album_tile::{AlbumSubtitle, Tile, TileShape, TileStyle, render_cover, tile_width};
 
 mod album_tile;
 mod albums;
+mod annotation_sync;
+mod artist_grid;
+mod artist_links;
+mod artist_page;
 
 mod connect;
 mod cover_thumb;
@@ -34,9 +39,12 @@ mod notice;
 mod output_device;
 mod page_scroll;
 mod playback_commands;
+mod podcast_view;
+mod radio_view;
 mod saves;
 mod screen;
 mod settings;
+mod shares;
 mod sidebar;
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -46,10 +54,12 @@ mod update_pill;
 mod window_close;
 
 pub use action_menu::{MenuTarget, PlaylistEntry};
+pub use album_page::AlbumPage;
+pub use artist_page::ArtistPage;
 pub use connect::{ConnectFailure, ConnectForm, ConnectStatus};
 pub use library::{
-    AlbumFilter, AlbumList, AlbumLoad, AlbumPage, ArtistPage, Browser, FilteredPage, LibraryExtras,
-    PageId, PlaylistPage, ViewPage,
+    AlbumFilter, AlbumList, AlbumLoad, Browser, FilteredPage, LibraryExtras, PageId, PlaylistPage,
+    ViewPage,
 };
 pub use library_refresh::LIBRARY_REFRESH_INTERVAL;
 pub use library_scan::{LibraryScan, SCAN_POLL_INTERVAL};

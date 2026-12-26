@@ -106,7 +106,6 @@ impl TrackTable {
         self.tracks = tracks.into();
         self.find_playing_track();
     }
-
     pub fn set_now_playing(&mut self, now_playing: Option<(TrackId, PlaybackState)>) {
         self.now_playing = now_playing;
         self.find_playing_track();
@@ -117,6 +116,11 @@ impl TrackTable {
             .now_playing
             .as_ref()
             .is_some_and(|(playing, _)| self.tracks.iter().any(|track| &track.id == playing));
+    }
+
+    #[must_use]
+    pub(in crate::shell) fn is_empty(&self) -> bool {
+        self.tracks.is_empty()
     }
 
     pub fn play_from(&self, shell: &mut Shell, index: usize) {

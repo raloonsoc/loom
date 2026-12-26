@@ -5,8 +5,8 @@ mod service;
 use super::extras::FakeExtras;
 use super::extras::Refused;
 use loom_domain::{
-    Bookmark, CoverArtId, Favorite, Lyrics, PlaylistDetail, Rating, ReleaseDate, SavedQueue,
-    ScanPermission, SearchQuery, Submission, TrackCount, TrackId,
+    Bookmark, CoverArtId, CreditedArtist, Favorite, Lyrics, PlaylistDetail, Rating, ReleaseDate,
+    SavedQueue, ScanPermission, SearchQuery, Submission, TrackCount, TrackId,
 };
 use loom_subsonic::{AlbumListType, StarTarget};
 use std::collections::HashMap;
@@ -107,6 +107,7 @@ pub struct FakeLibrary {
     genres_available: bool,
     track_count: Option<TrackCount>,
     last_fm: bool,
+    top_song_artists: Option<Vec<CreditedArtist>>,
     playlists: Mutex<Vec<PlaylistDetail>>,
     scrobbles: Mutex<Vec<(TrackId, Submission)>>,
     offline: AtomicBool,
@@ -150,6 +151,7 @@ impl FakeLibrary {
             genres_available: true,
             track_count: NonZeroU64::new(LIBRARY_TRACKS).map(TrackCount),
             last_fm: true,
+            top_song_artists: None,
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
             scrobbles: Mutex::default(),
             offline: AtomicBool::new(false),
@@ -266,6 +268,13 @@ impl FakeLibrary {
     pub fn without_last_fm() -> Self {
         Self {
             last_fm: false,
+            ..Self::default()
+        }
+    }
+
+    pub fn with_top_song_artists(artists: Vec<CreditedArtist>) -> Self {
+        Self {
+            top_song_artists: Some(artists),
             ..Self::default()
         }
     }

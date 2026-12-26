@@ -203,6 +203,7 @@ fn hides_rediscover_when_the_server_has_no_starred_or_rated_albums() {
 
 #[test]
 fn clicking_a_tile_on_any_shelf_opens_its_album() {
+    const ALBUM_PLAY_BUTTON: &str = "album-play";
     for shelf in DiscoveryShelf::ALL {
         let (mut runtime, executor, _) =
             require_fixture(open_library(FakeLibrary::default(), Settings::default()));
@@ -227,6 +228,28 @@ fn clicking_a_tile_on_any_shelf_opens_its_album() {
             Some(expected),
             "{}",
             shelf.heading()
+        );
+        assert!(
+            runtime.presented(ALBUM_PLAY_BUTTON).is_some(),
+            "{} opens the album page",
+            shelf.heading()
+        );
+    }
+}
+
+#[test]
+fn featured_and_recent_clicks_open_the_album_page() {
+    const ALBUM_PLAY_BUTTON: &str = "album-play";
+    for key in [format!("{FEATURED_ID}-0"), format!("{ROW_PREFIX}-0")] {
+        let (mut runtime, executor, _) =
+            require_fixture(open_library(FakeLibrary::default(), Settings::default()));
+        reveal_and_click(&mut runtime, &executor, &key);
+        pump(&mut runtime, &executor);
+        settle(&mut runtime);
+        assert!(
+            home_browser(&runtime).album.is_some()
+                && runtime.presented(ALBUM_PLAY_BUTTON).is_some(),
+            "{key} opens the album page"
         );
     }
 }

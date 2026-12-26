@@ -12,9 +12,14 @@ const LIBRARY_REFRESH_TASK: &str = "loom-library-refresh";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RefreshTarget {
+    Album(PageId),
     AlbumList(AlbumSlot, PageId),
+    Artist(PageId),
     Genres,
     Home,
+    Artists,
+    Radio,
+    Podcasts,
     None,
 }
 
@@ -28,11 +33,16 @@ impl Shell {
             return;
         };
         match target {
+            RefreshTarget::Album(page) => self.reload_album_detail(owner, page),
             RefreshTarget::AlbumList(slot, page) => {
                 self.refresh_album_list(owner, slot, page);
             }
+            RefreshTarget::Artist(page) => self.load_artist(owner, page),
             RefreshTarget::Genres => self.load_genres(),
             RefreshTarget::Home => self.reload_home_at(now),
+            RefreshTarget::Artists => self.load_artists(),
+            RefreshTarget::Radio => self.reload_radio(),
+            RefreshTarget::Podcasts => self.reload_podcasts(),
             RefreshTarget::None => {}
         }
     }
@@ -47,8 +57,10 @@ impl Shell {
             return None;
         };
         let owner = browser.id;
-        let target = if browser.album.is_some() || browser.artist.is_some() {
-            RefreshTarget::None
+        let target = if let Some(album) = &browser.album {
+            RefreshTarget::Album(album.id)
+        } else if let Some(artist) = &browser.artist {
+            RefreshTarget::Artist(artist.id)
         } else if let Some(filtered) = &browser.filtered {
             RefreshTarget::AlbumList(AlbumSlot::Filtered, filtered.id)
         } else {
@@ -60,12 +72,12 @@ impl Shell {
                     }),
                 LibraryView::Genres => RefreshTarget::Genres,
                 LibraryView::Home => RefreshTarget::Home,
-                LibraryView::Artists
-                | LibraryView::Favorites
-                | LibraryView::Folders
-                | LibraryView::Radio
-                | LibraryView::Podcasts
-                | LibraryView::Playlists => RefreshTarget::None,
+                LibraryView::Artists => RefreshTarget::Artists,
+                LibraryView::Radio => RefreshTarget::Radio,
+                LibraryView::Podcasts => RefreshTarget::Podcasts,
+                LibraryView::Favorites | LibraryView::Folders | LibraryView::Playlists => {
+                    RefreshTarget::None
+                }
             }
         };
         Some((owner, target))

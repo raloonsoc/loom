@@ -12,6 +12,9 @@ use rune::Tx;
 
 use super::{PageId, Shell};
 
+pub(in crate::shell) const INSTANT_MIX_UNAVAILABLE: &str = "Instant mix is not available yet";
+pub(in crate::shell) use commands::{FAVORITE_LABEL, UNFAVORITE_LABEL};
+
 use commands::MenuCommand;
 pub(super) use library::MenuLibrary;
 pub(super) use view::MENU_KEY;
@@ -41,14 +44,14 @@ impl MenuTarget {
         }
     }
 
-    fn star_target(&self) -> StarTarget {
+    pub(in crate::shell) fn star_target(&self) -> StarTarget {
         match self {
             Self::Track { track, .. } => StarTarget::Track(track.id.clone()),
             Self::Album(album) => StarTarget::Album(album.id.clone()),
         }
     }
 
-    fn favorite(&self) -> Favorite {
+    pub(in crate::shell) fn favorite(&self) -> Favorite {
         match self {
             Self::Track { track, .. } => track.favorite,
             Self::Album(album) => album.favorite,
@@ -125,6 +128,11 @@ impl Shell {
         self.action_menu = None;
     }
 
+    #[cfg(test)]
+    pub(in crate::shell) fn menu_target(&self) -> Option<MenuTarget> {
+        self.current_menu().map(|menu| menu.target.clone())
+    }
+
     fn current_menu(&self) -> Option<&OpenMenu> {
         self.action_menu
             .as_ref()
@@ -149,7 +157,9 @@ impl Shell {
         let Some(browser) = self.browser_owned(menu.owner) else {
             return;
         };
-        if !MenuCommand::available(&menu.target, browser.menu_library.sharing).contains(&command) {
+        if !MenuCommand::available(&menu.target, browser.extras.shares.available())
+            .contains(&command)
+        {
             return;
         }
         if command == MenuCommand::AddToPlaylist {
@@ -181,7 +191,7 @@ impl Shell {
                     self.start_track_mix(*track);
                 }
             }
-            MenuCommand::Share => self.share_menu_target(target.share_target()),
+            MenuCommand::Share => self.create_share(target.share_target()),
             MenuCommand::RemoveFromPlaylist => {
                 if let Some(entry) = target.entry() {
                     self.remove_menu_playlist_entry(entry.clone());
@@ -192,11 +202,7 @@ impl Shell {
     }
 
     fn start_track_mix(&mut self, _track: Track) {
-        self.show_notice("Instant mix is not available yet");
-    }
-
-    fn share_menu_target(&mut self, _target: ShareTarget) {
-        self.show_notice("Sharing is not available yet");
+        self.show_notice(INSTANT_MIX_UNAVAILABLE);
     }
 
     fn remove_menu_playlist_entry(&mut self, _entry: PlaylistEntry) {

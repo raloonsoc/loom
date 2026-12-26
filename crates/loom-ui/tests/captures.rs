@@ -79,6 +79,8 @@ fn navigate(
             click(cx, window, SETTINGS_BUTTON)?;
             click(cx, window, APPEARANCE_SETTINGS)?;
         }
+        Screen::Radio => click(cx, window, "sidebar-radio")?,
+        Screen::Podcasts => click(cx, window, "sidebar-podcasts")?,
         Screen::Search => {
             click(cx, window, SEARCH_BUTTON)?;
             cx.update_window(window, |_, window, cx| {
