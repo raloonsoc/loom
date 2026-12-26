@@ -75,6 +75,7 @@ fn table_runtime(
             saved_server: Some(require_fixture(saved_server().ok())),
             settings: Settings::default(),
             output_device: None,
+            updater: None,
         },
         Arc::clone(&connector) as Arc<dyn crate::ServerConnector>,
         Arc::new(MemorySettings::default()),
