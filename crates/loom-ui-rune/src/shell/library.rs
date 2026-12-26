@@ -200,6 +200,16 @@ impl Browser {
         let views = ViewPages::new(sort, &mut next_page);
         let id = PageId::browser();
         let scrobbles = ScrobbleSync::new(Arc::clone(&library), backlog, id, background.clone());
+        let player = playback.map(|playback| {
+            Player::new(
+                playback,
+                settings,
+                Arc::clone(&library),
+                background.clone(),
+                saves.clone(),
+                id,
+            )
+        });
         let covers = CoverCache::new(
             Arc::clone(&library),
             Arc::new(ImageCache::new(Arc::new(|| {}))),
@@ -209,7 +219,7 @@ impl Browser {
         let mut browser = Self {
             id,
             covers,
-            player: playback.map(|playback| Player::new(playback, settings)),
+            player,
             menu_playback_task: None,
             annotations: AnnotationSync::default(),
             scrobbles,

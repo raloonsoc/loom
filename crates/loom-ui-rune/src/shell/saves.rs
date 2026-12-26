@@ -45,6 +45,24 @@ impl Saves {
         }
     }
 
+    pub(super) fn push_then(
+        &self,
+        job: impl FnOnce() + Send + 'static,
+        done: impl FnOnce(&mut Shell) + Send + 'static,
+    ) {
+        let handle = self.handle.clone();
+        self.push(move || {
+            job();
+            let mut done = Some(done);
+            handle.update_if(move |shell, _| {
+                if let Some(done) = done.take() {
+                    done(shell);
+                }
+                false
+            });
+        });
+    }
+
     pub(super) fn ensure_worker(&self) -> io::Result<()> {
         let mut queue = self.lock();
         self.start_locked(&mut queue)

@@ -74,6 +74,7 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
     shell.load_library_extras();
     shell.connect_media();
     shell.start_library_refresh(owner);
+    shell.start_queue_sync(owner);
     shell.load_home_if_shown(now);
     shell.start_player_listener(owner);
 }
