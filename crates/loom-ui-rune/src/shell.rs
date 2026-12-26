@@ -22,6 +22,9 @@ pub use album_tile::{AlbumSubtitle, Tile, TileShape, TileStyle, render_cover, ti
 
 mod album_tile;
 mod albums;
+mod artist_grid;
+mod artist_links;
+mod artist_page;
 
 mod connect;
 mod cover_thumb;
@@ -49,10 +52,11 @@ mod update_pill;
 mod window_close;
 
 pub use action_menu::{MenuTarget, PlaylistEntry};
+pub use artist_page::ArtistPage;
 pub use connect::{ConnectFailure, ConnectForm, ConnectStatus};
 pub use library::{
-    AlbumFilter, AlbumList, AlbumLoad, AlbumPage, ArtistPage, Browser, FilteredPage, LibraryExtras,
-    PageId, PlaylistPage, ViewPage,
+    AlbumFilter, AlbumList, AlbumLoad, AlbumPage, Browser, FilteredPage, LibraryExtras, PageId,
+    PlaylistPage, ViewPage,
 };
 pub use library_refresh::LIBRARY_REFRESH_INTERVAL;
 pub use library_scan::{LibraryScan, SCAN_POLL_INTERVAL};
