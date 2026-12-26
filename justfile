@@ -24,11 +24,10 @@ gpui-boundary:
     tree() {
         cargo tree --locked --target all --prefix none --format '{p}' "$@"
     }
-    gpui_graph="$(tree --workspace --exclude loom-ui --exclude loom-app --edges normal,build,dev)"
-    reject 'gpui[^ ]*|loom-ui' "gpui may only reach loom-ui and loom-app" "${gpui_graph}"
-    rune_graph="$(tree --workspace --exclude loom-ui-rune --exclude loom-app --edges normal,build,dev)"
-    app_graph="$(tree --package loom-app --edges normal,build)"
-    reject 'rune|rune-[^ ]*|loom-ui-rune' "rune may only reach loom-ui-rune and the development targets of loom-app" "${rune_graph}"$'\n'"${app_graph}"
+    gpui_graph="$(tree --workspace --edges normal,build,dev)"
+    reject 'gpui[^ ]*' "gpui crates must not remain in the dependency graph" "${gpui_graph}"
+    rune_graph="$(tree --workspace --exclude loom-ui --exclude loom-app --edges normal,build,dev)"
+    reject 'rune|rune-[^ ]*|loom-ui' "rune may only reach loom-ui and loom-app" "${rune_graph}"
 
 release-preflight: format-check lint gpui-boundary
     cargo test --workspace

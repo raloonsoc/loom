@@ -4,6 +4,10 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+### Changed
+
+- **Rune UI toolkit.** Loom now renders its desktop interface with Rune instead of GPUI, keeping the same layout, themes, shortcuts, settings, server data, and self-update behavior.
+
 ## [0.1.2] - 2026-12-09
 
 ### Added

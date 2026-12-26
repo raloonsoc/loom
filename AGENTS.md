@@ -16,23 +16,21 @@ Virtual Cargo workspace: the root `Cargo.toml` has no `[package]`, only `[worksp
 | `loom-cache` | Local disk persistence: SQLite database (`rusqlite`/`sqlx`) for metadata caching, persisted playback queues, offline history, disk cover art cache (`blake3` hashing), and secure credential storage via the OS keyring (with config-folder fallback). |
 | `loom-os` | Operating system integration: native media controls (MPRIS on Linux, SMTC on Windows, NowPlaying on macOS via `souvlaki`) and system media keys. |
 | `loom-update` | Self-update from GitHub releases: checks the latest release, downloads the platform asset, verifies its published SHA-256 digest, swaps the installed copy (or runs the Windows installer), and relaunches Loom. |
-| `loom-ui` | All GPUI views, elements, actions, light/dark themes, per-platform keymap (`keymap.rs`), virtualized lists for large libraries, and the persistent player bar. |
-| `loom-ui-rune` | Temporary home of the Rune port (ADR 0007); takes over the `loom-ui` name at the cutover. |
-| `loom-app` | Main binary (`loom`): bootstrap, manual dependency injection, `tracing` setup, background thread wiring, and GPUI window creation. Kept thin. |
+| `loom-ui` | All Rune views, elements, actions, light/dark themes, per-platform keymap (`keymap.rs`), virtualized lists for large libraries, and the persistent player bar. |
+| `loom-app` | Main binary (`loom`): bootstrap, manual dependency injection, `tracing` setup, background thread wiring, and Rune window creation. Kept thin. |
 
 ### Dependency Rules (Mandatory)
 
 - `loom-app -> loom-ui -> {loom-domain, loom-subsonic, loom-audio, loom-cache, loom-os, loom-update}`
 - `loom-app -> {loom-subsonic, loom-audio, loom-cache, loom-os, loom-update}` (instantiates concrete adapters and injects them into the UI/coordinator).
 - `loom-subsonic`, `loom-audio`, `loom-cache`, `loom-os`, and `loom-update` depend only on `loom-domain`. They never depend on each other.
-- `loom-domain` depends on **no workspace crate** and on none of `gpui`, `symphonia`, `cpal`, `reqwest`, or `tokio`.
-- `loom-ui-rune` has the same allowed edges as `loom-ui`, never depends on `loom-ui`, and is reached only from `loom-app` (a dev-dependency until the cutover).
-- **`gpui` is only allowed in `loom-ui` and `loom-app`; `rune` is only allowed in `loom-ui-rune` and `loom-app`.** No other crate may import either.
+- `loom-domain` depends on **no workspace crate** and on none of `rune`, `gpui`, `symphonia`, `cpal`, `reqwest`, or `tokio`.
+- **No `gpui` crate may appear anywhere in the dependency graph; `rune` is only allowed in `loom-ui` and `loom-app`.** No other crate may import it.
 - No extra edges, no dependency cycles.
 
 ### Internal Structure of `loom-ui`
 
-The root view lives in `app_shell.rs` and each functional concern is a child module in `app_shell/` with its own `impl AppShell` block (sidebar, player bar, playback queue, album grid/detail, artist detail, playlists, synced lyrics, search, settings, server management, keybindings, window close). Children see the shell's private fields; widen visibility only to `pub(super)` for items called by sibling modules.
+The root view lives in `shell.rs` and each functional concern is a child module in `shell/` with its own `impl Shell` block (sidebar, title bar, player bar, album grid/page, artist grid/page, playlists, favorites, folders, radio, podcasts, command palette, settings, connect, scrobble sync, media bridge, update pill, window close). Children see the shell's private fields; widen visibility only to `pub(super)` for items called by sibling modules.
 
 ---
 
@@ -100,7 +98,7 @@ The root view lives in `app_shell.rs` and each functional concern is a child mod
 ### GPUI and Performance
 
 - Follow `gpui-component` / `gpui-kit` guidelines for entity ownership (`Entity<T>`), `Context<T>` usage, and view composition.
-- Keep GPUI types out of `loom-domain`, `loom-subsonic`, `loom-audio`, `loom-cache`, and `loom-os`.
+- Keep Rune types out of `loom-domain`, `loom-subsonic`, `loom-audio`, `loom-cache`, and `loom-os`.
 - Keep `render` and `paint` free of avoidable allocations, I/O, and locks; use virtualized lists (`uniform_list`) for large track/album libraries and cache decoded cover art textures.
 - Never claim a performance improvement without measuring before and after (FPS monitor, traces, or benchmarks).
 
@@ -157,7 +155,7 @@ The mandatory cycle is **Red → Green → Refactor**:
 - **Subsonic / OpenSubsonic client (`loom-subsonic`):** deserialization tests with real server JSON payloads (success responses, Subsonic error codes, optional OpenSubsonic fields, legacy fallbacks) and HTTP mock tests (`wiremock` / `mockito`).
 - **Domain and cache (`loom-domain`, `loom-cache`):** unit tests for queue manipulation, shuffle/repeat transitions, LRC lyric parsing, SQLite migrations, and disk cover art caching.
 - **Audio engine (`loom-audio`):** state machine transitions, ring buffer behavior, and sample decoding without requiring physical audio hardware.
-- **UI (`loom-ui`):** GPUI test-context interaction tests whenever view behavior or keybindings change.
+- **UI (`loom-ui`):** headless Rune runtime interaction tests whenever view behavior or keybindings change.
 
 ### Test Location and Naming
 
@@ -180,7 +178,7 @@ cargo clippy -p <crate> --all-targets -- -D warnings -W clippy::pedantic \
 cargo test -p <crate> <test_name>
 ```
 
-After modifying any `Cargo.toml`, run `taplo fmt` and `just gpui-boundary` to confirm `gpui` only reaches `loom-ui` and `loom-app`, and `rune` only reaches `loom-ui-rune` and the development targets of `loom-app`.
+After modifying any `Cargo.toml`, run `taplo fmt` and `just gpui-boundary` to confirm no `gpui` crate remains and `rune` only reaches `loom-ui` and `loom-app`.
 
 ### Pre-Commit Checklist
 
