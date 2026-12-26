@@ -93,19 +93,16 @@ pub(super) fn render(
         .virtual_rows_version(revision)
         .no_scroll_anchor()
         .on_visible_rows(move |shell: &mut Shell, visible: Range<usize>| {
-            let covers = shell
-                .player()
-                .map(|player| {
-                    player
-                        .upcoming
-                        .get(visible)
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|id| player.tracks.get(id))
-                        .filter_map(|track| track.cover_art.clone())
-                        .collect::<HashSet<_>>()
-                })
-                .unwrap_or_default();
+            let covers = shell.player().map_or_default(|player| {
+                player
+                    .upcoming
+                    .get(visible)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|id| player.tracks.get(id))
+                    .filter_map(|track| track.cover_art.clone())
+                    .collect::<HashSet<_>>()
+            });
             if let Some(browser) = shell.browser_mut() {
                 browser.covers.show(COVER_AREA, covers);
             }
