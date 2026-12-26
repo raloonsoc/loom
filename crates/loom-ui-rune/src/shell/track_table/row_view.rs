@@ -93,10 +93,13 @@ impl Rows {
                 .color(self.palette.muted_text.into()),
             );
         line = line.child(self.more_button(target));
-        match self.playlist_edit {
-            Some(edit) => self.draggable(line, index, edit),
+        let line = match self.playlist_edit {
+            Some(edit) => self.draggable(line, index, track, edit),
             None => line,
-        }
+        };
+        row()
+            .w_full()
+            .child(line.key(format!("{}-{index}", self.id)))
     }
 
     fn row_interactions(&self, line: El, index: usize, target: Arc<super::MenuTarget>) -> El {

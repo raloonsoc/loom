@@ -30,6 +30,7 @@ impl Shell {
     }
 
     pub fn open_album(&mut self, id: AlbumId) {
+        self.close_album_sort_menu();
         let Screen::Library {
             content: LibraryContent::Ready(browser),
             ..
@@ -48,6 +49,7 @@ impl Shell {
     }
 
     pub fn open_artist(&mut self, id: ArtistId) {
+        self.close_album_sort_menu();
         let (owner, page) = {
             let Screen::Library {
                 content: LibraryContent::Ready(browser),
@@ -65,6 +67,7 @@ impl Shell {
     }
 
     pub fn open_album_filter(&mut self, filter: AlbumFilter) {
+        self.close_album_sort_menu();
         let (owner, page) = {
             let Screen::Library {
                 content: LibraryContent::Ready(browser),

@@ -484,6 +484,99 @@ fn an_error_from_the_library_makes_the_cover_and_its_tint_unavailable()
 }
 
 #[test]
+fn a_failed_cover_still_on_screen_is_requested_again_when_the_retry_ends()
+-> Result<(), Box<dyn std::error::Error>> {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&calls);
+    let (mut runtime, executor, _) = open(move |_| {
+        let response = if count.fetch_add(1, Ordering::SeqCst) == 0 {
+            NON_IMAGE
+        } else {
+            PNG
+        };
+        Ok(response.to_vec())
+    });
+    let id = CoverArtId::try_from(FIRST_COVER)?;
+    runtime.update(|state, _| {
+        if let Some(cache) = select(state) {
+            cache.show("grid", HashSet::from([id.clone()]));
+        }
+    });
+    settle(&mut runtime, &executor);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert!(request(&mut runtime, &id).is_none());
+    executor.advance(COVER_RETRY_DELAY);
+    runtime.frame(FRAME);
+    settle(&mut runtime, &executor);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert!(request(&mut runtime, &id).is_some());
+    Ok(())
+}
+
+#[test]
+fn hiding_an_area_forgets_its_covers_and_keeps_the_rest() -> Result<(), Box<dyn std::error::Error>>
+{
+    let (mut runtime, executor, _) =
+        open(|id| Ok(if id.as_ref() == "grid" { PNG } else { WEBP }.to_vec()));
+    let grid = CoverArtId::try_from("grid")?;
+    let table = CoverArtId::try_from("table")?;
+    if let Some(cache) = select(&mut runtime.state) {
+        cache.decoded_budget = 0;
+    }
+    for (area, id) in [("grid", &grid), ("table", &table)] {
+        runtime.update(|state, _| {
+            if let Some(cache) = select(state) {
+                cache.show(area, HashSet::from([id.clone()]));
+            }
+        });
+        settle(&mut runtime, &executor);
+    }
+    runtime.update(|state, _| {
+        if let Some(cache) = select(state) {
+            cache.hide("grid");
+        }
+    });
+    let cache = select(&mut runtime.state).ok_or("the cache is available")?;
+    assert!(cache.image(&grid).is_none());
+    assert!(cache.image(&table).is_some());
+    assert!(!cache.shown.contains_key(&CoverArea::new("grid")));
+    Ok(())
+}
+
+#[test]
+fn a_late_unmount_of_a_replaced_area_keeps_the_new_covers() -> Result<(), Box<dyn std::error::Error>>
+{
+    let (mut runtime, executor, _) =
+        open(|id| Ok(if id.as_ref() == "old" { PNG } else { WEBP }.to_vec()));
+    let old = CoverArtId::try_from("old")?;
+    let new = CoverArtId::try_from("new")?;
+    let old_area = CoverArea::owned("album-grid", 1);
+    let new_area = CoverArea::owned("album-grid", 2);
+    if let Some(cache) = select(&mut runtime.state) {
+        cache.decoded_budget = 0;
+    }
+    for (area, id) in [(old_area, &old), (new_area, &new)] {
+        runtime.update(|state, _| {
+            if let Some(cache) = select(state) {
+                cache.show(area, HashSet::from([id.clone()]));
+            }
+        });
+        settle(&mut runtime, &executor);
+    }
+    runtime.update(|state, _| {
+        if let Some(cache) = select(state) {
+            cache.hide(old_area);
+        }
+    });
+    let cache = select(&mut runtime.state).ok_or("the cache is available")?;
+    assert!(cache.image(&old).is_none());
+    assert!(cache.image(&new).is_some());
+    assert!(cache.shown.contains_key(&new_area));
+    assert!(!cache.shown.contains_key(&old_area));
+    Ok(())
+}
+
+#[test]
 fn covers_of_one_area_stay_while_another_area_scrolls() -> Result<(), Box<dyn std::error::Error>> {
     let table = CoverArtId::try_from("table")?;
     let grid = CoverArtId::try_from("grid")?;

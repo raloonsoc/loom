@@ -3,10 +3,12 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use loom_cache::{PasswordStore, PlaylistCoverStore};
 use loom_domain::WindowMaterial;
-use loom_ui_rune::{ServerConnector, SettingsStore, Startup, SubsonicConnector, app};
+use loom_ui_rune::{ServerConnector, SettingsStore, Startup, SubsonicConnector, Updater, app};
 
 #[path = "../src/logging.rs"]
 mod logging;
+#[path = "../src/self_update.rs"]
+mod self_update;
 #[path = "../src/storage.rs"]
 mod storage;
 
@@ -45,6 +47,7 @@ fn main() -> Result<()> {
         saved_server,
         settings,
         output_device,
+        updater: self_update::self_update().map(|updater| Arc::new(updater) as Arc<dyn Updater>),
     };
     app(startup, connector, settings_store)
         .on_key_capture(|shell, event, tx| {

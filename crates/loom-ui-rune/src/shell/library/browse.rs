@@ -2,10 +2,10 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use loom_domain::{Decade, Genre};
+use loom_domain::{Album, Decade, Genre};
 use rune::{Color, Cursor, Cx, El, GrowthSpec, ScrollSpec, Spring, col, row, text};
 
-use super::{AlbumFilter, AlbumLoad, Browser};
+use super::{AlbumFilter, AlbumList, AlbumLoad, Browser};
 use crate::background::{Change, Task};
 use crate::shell::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, grid_layout};
 use crate::shell::albums::{HEADER_BOTTOM, heading};
@@ -14,6 +14,17 @@ use crate::theme::gpui_text_style;
 use crate::{ActiveTheme, status_text};
 
 const GENRES_TASK: &str = "loom-genres";
+const GENRES_TITLE: &str = "Genres";
+const DECADES_TITLE: &str = "Years";
+const GENRES_LOADING: &str = "Loading genres…";
+const GENRES_FAILED: &str = "Couldn't load the genres from the server.";
+const GENRES_EMPTY: &str = "This server has no genres.";
+const DECADES_LOADING: &str = "Loading albums…";
+const DECADES_FAILED: &str = "Couldn't load the albums from the server.";
+const DECADES_EMPTY: &str = "No album has a release year.";
+const GENRE_NOUNS: (&str, &str) = ("genre", "genres");
+const DECADE_NOUNS: (&str, &str) = ("decade", "decades");
+const ALBUM_NOUNS: (&str, &str) = ("album", "albums");
 const MIN_TILE_WIDTH: f32 = 200.0;
 const TILE_ASPECT: f32 = 0.56;
 const TILE_RADIUS: f32 = 10.0;
@@ -52,8 +63,67 @@ pub(in crate::shell) struct Genres {
 enum GenreLoad {
     #[default]
     Loading,
-    Ready(Vec<Genre>),
+    Ready(Arc<[BrowseTile]>),
     Failed,
+}
+
+#[derive(Default)]
+pub(super) struct Decades {
+    seen_revision: Option<u64>,
+    tiles: Arc<[BrowseTile]>,
+    #[cfg(test)]
+    scans: usize,
+}
+
+impl Decades {
+    fn sync(&mut self, list: Option<&AlbumList>) {
+        let Some(list) = list else {
+            return;
+        };
+        if self.seen_revision == Some(list.revision) {
+            return;
+        }
+        self.tiles = decade_tiles(&list.albums);
+        self.seen_revision = Some(list.revision);
+        #[cfg(test)]
+        {
+            self.scans += 1;
+        }
+    }
+}
+
+impl Browser {
+    pub(in crate::shell) fn sync_decades(&mut self) {
+        let Self { views, decades, .. } = self;
+        let list = views
+            .get(LibraryView::Albums)
+            .and_then(|page| page.albums.as_ref());
+        decades.sync(list);
+    }
+
+    #[cfg(test)]
+    pub(super) fn decade_scans(&self) -> usize {
+        self.decades.scans
+    }
+
+    fn decade_tiles(&self) -> Result<Arc<[BrowseTile]>, &'static str> {
+        let Some(list) = self
+            .view_page(LibraryView::Albums)
+            .and_then(|page| page.albums.as_ref())
+        else {
+            return Err(DECADES_LOADING);
+        };
+        if list.load == AlbumLoad::Failed {
+            return Err(DECADES_FAILED);
+        }
+        if self.decades.tiles.is_empty() {
+            return Err(match list.load {
+                AlbumLoad::Loading => DECADES_LOADING,
+                AlbumLoad::Complete | AlbumLoad::Failed => DECADES_EMPTY,
+            });
+        }
+        Ok(Arc::clone(&self.decades.tiles))
+    }
 }
 
 impl Shell {
@@ -72,7 +142,7 @@ impl Shell {
                 };
                 browser.genres.task = None;
                 match result {
-                    Ok(genres) => browser.genres.state = GenreLoad::Ready(genres),
+                    Ok(genres) => browser.genres.state = GenreLoad::Ready(genre_tiles(&genres)),
                     Err(error) => {
                         tracing::warn!(%error, "could not load the genres");
                         browser.genres.fail();
@@ -101,24 +171,26 @@ impl Genres {
         }
     }
 
-    fn tiles(&self) -> Result<Vec<BrowseTile>, &'static str> {
+    fn tiles(&self) -> Result<Arc<[BrowseTile]>, &'static str> {
         match &self.state {
-            GenreLoad::Loading => Err("Loading genres…"),
-            GenreLoad::Failed => Err("Couldn't load the genres from the server."),
-            GenreLoad::Ready(genres) if genres.is_empty() => Err("This server has no genres."),
-            GenreLoad::Ready(genres) => Ok(genres
-                .iter()
-                .map(|genre| {
-                    BrowseTile::new(
-                        AlbumFilter::Genre(genre.name.clone()),
-                        genre
-                            .album_count
-                            .and_then(|count| usize::try_from(count).ok()),
-                    )
-                })
-                .collect()),
+            GenreLoad::Loading => Err(GENRES_LOADING),
+            GenreLoad::Failed => Err(GENRES_FAILED),
+            GenreLoad::Ready(tiles) if tiles.is_empty() => Err(GENRES_EMPTY),
+            GenreLoad::Ready(tiles) => Ok(Arc::clone(tiles)),
         }
     }
+}
+
+fn genre_tiles(genres: &[Genre]) -> Arc<[BrowseTile]> {
+    genres
+        .iter()
+        .map(|genre| {
+            let count = genre
+                .album_count
+                .and_then(|count| usize::try_from(count).ok());
+            BrowseTile::new(AlbumFilter::Genre(genre.name.clone()), count)
+        })
+        .collect()
 }
 
 struct BrowseTile {
@@ -131,7 +203,7 @@ impl BrowseTile {
     fn new(filter: AlbumFilter, count: Option<usize>) -> Self {
         Self {
             title: filter.title(),
-            detail: count.map_or_else(String::new, |count| counted(count, "album", "albums")),
+            detail: count.map_or_else(String::new, |count| counted(count, ALBUM_NOUNS)),
             filter,
         }
     }
@@ -180,35 +252,21 @@ impl BrowseTile {
     }
 }
 
-fn counted(count: usize, one: &str, many: &str) -> String {
+fn counted(count: usize, nouns: (&str, &str)) -> String {
+    let (one, many) = nouns;
     format!("{count} {}", if count == 1 { one } else { many })
 }
 
-fn decades(browser: &Browser) -> Result<Vec<BrowseTile>, &'static str> {
-    let list = browser
-        .view_page(LibraryView::Albums)
-        .and_then(|page| page.albums.as_ref());
-    let Some(list) = list else {
-        return Err("Loading albums…");
-    };
-    if list.load == AlbumLoad::Failed {
-        return Err("Couldn't load the albums from the server.");
-    }
+fn decade_tiles(albums: &[Album]) -> Arc<[BrowseTile]> {
     let mut counts = BTreeMap::<Decade, usize>::new();
-    for year in list.albums.iter().filter_map(|album| album.year) {
+    for year in albums.iter().filter_map(|album| album.year) {
         *counts.entry(Decade::containing(year)).or_default() += 1;
     }
-    if counts.is_empty() {
-        return Err(match list.load {
-            AlbumLoad::Loading => "Loading albums…",
-            AlbumLoad::Complete | AlbumLoad::Failed => "No album has a release year.",
-        });
-    }
-    Ok(counts
+    counts
         .into_iter()
         .rev()
         .map(|(decade, count)| BrowseTile::new(AlbumFilter::Decade(decade), Some(count)))
-        .collect())
+        .collect()
 }
 
 pub(super) fn render(
@@ -220,14 +278,14 @@ pub(super) fn render(
 ) -> El {
     let scale = cx.env().scale;
     let palette = &theme.palette;
-    let (result, one, many) = if view == LibraryView::Years {
-        (decades(browser), "decade", "decades")
+    let (result, nouns, title) = if view == LibraryView::Years {
+        (browser.decade_tiles(), DECADE_NOUNS, DECADES_TITLE)
     } else {
-        (browser.genres.tiles(), "genre", "genres")
+        (browser.genres.tiles(), GENRE_NOUNS, GENRES_TITLE)
     };
     let (summary, body) = match result {
         Ok(tiles) => (
-            counted(tiles.len(), one, many),
+            counted(tiles.len(), nouns),
             grid(tiles, scroll, cx.window_width(), scale),
         ),
         Err(message) => (String::new(), status_text(message, palette, scale)),
@@ -238,11 +296,11 @@ pub(super) fn render(
         .px(PAGE_PADDING)
         .pt(PAGE_PADDING)
         .fill(palette.surface.into())
-        .child(heading(view.label(), &summary, palette, scale).pb(HEADER_BOTTOM))
+        .child(heading(title, &summary, palette, scale).pb(HEADER_BOTTOM))
         .child(body)
 }
 
-fn grid(tiles: Vec<BrowseTile>, scroll: &PageScroll, width: f32, scale: f32) -> El {
+fn grid(tiles: Arc<[BrowseTile]>, scroll: &PageScroll, width: f32, scale: f32) -> El {
     let (columns, width) = grid_layout(width, MIN_TILE_WIDTH);
     let columns = usize::from(columns);
     let rows = tiles.len().div_ceil(columns);

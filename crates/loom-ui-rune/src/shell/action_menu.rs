@@ -113,6 +113,7 @@ impl Shell {
         let Some(owner) = self.browser().map(|browser| browser.id) else {
             return;
         };
+        self.close_album_sort_menu();
         self.action_menu = Some(OpenMenu {
             owner,
             target,

@@ -19,6 +19,7 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
         now,
         shell.background.clone(),
     );
+    shell.close_album_sort_menu();
     shell.close_action_menu();
     shell.screen = Screen::Library {
         server,

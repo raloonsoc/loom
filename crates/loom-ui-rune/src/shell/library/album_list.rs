@@ -199,11 +199,18 @@ impl Shell {
         let received = albums.len();
         let complete = received < usize::from(MAX_PAGE_SIZE);
         list_state.append(albums);
+        if let Some(browser) = self.browser_owned_mut(owner) {
+            browser.sync_decades();
+        }
         if complete {
-            list_state.finish(AlbumLoad::Complete);
+            if let Some(list_state) = self.album_list_mut(owner, slot, page) {
+                list_state.finish(AlbumLoad::Complete);
+            }
             return Change::Visible;
         }
-        list_state.task = None;
+        if let Some(list_state) = self.album_list_mut(owner, slot, page) {
+            list_state.task = None;
+        }
         let next_offset = offset.saturating_add(u32::try_from(received).unwrap_or(u32::MAX));
         let background = self.background.clone();
         self.schedule_album_page(&background, owner, slot, page, list, next_offset);
@@ -223,6 +230,9 @@ impl Shell {
         match result {
             Ok(albums) => {
                 list.replace(albums);
+                if let Some(browser) = self.browser_owned_mut(owner) {
+                    browser.sync_decades();
+                }
                 Change::Visible
             }
             Err(error) => {

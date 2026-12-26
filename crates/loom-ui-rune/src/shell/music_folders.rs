@@ -180,6 +180,7 @@ mod tests {
             saved_server: Some(server),
             settings: Settings::default(),
             output_device: None,
+            updater: None,
         };
         let (mut runtime, executor) = manual_runtime(startup, connection, settings_store);
         pump(&mut runtime, &executor);
