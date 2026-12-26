@@ -8,6 +8,7 @@ use crate::theme::gpui_text_style;
 use crate::{ActiveTheme, Palette};
 
 pub(in crate::shell) const STATS_ID: &str = "palette-stats";
+const FOOTER_ID: &str = "palette-footer";
 const HINTS: [(&str, &str); 4] = [
     ("↑↓", "NAVIGATE"),
     ("↵", "OPEN"),
@@ -82,6 +83,7 @@ pub(super) fn render(palette_state: &CommandPalette, theme: &ActiveTheme, scale:
         )
     });
     row()
+        .key(FOOTER_ID)
         .w_full()
         .shrink_by(0.0)
         .items_center()

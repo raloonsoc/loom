@@ -22,6 +22,8 @@ use crate::{ActiveTheme, IconName, Palette, glass_surface, menu_entrance};
 pub(in crate::shell) const PALETTE_ID: &str = "command-palette";
 pub(in crate::shell) const PALETTE_INPUT_ID: &str = "command-palette-input";
 const RESULTS_ID: &str = "command-palette-results";
+const STATUS_ID: &str = "palette-status";
+const INPUT_ROW_ID: &str = "palette-input";
 const PALETTE_ENTRANCE_ID: &str = "command-palette-entrance";
 const INPUT_LABEL: &str = "Search music";
 const PLACEHOLDER: &str = "Search songs, albums, and artists";
@@ -58,6 +60,16 @@ const INPUT_LINE_HEIGHT: f32 = 20.0;
 
 const INPUT_FONT: TextStyle = TextStyle::new(INPUT_SIZE, REGULAR_WEIGHT).lh(INPUT_LINE_HEIGHT);
 
+const fn section_key(section: Section) -> &'static str {
+    match section {
+        Section::Top => "palette-heading-top",
+        Section::Kind(ResultKind::Song) => "palette-heading-songs",
+        Section::Kind(ResultKind::Album) => "palette-heading-albums",
+        Section::Kind(ResultKind::Artist) => "palette-heading-artists",
+        Section::Lyrics => "palette-heading-lyrics",
+    }
+}
+
 const fn section_heading(section: Section) -> &'static str {
     match section {
         Section::Top => TOP_RESULT_HEADING,
@@ -69,7 +81,7 @@ const fn section_heading(section: Section) -> &'static str {
 }
 
 fn render_status(message: String, palette: &Palette, scale: f32) -> El {
-    col().w_full().padding(STATUS_PADDING).child(
+    col().key(STATUS_ID).w_full().padding(STATUS_PADDING).child(
         text(message)
             .w_full()
             .wrap()
@@ -79,14 +91,15 @@ fn render_status(message: String, palette: &Palette, scale: f32) -> El {
     )
 }
 
-fn render_heading(heading: &'static str, palette: &Palette, scale: f32) -> El {
+fn render_heading(section: Section, palette: &Palette, scale: f32) -> El {
     row()
+        .key(section_key(section))
         .shrink_by(0.0)
         .px(HEADING_PADDING_X)
         .pt(HEADING_PADDING_TOP)
         .pb(HEADING_PADDING_BOTTOM)
         .child(
-            text(heading.to_uppercase())
+            text(section_heading(section).to_uppercase())
                 .motion(Spring::NONE)
                 .font(gpui_text_style(HEADING_SIZE, REGULAR_WEIGHT, scale))
                 .color(palette.muted_text.into()),
@@ -118,9 +131,7 @@ fn render_results(
     lines(found, palette_state.filter)
         .into_iter()
         .filter_map(|line| match line {
-            Line::Heading(section) => {
-                Some(render_heading(section_heading(section), palette, scale))
-            }
+            Line::Heading(section) => Some(render_heading(section, palette, scale)),
             Line::Row {
                 entry,
                 top,
@@ -168,6 +179,7 @@ fn input_row(palette_state: &CommandPalette, theme: &ActiveTheme) -> El {
     .on_input_change(|shell: &mut Shell, _| shell.schedule_palette_search())
     .on_submit(|shell: &mut Shell, _| shell.activate_palette_selected());
     row()
+        .key(INPUT_ROW_ID)
         .w_full()
         .shrink_by(0.0)
         .h(INPUT_HEIGHT)

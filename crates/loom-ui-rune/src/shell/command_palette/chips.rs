@@ -6,6 +6,7 @@ use crate::shell::Shell;
 use crate::theme::gpui_text_style;
 use crate::{ActiveTheme, Palette};
 
+const CHIPS_ID: &str = "palette-chips";
 const CHIP_GAP: f32 = 6.0;
 const CHIPS_PADDING_X: f32 = 6.0;
 const CHIPS_PADDING_Y: f32 = 6.0;
@@ -65,6 +66,7 @@ pub(super) fn render(palette_state: &CommandPalette, theme: &ActiveTheme, scale:
         .filter(|filter| filter.offered(found))
         .map(|filter| chip(filter, filter == palette_state.filter, palette, scale));
     row()
+        .key(CHIPS_ID)
         .shrink_by(0.0)
         .gap(CHIP_GAP)
         .px(CHIPS_PADDING_X)

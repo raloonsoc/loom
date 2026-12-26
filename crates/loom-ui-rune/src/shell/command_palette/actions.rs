@@ -9,6 +9,7 @@ use crate::shell::{MenuTarget, Shell};
 use crate::theme::gpui_text_style;
 use crate::{ActiveTheme, Palette};
 
+const ACTIONS_ID: &str = "palette-actions";
 const ACTIONS_HEADING: &str = "ACTIONS";
 const SONG_ACTIONS: [PaletteAction; 3] = [
     PaletteAction::StartRadio,
@@ -178,6 +179,7 @@ pub(super) fn render(
     let actions = PaletteAction::available(entry);
     Some(
         col()
+            .key(ACTIONS_ID)
             .shrink_by(0.0)
             .pt(SECTION_PADDING_TOP)
             .child(
