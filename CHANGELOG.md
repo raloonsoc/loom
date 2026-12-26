@@ -4,6 +4,10 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+### Changed
+
+- **Add to queue plays before the rest of the album or playlist.** Songs you add now play after the ones you already added and before the remaining tracks, and then the album or playlist continues where it was. **Play next** still puts songs right after the current one.
+
 ## [0.1.2] - 2026-12-09
 
 ### Added

@@ -37,7 +37,7 @@ fn play_next_queues_a_track_after_the_current_one_without_restarting_it() -> Tes
 }
 
 #[test]
-fn add_to_queue_plays_the_track_after_everything_else() -> TestResult {
+fn add_to_queue_plays_the_track_before_the_rest_of_the_queue() -> TestResult {
     let tracks = [track("one")?, track("two")?, track("three")?];
     let (output, _device) = FakeOutput::ramp(Pace::Realtime)?;
     let clips: Vec<(&Track, Clip)> = tracks
@@ -55,6 +55,6 @@ fn add_to_queue_plays_the_track_after_everything_else() -> TestResult {
         placement: QueuePlacement::Last,
     })?;
 
-    wait_for(&events, &queue_changed(&[], &[two, three]))?;
+    wait_for(&events, &queue_changed(&[], &[three, two]))?;
     Ok(())
 }
