@@ -145,8 +145,8 @@ pub(super) fn render(
     let header = header(section, theme, scale);
     let body = section_body(shell, section, server, content, cx, theme, scale);
     let content = col()
-        .w_full()
         .max_w(PAGE_MAX_WIDTH)
+        .min_w_frac(1.0)
         .gap(PAGE_GAP)
         .child(header)
         .child(body);
@@ -161,7 +161,7 @@ pub(super) fn render(
         .pt(PAGE_PADDING_TOP)
         .pb(PAGE_PADDING_BOTTOM)
         .fill(palette.surface.into())
-        .child(content);
+        .child(row().w_full().child(content));
     row()
         .w_full()
         .h_full()
