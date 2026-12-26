@@ -19,6 +19,9 @@ tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 
+[dev-dependencies]
+loom-ui-rune.workspace = true
+
 [build-dependencies]
 winresource.workspace = true
 

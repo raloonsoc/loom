@@ -1,0 +1,27 @@
+mod shell;
+
+#[path = "../../loom-ui/src"]
+mod shared {
+    pub(crate) mod lyrics_index;
+    pub(crate) mod music_library;
+    pub(crate) mod playback;
+    pub(crate) mod playlist_covers;
+    pub(crate) mod scrobble_backlog;
+    pub(crate) mod server_connector;
+    pub(crate) mod settings_store;
+    pub(crate) mod system_media;
+    pub(crate) mod updater;
+}
+
+pub(crate) use shared::{lyrics_index, music_library, playback, playlist_covers, scrobble_backlog};
+
+pub use shared::lyrics_index::{LyricsIndex, ServerLyricsIndex};
+pub use shared::music_library::MusicLibrary;
+pub use shared::playback::{Playback, PlaybackControl};
+pub use shared::playlist_covers::{PlaylistCovers, ServerPlaylistCovers};
+pub use shared::scrobble_backlog::{ScrobbleBacklog, ServerBacklog};
+pub use shared::server_connector::{ConnectError, ServerConnector, Session, SubsonicConnector};
+pub use shared::settings_store::SettingsStore;
+pub use shared::system_media::{MediaSessionPort, SystemMedia};
+pub use shared::updater::Updater;
+pub use shell::{Shell, app};
