@@ -199,32 +199,7 @@ impl TrackTable {
             )
             .virtual_rows_version(revision)
             .no_scroll_anchor();
-        let tracks = Arc::clone(&self.tracks);
-        let visible_rows = Rc::clone(&self.visible_rows);
-        let covers = self.covers;
-        let list = list
-            .on_visible_rows(move |shell: &mut Shell, visible: Range<usize>| {
-                let previous = visible_rows.replace(visible.clone());
-                let animate = animated_track.as_ref().is_some_and(|track| {
-                    visible_track(&tracks, &previous, track)
-                        != visible_track(&tracks, &visible, track)
-                });
-                if covers && let Some(browser) = shell.browser_mut() {
-                    let covers = tracks
-                        .get(visible)
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|track| track.cover_art.clone())
-                        .collect();
-                    browser.covers.show(area, covers);
-                }
-                animate
-            })
-            .on_unmount(move |shell: &mut Shell, _| {
-                if covers && let Some(browser) = shell.browser_mut() {
-                    browser.covers.hide(area);
-                }
-            });
+        let list = self.track_visible_rows(list, animated_track, area);
         let table = col()
             .key(id)
             .w_full()
@@ -255,6 +230,33 @@ impl TrackTable {
                 table.h(ROW_HEIGHT * rows).shrink_by(0.0)
             }
         }
+    }
+
+    fn track_visible_rows(&self, list: El, animated_track: Option<TrackId>, area: CoverArea) -> El {
+        let tracks = Arc::clone(&self.tracks);
+        let visible_rows = Rc::clone(&self.visible_rows);
+        let covers = self.covers;
+        list.on_visible_rows(move |shell: &mut Shell, visible: Range<usize>| {
+            let previous = visible_rows.replace(visible.clone());
+            let animate = animated_track.as_ref().is_some_and(|track| {
+                visible_track(&tracks, &previous, track) != visible_track(&tracks, &visible, track)
+            });
+            if covers && let Some(browser) = shell.browser_mut() {
+                let covers = tracks
+                    .get(visible)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|track| track.cover_art.clone())
+                    .collect();
+                browser.covers.show(area, covers);
+            }
+            animate
+        })
+        .on_unmount(move |shell: &mut Shell, _| {
+            if covers && let Some(browser) = shell.browser_mut() {
+                browser.covers.hide(area);
+            }
+        })
     }
 }
 
