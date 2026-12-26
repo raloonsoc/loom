@@ -32,6 +32,7 @@ impl Executor for ThreadExecutor {
 pub struct Background<S: 'static> {
     handle: AppHandle<S>,
     executor: Arc<dyn Executor>,
+    not_send: PhantomData<Rc<()>>,
 }
 
 impl<S: 'static> Clone for Background<S> {
@@ -39,13 +40,18 @@ impl<S: 'static> Clone for Background<S> {
         Self {
             handle: self.handle.clone(),
             executor: Arc::clone(&self.executor),
+            not_send: PhantomData,
         }
     }
 }
 
 impl<S: 'static> Background<S> {
     pub fn new(handle: AppHandle<S>, executor: Arc<dyn Executor>) -> Self {
-        Self { handle, executor }
+        Self {
+            handle,
+            executor,
+            not_send: PhantomData,
+        }
     }
 
     /// # Errors

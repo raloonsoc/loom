@@ -53,23 +53,19 @@ impl Shell {
     }
 
     fn start_final_save(&mut self, save: SaveJob) -> io::Result<()> {
-        let timeout =
-            self.background
-                .after(CLOSE_TIMEOUT_TASK, QUIT_SAVE_TIMEOUT, Self::finish_closing)?;
-        let saved = self.background.run(FINAL_SAVE_TASK, save, |shell, (), tx| {
-            shell.finish_closing(tx);
-        });
-        match saved {
-            Ok(task) => {
-                task.detach();
-                self.close_timeout = Some(timeout);
-                Ok(())
-            }
-            Err(error) => {
-                drop(timeout);
-                Err(error)
-            }
-        }
+        self.background
+            .run(FINAL_SAVE_TASK, save, |shell, (), tx| {
+                shell.finish_closing(tx);
+            })?
+            .detach();
+        self.close_timeout = self
+            .background
+            .after(CLOSE_TIMEOUT_TASK, QUIT_SAVE_TIMEOUT, Self::finish_closing)
+            .inspect_err(|error| {
+                tracing::error!(%error, "could not limit the final save; closing when it ends");
+            })
+            .ok();
+        Ok(())
     }
 
     fn finish_closing(&mut self, tx: &mut Tx) {
@@ -93,7 +89,7 @@ mod tests {
     use loom_domain::WindowMaterial;
     use rune::{CloseResponse, Env, QuitReason, QuitResponse, Runtime, Shell as RuneShell};
 
-    use super::{Closing, FINAL_SAVE_TASK, QUIT_SAVE_TIMEOUT, Shell};
+    use super::{CLOSE_TIMEOUT_TASK, Closing, FINAL_SAVE_TASK, QUIT_SAVE_TIMEOUT, Shell};
     use crate::background::Executor;
     use crate::background::manual::ManualExecutor;
     use crate::shell::{INITIAL_SIZE, SaveJob, app, app_with_executor};
@@ -212,6 +208,40 @@ mod tests {
         runtime.frame(0.0);
         assert_eq!(runtime.take_shell_request(), None);
         assert_eq!(runtime.state.closing, Closing::Closed);
+    }
+
+    #[test]
+    fn a_save_ending_together_with_the_timeout_quits_once() {
+        let (save, saves) = counted_save();
+        let (mut runtime, executor) = manual_runtime(WindowMaterial::Opaque, Some(save));
+        assert_eq!(runtime.request_close(), CloseResponse::Defer);
+        executor.advance(QUIT_SAVE_TIMEOUT);
+        runtime.frame(0.0);
+        assert_eq!(saves.load(Ordering::SeqCst), 1);
+        assert_eq!(runtime.take_shell_request(), Some(RuneShell::Quit));
+        runtime.frame(0.0);
+        assert_eq!(runtime.take_shell_request(), None);
+    }
+
+    #[test]
+    fn the_final_save_still_runs_when_its_timeout_cannot_start() {
+        let (save, saves) = counted_save();
+        let (mut runtime, executor) = manual_runtime(WindowMaterial::Opaque, Some(save));
+        executor.refuse(CLOSE_TIMEOUT_TASK);
+        assert_eq!(runtime.request_close(), CloseResponse::Defer);
+        executor.run_pending();
+        runtime.frame(0.0);
+        assert_eq!(saves.load(Ordering::SeqCst), 1);
+        assert_eq!(runtime.take_shell_request(), Some(RuneShell::Quit));
+    }
+
+    #[test]
+    fn the_window_closes_at_once_when_the_final_save_cannot_start() {
+        let (save, _saves) = counted_save();
+        let (mut runtime, executor) = manual_runtime(WindowMaterial::Opaque, Some(save));
+        executor.refuse(FINAL_SAVE_TASK);
+        assert_eq!(runtime.request_close(), CloseResponse::Close);
+        assert!(runtime.window_closed());
     }
 
     #[test]

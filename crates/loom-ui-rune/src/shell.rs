@@ -47,11 +47,11 @@ pub(crate) fn app_with_executor(
     executor: Arc<dyn Executor>,
 ) -> App<Shell> {
     let app = App::new(AppSpec::without_init(APP_NAME, INITIAL_SIZE, view));
-    let background = Background::new(app.handle(), executor);
+    let handle = app.handle();
     let window_handle = app.handle();
     let released_handle = app.handle();
     app.init(move || Shell {
-        background,
+        background: Background::new(handle, executor),
         window: None,
         material,
         closing: Closing::Open,

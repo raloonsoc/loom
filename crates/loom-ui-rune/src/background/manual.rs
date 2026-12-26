@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use super::{Executor, Job};
 
+const REFUSED: &str = "the executor refuses this job";
+
 pub(crate) struct ManualExecutor {
     state: Arc<Mutex<Schedule>>,
 }
@@ -29,6 +31,10 @@ impl ManualExecutor {
 
     pub(crate) fn hold(&self, name: &'static str) {
         self.lock().held = Some(name);
+    }
+
+    pub(crate) fn refuse(&self, name: &'static str) {
+        self.lock().refused = Some(name);
     }
 
     pub(crate) fn release(&self) {
@@ -68,6 +74,9 @@ impl Clone for ManualExecutor {
 impl Executor for ManualExecutor {
     fn run_after(&self, name: &'static str, delay: Duration, job: Job) -> io::Result<()> {
         let mut state = self.lock();
+        if state.refused == Some(name) {
+            return Err(io::Error::other(REFUSED));
+        }
         let due = state.now + delay;
         let sequence = state.next_sequence;
         state.next_sequence += 1;
@@ -86,6 +95,7 @@ struct Schedule {
     now: Duration,
     next_sequence: u64,
     held: Option<&'static str>,
+    refused: Option<&'static str>,
     queue: Vec<Scheduled>,
 }
 

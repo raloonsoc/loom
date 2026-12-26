@@ -28,10 +28,10 @@ fn view(state: &TestState, _cx: &mut Cx<TestState>) -> El {
 
 fn runtime_with(executor: Arc<dyn Executor>) -> Runtime<TestState> {
     let app = App::new(AppSpec::without_init("test", SIZE, view));
-    let background = Background::new(app.handle(), executor);
+    let handle = app.handle();
     let mut runtime = app
         .init(move || TestState {
-            background,
+            background: Background::new(handle, executor),
             value: 0,
             ticks: 0,
             task: None,
@@ -298,6 +298,47 @@ fn every_stops_when_dropped_from_inside_its_own_tick() {
     executor.advance(DELAY * 3);
     runtime.frame(0.0);
     assert_eq!(runtime.state.ticks, 1);
+}
+
+#[test]
+fn every_never_piles_up_ticks_while_the_window_is_busy() {
+    let (mut runtime, executor) = manual_runtime();
+    let Some(_task) = started(
+        runtime
+            .state
+            .background
+            .every("tick", DELAY, |state, _| state.ticks += 1),
+    ) else {
+        return;
+    };
+    executor.advance(DELAY * 3);
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.ticks, 1);
+    executor.advance(HALF_DELAY);
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.ticks, 1);
+    executor.advance(HALF_DELAY);
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.ticks, 2);
+}
+
+#[test]
+fn dropping_every_while_its_tick_is_queued_changes_nothing() {
+    let (mut runtime, executor) = manual_runtime();
+    let Some(task) = started(
+        runtime
+            .state
+            .background
+            .every("tick", DELAY, |state, _| state.ticks += 1),
+    ) else {
+        return;
+    };
+    executor.advance(DELAY);
+    drop(task);
+    let renders = runtime.state.renders.load(Ordering::SeqCst);
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.ticks, 0);
+    assert_eq!(runtime.state.renders.load(Ordering::SeqCst), renders);
 }
 
 struct FailingExecutor;
