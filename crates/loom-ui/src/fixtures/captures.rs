@@ -21,6 +21,7 @@ pub enum Screen {
     Connect,
     Albums,
     AlbumsList,
+    Home,
     Album,
     Artist,
     Playlist,
@@ -44,6 +45,7 @@ pub struct Scene {
 pub const CONNECT: Scene = Scene::new("connect", Screen::Connect);
 pub const ALBUMS: Scene = Scene::new("albums", Screen::Albums);
 pub const ALBUMS_LIST: Scene = Scene::new("albums-list", Screen::AlbumsList);
+pub const LISTEN_NOW: Scene = Scene::new("listen-now", Screen::Home);
 pub const ARTIST: Scene = Scene::new("artist", Screen::Artist);
 pub const FAVORITES: Scene = Scene::new("favorites", Screen::Favorites);
 pub const FOLDERS: Scene = Scene::new("folders", Screen::Folders);
@@ -55,6 +57,7 @@ pub const SCENES: &[Scene] = &[
     CONNECT,
     ALBUMS,
     ALBUMS_LIST,
+    LISTEN_NOW,
     Scene::new("album", Screen::Album),
     ARTIST,
     PLAYLIST,

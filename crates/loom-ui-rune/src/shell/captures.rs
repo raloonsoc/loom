@@ -2,7 +2,7 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use loom_domain::{AlbumId, ArtistId, Theme};
 use loom_subsonic::{AlbumListType, Page};
@@ -16,8 +16,8 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, FAVORITES, FOLDERS, GPUI, PAIRS, PLAYLIST, PNG,
-    PODCASTS, RADIO, RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels, connector,
+    ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, FAVORITES, FOLDERS, GPUI, LISTEN_NOW, PAIRS,
+    PLAYLIST, PNG, PODCASTS, RADIO, RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
@@ -33,6 +33,7 @@ pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (ALBUMS.name, albums),
     (ALBUMS_LIST.name, albums),
+    (LISTEN_NOW.name, listen_now),
     (ALBUM_SCENE, album),
     (ARTIST.name, artist),
     (PLAYLIST.name, playlist),
@@ -134,6 +135,21 @@ fn radio(shell: &mut Shell) {
 
 fn podcasts(shell: &mut Shell) {
     shell.show_view(LibraryView::Podcasts);
+}
+
+fn listen_now(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Home),
+        SystemTime::now(),
+    );
 }
 
 fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {

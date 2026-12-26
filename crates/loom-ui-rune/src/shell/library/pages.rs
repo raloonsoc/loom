@@ -1,6 +1,7 @@
 use rune::{Cx, El, ScrollSpec, col, text};
 
 use super::super::page_scroll::PageScroll;
+use super::{Browser, ViewPage, home};
 use crate::ActiveTheme;
 use crate::shell::Shell;
 use crate::shell::favorites;
@@ -55,6 +56,7 @@ pub(super) fn folders_page(
 ) -> El {
     folder_view::render(shell, cx, scroll, theme, scale)
 }
+
 pub(super) fn title_page(title: &str, scroll: &PageScroll, theme: &ActiveTheme, scale: f32) -> El {
     titled_page(
         TITLE_CONTENT_KEY,
@@ -65,6 +67,16 @@ pub(super) fn title_page(title: &str, scroll: &PageScroll, theme: &ActiveTheme, 
         theme,
         scale,
     )
+}
+
+pub(super) fn home_page(
+    browser: &Browser,
+    page: &ViewPage,
+    theme: &ActiveTheme,
+    scale: f32,
+    cx: &Cx<Shell>,
+) -> El {
+    home::home_page(browser, page, theme, scale, cx)
 }
 
 pub(super) fn settings_page(

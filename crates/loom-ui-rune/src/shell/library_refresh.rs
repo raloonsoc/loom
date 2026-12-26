@@ -1,5 +1,5 @@
 use std::ops::ControlFlow;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use super::library::{AlbumSlot, PageId};
 use super::screen::{Page, Screen};
@@ -17,6 +17,7 @@ enum RefreshTarget {
     Playlist(PageId),
     Artist(PageId),
     Genres,
+    Home,
     Favorites,
     Folders,
     Artists,
@@ -27,6 +28,10 @@ enum RefreshTarget {
 
 impl Shell {
     pub fn refresh_library(&mut self) {
+        self.refresh_library_at(SystemTime::now());
+    }
+
+    pub(in crate::shell) fn refresh_library_at(&mut self, now: SystemTime) {
         self.reload_playlists();
         let Some((owner, target)) = self.refresh_target() else {
             return;
@@ -41,6 +46,7 @@ impl Shell {
             }
             RefreshTarget::Artist(page) => self.load_artist(owner, page),
             RefreshTarget::Genres => self.load_genres(),
+            RefreshTarget::Home => self.reload_home_at(now),
             RefreshTarget::Favorites => self.reload_favorites(),
             RefreshTarget::Folders => self.reload_folders(),
             RefreshTarget::Artists => self.load_artists(),
@@ -74,6 +80,7 @@ impl Shell {
                         RefreshTarget::AlbumList(AlbumSlot::View(LibraryView::Albums), page.id)
                     }),
                 LibraryView::Genres => RefreshTarget::Genres,
+                LibraryView::Home => RefreshTarget::Home,
                 LibraryView::Artists => RefreshTarget::Artists,
                 LibraryView::Favorites => RefreshTarget::Favorites,
                 LibraryView::Folders => RefreshTarget::Folders,
@@ -83,7 +90,6 @@ impl Shell {
                     .playlist
                     .as_ref()
                     .map_or(RefreshTarget::None, |page| RefreshTarget::Playlist(page.id)),
-                LibraryView::Home => RefreshTarget::None,
             }
         };
         Some((owner, target))
@@ -94,9 +100,9 @@ impl Shell {
         let ticked = background.every(
             LIBRARY_REFRESH_TASK,
             LIBRARY_REFRESH_INTERVAL,
-            move |shell: &mut Shell, _| {
+            move |shell: &mut Shell, tx: &mut rune::Tx| {
                 if shell.browser_owned(owner).is_some() {
-                    shell.refresh_library();
+                    shell.refresh_library_at(tx.wall_time());
                 }
                 ControlFlow::Continue(Change::Silent)
             },

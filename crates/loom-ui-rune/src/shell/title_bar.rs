@@ -316,7 +316,7 @@ fn render_refresh_button(theme: &ActiveTheme) -> El {
                 .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
                 .role("button")
                 .label(REFRESH_LABEL)
-                .on_press(|shell: &mut Shell, _: &mut Tx| shell.refresh_library())
+                .on_press(|shell: &mut Shell, tx: &mut Tx| shell.refresh_library_at(tx.wall_time()))
                 .child(
                     icon(IconName::Refresh.icon(), REFRESH_ICON_SIZE)
                         .color(Color::srgba(foreground)),
