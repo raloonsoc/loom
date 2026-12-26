@@ -100,9 +100,10 @@ mod tests {
     const EDGE_TOLERANCE_PERCENT: u32 = 6;
 
     fn gpui_icons(source: &str) -> Option<Vec<(&str, &str)>> {
-        let (_, block) = source.split_once("\nicons! {\n")?;
-        let (block, _) = block.split_once("\n}")?;
+        let (_, block) = source.split_once("icons! {")?;
+        let (block, _) = block.split_once('}')?;
         block
+            .trim()
             .lines()
             .map(|line| {
                 let (variant, file) = line.trim().split_once(" => \"")?;
