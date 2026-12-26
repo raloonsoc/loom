@@ -180,7 +180,7 @@ cargo clippy -p <crate> --all-targets -- -D warnings -W clippy::pedantic \
 cargo test -p <crate> <test_name>
 ```
 
-After modifying any `Cargo.toml`, run `taplo fmt` and `just gpui-boundary` to confirm `gpui` only reaches `loom-ui` and `loom-app`.
+After modifying any `Cargo.toml`, run `taplo fmt` and `just gpui-boundary` to confirm `gpui` only reaches `loom-ui` and `loom-app`, and `rune` only reaches `loom-ui-rune` and the development targets of `loom-app`.
 
 ### Pre-Commit Checklist
 

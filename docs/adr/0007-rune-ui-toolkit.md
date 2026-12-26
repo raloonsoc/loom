@@ -9,7 +9,7 @@ Loom's UI is built on GPUI through `gpui-kit` (see [0001](0001-library-stack.md)
 
 ## Decision
 
-- Rune replaces GPUI as the UI toolkit, as a 1:1 port of design and behavior. The accepted differences are text rasterization and native blur. This supersedes the `gpui-kit` row of [0001](0001-library-stack.md); the rest of ADR 0001 stands.
+- Rune replaces GPUI as the UI toolkit, as a 1:1 port of design and behavior. The accepted differences are text rasterization and native blur. This supersedes the `gpui-kit` row of [0001](0001-library-stack.md); the rest of ADR 0001 stands, and Rune's hot crates get the same optimized dev profile.
 - Rune is pinned by git `rev`, because Rune is pre-release and its README asks for a pinned `dev` revision.
 - Only the `rune` crate is used. `rune-kit` is not, because it brings its own visual design.
 - The port grows in the temporary crate `loom-ui-rune`, which compiles the GPUI-free modules of `loom-ui` in place through `#[path]`. The crate takes the `loom-ui` name when GPUI is removed.
