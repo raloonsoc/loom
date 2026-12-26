@@ -88,46 +88,51 @@ pub static LOGO: Icon = Icon::svg(
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
-    use std::path::Path;
+
+    use rune::image::{ImageError, svg_rgba};
+    use rune::text::icon_coverage;
 
     use super::*;
 
     const GPUI_SOURCE: &str = include_str!("../../loom-ui/src/assets.rs");
     const RASTER_PX: u32 = 48;
-    const TRANSPARENT_ALPHA: u8 = 0;
+    const PERCENT: u32 = 100;
+    const EDGE_TOLERANCE_PERCENT: u32 = 6;
 
-    fn gpui_icons(source: &str) -> Vec<(&str, &str)> {
-        source
+    fn gpui_icons(source: &str) -> Option<Vec<(&str, &str)>> {
+        let (_, block) = source.split_once("\nicons! {\n")?;
+        let (block, _) = block.split_once("\n}")?;
+        block
             .lines()
-            .filter_map(|line| {
+            .map(|line| {
                 let (variant, file) = line.trim().split_once(" => \"")?;
-                Some((variant, file.strip_suffix("\",")?))
-            })
-            .filter(|(_, file)| {
-                Path::new(file)
-                    .extension()
-                    .is_some_and(|extension| extension == "svg")
+                Some((variant, file.trim_end_matches(',').strip_suffix('"')?))
             })
             .collect()
     }
 
-    fn assert_rasterises(name: &str, body: &str) -> Result<(), Box<dyn std::error::Error>> {
-        let (width, height, rgba) = rune::image::svg_rgba(body.as_bytes(), RASTER_PX)?;
+    fn assert_draws_the_whole_svg(name: &str, icon: &Icon) -> Result<(), ImageError> {
+        let coverage = icon_coverage(icon, RASTER_PX);
+        let (width, height, rgba) = svg_rgba(icon.body.as_bytes(), RASTER_PX)?;
+        assert_eq!((width, height), (RASTER_PX, RASTER_PX), "{name}");
+        let reference: Vec<u8> = rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|pixel| pixel[3])
+            .collect();
+        assert_eq!(coverage.len(), reference.len(), "{name}");
+        assert!(coverage.iter().any(|&alpha| alpha > 0), "{name} is blank");
+
+        let ink: u32 = reference.iter().map(|&alpha| u32::from(alpha)).sum();
+        let difference: u32 = coverage
+            .iter()
+            .zip(&reference)
+            .map(|(drawn, expected)| u32::from(drawn.abs_diff(*expected)))
+            .sum();
         assert!(
-            width > 0 && height > 0,
-            "{name} rasterised to an empty image"
-        );
-        let expected_len = usize::try_from(width)?
-            .checked_mul(usize::try_from(height)?)
-            .and_then(|pixels| pixels.checked_mul(4))
-            .ok_or("pixel count overflowed")?;
-        assert_eq!(rgba.len(), expected_len, "{name} has the wrong pixel count");
-        assert!(
-            rgba.as_chunks::<4>()
-                .0
-                .iter()
-                .any(|pixel| pixel[3] > TRANSPARENT_ALPHA),
-            "{name} rasterised fully transparent"
+            difference * PERCENT <= ink * EDGE_TOLERANCE_PERCENT,
+            "{name} is drawn differently from its file: {difference} of {ink}"
         );
         Ok(())
     }
@@ -164,15 +169,15 @@ mod tests {
             .zip(IconName::ALL.iter().map(|name| name.file()))
             .collect();
 
-        assert_eq!(ours, gpui_icons(GPUI_SOURCE));
+        assert_eq!(Some(ours), gpui_icons(GPUI_SOURCE));
     }
 
     #[test]
-    fn every_icon_rasterises_to_visible_pixels() -> Result<(), Box<dyn std::error::Error>> {
+    fn every_icon_is_drawn_as_its_file() -> Result<(), ImageError> {
         for name in IconName::ALL {
-            assert_rasterises(&format!("{name:?}"), name.icon().body)?;
+            assert_draws_the_whole_svg(name.file(), name.icon())?;
         }
-        Ok(())
+        assert_draws_the_whole_svg("logo", &LOGO)
     }
 
     #[test]
@@ -190,7 +195,7 @@ mod tests {
     }
 
     #[test]
-    fn the_logo_loads_as_a_themeable_svg() -> Result<(), Box<dyn std::error::Error>> {
+    fn the_logo_loads_as_a_themeable_svg() {
         let body = LOGO.body;
 
         assert!(body.contains("<svg"), "the logo is not an SVG");
@@ -199,6 +204,5 @@ mod tests {
             "the logo does not use currentColor"
         );
         assert!(LOGO.view_box().is_some(), "the logo has no view box");
-        assert_rasterises("logo", body)
     }
 }

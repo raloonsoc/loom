@@ -13,7 +13,7 @@ pub const FONTS: &[&[u8]] = &INTER_FONTS;
 
 #[cfg(test)]
 mod tests {
-    use rune::{App, AppSpec, Cx, El, Env, TextStyle, col, row, text};
+    use rune::{App, AppSpec, Cx, El, Env, Family, TextStyle, col, row, text};
 
     use super::*;
 
@@ -60,6 +60,10 @@ mod tests {
         };
         let mut runtime = App::new(spec).headless_runtime(WINDOW_SIZE, Env::default());
         runtime.frame(0.0);
+        assert_eq!(
+            runtime.text.resolved_family(Family::Sans).as_deref(),
+            Some(UI_FONT_FAMILY)
+        );
 
         let mut widths = Vec::with_capacity(WEIGHTS.len());
         for (_, key) in WEIGHTS {
