@@ -38,8 +38,13 @@ struct PlaylistCover {
 }
 
 impl PlaylistCover {
-    fn image(&self) -> Option<&Image> {
-        for pending in self.edits.iter().rev() {
+    fn image(&self, store: &Arc<dyn PlaylistCovers>) -> Option<&Image> {
+        for pending in self
+            .edits
+            .iter()
+            .rev()
+            .filter(|pending| Arc::ptr_eq(&pending.store, store))
+        {
             match &pending.edit {
                 Edit::Save(cover) => return Some(&cover.image),
                 Edit::Reset => return None,
@@ -104,7 +109,9 @@ impl<S: 'static> CustomCovers<S> {
 
     #[must_use]
     pub fn image(&self, playlist: &PlaylistId) -> Option<&Image> {
-        self.covers.get(playlist).and_then(PlaylistCover::image)
+        self.covers
+            .get(playlist)
+            .and_then(|cover| cover.image(&self.store))
     }
 
     pub fn cover(&mut self, playlist: &PlaylistId) -> Option<Image> {
@@ -208,8 +215,15 @@ impl<S: 'static> CustomCovers<S> {
                 }
             }
             Err(rejection) => {
+                let current = cover
+                    .edits
+                    .iter()
+                    .find(|pending| pending.sequence == sequence)
+                    .is_some_and(|pending| Arc::ptr_eq(&pending.store, &self.store));
                 cover.edits.retain(|pending| pending.sequence != sequence);
-                self.rejections.push(rejection);
+                if current {
+                    self.rejections.push(rejection);
+                }
             }
         }
         self.write_next(playlist);
@@ -274,7 +288,7 @@ impl<S: 'static> CustomCovers<S> {
                     if with_covers(state, select, |covers| {
                         if let Some(cover) = covers.covers.get_mut(&result_id) {
                             cover.writing = None;
-                            finish_write(cover, saved, &mut covers.rejections);
+                            finish_write(cover, &covers.store, saved, &mut covers.rejections);
                             covers.write_next(&result_id);
                         }
                     }) {
@@ -290,7 +304,7 @@ impl<S: 'static> CustomCovers<S> {
                 }
                 Err(error) => {
                     tracing::warn!(%error, "could not schedule the playlist cover write");
-                    finish_write(cover, false, &mut self.rejections);
+                    finish_write(cover, &self.store, false, &mut self.rejections);
                 }
             }
         }
@@ -321,12 +335,23 @@ fn with_covers<S: 'static>(
     true
 }
 
-fn finish_write(cover: &mut PlaylistCover, saved: bool, rejections: &mut Vec<CoverRejected>) {
-    match cover.edits.pop_front().map(|pending| pending.edit) {
-        Some(Edit::Save(prepared)) if saved => cover.saved = Saved::Loaded(Some(prepared.image)),
-        Some(Edit::Save(_)) => rejections.push(CoverRejected::NotSaved),
-        Some(Edit::Reset) => cover.saved = Saved::Loaded(None),
-        _ => {}
+fn finish_write(
+    cover: &mut PlaylistCover,
+    current_store: &Arc<dyn PlaylistCovers>,
+    saved: bool,
+    rejections: &mut Vec<CoverRejected>,
+) {
+    let Some(pending) = cover.edits.pop_front() else {
+        return;
+    };
+    if !Arc::ptr_eq(&pending.store, current_store) {
+        return;
+    }
+    match pending.edit {
+        Edit::Save(prepared) if saved => cover.saved = Saved::Loaded(Some(prepared.image)),
+        Edit::Save(_) => rejections.push(CoverRejected::NotSaved),
+        Edit::Reset => cover.saved = Saved::Loaded(None),
+        Edit::Preparing { .. } => {}
     }
 }
 

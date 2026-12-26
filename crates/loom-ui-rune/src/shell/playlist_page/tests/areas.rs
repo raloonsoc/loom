@@ -213,3 +213,35 @@ fn reloading_a_playlist_replaces_its_mosaic_cover_area() {
         "the removed track's cover leaves the page area"
     );
 }
+
+#[test]
+fn a_small_mosaic_only_shows_its_first_cover_in_the_page_area() {
+    let (mut runtime, executor, connector) = require_fixture(open_library(
+        FakeLibrary::default().with_playlist_mosaic(),
+        Settings::default(),
+    ));
+    open_page(&mut runtime, &executor, SHORT_PLAYLIST);
+    let area = page_cover_area(&runtime);
+    let expected = detail(&connector, "playlist-1");
+    let covers = mosaic_covers(&expected.tracks);
+    assert!(
+        (2..4).contains(&covers.len()),
+        "the short playlist has two or three distinct covers"
+    );
+    assert!(
+        runtime
+            .state
+            .browser()
+            .is_some_and(|browser| browser.covers.shows_cover(area, &covers[0])),
+        "the first cover belongs to the page area"
+    );
+    for cover in &covers[1..] {
+        assert!(
+            !runtime
+                .state
+                .browser()
+                .is_some_and(|browser| browser.covers.shows_cover(area, cover)),
+            "the undrawn cover {cover} stays out of the page area"
+        );
+    }
+}

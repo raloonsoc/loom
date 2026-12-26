@@ -63,7 +63,12 @@ pub(super) fn cover_art(
     } else if let Some(id) = loaded.playlist.cover_art.clone() {
         vec![id]
     } else {
-        mosaic_covers(page.tracks.tracks())
+        let track_covers = mosaic_covers(page.tracks.tracks());
+        if track_covers.len() < MOSAIC_TILES {
+            track_covers.into_iter().take(1).collect()
+        } else {
+            track_covers
+        }
     };
     let art = if let Some(image) = custom {
         cover_image(image, IconName::Playlist, COVER_SIZE, palette)
@@ -114,13 +119,13 @@ pub(super) fn cover_art(
         .shrink_by(0.0)
         .on_mount(move |shell: &mut Shell, _| shell.request_playlist_cover(&request))
         .child(art);
-    if shell.custom_covers.is_some() {
+    if let (Some(owner), true) = (owner, shell.custom_covers.is_some()) {
         cover = cover
             .hover_group_pointer()
             .cursor(Cursor::Pointer)
             .motion(Spring::NONE)
             .on_press(move |_: &mut Shell, tx: &mut Tx| {
-                Shell::choose_playlist_photo(playlist.clone(), tx);
+                Shell::choose_playlist_photo(owner, playlist.clone(), tx);
             })
             .child(overlay);
     }
@@ -242,15 +247,20 @@ pub(super) fn remove_photo_button(
 }
 
 impl Shell {
-    pub(super) fn choose_playlist_photo(playlist: PlaylistId, tx: &mut Tx) {
+    pub(super) fn choose_playlist_photo(owner: PageId, playlist: PlaylistId, tx: &mut Tx) {
         let options = FileDialogOptions {
             title: CHOOSE_PHOTO_PROMPT.to_owned(),
             ..FileDialogOptions::default()
         };
-        tx.open_file(options, move |shell: &mut Shell, result, _| match result {
-            Ok(Some(path)) => shell.choose_playlist_cover(playlist, path),
-            Ok(None) => {}
-            Err(error) => tracing::warn!(%error, "the photo picker failed"),
+        tx.open_file(options, move |shell: &mut Shell, result, _| {
+            if shell.browser_owned(owner).is_none() {
+                return;
+            }
+            match result {
+                Ok(Some(path)) => shell.choose_playlist_cover(playlist, path),
+                Ok(None) => {}
+                Err(error) => tracing::warn!(%error, "the photo picker failed"),
+            }
         });
     }
 

@@ -6,6 +6,7 @@ use rune::FileDialogKind;
 use super::super::cover::{COVER_ID, REMOVE_PHOTO_ID, mosaic_covers};
 use super::{open_default, open_page};
 use crate::PlaylistCovers;
+use crate::ServerConnector;
 use crate::fixtures::FakeLibrary;
 use crate::shell::test_support::{click, pump, require_fixture, settle};
 
@@ -184,6 +185,60 @@ fn choosing_a_photo_through_the_file_dialog_saves_it() {
 
     assert!(removed.is_ok());
     assert_eq!(saved(&connector).as_deref(), Some(PNG_IMAGE));
+}
+
+#[test]
+fn a_photo_dialog_answer_after_a_server_switch_is_ignored() {
+    let (mut runtime, executor, connector) = open_default();
+    open_page(&mut runtime, &executor, LONG_PLAYLIST);
+    let path = require_fixture(temporary_file(PNG_IMAGE));
+    click(&mut runtime, COVER_ID);
+    assert!(runtime.file_dialog().is_some());
+
+    let second = std::sync::Arc::new(crate::fixtures::FakeConnector::default());
+    let server = require_fixture(crate::fixtures::saved_server().ok());
+    let session = require_fixture(second.resume(server).ok());
+    runtime.update(move |shell, _| {
+        crate::shell::library::open_session(
+            shell,
+            session,
+            crate::shell::Page::Library(crate::shell::LibraryView::Albums),
+            std::time::SystemTime::UNIX_EPOCH,
+        );
+    });
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!(runtime.resolve_file_dialog(Some(path.clone())).is_ok());
+    runtime.frame(0.0);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let removed = std::fs::remove_file(&path);
+
+    assert!(removed.is_ok());
+    assert_eq!(second.playlist_covers.saved(&playlist()), None);
+    assert_eq!(saved(&connector), None);
+}
+
+#[test]
+fn a_photo_dialog_answer_after_disconnecting_is_ignored() {
+    let (mut runtime, executor, connector) = open_default();
+    open_page(&mut runtime, &executor, LONG_PLAYLIST);
+    let path = require_fixture(temporary_file(PNG_IMAGE));
+    click(&mut runtime, COVER_ID);
+    assert!(runtime.file_dialog().is_some());
+
+    runtime.update(|shell, _| {
+        shell.screen = crate::shell::Screen::Connect(Box::default());
+    });
+    settle(&mut runtime);
+    assert!(runtime.resolve_file_dialog(Some(path.clone())).is_ok());
+    runtime.frame(0.0);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let removed = std::fs::remove_file(&path);
+
+    assert!(removed.is_ok());
+    assert_eq!(saved(&connector), None);
 }
 
 fn track_with_cover(index: usize, cover: &str) -> Option<Track> {

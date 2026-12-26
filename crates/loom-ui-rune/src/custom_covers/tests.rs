@@ -233,7 +233,7 @@ fn a_queued_edit_writes_to_its_original_store_after_a_store_switch()
 -> Result<(), Box<dyn std::error::Error>> {
     let first = Arc::new(RecordingStore::default());
     let second = Arc::new(RecordingStore::default());
-    let (mut runtime, executor, images) =
+    let (mut runtime, executor, _images) =
         open_with_store(Arc::clone(&first) as Arc<dyn PlaylistCovers>);
     let id = PlaylistId::try_from(PLAYLIST)?;
     executor.hold(WRITE_TASK);
@@ -253,10 +253,7 @@ fn a_queued_edit_writes_to_its_original_store_after_a_store_switch()
 
     assert_eq!(first.writes(), vec![FIRST.to_vec(), SECOND.to_vec()]);
     assert_eq!(second.writes().len(), 0);
-    assert_eq!(
-        runtime.state.covers.image(&id).map(Image::id),
-        Some(images.load(SECOND).id())
-    );
+    assert_eq!(runtime.state.covers.image(&id).map(Image::id), None);
     Ok(())
 }
 
@@ -283,5 +280,72 @@ fn an_edit_waiting_for_a_load_writes_after_a_store_switch() -> Result<(), Box<dy
 
     assert_eq!(first.writes(), vec![FIRST.to_vec()]);
     assert_eq!(second.writes().len(), 0);
+    Ok(())
+}
+
+#[test]
+fn an_old_queued_edit_does_not_overwrite_the_new_store_cover()
+-> Result<(), Box<dyn std::error::Error>> {
+    let first = Arc::new(Store::default());
+    let second = Arc::new(Store::default());
+    let (mut runtime, executor, images) =
+        open_with_store(Arc::clone(&first) as Arc<dyn PlaylistCovers>);
+    let id = PlaylistId::try_from(PLAYLIST)?;
+    executor.hold(WRITE_TASK);
+    runtime.state.covers.apply(id.clone(), FIRST.to_vec());
+    executor.run_pending();
+    runtime.frame(FRAME);
+    runtime.state.covers.apply(id.clone(), SECOND.to_vec());
+    executor.run_pending();
+    runtime.frame(FRAME);
+
+    runtime
+        .state
+        .covers
+        .switch_store(Arc::clone(&second) as Arc<dyn PlaylistCovers>);
+    executor.release();
+    settle(&mut runtime, &executor);
+
+    assert_eq!(first.writes.load(Ordering::SeqCst), 2);
+    assert_eq!(second.writes.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        runtime.state.covers.image(&id).map(Image::id),
+        Some(images.load(OLD).id())
+    );
+    assert_eq!(
+        runtime.state.covers.take_rejections().collect::<Vec<_>>(),
+        []
+    );
+    Ok(())
+}
+
+#[test]
+fn a_new_store_edit_shows_while_old_edits_drain() -> Result<(), Box<dyn std::error::Error>> {
+    let first = Arc::new(RecordingStore::default());
+    let second = Arc::new(RecordingStore::default());
+    let (mut runtime, executor, images) =
+        open_with_store(Arc::clone(&first) as Arc<dyn PlaylistCovers>);
+    let id = PlaylistId::try_from(PLAYLIST)?;
+    executor.hold(WRITE_TASK);
+    runtime.state.covers.apply(id.clone(), FIRST.to_vec());
+    executor.run_pending();
+    runtime.frame(FRAME);
+    runtime.state.covers.apply(id.clone(), SECOND.to_vec());
+    executor.run_pending();
+    runtime.frame(FRAME);
+    runtime
+        .state
+        .covers
+        .switch_store(Arc::clone(&second) as Arc<dyn PlaylistCovers>);
+    runtime.state.covers.apply(id.clone(), OLD.to_vec());
+    executor.release();
+    settle(&mut runtime, &executor);
+
+    assert_eq!(first.writes(), vec![FIRST.to_vec(), SECOND.to_vec()]);
+    assert_eq!(second.writes(), vec![OLD.to_vec()]);
+    assert_eq!(
+        runtime.state.covers.image(&id).map(Image::id),
+        Some(images.load(OLD).id())
+    );
     Ok(())
 }
