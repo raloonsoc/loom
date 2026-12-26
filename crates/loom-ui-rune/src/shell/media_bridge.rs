@@ -37,6 +37,11 @@ impl NativeMedia {
     pub(super) fn release(&self) {
         self.0.take();
     }
+
+    #[cfg(test)]
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.borrow().is_none()
+    }
 }
 
 impl MediaSessionPort for NativeMedia {
