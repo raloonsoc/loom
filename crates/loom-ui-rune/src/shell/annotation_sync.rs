@@ -148,8 +148,10 @@ impl Shell {
         if should_send {
             self.send_favorite(owner, target.clone());
         }
-        if self.favorite_for(target, desired) == desired {
-            self.apply_favorite_change(target, desired);
+        if desired == Favorite::Unstarred
+            && self.favorite_for(target, Favorite::Unstarred) == Favorite::Unstarred
+        {
+            self.apply_favorite_change(target, Favorite::Unstarred);
         }
     }
 

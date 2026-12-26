@@ -492,3 +492,47 @@ fn favorites_sections_have_stable_keys() {
     assert!(runtime.find(ALBUMS_SECTION_KEY).is_none());
     assert!(runtime.find(SONGS_SECTION_KEY).is_some());
 }
+
+#[test]
+fn starring_reloads_favorites_once_after_the_write() {
+    let (mut runtime, executor, _connector) = open_favorites(FakeLibrary::default());
+    let Some((owner, before)) = runtime
+        .state
+        .browser()
+        .map(|browser| (browser.id, browser.favorites.request))
+    else {
+        unreachable!("the test setup is available");
+    };
+    let Some(album) = AlbumId::try_from(SERVER_STARRED_ALBUM).ok() else {
+        unreachable!("the fixture album id is valid");
+    };
+    let target = StarTarget::Album(album);
+    executor.hold(SET_FAVORITE_TASK);
+    runtime.update(move |shell, _| {
+        shell.toggle_favorite(owner, &target, Favorite::Unstarred);
+    });
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(
+        runtime
+            .state
+            .browser()
+            .map(|browser| browser.favorites.request),
+        Some(before),
+        "no reload before the write finishes"
+    );
+    assert_eq!(counts(&runtime), Some((0, 1, 1)));
+
+    executor.release();
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(
+        runtime
+            .state
+            .browser()
+            .map(|browser| browser.favorites.request),
+        Some(before + 1),
+        "exactly one reload after the write"
+    );
+    assert_eq!(counts(&runtime), Some((0, 2, 1)));
+}
