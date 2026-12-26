@@ -9,13 +9,13 @@ use super::Home;
 use super::shelves::{HomeRow, RowArgs, RowContext, render_row};
 use crate::shell::Shell;
 use crate::shell::album_tile::COLUMN_GAP;
+use crate::shell::instant_mix::{MIX_SIZE, MixSeed};
 use crate::theme::gpui_text_style;
 use crate::{CoverCache, IconName, MusicLibrary};
 
 pub(super) const CARD_PREFIX: &str = "home-mix";
 pub(super) const HEADING: &str = "Made for you";
 const MAX_MIXES: usize = 4;
-const MIX_SIZE: u16 = 50;
 const MIX_SUFFIX: &str = " Mix";
 const WITH_PREFIX: &str = "With ";
 const NAME_SEPARATOR: &str = ", ";
@@ -76,15 +76,13 @@ pub(super) fn fetch_mix(
     let Ok(count) = SongCount::new(MIX_SIZE) else {
         return Ok(None);
     };
-    let songs = library.artist_similar_songs(&source.artist, count)?;
-    if songs.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(Mix {
+    let seed = MixSeed::Artist(source.artist.clone());
+    let songs = seed.fetch(library, count)?;
+    Ok(seed.queue(songs).map(|tracks| Mix {
         title: format!("{}{MIX_SUFFIX}", source.name),
-        subtitle: featuring(&source, &songs),
+        subtitle: featuring(&source, &tracks),
         source,
-        tracks: songs,
+        tracks,
     }))
 }
 

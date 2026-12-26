@@ -292,6 +292,8 @@ fn see_all_on_rediscover_opens_favorites() {
         runtime.state.screen_page(),
         Some(Page::Library(LibraryView::Favorites))
     );
+    assert!(runtime.presented("favorites-page").is_some());
+    assert!(runtime.presented("title-content").is_none());
 }
 
 #[test]
@@ -364,4 +366,34 @@ pub(super) fn secondary_click(runtime: &mut Runtime<Shell>, key: &str) {
     runtime.secondary_down(x + w * 0.5, y + h * 0.5);
     runtime.secondary_up(x + w * 0.5, y + h * 0.5);
     settle(runtime);
+}
+
+#[test]
+fn unchanged_mix_sources_are_not_started_twice() {
+    let (mut runtime, _, _) =
+        require_fixture(open_library(FakeLibrary::default(), Settings::default()));
+    runtime.update(|shell, _| {
+        let Some(browser) = shell.browser_mut() else {
+            unreachable!("the test setup is available");
+        };
+        let home = &mut browser.home;
+        assert!(!home.mixes.is_empty());
+        let sources = home.mix_sources.clone();
+        assert_ne!(sources.len(), 0);
+        assert!(
+            !home.start_mixes(sources.clone()),
+            "unchanged mix sources must not start another mix load"
+        );
+        assert!(
+            !home.mixes.is_empty(),
+            "skipping an unchanged mix load keeps the loaded mixes"
+        );
+        let Some(first) = sources.first().cloned() else {
+            unreachable!("the test setup is available");
+        };
+        let mut changed = sources;
+        changed.push(first);
+        assert!(home.start_mixes(changed), "new mix sources start a load");
+        assert!(home.mixes.is_empty());
+    });
 }
