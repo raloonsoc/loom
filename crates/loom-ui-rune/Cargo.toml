@@ -15,3 +15,7 @@ loom-update.workspace = true
 rune.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+[[example]]
+name = "cover-grid"
+test = true
