@@ -1,6 +1,9 @@
+mod app_menu;
 mod background;
 mod icons;
+mod keymap;
 mod shell;
+mod text_field;
 mod theme;
 mod window_material;
 
@@ -19,8 +22,10 @@ mod shared {
 
 pub(crate) use shared::{lyrics_index, music_library, playback, playlist_covers, scrobble_backlog};
 
+pub use app_menu::{SETTINGS_LABEL, settings_item};
 pub use background::{Background, Change, Executor, Job, Task, ThreadExecutor, Tick};
 pub use icons::{IconName, LOGO};
+pub use keymap::*;
 pub use shared::lyrics_index::{LyricsIndex, ServerLyricsIndex};
 pub use shared::music_library::MusicLibrary;
 pub use shared::playback::{Playback, PlaybackControl};
@@ -31,6 +36,7 @@ pub use shared::settings_store::SettingsStore;
 pub use shared::system_media::{MediaSessionPort, SystemMedia};
 pub use shared::updater::Updater;
 pub use shell::{NativeWindowError, SaveJob, Shell, app};
+pub use text_field::text_field;
 pub use theme::{
     ActiveTheme, Appearance, ButtonColors, DARK, FONT_FAMILIES, FONTS, LIGHT, MONO_FONT_FAMILY,
     Palette, Rgba, UI_FONT_FAMILY, Veil, accent_color, backdrop_tone, contrast, darken, hue_color,

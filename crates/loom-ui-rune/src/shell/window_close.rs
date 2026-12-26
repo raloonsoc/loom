@@ -89,7 +89,10 @@ mod tests {
     use std::time::Duration;
 
     use loom_domain::WindowMaterial;
-    use rune::{CloseResponse, Env, QuitReason, QuitResponse, Runtime, Shell as RuneShell};
+    use rune::{
+        CloseResponse, Env, Key, KeyEvent, KeyPlatform, Mods, QuitReason, QuitResponse, Runtime,
+        Shell as RuneShell,
+    };
 
     use super::{CLOSE_TIMEOUT_TASK, Closing, FINAL_SAVE_TASK, QUIT_SAVE_TIMEOUT, Shell};
     use crate::background::Executor;
@@ -220,6 +223,35 @@ mod tests {
         drop(runtime);
         executor.run_pending();
         assert_eq!(saves.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn the_quit_shortcut_goes_through_the_same_save_guard() {
+        let quit = KeyEvent {
+            key: Key::Command('q'),
+            mods: Mods {
+                cmd: true,
+                ..Mods::default()
+            },
+        };
+        let (mut idle, _idle_executor) = manual_runtime(WindowMaterial::Opaque, None);
+        idle.set_key_platform(KeyPlatform::Mac);
+        idle.key(quit.clone());
+        idle.frame(0.0);
+        assert_eq!(idle.take_shell_request(), Some(RuneShell::Quit));
+
+        let (save, saves) = counted_save();
+        let (mut saving, executor) = manual_runtime(WindowMaterial::Opaque, Some(save));
+        saving.set_key_platform(KeyPlatform::Mac);
+        saving.key(quit);
+        saving.frame(0.0);
+        assert_eq!(saving.state.closing, Closing::Saving);
+        assert_eq!(saving.take_shell_request(), None);
+
+        executor.run_pending();
+        saving.frame(0.0);
+        assert_eq!(saves.load(Ordering::SeqCst), 1);
+        assert_eq!(saving.take_shell_request(), Some(RuneShell::Quit));
     }
 
     #[test]

@@ -2,10 +2,12 @@ use std::sync::Arc;
 
 use loom_domain::WindowMaterial;
 use rune::raw_window_handle::WindowHandle as RawWindowHandle;
-use rune::{App, AppSpec, Cx, El, Tx, WindowHandle, col};
+use rune::{App, AppSpec, CloseResponse, Cx, El, Tx, WindowHandle, col};
 use thiserror::Error;
 
+use crate::app_menu::settings_item;
 use crate::background::{Background, Executor, Task, ThreadExecutor};
+use crate::keymap::{APP_SHELL_CONTEXT, Quit, keymap};
 use crate::theme::{FONT_FAMILIES, FONTS};
 use crate::window_material;
 use window_close::Closing;
@@ -75,6 +77,8 @@ pub(crate) fn app_with_executor(
     .on_window_released(move |_| released_handle.update(|shell, _| shell.window = None))
     .on_close_request(window_close::on_close_request)
     .on_quit_request(window_close::on_quit_request)
+    .menu_item(settings_item())
+    .keymap(keymap())
 }
 
 impl Shell {
@@ -100,11 +104,23 @@ impl Shell {
 }
 
 fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
-    let mut root = col().key(SHELL_KEY).w_full().h_full();
+    let mut root = col()
+        .key(SHELL_KEY)
+        .key_context(APP_SHELL_CONTEXT)
+        .w_full()
+        .h_full()
+        .on_action::<Shell, Quit>(on_quit);
     if let Some(layer) = window_material::layer(shell.material) {
         root = root.child(layer);
     }
     root.child(title_bar::render(cx))
+}
+
+fn on_quit(shell: &mut Shell, tx: &mut Tx) -> bool {
+    if shell.close_requested() == CloseResponse::Close {
+        tx.quit();
+    }
+    true
 }
 
 #[cfg(test)]
