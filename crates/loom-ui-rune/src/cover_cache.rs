@@ -261,10 +261,11 @@ impl<S: 'static> CoverCache<S> {
     }
 
     pub fn show(&mut self, area: &'static str, ids: HashSet<CoverArtId>) {
-        self.shown.insert(area, ids.clone());
+        let requested: Vec<_> = ids.iter().cloned().collect();
+        self.shown.insert(area, ids);
         let visible = self.shown.values().flatten().cloned().collect();
         self.retain_visible(&visible);
-        for id in &ids {
+        for id in &requested {
             self.cover(id);
         }
     }
