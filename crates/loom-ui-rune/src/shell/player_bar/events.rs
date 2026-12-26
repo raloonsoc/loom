@@ -81,6 +81,8 @@ impl Shell {
                         if let Some(page) = browser.playlist.as_mut() {
                             page.set_now_playing(after.clone());
                         }
+                        browser.favorites.set_now_playing(after.clone());
+                        browser.extras.folder_view.set_now_playing(after.clone());
                     }
                 }
                 if let Some(receiver) = receiver {

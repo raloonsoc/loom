@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use loom_domain::{AlbumId, CoverArtId, Favorite, Settings};
+use loom_domain::{AlbumId, CoverArtId, Favorite, PlaybackEvent, PlaybackState, Settings};
 use loom_subsonic::{ErrorCode, StarTarget, SubsonicError};
 use rune::{Key, KeyEvent, Mods, Runtime};
 
@@ -15,6 +15,7 @@ use crate::fixtures::{FakeConnector, FakeLibrary, saved_server};
 use crate::shell::action_menu::MENU_KEY;
 use crate::shell::annotation_sync::SET_FAVORITE_TASK;
 use crate::shell::library::open_session;
+use crate::shell::player_bar::EVENT_POLL_INTERVAL;
 use crate::shell::sidebar::LibraryView;
 use crate::shell::test_support::{click, open_library, pump, require_fixture, settle};
 use crate::shell::{Page, Shell};
@@ -535,4 +536,96 @@ fn starring_reloads_favorites_once_after_the_write() {
         "exactly one reload after the write"
     );
     assert_eq!(counts(&runtime), Some((0, 2, 1)));
+}
+
+#[test]
+fn favorite_songs_follow_the_player_mark() {
+    let (mut runtime, executor, connector) = open_favorites(FakeLibrary::default());
+    click(&mut runtime, "favorite-track-0");
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let started = connector
+        .player
+        .commands()
+        .into_iter()
+        .rev()
+        .find_map(|command| match command {
+            loom_audio::Command::Play(queue) => queue.current().map(|track| track.id.clone()),
+            _ => None,
+        });
+    let Some(started) = started else {
+        unreachable!("the favorite row starts playback");
+    };
+    let deliver = |runtime: &mut Runtime<Shell>, events: Vec<PlaybackEvent>| {
+        for event in events {
+            connector.emit(event);
+        }
+        executor.advance(EVENT_POLL_INTERVAL);
+        pump(runtime, &executor);
+        settle(runtime);
+    };
+    deliver(
+        &mut runtime,
+        vec![
+            PlaybackEvent::TrackStarted(started),
+            PlaybackEvent::StateChanged(PlaybackState::Playing),
+        ],
+    );
+    assert!(
+        runtime.find("playing-mark").is_some(),
+        "the favorite song is marked"
+    );
+    deliver(
+        &mut runtime,
+        vec![PlaybackEvent::StateChanged(PlaybackState::Paused)],
+    );
+    assert!(
+        runtime.find("playing-mark").is_some(),
+        "the paused favorite song stays marked"
+    );
+    deliver(&mut runtime, vec![PlaybackEvent::QueueFinished]);
+    assert!(
+        runtime.find("playing-mark").is_none(),
+        "the mark clears at the end of the queue"
+    );
+    assert!(
+        runtime.find("album-card-toggle").is_none(),
+        "favorite album cards have no cover toggle"
+    );
+}
+
+#[test]
+fn favorite_album_cards_do_not_show_playing_marks_or_toggles() {
+    let (mut runtime, executor, connector) = open_favorites(FakeLibrary::default());
+    let starred = require_fixture(connector.library.starred().ok());
+    let Some(album) = starred.albums.first().cloned() else {
+        unreachable!("the fixture has a starred album");
+    };
+    let tracks = require_fixture(connector.library.album(&album.id).ok()).tracks;
+    let Some(first) = tracks.first().cloned() else {
+        unreachable!("the fixture album has tracks");
+    };
+    runtime.update(|shell, _| shell.play_tracks(tracks, 0));
+    for event in [
+        PlaybackEvent::TrackStarted(first.id),
+        PlaybackEvent::StateChanged(PlaybackState::Playing),
+    ] {
+        connector.emit(event);
+    }
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!(
+        runtime.find("album-card-toggle").is_none(),
+        "favorite album cards have no toggle"
+    );
+    let marks_in_tiles = runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.key.as_deref() == Some("playing-mark"))
+        .any(|element| element.path.contains(ALBUM_TILE_PREFIX));
+    assert!(
+        !marks_in_tiles,
+        "favorite album cards do not show the playing mark"
+    );
 }

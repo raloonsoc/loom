@@ -5,7 +5,9 @@ use std::collections::HashSet;
 use std::error::Error;
 
 use jiff::ZonedDateTime;
-use loom_domain::{AlbumId, AlbumSort, HomeShelf, ReleaseDate, Settings, ShuffleMode};
+use loom_domain::{
+    AlbumId, AlbumSort, HomeShelf, PlaybackEvent, PlaybackState, ReleaseDate, Settings, ShuffleMode,
+};
 use loom_subsonic::AlbumListType;
 use rune::Runtime;
 
@@ -14,9 +16,11 @@ use super::made_for_you::CARD_PREFIX;
 use super::on_this_day::TILE_PREFIX;
 use super::recent::ROW_PREFIX;
 use super::shelves::DiscoveryShelf;
+use crate::MusicLibrary;
 use crate::fixtures::{FIRST_ALBUM_TITLE, FakeConnector, FakeLibrary};
 use crate::shell::Shell;
 use crate::shell::library::Browser;
+use crate::shell::player_bar::EVENT_POLL_INTERVAL;
 use crate::shell::screen::Page;
 use crate::shell::sidebar::LibraryView;
 use crate::shell::test_support::{click, open_library, pump, require_fixture, settle};
@@ -396,4 +400,40 @@ fn unchanged_mix_sources_are_not_started_twice() {
         assert!(home.start_mixes(changed), "new mix sources start a load");
         assert!(home.mixes.is_empty());
     });
+}
+
+#[test]
+fn home_album_tiles_do_not_show_playing_marks_or_toggles() {
+    let (mut runtime, executor, connector) =
+        require_fixture(open_library(FakeLibrary::default(), Settings::default()));
+    let featured = home_browser(&runtime)
+        .home
+        .featured
+        .as_ref()
+        .map(|album| album.id.clone());
+    let Some(featured) = featured else {
+        unreachable!("featured album is chosen");
+    };
+    let tracks = require_fixture(connector.library.album(&featured).ok()).tracks;
+    let Some(first) = tracks.first().cloned() else {
+        unreachable!("the featured album has tracks");
+    };
+    runtime.update(|shell, _| shell.play_tracks(tracks, 0));
+    for event in [
+        PlaybackEvent::TrackStarted(first.id),
+        PlaybackEvent::StateChanged(PlaybackState::Playing),
+    ] {
+        connector.emit(event);
+    }
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!(
+        runtime.find("album-card-toggle").is_none(),
+        "home album tiles have no toggle"
+    );
+    assert!(
+        runtime.find("playing-mark").is_none(),
+        "home album tiles and rows show no playing mark"
+    );
 }

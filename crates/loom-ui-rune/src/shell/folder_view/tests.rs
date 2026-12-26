@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use loom_audio::Command;
-use loom_domain::{AlbumId, FolderContents, Settings};
+use loom_domain::{AlbumId, FolderContents, PlaybackEvent, PlaybackState, Settings};
 use loom_subsonic::{ErrorCode, SubsonicError};
 use rune::Runtime;
 
@@ -14,6 +14,7 @@ use crate::fixtures::{
     ALBUM_DIRECTORY, ARTIST_DIRECTORY, FakeConnector, FakeLibrary, LOOSE_TRACKS, saved_server,
 };
 use crate::shell::library::open_session;
+use crate::shell::player_bar::EVENT_POLL_INTERVAL;
 use crate::shell::sidebar::LibraryView;
 use crate::shell::test_support::{click, open_library, pump, require_fixture, settle};
 use crate::shell::{Page, Shell};
@@ -383,4 +384,46 @@ fn folder_sections_have_stable_keys() {
     open_nested(&mut runtime, &executor);
     assert!(runtime.find(FOLDERS_SECTION_KEY).is_none());
     assert!(runtime.find(SONGS_SECTION_KEY).is_some());
+}
+
+#[test]
+fn folder_songs_follow_the_player_mark() {
+    let (mut runtime, executor, connector) = open_folders(FakeLibrary::default());
+    open_nested(&mut runtime, &executor);
+    click(&mut runtime, "folder-track-0");
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    let started = connector
+        .player
+        .commands()
+        .into_iter()
+        .rev()
+        .find_map(|command| match command {
+            Command::Play(queue) => queue.current().map(|track| track.id.clone()),
+            _ => None,
+        });
+    let Some(started) = started else {
+        unreachable!("the folder row starts playback");
+    };
+    for event in [
+        PlaybackEvent::TrackStarted(started),
+        PlaybackEvent::StateChanged(PlaybackState::Playing),
+    ] {
+        connector.emit(event);
+    }
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!(
+        runtime.find("playing-mark").is_some(),
+        "the folder song is marked"
+    );
+    connector.emit(PlaybackEvent::QueueFinished);
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!(
+        runtime.find("playing-mark").is_none(),
+        "the mark clears at the end of the queue"
+    );
 }

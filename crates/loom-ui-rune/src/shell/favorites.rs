@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use loom_domain::{Album, Artist, CoverArtId, Favorite, LibraryItems};
+use loom_domain::{Album, Artist, CoverArtId, Favorite, LibraryItems, PlaybackState, TrackId};
 use loom_subsonic::{StarTarget, SubsonicError};
 
 use super::Shell;
@@ -46,6 +46,10 @@ pub(crate) struct FavoritesView {
 }
 
 impl FavoritesView {
+    pub fn set_now_playing(&mut self, now_playing: Option<(TrackId, PlaybackState)>) {
+        self.tracks.set_now_playing(now_playing);
+    }
+
     pub(super) fn new() -> Self {
         Self {
             tracks: TrackTable::new(TRACKS_LIST_ID, TableHeight::Content).with_covers(),
