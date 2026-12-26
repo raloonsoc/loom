@@ -36,6 +36,9 @@ pub(super) fn on_quit_request(shell: &mut Shell, reason: QuitReason, _: &mut Tx)
 }
 
 pub(super) fn on_quit(shell: &mut Shell, _: &mut Tx) {
+    if shell.closing == Closing::Closed {
+        return;
+    }
     if shell.closing == Closing::Open {
         let _worker = shell.prepare_close();
     }

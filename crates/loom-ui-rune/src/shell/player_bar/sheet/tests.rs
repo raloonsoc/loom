@@ -286,12 +286,14 @@ fn the_sheet_cover_keeps_its_shadow_and_rounded_corners() -> Result<(), Box<dyn 
     const COVER_MARGIN: f32 = 80.0;
     const COVER_CANVAS: f32 = COVER_SIZE + COVER_MARGIN * 2.0;
 
-    fn cover_view(cover: &Option<Image>, _: &mut rune::Cx<Option<Image>>) -> rune::El {
+    struct CoverState(Option<Image>);
+
+    fn cover_view(state: &CoverState, _: &mut rune::Cx<CoverState>) -> rune::El {
         el().w_full()
             .h_full()
             .fill(Color::WHITE)
             .padding(COVER_MARGIN)
-            .child(super::render::render_cover(cover.as_ref(), &crate::LIGHT))
+            .child(super::render::render_cover(state.0.as_ref(), &crate::LIGHT))
     }
 
     let png = encode_png_rgba8(1, 1, &[20, 120, 200, 255])?;
@@ -301,7 +303,7 @@ fn the_sheet_cover_keeps_its_shadow_and_rounded_corners() -> Result<(), Box<dyn 
         unreachable!("the test cover image decodes");
     };
     for with_cover in [false, true] {
-        let cover = with_cover.then(|| cover_pixels.clone());
+        let cover = CoverState(with_cover.then(|| cover_pixels.clone()));
         let app = App::new(AppSpec::without_init(
             "sheet-cover-shadow",
             (COVER_CANVAS, COVER_CANVAS),

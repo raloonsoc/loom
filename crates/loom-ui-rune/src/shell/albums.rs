@@ -113,12 +113,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
     let count = shown.list.albums.len();
     let revision = shown.list.revision;
     let area = cover_area(shown.layout, shown.page);
-    let animated_album = shell
-        .now_playing_album()
-        .filter(|(_, state)| {
-            *state == PlaybackState::Playing && cx.window_focused() && !cx.is_reduced_motion()
-        })
-        .map(|(album, _)| album);
+    let animated_album = animated_playing_album(shell, cx);
     let playing = playing_album(shell, cx, shown.list, animated_album.as_ref());
     let rows = col()
         .w_full()
@@ -204,6 +199,15 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
         .fill(palette.surface.into())
         .child(header(shell, cx, theme, shown, scale))
         .child(viewport)
+}
+
+fn animated_playing_album(shell: &Shell, cx: &Cx<Shell>) -> Option<AlbumId> {
+    shell
+        .now_playing_album()
+        .filter(|(_, state)| {
+            *state == PlaybackState::Playing && cx.window_focused() && !cx.is_reduced_motion()
+        })
+        .map(|(album, _)| album)
 }
 
 fn playing_album(
