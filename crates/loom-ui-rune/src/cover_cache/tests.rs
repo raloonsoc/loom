@@ -299,7 +299,10 @@ fn a_fast_scroll_downloads_a_few_covers_at_once_and_skips_the_ones_that_left()
     for id in &ids {
         assert!(request(&mut runtime, id).is_none());
     }
-    assert_eq!(executor.pending(), MAX_DOWNLOADS);
+    assert_eq!(
+        select(&mut runtime.state).map(|cache| cache.downloads),
+        Some(MAX_DOWNLOADS)
+    );
 
     let last = ids.last().cloned().ok_or("no cover was requested")?;
     retain(&mut runtime, &HashSet::from([last.clone()]));
@@ -307,6 +310,66 @@ fn a_fast_scroll_downloads_a_few_covers_at_once_and_skips_the_ones_that_left()
     settle(&mut runtime, &executor);
     assert_eq!(calls.load(Ordering::SeqCst), MAX_DOWNLOADS + 1);
     assert!(request(&mut runtime, &last).is_some());
+    Ok(())
+}
+
+#[test]
+fn stalled_downloads_expire_and_let_the_other_covers_load() -> Result<(), Box<dyn std::error::Error>>
+{
+    let (mut runtime, executor, _) = open(|_| Ok(PNG.to_vec()));
+    let downloaded = CoverArtId::try_from("downloaded")?;
+    assert!(request(&mut runtime, &downloaded).is_none());
+    settle(&mut runtime, &executor);
+    if let Some(cache) = select(&mut runtime.state) {
+        cache.decoded_budget = 0;
+    }
+    retain(&mut runtime, &HashSet::new());
+
+    executor.hold(FETCH_TASK);
+    let ids = (0..=MAX_DOWNLOADS)
+        .map(|index| CoverArtId::try_from(format!("cover-{index}")))
+        .collect::<Result<Vec<_>, _>>()?;
+    for id in &ids {
+        assert!(request(&mut runtime, id).is_none());
+    }
+    assert!(request(&mut runtime, &downloaded).is_none());
+    let decoding = |cache: &mut Cache| {
+        matches!(
+            cache.covers.get(&downloaded),
+            Some(Cover::Loading {
+                stage: Stage::Decoding { .. },
+                ..
+            })
+        )
+    };
+    assert!(select(&mut runtime.state).is_some_and(decoding));
+
+    let last = ids.last().ok_or("no cover was requested")?;
+    let waiting = |cache: &mut Cache| {
+        matches!(
+            cache.covers.get(last),
+            Some(Cover::Loading {
+                stage: Stage::Waiting,
+                ..
+            })
+        )
+    };
+    assert!(select(&mut runtime.state).is_some_and(waiting));
+    executor.advance(DOWNLOAD_TIMEOUT);
+    runtime.frame(FRAME);
+    assert_eq!(
+        select(&mut runtime.state).map(|cache| cache.downloads),
+        Some(1),
+        "the stalled downloads give their places back"
+    );
+    executor.release();
+    runtime.frame(FRAME);
+    assert!(request(&mut runtime, last).is_some());
+    assert!(request(&mut runtime, &ids[0]).is_none());
+    assert_eq!(
+        select(&mut runtime.state).map(|cache| cache.downloads),
+        Some(0)
+    );
     Ok(())
 }
 
@@ -348,7 +411,7 @@ fn an_oversized_cover_does_not_evict_the_smaller_ones() -> Result<(), Box<dyn st
 fn ids_that_share_an_image_count_once_and_visible_covers_stay_recent()
 -> Result<(), Box<dyn std::error::Error>> {
     let (mut runtime, executor, _) =
-        open(|id| Ok(if id.as_ref() == "other" { WEBP } else { PNG }.to_vec()));
+        open(|id| Ok(if id.as_ref() == "other" { PNG } else { WEBP }.to_vec()));
     let album = CoverArtId::try_from("album")?;
     let track = CoverArtId::try_from("track")?;
     let other = CoverArtId::try_from("other")?;
@@ -388,9 +451,10 @@ fn cover_tint_remains_pending_until_background_extraction_finishes()
     assert_eq!(tint(&mut runtime), Some(CoverTint::Pending));
     settle(&mut runtime, &executor);
     executor.hold(COLORS_TASK);
+    let before = executor.pending();
     assert_eq!(tint(&mut runtime), Some(CoverTint::Pending));
     assert_eq!(tint(&mut runtime), Some(CoverTint::Pending));
-    assert_eq!(executor.pending(), 1);
+    assert_eq!(executor.pending(), before + 1);
     executor.release();
     runtime.frame(FRAME);
     assert!(

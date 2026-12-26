@@ -28,7 +28,9 @@ const COVER_RETRY_DELAY: Duration = Duration::from_secs(30);
 const ENCODED_BUDGET: usize = 64 * 1024 * 1024;
 const DECODED_BUDGET: usize = 48 * 1024 * 1024;
 const MAX_DOWNLOADS: usize = 8;
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(1);
 const FETCH_TASK: &str = "fetch cover";
+const TIMEOUT_TASK: &str = "expire cover download";
 const RETRY_TASK: &str = "expire cover retry delay";
 const COLORS_TASK: &str = "extract cover colors";
 
@@ -42,7 +44,8 @@ enum Cover {
 
 enum Stage {
     Waiting,
-    Started { _task: Task },
+    Decoding { _task: Task },
+    Downloading { _task: Task, _timeout: Option<Task> },
 }
 
 struct ReadyCover {
@@ -139,9 +142,20 @@ impl<S: 'static> CoverCache<S> {
                 used: self.access,
             },
         );
-        self.waiting.push_back(id.clone());
-        self.start_waiting();
+        if self.downloaded(id) {
+            self.start(id, |task| Stage::Decoding { _task: task });
+        } else {
+            self.waiting.push_back(id.clone());
+            self.start_waiting();
+        }
         None
+    }
+
+    fn downloaded(&self, id: &CoverArtId) -> bool {
+        self.encoded
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(id)
     }
 
     fn start_waiting(&mut self) {
@@ -149,29 +163,59 @@ impl<S: 'static> CoverCache<S> {
             let Some(id) = self.waiting.pop_front() else {
                 return;
             };
-            let Some(Cover::Loading {
-                stage: Stage::Waiting,
-                used,
-            }) = self.covers.get(&id)
-            else {
+            if !matches!(
+                self.covers.get(&id),
+                Some(Cover::Loading {
+                    stage: Stage::Waiting,
+                    ..
+                })
+            ) {
                 continue;
-            };
-            let used = *used;
-            match self.start(&id) {
-                Ok(task) => {
-                    self.downloads += 1;
-                    let stage = Stage::Started { _task: task };
-                    self.covers.insert(id, Cover::Loading { stage, used });
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "could not schedule cover loading");
-                    self.mark_unavailable(&id);
-                }
+            }
+            let timeout = self.download_timeout(&id);
+            if self.start(&id, |task| Stage::Downloading {
+                _task: task,
+                _timeout: timeout,
+            }) {
+                self.downloads += 1;
             }
         }
     }
 
-    fn start(&self, id: &CoverArtId) -> io::Result<Task> {
+    fn download_timeout(&self, id: &CoverArtId) -> Option<Task> {
+        let id = id.clone();
+        let select = self.select;
+        self.background
+            .after(TIMEOUT_TASK, DOWNLOAD_TIMEOUT, move |state, _| {
+                let Some(cache) = select(state) else {
+                    return Change::Silent;
+                };
+                tracing::warn!(cover_art_id = %id, "a cover download took too long");
+                cache.finish(id, None);
+                cache.start_waiting();
+                Change::Visible
+            })
+            .inspect_err(|error| tracing::warn!(%error, "could not limit a cover download"))
+            .ok()
+    }
+
+    fn start(&mut self, id: &CoverArtId, stage: impl FnOnce(Task) -> Stage) -> bool {
+        match self.load(id) {
+            Ok(task) => {
+                if let Some(Cover::Loading { stage: current, .. }) = self.covers.get_mut(id) {
+                    *current = stage(task);
+                }
+                true
+            }
+            Err(error) => {
+                tracing::warn!(%error, "could not schedule cover loading");
+                self.mark_unavailable(id);
+                false
+            }
+        }
+    }
+
+    fn load(&self, id: &CoverArtId) -> io::Result<Task> {
         let source = Arc::clone(&self.source);
         let images = Arc::clone(&self.images);
         let encoded = Arc::clone(&self.encoded);
@@ -193,10 +237,12 @@ impl<S: 'static> CoverCache<S> {
     }
 
     fn finish(&mut self, id: CoverArtId, image: Option<Image>) {
-        self.downloads = self.downloads.saturating_sub(1);
-        let Some(Cover::Loading { used, .. }) = self.covers.get(&id) else {
+        let Some(Cover::Loading { stage, used }) = self.covers.get(&id) else {
             return;
         };
+        if matches!(stage, Stage::Downloading { .. }) {
+            self.downloads = self.downloads.saturating_sub(1);
+        }
         let used = *used;
         let Some(image) = image else {
             self.mark_unavailable(&id);

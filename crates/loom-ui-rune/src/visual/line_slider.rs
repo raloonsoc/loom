@@ -117,7 +117,6 @@ impl LineSlider {
 
         let drag_event = on_event.clone();
         let step_event = on_event.clone();
-        let limit_event = on_event.clone();
         slider
             .touch_drags_at_once()
             .on_drag(move |state, drag, tx| {
@@ -141,10 +140,6 @@ impl LineSlider {
                 let count = f32::from(i16::try_from(count).unwrap_or_default());
                 let value = range.snap(range.step().mul_add(count, current));
                 complete(state, current, value, tx, &step_event);
-            })
-            .on_step_limit(move |state, end, tx| {
-                let value = range.snap(if end { range.max } else { range.min });
-                complete(state, current, value, tx, &limit_event);
             })
             .on_set_value(move |state, target, tx| {
                 if target.is_finite() {
