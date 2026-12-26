@@ -93,7 +93,7 @@ impl Shell {
                 if let Some(album) = &browser.album {
                     album.title.clone()
                 } else if let Some(artist) = &browser.artist {
-                    Some(artist.title.clone())
+                    artist.title.clone()
                 } else if let Some(filtered) = &browser.filtered {
                     Some(filtered.title.clone())
                 } else {

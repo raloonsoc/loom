@@ -3,7 +3,6 @@ use std::time::Duration;
 use loom_domain::{Album, AlbumDetail, AlbumId, CoverArtId, PlaybackState, Track, TrackId};
 use rune::{Cx, El, ScrollSpec, TextEdit, col};
 
-mod artist_links;
 mod favorites;
 mod header;
 mod load;

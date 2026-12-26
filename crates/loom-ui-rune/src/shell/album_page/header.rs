@@ -2,11 +2,11 @@ use loom_domain::{ExplicitStatus, Rating};
 use loom_subsonic::StarTarget;
 use rune::{Color, Cursor, El, Spring, SurfaceFit, Tx, col, icon, row, text};
 
-use super::artist_links::render_artist_links;
 use super::menus::album_more_button;
 use super::{LoadedAlbum, SUMMARY_SEPARATOR};
 use crate::shell::Shell;
 use crate::shell::annotation_sync::heart_icon;
+use crate::shell::artist_links;
 use crate::shell::library::{Browser, PageId};
 use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
 use crate::visual::{rating_stars, shadow_layer};
@@ -187,9 +187,9 @@ fn render_info(browser: &Browser, album: &LoadedAlbum, palette: &Palette, scale:
     }
     if album.album.artists.display.is_some() {
         info = info
-            .child(render_artist_links(
-                ARTIST_LINK_ID,
+            .child(artist_links::render(
                 &album.album.artists,
+                ARTIST_LINK_ID,
                 SUMMARY_SIZE,
                 ARTIST_WEIGHT,
                 palette.text,

@@ -1,4 +1,3 @@
-use super::super::artist_links::artist_link_id;
 use super::super::header::{ARTIST_AVATAR_ID, ARTIST_LINK_ID, EXPLICIT_BADGE_ID, PLAY_ID};
 use super::super::tracks::{CLOCK_HEADER_ID, disc_title_id, duration_id, track_id};
 use super::{FIRST_ALBUM, open_index, texts, top};
@@ -125,7 +124,7 @@ fn the_artist_on_an_album_page_opens_the_artist() {
     else {
         unreachable!("the test setup is available");
     };
-    click(&mut runtime, &artist_link_id(ARTIST_LINK_ID, 0));
+    click(&mut runtime, &format!("{ARTIST_LINK_ID}-0"));
     settle(&mut runtime);
     let artist = runtime
         .state
@@ -155,7 +154,7 @@ fn each_artist_of_a_duet_album_opens_their_own_page() {
         else {
             unreachable!("the test setup is available");
         };
-        click(&mut runtime, &artist_link_id(ARTIST_LINK_ID, position));
+        click(&mut runtime, &format!("{ARTIST_LINK_ID}-{position}"));
         settle(&mut runtime);
         let artist = runtime
             .state

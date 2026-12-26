@@ -10,7 +10,7 @@ use super::library::PageId;
 use crate::IconName;
 use crate::background::{Change, Task};
 
-pub(in crate::shell) const SET_FAVORITE_TASK: &str = "loom-set-favorite";
+pub(in crate::shell) const SET_FAVORITE_TASK: &str = "loom-menu-set-favorite";
 pub(in crate::shell) const SET_RATING_TASK: &str = "loom-set-rating";
 const FAVORITE_FAILED: &str = "Could not update favorites";
 const RATING_FAILED: &str = "Could not update ratings";
@@ -60,6 +60,16 @@ impl AnnotationSync {
             let target = StarTarget::Track(track.id.clone());
             self.reconcile_favorite(&target, track.favorite);
             self.reconcile_rating(&target, track.rating);
+        }
+    }
+
+    pub(in crate::shell) fn forget_settled_favorite(&mut self, target: &StarTarget) {
+        if self
+            .favorites
+            .get(target)
+            .is_some_and(|update| update.pending.is_none())
+        {
+            self.favorites.remove(target);
         }
     }
 
