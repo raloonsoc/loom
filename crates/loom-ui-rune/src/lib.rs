@@ -1,3 +1,4 @@
+mod background;
 mod icons;
 mod shell;
 mod theme;
@@ -18,6 +19,7 @@ mod shared {
 
 pub(crate) use shared::{lyrics_index, music_library, playback, playlist_covers, scrobble_backlog};
 
+pub use background::{Background, Change, Executor, Job, Task, ThreadExecutor, Tick};
 pub use icons::{IconName, LOGO};
 pub use shared::lyrics_index::{LyricsIndex, ServerLyricsIndex};
 pub use shared::music_library::MusicLibrary;
