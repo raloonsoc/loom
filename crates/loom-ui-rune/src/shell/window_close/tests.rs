@@ -161,7 +161,12 @@ fn quit_request_goes_through_the_same_save_guard() {
 #[test]
 fn ending_the_session_accepts_quit_and_saves_synchronously() {
     let store = Arc::new(CountingStore::default());
-    let (mut runtime, _executor) = manual_runtime(Arc::clone(&store));
+    let connector: Arc<dyn ServerConnector> = Arc::new(FakeConnector::default());
+    let settings_store: Arc<dyn SettingsStore> = store.clone();
+    let executor: Arc<dyn crate::Executor> = Arc::new(crate::ThreadExecutor);
+    let app = crate::shell::app_with_executor(startup(), connector, settings_store, executor);
+    let mut runtime = app.headless_runtime(INITIAL_SIZE, Env::default());
+    runtime.frame(0.0);
     queue_change(&mut runtime);
 
     assert_eq!(
@@ -169,14 +174,61 @@ fn ending_the_session_accepts_quit_and_saves_synchronously() {
         QuitResponse::Quit
     );
     assert!(runtime.quitted());
-    assert_eq!(runtime.state.closing, Closing::Closed);
     assert_eq!(store.count(), 1);
 }
 
 #[test]
-fn ending_the_session_supersedes_a_deferred_interactive_quit() {
+fn a_cancelled_end_session_keeps_saving_on_a_later_quit() {
     let store = Arc::new(CountingStore::default());
-    let (mut runtime, executor) = manual_runtime(store);
+    let connector: Arc<dyn ServerConnector> = Arc::new(FakeConnector::default());
+    let settings_store: Arc<dyn SettingsStore> = store.clone();
+    let executor: Arc<dyn crate::Executor> = Arc::new(crate::ThreadExecutor);
+    let app = crate::shell::app_with_executor(startup(), connector, settings_store, executor);
+    let mut runtime = app.headless_runtime(INITIAL_SIZE, Env::default());
+    runtime.frame(0.0);
+
+    queue_change(&mut runtime);
+    runtime.update(super::on_quit);
+    assert_eq!(store.count(), 1);
+    assert_eq!(runtime.state.closing, Closing::Open);
+
+    runtime.update(|shell, _| shell.change_settings(|settings| settings.theme = Theme::Light));
+    runtime.update(super::on_quit);
+    assert_eq!(store.count(), 2);
+    assert_eq!(runtime.state.closing, Closing::Open);
+}
+
+#[test]
+fn ending_the_session_supersedes_a_deferred_interactive_quit() {
+    struct DelayedStore {
+        saves: Arc<AtomicUsize>,
+    }
+    impl SettingsStore for DelayedStore {
+        fn save(&self, _: &Settings) -> Result<(), CacheError> {
+            std::thread::sleep(Duration::from_millis(40));
+            self.saves.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+        fn save_output_device(&self, _: Option<&OutputDeviceId>) -> Result<(), CacheError> {
+            Ok(())
+        }
+        fn save_music_folder(
+            &self,
+            _: &ServerId,
+            _: Option<&MusicFolderId>,
+        ) -> Result<(), CacheError> {
+            Ok(())
+        }
+    }
+    let saves = Arc::new(AtomicUsize::new(0));
+    let connector: Arc<dyn ServerConnector> = Arc::new(FakeConnector::default());
+    let settings_store: Arc<dyn SettingsStore> = Arc::new(DelayedStore {
+        saves: Arc::clone(&saves),
+    });
+    let executor: Arc<dyn crate::Executor> = Arc::new(crate::ThreadExecutor);
+    let app = crate::shell::app_with_executor(startup(), connector, settings_store, executor);
+    let mut runtime = app.headless_runtime(INITIAL_SIZE, Env::default());
+    runtime.frame(0.0);
     queue_change(&mut runtime);
     assert_eq!(runtime.request_quit(QuitReason::User), QuitResponse::Defer);
 
@@ -185,11 +237,8 @@ fn ending_the_session_supersedes_a_deferred_interactive_quit() {
         QuitResponse::Quit
     );
     assert!(runtime.quitted());
-    assert_eq!(runtime.state.closing, Closing::Closed);
-
-    executor.advance(QUIT_SAVE_TIMEOUT);
-    runtime.frame(0.0);
-    assert_eq!(runtime.take_shell_request(), None);
+    assert!(runtime.state.close_timeout.is_none());
+    assert_eq!(saves.load(Ordering::SeqCst), 1);
 }
 
 #[test]

@@ -16,7 +16,6 @@ mod tests;
 struct SaveQueue {
     jobs: VecDeque<Job>,
     draining: bool,
-    in_flight: usize,
 }
 
 type SharedQueue = (Mutex<SaveQueue>, Condvar);
@@ -35,7 +34,6 @@ impl Saves {
                 Mutex::new(SaveQueue {
                     jobs: VecDeque::new(),
                     draining: false,
-                    in_flight: 0,
                 }),
                 Condvar::new(),
             )),
@@ -82,32 +80,25 @@ impl Saves {
 
     pub(super) fn flush_blocking(&self, timeout: Duration) {
         let deadline = Instant::now() + timeout;
-        loop {
-            let job = {
-                let (lock, condvar) = &*self.shared;
-                let mut queue = lock.lock().unwrap_or_else(PoisonError::into_inner);
-                if let Some(job) = queue.jobs.pop_front() {
-                    job
-                } else if queue.in_flight > 0 {
-                    let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
-                        tracing::warn!("timed out waiting for queued saves during quit");
-                        return;
-                    };
-                    let (guard, result) = condvar
-                        .wait_timeout(queue, remaining)
-                        .unwrap_or_else(PoisonError::into_inner);
-                    drop(guard);
-                    if result.timed_out() {
-                        tracing::warn!("timed out waiting for queued saves during quit");
-                        return;
-                    }
-                    continue;
-                } else {
-                    queue.draining = false;
-                    return;
-                }
+        let (lock, condvar) = &*self.shared;
+        let mut queue = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Err(error) = self.start_locked(&mut queue) {
+            tracing::warn!(%error, "could not start saving queued changes during quit");
+            return;
+        }
+        while !queue.jobs.is_empty() || queue.draining {
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                tracing::warn!("timed out waiting for queued saves during quit");
+                return;
             };
-            job();
+            let (guard, result) = condvar
+                .wait_timeout(queue, remaining)
+                .unwrap_or_else(PoisonError::into_inner);
+            queue = guard;
+            if result.timed_out() {
+                tracing::warn!("timed out waiting for queued saves during quit");
+                return;
+            }
         }
     }
 
@@ -137,7 +128,6 @@ fn drain(shared: &SharedQueue, handle: &AppHandle<Shell>) {
             break;
         };
         job();
-        finish_job(shared);
     }
     handle.update_if(Shell::on_saves_idle);
 }
@@ -145,20 +135,9 @@ fn drain(shared: &SharedQueue, handle: &AppHandle<Shell>) {
 fn next_job(shared: &SharedQueue) -> Option<Job> {
     let mut queue = shared.0.lock().unwrap_or_else(PoisonError::into_inner);
     let job = queue.jobs.pop_front();
-    if job.is_some() {
-        queue.in_flight += 1;
-    } else {
+    if job.is_none() {
         queue.draining = false;
         shared.1.notify_all();
     }
     job
-}
-
-fn finish_job(shared: &SharedQueue) {
-    let mut queue = shared.0.lock().unwrap_or_else(PoisonError::into_inner);
-    queue.in_flight = queue.in_flight.saturating_sub(1);
-    if queue.jobs.is_empty() && queue.in_flight == 0 {
-        queue.draining = false;
-    }
-    shared.1.notify_all();
 }

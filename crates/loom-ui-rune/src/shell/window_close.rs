@@ -43,10 +43,10 @@ pub(super) fn on_quit(shell: &mut Shell, _: &mut Tx) {
         let _worker = shell.prepare_close();
     }
     shell.close_timeout = None;
-    shell.closing = Closing::Closed;
     if !shell.saves.is_idle() {
         shell.saves.flush_blocking(QUIT_SAVE_TIMEOUT);
     }
+    shell.closing = Closing::Open;
 }
 
 impl Shell {
