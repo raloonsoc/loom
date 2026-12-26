@@ -1,0 +1,274 @@
+use std::borrow::Cow;
+use std::collections::HashSet;
+use std::ops::Range;
+
+use loom_domain::Track;
+use rune::{Cursor, Cx, El, GrowthSpec, ScrollSpec, Spring, SurfaceFit, Tx, col, el, row, text};
+
+use super::super::library::Browser;
+use super::{Player, Shell, format_duration};
+use crate::keymap::{ADD_TO_QUEUE_KEYS, FOCUS_SEARCH_KEYS, shortcut_label};
+use crate::theme::gpui_text_style;
+use crate::visual::playing_mark;
+use crate::{CoverArea, Palette, Rgba};
+
+pub(super) const ROW_ID_PREFIX: &str = "up-next-row";
+const LIST_ID: &str = "up-next-list";
+pub(super) const COVER_AREA: CoverArea = CoverArea::new(LIST_ID);
+const NOW_PLAYING_HEADING: &str = "NOW PLAYING";
+const NEXT_FROM_HEADING: &str = "NEXT FROM";
+const NEXT_UP_HEADING: &str = "NEXT UP";
+const EMPTY_LABEL: &str = "Nothing else is queued";
+const EMPTY_HINT_START: &str = "Queue songs from anywhere: press";
+const EMPTY_HINT_MIDDLE: &str = "to search, then";
+const EMPTY_HINT_END: &str = "to add the selected result.";
+const EMPTY_HINT_GAP: f32 = 4.0;
+
+const HEADING_TOP: f32 = 24.0;
+const HEADING_BOTTOM: f32 = 8.0;
+const HEADING_SIZE: f32 = 10.0;
+const CARD_RADIUS: f32 = 10.0;
+const CARD_BORDER: f32 = 1.0;
+const CARD_BORDER_ALPHA: f32 = 0.4;
+const ROW_HEIGHT: f32 = 50.0;
+const ROW_PADDING_X: f32 = 8.0;
+const ROW_RADIUS: f32 = 8.0;
+const ROW_GAP: f32 = 12.0;
+const THUMB_SIZE: f32 = 34.0;
+const THUMB_RADIUS: f32 = 6.0;
+const TITLE_SIZE: f32 = 14.0;
+const ARTIST_SIZE: f32 = 12.0;
+const DURATION_SIZE: f32 = 13.0;
+const NORMAL: f32 = 400.0;
+const MEDIUM: f32 = 500.0;
+const COVER_KEY: &str = "up-next-cover";
+const TABULAR_FEATURES: [([u8; 4], u16); 1] = [(*b"tnum", 1)];
+
+pub(super) fn row_key(index: usize) -> String {
+    format!("{ROW_ID_PREFIX}-{index}")
+}
+
+fn empty_hint() -> String {
+    format!(
+        "{EMPTY_HINT_START} {} {EMPTY_HINT_MIDDLE} {} {EMPTY_HINT_END}",
+        shortcut_label(FOCUS_SEARCH_KEYS),
+        shortcut_label(ADD_TO_QUEUE_KEYS),
+    )
+}
+
+pub(super) fn render(
+    browser: &Browser,
+    player: &Player,
+    cx: &Cx<Shell>,
+    palette: &Palette,
+    scale: f32,
+) -> El {
+    let count = player.upcoming.len();
+    let palette = *palette;
+    let mut content =
+        col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(heading(NOW_PLAYING_HEADING, &palette, scale));
+    if let Some(track) = player.current() {
+        content = content.child(playing_card(browser, player, track, cx, &palette, scale));
+    }
+    content = content.child(heading(&up_next_heading(player), &palette, scale));
+    if count == 0 {
+        return content.child(empty_state(&palette, scale));
+    }
+    let revision = player.queue_revision;
+    let list = col()
+        .key(LIST_ID)
+        .w_full()
+        .min_h(0.0)
+        .growth(GrowthSpec::default())
+        .virtual_rows::<Shell>(
+            count,
+            ROW_HEIGHT,
+            move |_, index| Cow::Owned(format!("{LIST_ID}-{index}")),
+            move |shell, index| render_row(shell, index, &palette, scale),
+        )
+        .virtual_rows_version(revision)
+        .no_scroll_anchor()
+        .on_visible_rows(move |shell: &mut Shell, visible: Range<usize>| {
+            let covers = shell.player().map_or_default(|player| {
+                player
+                    .upcoming
+                    .get(visible)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|id| player.tracks.get(id))
+                    .filter_map(|track| track.cover_art.clone())
+                    .collect::<HashSet<_>>()
+            });
+            if let Some(browser) = shell.browser_mut() {
+                browser.covers.show(COVER_AREA, covers);
+            }
+            false
+        })
+        .on_unmount(|shell: &mut Shell, _| {
+            if let Some(browser) = shell.browser_mut() {
+                browser.covers.hide(COVER_AREA);
+            }
+        });
+    let viewport = col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .no_scroll_anchor()
+        .child(list);
+    content.child(viewport)
+}
+
+fn empty_state(palette: &Palette, scale: f32) -> El {
+    col()
+        .px(ROW_PADDING_X)
+        .gap(EMPTY_HINT_GAP)
+        .child(
+            text(EMPTY_LABEL)
+                .w_full()
+                .wrap()
+                .font(gpui_text_style(ARTIST_SIZE, NORMAL, scale))
+                .color(palette.muted_text.into()),
+        )
+        .child(
+            text(empty_hint())
+                .w_full()
+                .wrap()
+                .font(gpui_text_style(ARTIST_SIZE, NORMAL, scale))
+                .color(palette.muted_text.into()),
+        )
+}
+
+fn heading(label: &str, palette: &Palette, scale: f32) -> El {
+    text(label.to_owned())
+        .w_full()
+        .pt(HEADING_TOP)
+        .pb(HEADING_BOTTOM)
+        .px(ROW_PADDING_X)
+        .truncate()
+        .font(gpui_text_style(HEADING_SIZE, MEDIUM, scale))
+        .color(palette.muted_text.into())
+}
+
+fn up_next_heading(player: &Player) -> String {
+    let album = player.current().and_then(|track| track.album_id.as_ref());
+    let same_album = album.is_some()
+        && player
+            .upcoming
+            .iter()
+            .filter_map(|id| player.tracks.get(id))
+            .all(|track| track.album_id.as_ref() == album);
+    let name = player.current().and_then(|track| track.album.as_deref());
+    match name {
+        Some(name) if same_album => format!("{NEXT_FROM_HEADING} {}", name.to_uppercase()),
+        Some(_) | None => NEXT_UP_HEADING.to_owned(),
+    }
+}
+
+fn playing_card(
+    browser: &Browser,
+    player: &Player,
+    track: &Track,
+    cx: &Cx<Shell>,
+    palette: &Palette,
+    scale: f32,
+) -> El {
+    let border = Rgba {
+        a: CARD_BORDER_ALPHA,
+        ..palette.playing_accent
+    };
+    track_row(browser, track, palette, scale)
+        .radius(CARD_RADIUS)
+        .border_layout()
+        .border(CARD_BORDER, border.into())
+        .fill(palette.positive_surface.into())
+        .child(playing_mark("playing-mark", player.state, palette, cx))
+}
+
+fn render_row(shell: &Shell, index: usize, palette: &Palette, scale: f32) -> El {
+    let Some(player) = shell.player() else {
+        return el();
+    };
+    let Some(id) = player.upcoming.get(index).cloned() else {
+        return el();
+    };
+    let Some(track) = player.tracks.get(&id) else {
+        return el();
+    };
+    let Some(browser) = shell.browser() else {
+        return el();
+    };
+    let mut line = track_row(browser, track, palette, scale);
+    if let Some(duration) = track.duration.map(format_duration) {
+        line = line.child(
+            text(duration)
+                .shrink_by(0.0)
+                .font(gpui_text_style(DURATION_SIZE, NORMAL, scale))
+                .font_features(TABULAR_FEATURES)
+                .color(palette.muted_text.into()),
+        );
+    }
+    let jump = id.clone();
+    let clickable = line
+        .key(row_key(index))
+        .radius(ROW_RADIUS)
+        .cursor(Cursor::Pointer)
+        .motion(Spring::NONE)
+        .hover_fill(palette.hover_background.into())
+        .focusable(false)
+        .on_press(move |shell: &mut Shell, _: &mut Tx| shell.jump_to(jump.clone()));
+    row().w_full().child(clickable)
+}
+
+fn track_row(browser: &Browser, track: &Track, palette: &Palette, scale: f32) -> El {
+    let mut info = col().grow(1.0).min_w(0.0).child(
+        text(track.title.clone())
+            .truncate()
+            .font(gpui_text_style(TITLE_SIZE, MEDIUM, scale)),
+    );
+    if let Some(artist) = track.artists.display.clone() {
+        info = info.child(
+            text(artist)
+                .truncate()
+                .font(gpui_text_style(ARTIST_SIZE, NORMAL, scale))
+                .color(palette.muted_text.into()),
+        );
+    }
+    row()
+        .w_full()
+        .h(ROW_HEIGHT)
+        .px(ROW_PADDING_X)
+        .items_center()
+        .gap(ROW_GAP)
+        .motion(Spring::NONE)
+        .child(cover_frame(browser, track, palette))
+        .child(info)
+}
+
+fn cover_frame(browser: &Browser, track: &Track, palette: &Palette) -> El {
+    let frame = el()
+        .size(THUMB_SIZE, THUMB_SIZE)
+        .shrink_by(0.0)
+        .radius(THUMB_RADIUS)
+        .fill(palette.icon_surface.into());
+    let Some(id) = track.cover_art.clone() else {
+        return frame;
+    };
+    let loaded = browser.covers.image(&id);
+    let frame = match loaded {
+        Some(image) => frame.pixels_fit(image.pixels(), SurfaceFit::Fill),
+        None => frame,
+    };
+    let cover_id = id.clone();
+    frame
+        .key(format!("{COVER_KEY}-{id}"))
+        .on_mount(move |shell: &mut Shell, _| {
+            if let Some(browser) = shell.browser_mut() {
+                browser.covers.cover(&cover_id);
+            }
+        })
+}
