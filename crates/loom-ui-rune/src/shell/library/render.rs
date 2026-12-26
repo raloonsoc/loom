@@ -7,6 +7,7 @@ use super::{AlbumSlot, Browser, LibraryContent, PAGE_LAYER_ID, PageId, ShownPage
 use crate::ActiveTheme;
 use crate::Shell;
 use crate::page_transition;
+use crate::shell::albums::{self, Listing};
 use crate::theme::gpui_text_style;
 
 const PAGE_AREA_KEY: &str = "page-area";
@@ -139,14 +140,18 @@ fn ready_body(
             .as_ref()
             .filter(|page| page.id == id)
             .map_or_else(el, |page| {
-                super::pages::album_list_page(
+                albums::render(
                     shell,
-                    AlbumSlot::Filtered,
-                    id,
-                    &page.scroll,
-                    Some(&page.title),
+                    cx,
                     theme,
-                    scale,
+                    Listing {
+                        slot: AlbumSlot::Filtered,
+                        page: id,
+                        scroll: &page.scroll,
+                        title: &page.title,
+                        layout: page.layout,
+                        list: &page.albums,
+                    },
                 )
             }),
         ShownPage::Playlist(id) => browser
@@ -157,18 +162,32 @@ fn ready_body(
                 super::super::playlist_page::render(shell, cx, page, theme, scale)
             }),
         ShownPage::View(view, id) => browser.view_page(view).map_or_else(el, |page| {
-            if view == LibraryView::Albums {
-                super::pages::album_list_page(
+            if let Some(list) = &page.albums {
+                albums::render(
                     shell,
-                    AlbumSlot::View(LibraryView::Albums),
-                    id,
-                    &page.scroll,
-                    None,
+                    cx,
                     theme,
-                    scale,
+                    Listing {
+                        slot: AlbumSlot::View(view),
+                        page: id,
+                        scroll: &page.scroll,
+                        title: view.label(),
+                        layout: shell.settings.album_layout,
+                        list,
+                    },
                 )
+            } else if matches!(view, LibraryView::Years | LibraryView::Genres) {
+                super::browse::render(browser, view, &page.scroll, cx, theme)
             } else {
-                super::pages::title_page(view.label(), &page.scroll, theme, scale)
+                match view {
+                    LibraryView::Radio => {
+                        super::pages::radio_page(shell, &page.scroll, theme, scale)
+                    }
+                    LibraryView::Podcasts => {
+                        super::pages::podcasts_page(shell, cx, &page.scroll, theme, scale)
+                    }
+                    _ => super::pages::title_page(view.label(), &page.scroll, theme, scale),
+                }
             }
         }),
     };

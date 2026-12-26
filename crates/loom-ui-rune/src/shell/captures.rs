@@ -10,29 +10,72 @@ use rune::image::{encode_png_rgba8, png_rgba8};
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
 use rune::{App, Env};
 
+use super::sidebar::LibraryView;
 use super::{Shell, Startup, app_with_executor};
 use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    CONNECT, Capture, GPUI, PAIRS, PLAYLIST, PNG, RGBA_CHANNELS, RUNE, SETTLED,
-    Screen as CaptureScreen, TREE, compare_pixels, connector,
+    ALBUMS, ALBUMS_LIST, CONNECT, Capture, GPUI, PAIRS, PLAYLIST, PNG, PODCASTS, RADIO,
+    RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type SceneRoute = (&'static str, fn(&mut Shell));
 
+const LOAD_ROUNDS: usize = 8;
 const PLAYLIST_TO_OPEN: &str = "playlist-1";
-
-pub(super) const SCENES: &[SceneRoute] = &[(CONNECT.name, connect), (PLAYLIST.name, playlist)];
+pub(super) const SCENES: &[SceneRoute] = &[
+    (CONNECT.name, connect),
+    (ALBUMS.name, albums),
+    (ALBUMS_LIST.name, albums),
+    (PLAYLIST.name, playlist),
+    (RADIO.name, radio),
+    (PODCASTS.name, podcasts),
+];
 
 fn connect(_shell: &mut Shell) {}
 
+fn albums(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Albums),
+        UNIX_EPOCH,
+    );
+}
+
 fn playlist(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Playlists),
+        UNIX_EPOCH,
+    );
     if let Ok(id) = loom_domain::PlaylistId::try_from(PLAYLIST_TO_OPEN) {
         shell.open_playlist(id);
     }
+}
+
+fn radio(shell: &mut Shell) {
+    shell.show_view(LibraryView::Radio);
+}
+
+fn podcasts(shell: &mut Shell) {
+    shell.show_view(LibraryView::Podcasts);
 }
 
 fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
@@ -46,15 +89,21 @@ fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
 
 fn app(capture: Capture) -> TestResult<(App<Shell>, Arc<ManualExecutor>)> {
     let executor = Arc::new(ManualExecutor::new());
-    let saved_server = if capture.scene.screen == CaptureScreen::Connect {
+    let saved_server = if [CONNECT.name, ALBUMS.name, ALBUMS_LIST.name, PLAYLIST.name]
+        .contains(&capture.scene.name)
+    {
         None
     } else {
-        Some(saved_server()?)
+        let Some(server) = saved_server().ok() else {
+            unreachable!("the test setup is available");
+        };
+        Some(server)
     };
     let startup = Startup {
         saved_server,
         settings: capture.settings(),
         output_device: None,
+        updater: None,
     };
     let server_connector: Arc<dyn ServerConnector> = Arc::new(connector());
     let settings_store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
@@ -73,15 +122,10 @@ fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
         (f32::from(capture.width), f32::from(capture.height)),
         Env::new(capture.appearance == Theme::Dark, f32::from(capture.scale)),
     );
-    runtime.set_wall_time(UNIX_EPOCH);
-    executor.run_pending();
-    runtime.frame(0.0);
     route(&mut runtime.state);
-    executor.run_pending();
-    runtime.frame(0.0);
+    runtime.set_wall_time(UNIX_EPOCH);
+    super::test_support::pump(&mut runtime, &executor);
     executor.advance(SETTLED);
-    runtime.frame(SETTLED.as_secs_f64());
-    executor.run_pending();
     runtime.frame(SETTLED.as_secs_f64());
     let elements = runtime.elements();
     if elements.is_empty() {
@@ -89,7 +133,29 @@ fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
             io::Error::other(format!("{}: empty Rune element tree", capture.name())).into(),
         );
     }
-    Ok(format!("{elements:#?}\n"))
+    Ok(normalize_page_ids(&format!("{elements:#?}\n")))
+}
+
+fn normalize_page_ids(tree: &str) -> String {
+    let mut normalized = String::with_capacity(tree.len());
+    let mut rest = tree;
+    while let Some(position) = rest.find("page-") {
+        normalized.push_str(&rest[..position + 5]);
+        rest = &rest[position + 5..];
+        if let Some(scrolled) = rest.strip_prefix("scroll-") {
+            normalized.push_str("scroll-");
+            rest = scrolled;
+        }
+        let digits = rest
+            .find(|character: char| !character.is_ascii_digit())
+            .unwrap_or(rest.len());
+        if digits > 0 {
+            normalized.push('0');
+            rest = &rest[digits..];
+        }
+    }
+    normalized.push_str(rest);
+    normalized
 }
 
 fn pixels(
@@ -100,7 +166,8 @@ fn pixels(
     let config = HeadlessStepperConfig::default()
         .size(f32::from(capture.width), f32::from(capture.height))
         .scale(f32::from(capture.scale))
-        .dark(capture.appearance == Theme::Dark);
+        .dark(capture.appearance == Theme::Dark)
+        .scene(capture.scene.name);
     let (app, executor) = app(capture)?;
     let mut stepper = match HeadlessStepper::new(app, config) {
         Ok(stepper) => stepper,
@@ -114,16 +181,14 @@ fn pixels(
         }
         Err(error) => return Err(io::Error::other(error).into()),
     };
+    route(&mut stepper.runtime_mut().state);
     stepper.runtime_mut().set_wall_time(UNIX_EPOCH);
-    executor.run_pending();
-    stepper.step_frame()?;
-    route(stepper.state_mut());
-    executor.run_pending();
-    stepper.step_frame()?;
+    for _ in 0..LOAD_ROUNDS {
+        executor.run_pending();
+        stepper.step_by(0.0)?;
+    }
     executor.advance(SETTLED);
-    stepper.seek_to_time(SETTLED.as_secs_f64())?;
-    executor.run_pending();
-    stepper.step_frame()?;
+    stepper.step_by(SETTLED.as_secs_f64())?;
     let frame = stepper.read_rgba_buffer()?;
     assert_eq!(frame.size(), capture.dimensions(), "{}", capture.name());
     Ok(Some(frame))

@@ -26,8 +26,9 @@ macOS and registers the app's Inter fonts. Rune uses the pinned
 `HeadlessStepper` with the test-only `AppSpec` scenes.
 
 GPUI references cover connect, albums, album detail, artist, playlist, search,
-queue, now playing, lyrics, and settings. The Rune connect capture covers the
-ported connect screen with the shell and title bar. To add a Rune pair for a
+queue, now playing, lyrics, settings, radio, and podcasts. The Rune connect
+capture covers the ported connect screen with the shell and title bar; the radio
+and podcasts captures cover those library views. To add a Rune pair for a
 ported screen, register its route in `crates/loom-ui-rune/src/shell/captures.rs`
 using the matching name from the shared capture registry in
 `crates/loom-ui/src/fixtures/captures.rs`.

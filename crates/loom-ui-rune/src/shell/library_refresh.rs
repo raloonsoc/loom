@@ -14,6 +14,9 @@ const LIBRARY_REFRESH_TASK: &str = "loom-library-refresh";
 enum RefreshTarget {
     AlbumList(AlbumSlot, PageId),
     Playlist(PageId),
+    Genres,
+    Radio,
+    Podcasts,
     None,
 }
 
@@ -30,6 +33,9 @@ impl Shell {
             RefreshTarget::Playlist(page) => {
                 self.start_playlist_load(owner, page);
             }
+            RefreshTarget::Genres => self.load_genres(),
+            RefreshTarget::Radio => self.reload_radio(),
+            RefreshTarget::Podcasts => self.reload_podcasts(),
             RefreshTarget::None => {}
         }
     }
@@ -55,17 +61,17 @@ impl Shell {
                     .map_or(RefreshTarget::None, |page| {
                         RefreshTarget::AlbumList(AlbumSlot::View(LibraryView::Albums), page.id)
                     }),
-                LibraryView::Home
-                | LibraryView::Artists
-                | LibraryView::Genres
-                | LibraryView::Favorites
-                | LibraryView::Folders
-                | LibraryView::Radio
-                | LibraryView::Podcasts => RefreshTarget::None,
+                LibraryView::Genres => RefreshTarget::Genres,
+                LibraryView::Radio => RefreshTarget::Radio,
+                LibraryView::Podcasts => RefreshTarget::Podcasts,
                 LibraryView::Playlists => browser
                     .playlist
                     .as_ref()
                     .map_or(RefreshTarget::None, |page| RefreshTarget::Playlist(page.id)),
+                LibraryView::Home
+                | LibraryView::Artists
+                | LibraryView::Favorites
+                | LibraryView::Folders => RefreshTarget::None,
             }
         };
         Some((owner, target))

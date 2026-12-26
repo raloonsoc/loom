@@ -209,7 +209,7 @@ fn entry_cover(shell: &Shell, playlist: &Playlist, theme: &ActiveTheme) -> El {
         .as_ref()
         .and_then(|covers| covers.image(&playlist.id))
     {
-        cover_image(image, THUMB_SIZE, palette)
+        cover_image(image, IconName::Playlist, THUMB_SIZE, palette)
     } else {
         thumbnail(
             shell,

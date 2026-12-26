@@ -1,5 +1,6 @@
 mod album_filter;
 mod album_list;
+mod browse;
 mod caption;
 mod extras;
 mod pages;
@@ -14,8 +15,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use jiff::tz::TimeZone;
-use loom_domain::{Album, AlbumId, AlbumSort, ArtistId, Settings};
+use loom_domain::{Album, AlbumId, AlbumLayout, AlbumSort, ArtistId, Settings};
 use loom_subsonic::AlbumListType;
+use rune::ImageCache;
 
 pub(crate) use super::LibraryContent;
 use super::action_menu::MenuLibrary;
@@ -29,7 +31,8 @@ use super::saves::Saves;
 use super::screen::Page;
 use super::sidebar::LibraryView;
 use super::{Screen, Shell};
-use crate::background::Task;
+use crate::CoverCache;
+use crate::background::{Background, Task};
 use crate::{LyricsIndex, MusicLibrary, Playback, ScrobbleBacklog, SettingsStore};
 
 pub use album_filter::AlbumFilter;
@@ -93,6 +96,7 @@ pub struct FilteredPage {
     pub title: String,
     pub scroll: PageScroll,
     pub albums: AlbumList,
+    pub layout: AlbumLayout,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,11 +157,11 @@ impl ViewPages {
 pub struct Browser {
     pub(crate) id: PageId,
     pub library: Arc<dyn MusicLibrary>,
+    pub covers: CoverCache<Shell>,
     pub playback: Option<Playback>,
     pub(crate) playback_state: loom_domain::PlaybackState,
     pub(crate) menu_playback_task: Option<Task>,
     pub(super) menu_library: MenuLibrary,
-    pub(super) track_covers: Option<crate::CoverCache<Shell>>,
     pub backlog: Arc<dyn ScrobbleBacklog>,
     pub lyrics: Arc<dyn LyricsIndex>,
     pub(super) playlists: Playlists,
@@ -171,8 +175,11 @@ pub struct Browser {
     pub scan: LibraryScan,
     pub folders: MusicFolders,
     pub extras: LibraryExtras,
+    pub(super) genres: browse::Genres,
+    decades: browse::Decades,
     views: ViewPages,
     refresh_task: Option<Task>,
+    pub(super) shuffle_task: Option<Task>,
 }
 
 impl Browser {
@@ -182,6 +189,7 @@ impl Browser {
         store: Arc<dyn SettingsStore>,
         saves: Saves,
         now: SystemTime,
+        background: Background<Shell>,
     ) -> Self {
         let crate::Session {
             server,
@@ -194,13 +202,19 @@ impl Browser {
         let sort = settings.album_sort;
         let mut next_page = 0;
         let views = ViewPages::new(sort, &mut next_page);
-        Self {
+        let covers = CoverCache::new(
+            Arc::clone(&library),
+            Arc::new(ImageCache::new(Arc::new(|| {}))),
+            background,
+            |shell: &mut Shell| Some(&mut shell.browser_mut()?.covers),
+        );
+        let mut browser = Self {
             id: PageId::browser(),
+            covers,
             playback,
             playback_state: loom_domain::PlaybackState::Stopped,
             menu_playback_task: None,
             menu_library: MenuLibrary::default(),
-            track_covers: None,
             backlog,
             lyrics,
             playlists: Playlists::new(),
@@ -221,9 +235,14 @@ impl Browser {
                 server.music_folder,
             ),
             extras: LibraryExtras::new(),
+            genres: browse::Genres::default(),
+            decades: browse::Decades::default(),
             refresh_task: None,
+            shuffle_task: None,
             library,
-        }
+        };
+        browser.sync_decades();
+        browser
     }
 
     pub(crate) fn view_page(&self, view: LibraryView) -> Option<&ViewPage> {

@@ -40,7 +40,15 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
     let saves = shell.saves.clone();
     let playlist_covers = Arc::clone(&session.playlist_covers);
     shell.install_custom_covers(playlist_covers);
-    let browser = Browser::new(session, shell.settings, store, saves, now);
+    let browser = Browser::new(
+        session,
+        shell.settings,
+        store,
+        saves,
+        now,
+        shell.background.clone(),
+    );
+    shell.close_album_sort_menu();
     shell.close_action_menu();
     shell.screen = Screen::Library {
         server,
@@ -58,9 +66,9 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
     if let Some(page) = albums_page {
         shell.start_album_load(owner, AlbumSlot::View(LibraryView::Albums), page);
     }
+    shell.load_genres();
     shell.load_library_scan();
     shell.reload_playlists();
-    shell.probe_menu_sharing();
     shell.load_music_folders();
     shell.load_library_extras();
     shell.start_library_refresh(owner);

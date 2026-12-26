@@ -54,7 +54,7 @@ pub(super) fn cover_art(
         .as_ref()
         .and_then(|covers| covers.image(&page.playlist))
     {
-        cover_image(image, COVER_SIZE, palette)
+        cover_image(image, IconName::Playlist, COVER_SIZE, palette)
     } else if let Some(id) = loaded.playlist.cover_art.as_ref() {
         thumbnail(shell, Some(id), IconName::Playlist, COVER_SIZE, palette)
     } else {
@@ -154,15 +154,10 @@ fn mosaic_tile(
         .corners(radii)
         .clip_corners(radii)
         .fill(palette.icon_surface.into());
-    if let Some(image) = shell
-        .browser()
-        .and_then(|browser| browser.track_covers.as_ref())
-        .and_then(|covers| covers.image(id))
-    {
+    if let Some(image) = shell.browser().and_then(|browser| browser.covers.image(id)) {
         return tile.pixels_fit(image.pixels(), SurfaceFit::Fill);
     }
-    let request = id.clone();
-    tile = tile.on_mount(move |shell: &mut Shell, _| shell.request_track_cover(&request));
+    let _ = id;
     tile
 }
 

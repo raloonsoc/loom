@@ -23,6 +23,11 @@ impl PageScroll {
         &self.key
     }
 
+    pub(super) fn reset(&self, tx: &mut Tx) {
+        self.offset.set(0.0);
+        tx.scroll_to_instant(self.key.clone(), 0.0, 0.0);
+    }
+
     #[must_use]
     pub fn attach(&self, viewport: El) -> El {
         let current = Rc::clone(&self.offset);

@@ -190,3 +190,24 @@ fn the_menu_rises_into_position_on_open() {
     let rest = require_fixture(runtime.presented(MENU_KEY)).0;
     assert!(initial[1] > rest[1]);
 }
+
+#[test]
+fn each_target_offers_only_the_commands_that_apply() {
+    use super::MenuCommand;
+
+    let labels = |target: &MenuTarget, sharing| {
+        MenuCommand::available(target, sharing)
+            .into_iter()
+            .map(|command| command.label(Favorite::Unstarred))
+            .collect::<Vec<_>>()
+    };
+    let track = tracks().remove(0);
+    let album = "album-0".parse::<AlbumId>().ok();
+    let album = require_fixture(FakeLibrary::default().album(&require_fixture(album)).ok()).album;
+    let song = MenuTarget::track(track);
+    assert!(labels(&song, false).contains(&"Start mix"));
+    assert!(!labels(&song, false).contains(&"Share link"));
+    assert!(labels(&song, true).contains(&"Share link"));
+    assert!(!labels(&song, true).contains(&"Remove from playlist"));
+    assert!(!labels(&MenuTarget::Album(Box::new(album)), true).contains(&"Start mix"));
+}

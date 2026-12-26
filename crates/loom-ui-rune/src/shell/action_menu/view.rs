@@ -15,6 +15,8 @@ pub(super) const COMMAND_PREFIX: &str = "action-menu-command";
 pub(super) const PLAYLIST_PREFIX: &str = "action-menu-playlist";
 const ACTIONS_SECTION: &str = "ACTIONS";
 const PLAYLISTS_SECTION: &str = "PLAYLISTS";
+const SONG_SINGULAR: &str = "song";
+const SONG_PLURAL: &str = "songs";
 const NO_PLAYLISTS: &str = "No playlists yet";
 const SUBTITLE_SEPARATOR: &str = " · ";
 const MARGIN: f32 = 8.0;
@@ -62,7 +64,7 @@ pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveThem
     let menu = shell.current_menu()?;
     let browser = shell.browser_owned(menu.owner)?;
     let playlists = &browser.playlists.entries;
-    let commands = MenuCommand::available(&menu.target, browser.menu_library.sharing);
+    let commands = MenuCommand::available(&menu.target, browser.extras.shares.available());
     let palette = &theme.palette;
     let scale = cx.env().scale;
     let body_height = match menu.page {
@@ -111,6 +113,7 @@ pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveThem
         .py(PADDING)
         .focusable(true)
         .modal(true, Shell::close_action_menu)
+        .modal_secondary_repost(true)
         .on_key_preview(menu_keys)
         .child(
             col()
@@ -350,9 +353,9 @@ fn playlists_body(
             .children(playlists.iter().enumerate().map(|(index, playlist)| {
                 let id = playlist.id.clone();
                 let noun = if playlist.track_count == 1 {
-                    "song"
+                    SONG_SINGULAR
                 } else {
-                    "songs"
+                    SONG_PLURAL
                 };
                 choice_row(index, menu.highlighted, PLAYLIST_HEIGHT, palette)
                     .key(format!("{PLAYLIST_PREFIX}-{index}"))

@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use loom_domain::{OutputDeviceId, Server, Settings, WindowMaterial};
 use rune::raw_window_handle::WindowHandle as RawWindowHandle;
@@ -17,6 +18,11 @@ use window_close::Closing;
 mod action_menu;
 #[cfg(test)]
 mod captures;
+pub use album_tile::{AlbumSubtitle, Tile, TileShape, TileStyle, render_cover, tile_width};
+
+mod album_tile;
+mod albums;
+
 mod connect;
 mod cover_thumb;
 mod library;
@@ -32,14 +38,18 @@ mod playlist_button;
 mod playlist_page;
 mod playlist_shelf;
 mod playlists;
+mod podcast_view;
+mod radio_view;
 mod saves;
 mod screen;
 mod settings;
+mod shares;
 mod sidebar;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod title_bar;
 mod track_table;
+mod update_pill;
 mod window_close;
 
 pub use action_menu::{MenuTarget, PlaylistEntry};
@@ -73,15 +83,17 @@ pub enum NativeWindowError {
     HandleUnavailable(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Startup {
     pub saved_server: Option<Server>,
     pub settings: Settings,
     pub output_device: Option<OutputDeviceId>,
+    pub updater: Option<Arc<dyn crate::Updater>>,
 }
 
 pub struct Shell {
     background: Background<Shell>,
+    album_sort_menu: Option<albums::sort::SortMenu>,
     connector: Arc<dyn crate::ServerConnector>,
     settings_store: Arc<dyn crate::SettingsStore>,
     pub settings: Settings,
@@ -92,6 +104,7 @@ pub struct Shell {
     saves: saves::Saves,
     closing: Closing,
     close_timeout: Option<Task>,
+    self_updates: Option<update_pill::SelfUpdates>,
     window: Option<WindowHandle>,
     action_menu: Option<action_menu::OpenMenu>,
     track_drop_hover: Option<(&'static str, usize)>,
@@ -144,6 +157,7 @@ fn app_with_view(
             saved_server,
             settings,
             output_device,
+            updater,
         } = startup;
         let screen = match &saved_server {
             Some(server) => Screen::Library {
@@ -155,6 +169,7 @@ fn app_with_view(
         };
         let mut shell = Shell {
             background,
+            album_sort_menu: None,
             connector,
             settings_store,
             settings,
@@ -165,6 +180,7 @@ fn app_with_view(
             saves,
             closing: Closing::Open,
             close_timeout: None,
+            self_updates: updater.map(update_pill::SelfUpdates::new),
             window: None,
             action_menu: None,
             track_drop_hover: None,
@@ -173,6 +189,7 @@ fn app_with_view(
         if let Some(server) = saved_server {
             shell.resume_saved_server(server);
         }
+        shell.schedule_update_check(Duration::ZERO);
         shell
     })
     .srgb_blend(true)
@@ -304,6 +321,7 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     root = root
         .child(title_bar::render(shell, cx, &theme, scale))
         .child(col().grow(1.0).min_h(0.0).w_full().child(content));
+    root = root.children(albums::sort::menu(shell, &theme.palette, scale));
     if let Some(notice) = &shell.notice {
         root = root.child(notice::render(notice, &theme, scale));
     }
