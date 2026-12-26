@@ -7,7 +7,7 @@ use loom_domain::{
 };
 use rune::Runtime;
 
-use super::super::backdrop::{BACKDROP_KEY, DRIFT_FRAME, DRIFT_KEY};
+use super::super::backdrop::{BACKDROP_KEY, DRIFT_FRAME, DRIFT_KEY, DRIFT_TASK};
 use super::super::format_badge::FORMAT_BADGE_KEY;
 use super::super::sheet::SHEET_SLIDE;
 use super::super::side_panel::LYRICS_TAB_ID;
@@ -93,6 +93,16 @@ fn run_drift(runtime: &mut Runtime<Shell>, executor: &ManualExecutor, duration: 
     }
 }
 
+fn assert_drift_stopped(runtime: &mut Runtime<Shell>, executor: &ManualExecutor) {
+    executor.advance(DRIFT_FRAME);
+    pump(runtime, executor);
+    runtime.frame(0.0);
+    assert!(
+        !executor.pending_named(DRIFT_TASK),
+        "the drift timer is stopped"
+    );
+}
+
 fn cover_of(track: &str) -> Option<loom_domain::CoverArtId> {
     FakeLibrary::track_cover(&TrackId::try_from(track).ok()?).ok()
 }
@@ -167,6 +177,7 @@ fn the_backdrop_fills_the_window_behind_the_sidebar() {
 #[test]
 fn the_backdrop_drifts_only_while_motion_is_allowed() {
     let (mut runtime, executor, _connector) = expanded(Settings::default());
+    assert!(executor.pending_named(DRIFT_TASK), "the drift timer runs");
     let start = field_top(&runtime, 1);
     reset_view_renders();
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
@@ -177,6 +188,7 @@ fn the_backdrop_drifts_only_while_motion_is_allowed() {
         shell.change_settings(|settings| settings.motion = MotionPreference::Reduced);
     });
     settle(&mut runtime);
+    assert_drift_stopped(&mut runtime, &executor);
     let still = field_top(&runtime, 1);
     reset_view_renders();
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
@@ -236,6 +248,7 @@ fn the_drift_never_runs_in_pause() {
         vec![PlaybackEvent::StateChanged(PlaybackState::Paused)],
     );
     settle(&mut runtime);
+    assert_drift_stopped(&mut runtime, &executor);
     let paused = field_top(&runtime, 1);
     reset_view_renders();
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
@@ -250,6 +263,7 @@ fn the_backdrop_stops_drifting_while_the_window_is_inactive() {
     runtime.window_focus(false);
     settle(&mut runtime);
     runtime.frame(0.0);
+    assert_drift_stopped(&mut runtime, &executor);
     let still = field_top(&runtime, 1);
     reset_view_renders();
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
@@ -261,11 +275,26 @@ fn the_backdrop_stops_drifting_while_the_window_is_inactive() {
     runtime.window_focus(true);
     settle(&mut runtime);
     runtime.frame(0.0);
+    assert!(
+        executor.pending_named(DRIFT_TASK),
+        "the drift timer resumes"
+    );
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
     let active = field_top(&runtime, 1);
 
     assert!(still.is_some());
     assert_ne!(active, still, "the drift resumes once the window is active");
+}
+
+#[test]
+fn closing_the_sheet_stops_the_drift_timer() {
+    let (mut runtime, executor, _connector) = expanded(Settings::default());
+    assert!(executor.pending_named(DRIFT_TASK), "the drift timer runs");
+
+    click(&mut runtime, COLLAPSE_KEY);
+    advance(&mut runtime, &executor, SHEET_SLIDE);
+
+    assert_drift_stopped(&mut runtime, &executor);
 }
 
 #[test]

@@ -17,7 +17,7 @@ use crate::{CoverCache, CoverColors, CoverTint, MOST_COLORS};
 pub(in crate::shell) const BACKDROP_KEY: &str = "now-playing-backdrop";
 const FADED_KEY: &str = "now-playing-backdrop-faded";
 pub(in crate::shell) const DRIFT_KEY: &str = "now-playing-backdrop-drift";
-const DRIFT_TASK: &str = "loom-now-playing-drift";
+pub(in crate::shell) const DRIFT_TASK: &str = "loom-now-playing-drift";
 pub(in crate::shell) const FADE_IN: Duration = Duration::from_millis(900);
 const DRIFT_PERIOD: Duration = Duration::from_secs(36);
 pub(in crate::shell) const DRIFT_FRAME: Duration = Duration::from_millis(66);
