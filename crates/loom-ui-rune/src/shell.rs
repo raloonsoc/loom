@@ -240,7 +240,7 @@ fn app_with_view(
     })
     .on_window_released(move |_| released_handle.update(|shell, _| shell.release_window()))
     .on_close_request(window_close::on_close_request)
-    .on_quit_request(window_close::on_quit_request)
+    .on_quit_request_with_reason(window_close::on_quit_request)
     .menu_item(settings_item())
     .keymap(keymap())
 }

@@ -159,6 +159,42 @@ fn quit_request_goes_through_the_same_save_guard() {
 }
 
 #[test]
+fn ending_the_session_accepts_quit_with_pending_saves() {
+    let store = Arc::new(CountingStore::default());
+    let (mut runtime, executor) = manual_runtime(Arc::clone(&store));
+    queue_change(&mut runtime);
+
+    assert_eq!(
+        runtime.request_quit(QuitReason::SessionEnd),
+        QuitResponse::Quit
+    );
+    assert!(runtime.quitted());
+    assert_eq!(runtime.state.closing, Closing::Closed);
+
+    executor.run_pending();
+    assert_eq!(store.count(), 1);
+}
+
+#[test]
+fn ending_the_session_supersedes_a_deferred_interactive_quit() {
+    let store = Arc::new(CountingStore::default());
+    let (mut runtime, executor) = manual_runtime(store);
+    queue_change(&mut runtime);
+    assert_eq!(runtime.request_quit(QuitReason::User), QuitResponse::Defer);
+
+    assert_eq!(
+        runtime.request_quit(QuitReason::SessionEnd),
+        QuitResponse::Quit
+    );
+    assert!(runtime.quitted());
+    assert_eq!(runtime.state.closing, Closing::Closed);
+
+    executor.advance(QUIT_SAVE_TIMEOUT);
+    runtime.frame(0.0);
+    assert_eq!(runtime.take_shell_request(), None);
+}
+
+#[test]
 fn a_save_finishing_after_the_timeout_does_not_finish_twice() {
     let store = Arc::new(CountingStore::default());
     let (mut runtime, executor) = manual_runtime(Arc::clone(&store));
