@@ -10,7 +10,7 @@ use crate::background::Change;
 use crate::shell::PageId;
 
 pub(in crate::shell) const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(16);
-const EVENTS_TASK: &str = "loom-playback-events";
+pub(crate) const EVENTS_TASK: &str = "loom-playback-events";
 
 impl Shell {
     pub(in crate::shell) fn start_player_listener(&mut self, owner: PageId) {
@@ -31,12 +31,17 @@ impl Shell {
     }
 
     fn poll_player(&mut self, owner: PageId, receiver: Receiver<PlaybackEvent>) {
-        let task = self.background.run_after(
+        let mut receiver = Some(receiver);
+        let task = self.background.run_after_when(
             EVENTS_TASK,
             EVENT_POLL_INTERVAL,
             move || {
-                let (events, open) = drain(&receiver);
-                (events, open.then_some(receiver))
+                let (events, open) = drain(receiver.as_ref()?);
+                if events.is_empty() && open {
+                    return None;
+                }
+                let receiver = open.then(|| receiver.take()).flatten();
+                Some((events, receiver))
             },
             move |shell, (events, receiver), _| {
                 let Some(player) = shell
@@ -108,9 +113,6 @@ impl Player {
             PlaybackEvent::TrackStarted(track) => {
                 let changed = self.now.as_ref() != Some(&track);
                 self.now = Some(track);
-                if changed {
-                    self.hovered_artist = None;
-                }
                 self.show_position(Duration::ZERO);
                 changed
             }
@@ -162,12 +164,7 @@ fn drain(receiver: &Receiver<PlaybackEvent>) -> (Vec<PlaybackEvent>, bool) {
         match receiver.try_recv() {
             Ok(event @ PlaybackEvent::Progress { .. }) => progress = Some(event),
             Ok(event) => {
-                if matches!(
-                    event,
-                    PlaybackEvent::TrackStarted(_) | PlaybackEvent::QueueFinished
-                ) {
-                    events.extend(progress.take());
-                }
+                events.extend(progress.take());
                 events.push(event);
             }
             Err(TryRecvError::Empty) => break true,
@@ -176,4 +173,28 @@ fn drain(receiver: &Receiver<PlaybackEvent>) -> (Vec<PlaybackEvent>, bool) {
     };
     events.extend(progress);
     (events, open)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use loom_domain::{PlaybackEvent, PlaybackState};
+
+    use super::drain;
+
+    #[test]
+    fn progress_is_flushed_before_the_next_event() {
+        let (sender, receiver) = mpsc::channel();
+        let progress = PlaybackEvent::Progress {
+            position: Duration::from_secs(12),
+        };
+        let state = PlaybackEvent::StateChanged(PlaybackState::Paused);
+        assert!(sender.send(progress.clone()).is_ok());
+        assert!(sender.send(state.clone()).is_ok());
+        let (events, open) = drain(&receiver);
+        assert!(open);
+        assert_eq!(events, [progress, state]);
+    }
 }

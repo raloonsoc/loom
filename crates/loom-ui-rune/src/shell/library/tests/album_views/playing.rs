@@ -3,9 +3,10 @@ use std::sync::Arc;
 use loom_domain::{AlbumId, PlaybackEvent, PlaybackState, Track};
 
 use super::super::open_albums;
-use super::LIST_BUTTON;
+use super::{ALBUMS, LIST_BUTTON};
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary};
+use crate::shell::AlbumFilter;
 use crate::shell::player_bar::EVENT_POLL_INTERVAL;
 use crate::shell::test_support::{click, pump, require_fixture, settle};
 
@@ -138,6 +139,33 @@ fn a_playing_album_list_row_shows_the_mark_without_a_toggle() {
             .browser()
             .is_some_and(|browser| browser.album.is_some()),
         "the row still opens the album"
+    );
+}
+
+#[test]
+fn a_list_without_the_playing_album_does_not_animate_the_mark() {
+    let Some((mut runtime, executor, connector)) = open_albums(FakeLibrary::with_albums(ALBUMS))
+    else {
+        unreachable!("the test setup is available");
+    };
+    runtime.window_focus(true);
+    start_playing_album(&mut runtime, &executor, &connector, PLAYING_ALBUM);
+    assert!(
+        runtime.next_wake().is_some(),
+        "the playing album card animates its mark"
+    );
+    runtime.update(|shell, _| {
+        shell.open_album_filter(AlbumFilter::Genre("Jazz".to_owned()));
+    });
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!(
+        runtime.presented(PLAYING_ALBUM).is_none(),
+        "the filtered list leaves the playing album out"
+    );
+    assert!(
+        runtime.next_wake().is_none(),
+        "the absent playing album asks for no animation frames"
     );
 }
 

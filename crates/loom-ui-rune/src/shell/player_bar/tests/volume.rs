@@ -9,12 +9,12 @@ use loom_domain::{
 use rune::{Key, Mods, Runtime};
 
 use super::super::view::{REPEAT_KEY, SHUFFLE_KEY, VOLUME_KEY};
-use super::super::volume::VOLUME_SAVE_DELAY;
+use super::super::volume::{MAX_VOLUME_PERCENT, VOLUME_SAVE_DELAY};
 use super::{last_command, play_first, player, press, runtime_with, tick};
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, MemorySettings};
 use crate::shell::Shell;
-use crate::shell::test_support::{click, pump};
+use crate::shell::test_support::{click, pump, reset_view_renders, view_renders};
 
 const QUIETER: u8 = 95;
 const QUIETEST: u8 = 90;
@@ -52,6 +52,72 @@ fn saved_volume(store: &MemorySettings) -> Option<u8> {
 fn settle(runtime: &mut Runtime<Shell>, executor: &ManualExecutor) {
     pump(runtime, executor);
     runtime.frame(0.0);
+}
+
+#[test]
+fn volume_keys_do_not_rebuild_the_window() {
+    let (mut runtime, _, connector, _) = started_with(Settings::default());
+    reset_view_renders();
+    press(&mut runtime, Key::Down, Mods::CMD);
+    press(&mut runtime, Key::Up, Mods::CMD);
+    let muted = Mods {
+        shift: true,
+        ..Mods::CMD
+    };
+    press(&mut runtime, Key::Text("m".into()), muted);
+    assert_eq!(view_renders(), 0);
+    assert_eq!(
+        last_command(&connector),
+        Some(Command::SetVolume(Volume::MUTED))
+    );
+    let Some(current) = player(&runtime) else {
+        unreachable!("the browser has a player");
+    };
+    assert_eq!(current.volume_level.get(), 0.0);
+    assert_eq!(current.volume_fraction.get(), 0.0);
+}
+
+#[test]
+fn dragging_the_volume_slider_does_not_rebuild_the_window() {
+    let (mut runtime, _, connector, _) = started_with(Settings::default());
+    runtime.frame(0.0);
+    let Some(([x, y, width, height], _)) = runtime.presented(VOLUME_KEY) else {
+        unreachable!("the volume slider is visible");
+    };
+    let y = y + height / 2.0;
+    reset_view_renders();
+    runtime.pointer_down(x + width * 0.2, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(x + width * HALFWAY, y);
+    runtime.frame(0.0);
+    runtime.pointer_up(x + width * HALFWAY, y);
+    runtime.frame(0.0);
+    assert_eq!(view_renders(), 0);
+    assert_eq!(
+        last_command(&connector),
+        Some(Command::SetVolume(volume_of(HALF_VOLUME)))
+    );
+    let Some(current) = player(&runtime) else {
+        unreachable!("the browser has a player");
+    };
+    assert_eq!(
+        current.volume_level.get(),
+        f32::from(volume_of(HALF_VOLUME).percent())
+    );
+    assert!((current.volume_fraction.get() - 0.5).abs() < 0.001);
+    let Some(([x, _, width, _], _)) = runtime.presented(VOLUME_KEY) else {
+        unreachable!("the volume slider is visible");
+    };
+    let Some(([fill_x, _, fill_width, _], _)) = runtime.presented("player-volume/line-fill") else {
+        unreachable!("the volume fill is visible");
+    };
+    let expected =
+        width * f32::from(volume_of(HALF_VOLUME).percent()) / f32::from(MAX_VOLUME_PERCENT);
+    assert!(
+        (fill_width - expected).abs() <= 0.5,
+        "fill {fill_width} vs {expected}"
+    );
+    assert!((fill_x - x).abs() <= 0.5);
 }
 
 #[test]

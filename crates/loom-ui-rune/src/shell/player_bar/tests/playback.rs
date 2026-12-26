@@ -7,15 +7,16 @@ use loom_domain::{
     RepeatMode, Settings, ShuffleMode, TrackId,
 };
 
-use super::super::EVENT_POLL_INTERVAL;
 use super::super::view::{BAR_KEY, PROGRESS_KEY};
+use super::super::{EVENT_POLL_INTERVAL, EVENTS_TASK};
 use super::{
     FIRST_TRACK, default_tracks, deliver, last_command, other_tracks, player, runtime_with,
     started, text_present, tick,
 };
-use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings};
+use crate::ServerConnector;
+use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
 use crate::shell::Screen;
-use crate::shell::test_support::{reset_view_renders, view_renders};
+use crate::shell::test_support::{pump, reset_view_renders, view_renders};
 
 mod integration;
 
@@ -269,6 +270,25 @@ fn shuffle_tracks_turns_shuffle_on_and_plays_the_queue_shuffled() {
         unreachable!("the browser has a player");
     };
     assert_eq!(player.shuffle, ShuffleMode::On);
+}
+
+#[test]
+fn the_listener_stops_when_the_engine_channel_closes() {
+    let (mut runtime, executor, connector) = started();
+    assert!(executor.pending_named(EVENTS_TASK));
+    let Some(server) = saved_server().ok() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector.resume(server) else {
+        unreachable!("the fixture session opens");
+    };
+    drop(session);
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(&mut runtime, &executor);
+    assert!(
+        !executor.pending_named(EVENTS_TASK),
+        "the listener stops rescheduling after disconnect"
+    );
 }
 
 #[test]
