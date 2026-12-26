@@ -30,7 +30,7 @@ impl Shell {
         });
     }
 
-    pub fn open_settings(&mut self, section: SettingsSection, _tx: &mut Tx) {
+    pub fn open_settings(&mut self, section: SettingsSection, tx: &mut Tx) {
         self.close_album_sort_menu();
         self.close_action_menu();
         let Screen::Library { page, .. } = &mut self.screen else {
@@ -40,6 +40,7 @@ impl Shell {
             self.settings_scroll = section_scroll(section);
         }
         *page = Page::Settings(section);
+        self.collapse_now_playing(tx);
     }
 
     pub(crate) fn active_theme(&self, system_dark: bool) -> ActiveTheme {

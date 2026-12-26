@@ -1,5 +1,6 @@
 mod appearance;
 mod library;
+mod navigation;
 mod persistence;
 mod playback;
 
