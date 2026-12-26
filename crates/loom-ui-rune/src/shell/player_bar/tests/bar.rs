@@ -1,0 +1,258 @@
+use std::sync::Arc;
+
+use loom_domain::{
+    ArtistCredits, ArtistId, CreditedArtist, PlaybackEvent, PlaybackState, Settings,
+};
+use rune::{Cx, El, Env, Runtime, ScrollSpec, col, el};
+
+use super::super::view::{BAR_KEY, NEXT_KEY, PREVIOUS_KEY, REPEAT_KEY, SHUFFLE_KEY, TOGGLE_KEY};
+use super::{default_tracks, element_label, play_first, player, runtime_with, tick};
+use crate::ServerConnector;
+use crate::SettingsStore;
+use crate::background::Executor;
+use crate::background::manual::ManualExecutor;
+use crate::fixtures::{FakeConnector, MemorySettings, saved_server};
+use crate::shell::test_support::{click, pump, settle};
+use crate::shell::{INITIAL_SIZE, Shell, Startup, app_with_view};
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+const UNDER_VIEWPORT_HEIGHT: f32 = 2_000.0;
+const WHEEL_STEP: f32 = -120.0;
+const BAR_EDGE_INSET: f32 = 2.0;
+const OUTSIDE_X: f32 = 10.0;
+const OUTSIDE_Y: f32 = 10.0;
+
+#[test]
+fn the_bar_is_hidden_until_a_track_starts() {
+    let connector = Arc::new(FakeConnector::default());
+    let store = Arc::new(MemorySettings::default());
+    let (mut runtime, executor) = runtime_with(&connector, &store, Settings::default(), None);
+    runtime.frame(0.0);
+    assert!(runtime.presented(BAR_KEY).is_none());
+
+    play_first(&mut runtime, &connector, PlaybackState::Stopped);
+    tick(&mut runtime, &executor);
+    runtime.frame(0.0);
+
+    assert!(runtime.presented(BAR_KEY).is_some());
+}
+
+#[test]
+fn transport_controls_match_the_engine_state_and_send_commands() {
+    let (mut runtime, executor, connector) = super::started();
+    assert_eq!(
+        element_label(&runtime, TOGGLE_KEY).as_deref(),
+        Some("Pause")
+    );
+
+    click(&mut runtime, NEXT_KEY);
+    assert_eq!(
+        super::last_command(&connector),
+        Some(loom_audio::Command::Next)
+    );
+    click(&mut runtime, PREVIOUS_KEY);
+    assert_eq!(
+        super::last_command(&connector),
+        Some(loom_audio::Command::Previous)
+    );
+    click(&mut runtime, TOGGLE_KEY);
+    assert_eq!(
+        super::last_command(&connector),
+        Some(loom_audio::Command::Pause)
+    );
+
+    super::deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StateChanged(PlaybackState::Loading)],
+    );
+    assert_eq!(
+        element_label(&runtime, TOGGLE_KEY).as_deref(),
+        Some("Pause")
+    );
+    super::deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StateChanged(PlaybackState::Paused)],
+    );
+    assert_eq!(element_label(&runtime, TOGGLE_KEY).as_deref(), Some("Play"));
+    click(&mut runtime, TOGGLE_KEY);
+    assert_eq!(
+        super::last_command(&connector),
+        Some(loom_audio::Command::Resume)
+    );
+}
+
+#[test]
+fn shuffle_and_repeat_controls_change_the_modes() {
+    let (mut runtime, _, connector) = super::started();
+    click(&mut runtime, SHUFFLE_KEY);
+    assert!(matches!(
+        super::last_command(&connector),
+        Some(loom_audio::Command::EnableShuffle(_))
+    ));
+    click(&mut runtime, SHUFFLE_KEY);
+    assert_eq!(
+        super::last_command(&connector),
+        Some(loom_audio::Command::DisableShuffle)
+    );
+
+    let mut sent = Vec::new();
+    for _ in 0..3 {
+        click(&mut runtime, REPEAT_KEY);
+        sent.extend(super::last_command(&connector));
+    }
+    assert_eq!(
+        sent,
+        [
+            loom_domain::RepeatMode::All,
+            loom_domain::RepeatMode::One,
+            loom_domain::RepeatMode::Off
+        ]
+        .map(loom_audio::Command::SetRepeat)
+    );
+}
+
+#[test]
+fn artist_links_hover_and_open_the_artist_page() -> TestResult {
+    let connector = Arc::new(FakeConnector::default());
+    let store = Arc::new(MemorySettings::default());
+    let (mut runtime, executor) = runtime_with(&connector, &store, Settings::default(), None);
+    let mut tracks = default_tracks();
+    let Some(track) = tracks.first_mut() else {
+        unreachable!("the fixture album has a track");
+    };
+    let artist = ArtistId::try_from("artist-0")?;
+    track.artists = ArtistCredits::new(
+        Some("Artist 0".to_owned()),
+        vec![CreditedArtist {
+            id: Some(artist.clone()),
+            name: "Artist 0".to_owned(),
+        }],
+    );
+    let track_id = track.id.clone();
+    runtime.update(move |shell, _| shell.play_tracks(tracks, 0));
+    connector.emit(PlaybackEvent::TrackStarted(track_id.clone()));
+    connector.emit(PlaybackEvent::StateChanged(PlaybackState::Playing));
+    tick(&mut runtime, &executor);
+    runtime.frame(0.0);
+
+    let Some(([x, y, width, height], _)) = runtime.presented("player-artist-link-0") else {
+        unreachable!("the artist link is presented");
+    };
+    runtime.pointer_move(x + width / 2.0, y + height / 2.0);
+    runtime.frame(0.0);
+    assert_eq!(
+        player(&runtime).and_then(|player| player.hovered_artist.clone()),
+        Some((track_id, 0))
+    );
+    runtime.pointer_move(0.0, 0.0);
+    runtime.frame(0.0);
+    assert_eq!(
+        player(&runtime).and_then(|player| player.hovered_artist.clone()),
+        None
+    );
+
+    click(&mut runtime, "player-artist-link-0");
+    let opened = runtime
+        .state
+        .browser()
+        .and_then(|browser| browser.artist.as_ref())
+        .map(|page| page.artist.clone());
+    assert_eq!(opened, Some(artist));
+    Ok(())
+}
+
+fn blocking_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
+    let theme = shell.active_theme(cx.system_dark());
+    let scale = cx.env().scale;
+    let mut root = col()
+        .key("blocking-root")
+        .w_full()
+        .h_full()
+        .fill(theme.palette.page_background.into())
+        .child(
+            col()
+                .key("under-scroll")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .scroll(ScrollSpec::default())
+                .child(
+                    col()
+                        .w_full()
+                        .h(UNDER_VIEWPORT_HEIGHT)
+                        .fill(theme.palette.surface.into()),
+                ),
+        )
+        .child(
+            el().key("under-press")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .wheel_passes_below()
+                .on_press(|shell: &mut Shell, _: &mut rune::Tx| shell.show_notice("under")),
+        );
+    if let Some(bar) = shell
+        .browser()
+        .and_then(|browser| super::super::render(browser, cx, &theme, scale))
+    {
+        root = root.child(bar);
+    }
+    root
+}
+
+fn blocking_runtime() -> (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let connector = Arc::new(FakeConnector::default());
+    let executor = Arc::new(ManualExecutor::new());
+    let store = Arc::new(MemorySettings::default());
+    let app = app_with_view(
+        Startup {
+            saved_server: Some(server),
+            settings: Settings::default(),
+            output_device: None,
+        },
+        Arc::clone(&connector) as Arc<dyn ServerConnector>,
+        store as Arc<dyn SettingsStore>,
+        Arc::clone(&executor) as Arc<dyn Executor>,
+        blocking_view,
+    );
+    let mut runtime = app.headless_runtime(INITIAL_SIZE, Env::default());
+    runtime.set_key_platform(rune::KeyPlatform::Mac);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    play_first(&mut runtime, &connector, PlaybackState::Playing);
+    tick(&mut runtime, &executor);
+    runtime.frame(0.0);
+    (runtime, executor, connector)
+}
+
+#[test]
+fn the_bar_blocks_clicks_and_lets_the_wheel_scroll_beneath() {
+    let (mut runtime, _executor, _connector) = blocking_runtime();
+    let Some(([x, y, width, height], _)) = runtime.presented(BAR_KEY) else {
+        unreachable!("the bar is presented");
+    };
+    let inside = (x + BAR_EDGE_INSET, y + height / 2.0);
+    runtime.pointer_down(inside.0, inside.1);
+    runtime.pointer_up(inside.0, inside.1);
+    runtime.frame(0.0);
+    assert!(runtime.state.notice.is_none(), "the bar takes the click");
+
+    runtime.pointer_down(OUTSIDE_X, OUTSIDE_Y);
+    runtime.pointer_up(OUTSIDE_X, OUTSIDE_Y);
+    runtime.frame(0.0);
+    assert!(
+        runtime.state.notice.is_some(),
+        "the layer below takes the click"
+    );
+
+    runtime.wheel(x + width / 2.0, y + height / 2.0, WHEEL_STEP);
+    runtime.frame(0.1);
+    runtime.frame(0.1);
+    let scrolled = runtime
+        .scroll_offset_f64("under-scroll")
+        .is_some_and(|(_, offset)| offset > 0.0);
+    assert!(scrolled, "the wheel over the bar scrolls the page below");
+}

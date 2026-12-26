@@ -21,12 +21,13 @@ pub(crate) use super::LibraryContent;
 use super::library_scan::LibraryScan;
 use super::music_folders::MusicFolders;
 use super::page_scroll::PageScroll;
+use super::player_bar::Player;
 use super::saves::Saves;
 use super::screen::Page;
 use super::sidebar::LibraryView;
 use super::{Screen, Shell};
 use crate::background::Task;
-use crate::{LyricsIndex, MusicLibrary, Playback, PlaylistCovers, ScrobbleBacklog, SettingsStore};
+use crate::{LyricsIndex, MusicLibrary, PlaylistCovers, ScrobbleBacklog, SettingsStore};
 
 pub use album_filter::AlbumFilter;
 pub(crate) use album_list::AlbumSlot;
@@ -156,7 +157,8 @@ impl ViewPages {
 pub struct Browser {
     pub(crate) id: PageId,
     pub library: Arc<dyn MusicLibrary>,
-    pub playback: Option<Playback>,
+    pub(super) player: Option<Player>,
+    pub(super) player_covers: crate::CoverCache<Shell>,
     pub backlog: Arc<dyn ScrobbleBacklog>,
     pub lyrics: Arc<dyn LyricsIndex>,
     pub playlist_covers: Arc<dyn PlaylistCovers>,
@@ -179,6 +181,7 @@ impl Browser {
         store: Arc<dyn SettingsStore>,
         saves: Saves,
         now: SystemTime,
+        background: crate::Background<Shell>,
     ) -> Self {
         let crate::Session {
             server,
@@ -192,7 +195,17 @@ impl Browser {
         let views = ViewPages::new(sort);
         Self {
             id: PageId::next(),
-            playback,
+            player: playback.map(|playback| Player::new(playback, settings)),
+            player_covers: crate::CoverCache::new(
+                Arc::clone(&library),
+                Arc::new(rune::ImageCache::new(Arc::new(|| {}))),
+                background,
+                |shell| {
+                    shell
+                        .browser_mut()
+                        .map(|browser| &mut browser.player_covers)
+                },
+            ),
             backlog,
             lyrics,
             playlist_covers,

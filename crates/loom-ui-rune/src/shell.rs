@@ -25,6 +25,7 @@ mod navigation;
 mod notice;
 mod output_device;
 mod page_scroll;
+mod player_bar;
 mod saves;
 mod screen;
 mod settings;
@@ -100,13 +101,34 @@ pub(crate) fn app_with_executor(
     settings_store: Arc<dyn crate::SettingsStore>,
     executor: Arc<dyn Executor>,
 ) -> App<Shell> {
+    app_with_render(startup, connector, settings_store, executor, view)
+}
+
+#[cfg(test)]
+pub(crate) fn app_with_view(
+    startup: Startup,
+    connector: Arc<dyn crate::ServerConnector>,
+    settings_store: Arc<dyn crate::SettingsStore>,
+    executor: Arc<dyn Executor>,
+    render: fn(&Shell, &mut Cx<Shell>) -> El,
+) -> App<Shell> {
+    app_with_render(startup, connector, settings_store, executor, render)
+}
+
+fn app_with_render(
+    startup: Startup,
+    connector: Arc<dyn crate::ServerConnector>,
+    settings_store: Arc<dyn crate::SettingsStore>,
+    executor: Arc<dyn Executor>,
+    render: fn(&Shell, &mut Cx<Shell>) -> El,
+) -> App<Shell> {
     let material = startup.settings.window_material;
     let app = App::new(AppSpec {
         #[cfg(test)]
         scenes: captures::SCENES,
         fonts: FONTS,
         families: FONT_FAMILIES,
-        ..AppSpec::without_init(APP_NAME, INITIAL_SIZE, view)
+        ..AppSpec::without_init(APP_NAME, INITIAL_SIZE, render)
     });
     let background_handle = app.handle();
     let saves_handle = app.handle();
@@ -263,6 +285,7 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .on_action::<Shell, ShowAlbums>(on_show_albums)
         .on_action::<Shell, ShowArtists>(on_show_artists)
         .on_action::<Shell, RefreshLibrary>(on_refresh_library);
+    root = player_bar::on_playback_keys(root);
     let material = shell.settings.window_material;
     root = root
         .children(window_material::layer(material))
@@ -272,7 +295,7 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         ));
     let content = match &shell.screen {
         Screen::Connect(_) => connect::render(shell, &theme, scale),
-        Screen::Library { .. } => library::render(shell, &theme, scale),
+        Screen::Library { .. } => library::render(shell, cx, &theme, scale),
     };
     root = root
         .child(title_bar::render(shell, cx, &theme, scale))

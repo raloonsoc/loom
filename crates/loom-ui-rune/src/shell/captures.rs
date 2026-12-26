@@ -4,28 +4,88 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use loom_domain::Theme;
+use loom_domain::{AlbumId, PlaybackEvent, PlaybackState, Theme};
 use loom_subsonic::{AlbumListType, Page};
 use rune::image::{encode_png_rgba8, png_rgba8};
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
 use rune::{App, Env};
+use std::time::Duration;
 
 use super::{Shell, Startup, app_with_executor};
 use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    CONNECT, Capture, GPUI, PAIRS, PNG, RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels,
-    connector,
+    CONNECT, Capture, GPUI, PAIRS, PLAYER_BAR, PNG, RGBA_CHANNELS, RUNE, SETTLED, TREE,
+    compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type SceneRoute = (&'static str, fn(&mut Shell));
 
-pub(super) const SCENES: &[SceneRoute] = &[(CONNECT.name, connect)];
+pub(super) const SCENES: &[SceneRoute] = &[(CONNECT.name, connect), (PLAYER_BAR.name, player_bar)];
 
 fn connect(_shell: &mut Shell) {}
+
+fn player_bar(shell: &mut Shell) {
+    let connector = connector();
+    let Ok((session, album, tracks)) = fixture_playback(&connector) else {
+        unreachable!("the playback capture fixture opens");
+    };
+    let Some(track) = tracks.first().map(|track| track.id.clone()) else {
+        unreachable!("the playback capture fixture has a track");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Albums),
+        UNIX_EPOCH,
+    );
+    shell.open_album(album);
+    shell.play_tracks(tracks, 0);
+    connector.emit(PlaybackEvent::TrackStarted(track));
+    connector.emit(PlaybackEvent::StateChanged(PlaybackState::Paused));
+    connector.emit(PlaybackEvent::Progress {
+        position: Duration::from_secs(36),
+    });
+}
+
+fn fixture_playback(
+    connector: &crate::fixtures::FakeConnector,
+) -> TestResult<(crate::Session, AlbumId, Vec<loom_domain::Track>)> {
+    let session = connector.resume(saved_server()?)?;
+    let album = session
+        .library
+        .albums(&AlbumListType::AlphabeticalByName, Page::new(1, 0)?)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| io::Error::other("fixture album missing"))?
+        .id;
+    let tracks = session.library.album(&album)?.tracks;
+    Ok((session, album, tracks))
+}
+
+fn settle_capture(runtime: &mut rune::Runtime<Shell>, executor: &ManualExecutor) {
+    for tick in 1..=4 {
+        let interval = super::player_bar::EVENT_POLL_INTERVAL;
+        executor.advance(interval);
+        crate::shell::test_support::pump(runtime, executor);
+        runtime.frame((interval * tick).as_secs_f64());
+    }
+}
+
+fn settle_stepper(stepper: &mut HeadlessStepper<Shell>, executor: &ManualExecutor) -> TestResult {
+    for _ in 1..=4 {
+        let interval = super::player_bar::EVENT_POLL_INTERVAL;
+        executor.advance(interval);
+        for _ in 0..8 {
+            executor.run_pending();
+            stepper.step_by(0.0).map_err(io::Error::other)?;
+        }
+    }
+    Ok(())
+}
 
 fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
     Capture::all().filter_map(|capture| {
@@ -64,6 +124,7 @@ fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
     runtime.set_wall_time(UNIX_EPOCH);
     executor.run_pending();
     runtime.frame(0.0);
+    settle_capture(&mut runtime, &executor);
     executor.advance(SETTLED);
     runtime.frame(SETTLED.as_secs_f64());
     let elements = runtime.elements();
@@ -72,7 +133,32 @@ fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
             io::Error::other(format!("{}: empty Rune element tree", capture.name())).into(),
         );
     }
-    Ok(format!("{elements:#?}\n"))
+    Ok(normalize_page_ids(&format!("{elements:#?}\n")))
+}
+
+fn normalize_page_ids(tree: &str) -> String {
+    let mut out = String::with_capacity(tree.len());
+    let mut rest = tree;
+    while let Some(index) = rest.find("page-") {
+        out.push_str(&rest[..index]);
+        let tail = &rest[index..];
+        let prefix = if tail.starts_with("page-scroll-") {
+            "page-scroll-"
+        } else {
+            "page-"
+        };
+        let mut end = prefix.len();
+        while tail.as_bytes().get(end).is_some_and(u8::is_ascii_digit) {
+            end += 1;
+        }
+        out.push_str(prefix);
+        if end > prefix.len() {
+            out.push('*');
+        }
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn pixels(capture: Capture, may_skip: bool) -> TestResult<Option<RgbaFrame>> {
@@ -97,6 +183,7 @@ fn pixels(capture: Capture, may_skip: bool) -> TestResult<Option<RgbaFrame>> {
     stepper.runtime_mut().set_wall_time(UNIX_EPOCH);
     executor.run_pending();
     stepper.step_frame()?;
+    settle_stepper(&mut stepper, &executor)?;
     executor.advance(SETTLED);
     stepper.seek_to_time(SETTLED.as_secs_f64())?;
     let frame = stepper.read_rgba_buffer()?;
@@ -152,6 +239,34 @@ fn paired(capture: Capture, reference_path: &Path, rendered: &RgbaFrame) -> Test
 }
 
 #[test]
+fn player_bar_capture_loads_its_cover() -> TestResult {
+    let Some(capture) = Capture::all().find(|capture| {
+        capture.scene.name == PLAYER_BAR.name && capture.appearance == Theme::Light
+    }) else {
+        unreachable!("the player bar capture is registered");
+    };
+    let (app, executor) = app(capture);
+    let mut runtime = app.headless_runtime(
+        (f32::from(capture.width), f32::from(capture.height)),
+        Env::default(),
+    );
+    runtime.set_wall_time(UNIX_EPOCH);
+    player_bar(&mut runtime.state);
+    executor.run_pending();
+    runtime.frame(0.0);
+    settle_capture(&mut runtime, &executor);
+    let cover = loom_domain::CoverArtId::try_from("track-cover-album-0-track-0")?;
+    assert!(
+        runtime
+            .state
+            .browser()
+            .is_some_and(|browser| browser.player_covers.image(&cover).is_some()),
+        "the capture loads the bar cover"
+    );
+    Ok(())
+}
+
+#[test]
 fn capture_session_matches_the_fixture() -> TestResult {
     let server = saved_server()?;
     let session = connector().resume(server.clone())?;
@@ -162,6 +277,14 @@ fn capture_session_matches_the_fixture() -> TestResult {
     assert_eq!(
         albums.first().map(|album| album.name.as_str()),
         Some(FIRST_ALBUM_TITLE)
+    );
+    let first = albums
+        .first()
+        .ok_or_else(|| io::Error::other("fixture album missing"))?;
+    let detail = session.library.album(&first.id)?;
+    assert!(
+        detail.tracks.iter().all(|track| track.cover_art.is_some()),
+        "the fixture tracks carry cover art"
     );
     Ok(())
 }

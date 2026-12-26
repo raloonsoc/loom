@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use rune::{Cursor, El, Orientation, Phase, Spring, Tx, el, row};
+use rune::{Cursor, El, Live, Orientation, Phase, Spring, Tx, el, row};
 
 use crate::Palette;
 
@@ -72,6 +72,29 @@ impl LineSlider {
         palette: &Palette,
         on_event: impl Fn(&mut S, LineSliderEvent, &mut Tx) + Clone + 'static,
     ) -> El {
+        self.render_inner(key, label, palette, None, on_event)
+    }
+
+    #[must_use]
+    pub(crate) fn render_live<S: 'static>(
+        self,
+        key: impl Into<String>,
+        label: impl Into<String>,
+        palette: &Palette,
+        fraction: &Live<f32>,
+        on_event: impl Fn(&mut S, LineSliderEvent, &mut Tx) + Clone + 'static,
+    ) -> El {
+        self.render_inner(key, label, palette, Some(fraction), on_event)
+    }
+
+    fn render_inner<S: 'static>(
+        self,
+        key: impl Into<String>,
+        label: impl Into<String>,
+        palette: &Palette,
+        live_fraction: Option<&Live<f32>>,
+        on_event: impl Fn(&mut S, LineSliderEvent, &mut Tx) + Clone + 'static,
+    ) -> El {
         let range = self.range;
         let current = if self.value.is_finite() {
             self.value.clamp(range.min, range.max)
@@ -79,6 +102,15 @@ impl LineSlider {
             range.min
         };
         let fraction = (current - range.min) / range.width();
+        let fill = el()
+            .key(FILL_KEY)
+            .h_full()
+            .radius(LINE_RADIUS)
+            .fill(palette.accent.into());
+        let fill = match live_fraction {
+            Some(live) => fill.w_full().origin(0.0, 0.5).live_w_frac(live),
+            None => fill.w_frac(fraction),
+        };
         let slider = row()
             .key(key.into())
             .role("slider")
@@ -103,18 +135,21 @@ impl LineSlider {
                     .h(LINE_HEIGHT)
                     .radius(LINE_RADIUS)
                     .fill(palette.line_track.into())
-                    .child(
-                        el().key(FILL_KEY)
-                            .w_frac(fraction)
-                            .h_full()
-                            .radius(LINE_RADIUS)
-                            .fill(palette.accent.into()),
-                    ),
+                    .child(fill),
             );
+        let slider = match live_fraction {
+            Some(live) => slider.live_range_value(live),
+            None => slider,
+        };
         if self.disabled {
             return slider;
         }
 
+        let live_fraction = live_fraction.cloned();
+        let step_fraction = live_fraction.clone();
+        let current_value = move |live: Option<&Live<f32>>| {
+            live.map_or(current, |live| range.width().mul_add(live.get(), range.min))
+        };
         let drag_event = on_event.clone();
         let step_event = on_event.clone();
         slider
@@ -137,12 +172,14 @@ impl LineSlider {
                 drag_event(state, LineSliderEvent::Change(value), tx);
             })
             .on_step(move |state, count, tx| {
+                let current = current_value(step_fraction.as_ref());
                 let count = f32::from(i16::try_from(count).unwrap_or_default());
                 let value = range.snap(range.step().mul_add(count, current));
                 complete(state, current, value, tx, &step_event);
             })
             .on_set_value(move |state, target, tx| {
                 if target.is_finite() {
+                    let current = current_value(live_fraction.as_ref());
                     complete(
                         state,
                         current,

@@ -1,5 +1,5 @@
 use loom_domain::Server;
-use rune::{El, col, el, row, text};
+use rune::{Cx, El, col, el, row, text};
 
 use super::super::screen::{Page, Screen};
 use super::super::sidebar::{self, LibraryView};
@@ -25,7 +25,7 @@ const BODY_SIZE: f32 = 14.0;
 const BODY_WEIGHT: f32 = 400.0;
 const TRANSITION_PREFIX: &str = "page-";
 
-pub(crate) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
+pub(crate) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: f32) -> El {
     let Screen::Library {
         server,
         page,
@@ -49,7 +49,12 @@ pub(crate) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
         .border_layout()
         .border_sides(PAGE_AREA_BORDER_SIDES, palette.border.into())
         .clip_corners([0.0; 4])
-        .child(main);
+        .child(main)
+        .children(
+            shell
+                .browser()
+                .and_then(|browser| super::super::player_bar::render(browser, cx, theme, scale)),
+        );
     row()
         .w_full()
         .h_full()

@@ -22,6 +22,7 @@ pub enum Screen {
     Artist,
     Playlist,
     Search,
+    PlayerBar,
     Queue,
     NowPlaying,
     Lyrics,
@@ -36,8 +37,11 @@ pub struct Scene {
 
 pub const CONNECT: Scene = Scene::new("connect", Screen::Connect);
 
+pub const PLAYER_BAR: Scene = Scene::new("player-bar", Screen::PlayerBar);
+
 pub const SCENES: &[Scene] = &[
     CONNECT,
+    PLAYER_BAR,
     Scene::new("albums", Screen::Albums),
     Scene::new("album", Screen::Album),
     Scene::new("artist", Screen::Artist),

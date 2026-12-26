@@ -8,6 +8,7 @@ mod keymap;
 mod lyrics_index;
 mod music_library;
 mod playback;
+mod playback_format;
 mod playlist_covers;
 mod scrobble_backlog;
 mod server_connector;
