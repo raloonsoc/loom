@@ -1,4 +1,4 @@
-mod easing;
+pub(crate) mod easing;
 mod entrance;
 mod glass;
 mod header_button;

@@ -100,7 +100,7 @@ mod tests {
     }
 
     #[test]
-    fn a_notice_replaces_the_previous_one_and_restarts_is_timeout() {
+    fn a_notice_replaces_the_previous_one_and_restarts_its_timeout() {
         let (mut runtime, executor) = manual_runtime();
         runtime.frame(0.0);
         runtime.update(|shell, _| shell.show_notice("first"));
