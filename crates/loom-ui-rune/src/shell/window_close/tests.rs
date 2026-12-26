@@ -159,9 +159,9 @@ fn quit_request_goes_through_the_same_save_guard() {
 }
 
 #[test]
-fn ending_the_session_accepts_quit_with_pending_saves() {
+fn ending_the_session_accepts_quit_and_saves_synchronously() {
     let store = Arc::new(CountingStore::default());
-    let (mut runtime, executor) = manual_runtime(Arc::clone(&store));
+    let (mut runtime, _executor) = manual_runtime(Arc::clone(&store));
     queue_change(&mut runtime);
 
     assert_eq!(
@@ -170,8 +170,6 @@ fn ending_the_session_accepts_quit_with_pending_saves() {
     );
     assert!(runtime.quitted());
     assert_eq!(runtime.state.closing, Closing::Closed);
-
-    executor.run_pending();
     assert_eq!(store.count(), 1);
 }
 

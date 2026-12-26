@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::io;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use rune::AppHandle;
 
@@ -16,11 +16,14 @@ mod tests;
 struct SaveQueue {
     jobs: VecDeque<Job>,
     draining: bool,
+    in_flight: usize,
 }
+
+type SharedQueue = (Mutex<SaveQueue>, Condvar);
 
 #[derive(Clone)]
 pub(super) struct Saves {
-    shared: Arc<Mutex<SaveQueue>>,
+    shared: Arc<SharedQueue>,
     handle: AppHandle<Shell>,
     executor: Arc<dyn Executor>,
 }
@@ -28,10 +31,14 @@ pub(super) struct Saves {
 impl Saves {
     pub(super) fn new(handle: AppHandle<Shell>, executor: Arc<dyn Executor>) -> Self {
         Self {
-            shared: Arc::new(Mutex::new(SaveQueue {
-                jobs: VecDeque::new(),
-                draining: false,
-            })),
+            shared: Arc::new((
+                Mutex::new(SaveQueue {
+                    jobs: VecDeque::new(),
+                    draining: false,
+                    in_flight: 0,
+                }),
+                Condvar::new(),
+            )),
             handle,
             executor,
         }
@@ -73,6 +80,37 @@ impl Saves {
         queue.jobs.is_empty() && !queue.draining
     }
 
+    pub(super) fn flush_blocking(&self, timeout: Duration) {
+        let deadline = Instant::now() + timeout;
+        loop {
+            let job = {
+                let (lock, condvar) = &*self.shared;
+                let mut queue = lock.lock().unwrap_or_else(PoisonError::into_inner);
+                if let Some(job) = queue.jobs.pop_front() {
+                    job
+                } else if queue.in_flight > 0 {
+                    let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                        tracing::warn!("timed out waiting for queued saves during quit");
+                        return;
+                    };
+                    let (guard, result) = condvar
+                        .wait_timeout(queue, remaining)
+                        .unwrap_or_else(PoisonError::into_inner);
+                    drop(guard);
+                    if result.timed_out() {
+                        tracing::warn!("timed out waiting for queued saves during quit");
+                        return;
+                    }
+                    continue;
+                } else {
+                    queue.draining = false;
+                    return;
+                }
+            };
+            job();
+        }
+    }
+
     fn start_locked(&self, queue: &mut SaveQueue) -> io::Result<()> {
         if queue.draining || queue.jobs.is_empty() {
             return Ok(());
@@ -89,25 +127,38 @@ impl Saves {
     }
 
     fn lock(&self) -> MutexGuard<'_, SaveQueue> {
-        self.shared.lock().unwrap_or_else(PoisonError::into_inner)
+        self.shared.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-fn drain(shared: &Mutex<SaveQueue>, handle: &AppHandle<Shell>) {
+fn drain(shared: &SharedQueue, handle: &AppHandle<Shell>) {
     loop {
         let Some(job) = next_job(shared) else {
             break;
         };
         job();
+        finish_job(shared);
     }
     handle.update_if(Shell::on_saves_idle);
 }
 
-fn next_job(shared: &Mutex<SaveQueue>) -> Option<Job> {
-    let mut queue = shared.lock().unwrap_or_else(PoisonError::into_inner);
+fn next_job(shared: &SharedQueue) -> Option<Job> {
+    let mut queue = shared.0.lock().unwrap_or_else(PoisonError::into_inner);
     let job = queue.jobs.pop_front();
-    if job.is_none() {
+    if job.is_some() {
+        queue.in_flight += 1;
+    } else {
         queue.draining = false;
+        shared.1.notify_all();
     }
     job
+}
+
+fn finish_job(shared: &SharedQueue) {
+    let mut queue = shared.0.lock().unwrap_or_else(PoisonError::into_inner);
+    queue.in_flight = queue.in_flight.saturating_sub(1);
+    if queue.jobs.is_empty() && queue.in_flight == 0 {
+        queue.draining = false;
+    }
+    shared.1.notify_all();
 }

@@ -26,16 +26,23 @@ pub(super) fn on_close_request(shell: &mut Shell, _: &mut Tx) -> CloseResponse {
 
 pub(super) fn on_quit_request(shell: &mut Shell, reason: QuitReason, _: &mut Tx) -> QuitResponse {
     if reason.is_session_end() {
-        if shell.closing == Closing::Open {
-            let _worker = shell.prepare_close();
-        }
         shell.close_timeout = None;
-        shell.closing = Closing::Closed;
         return QuitResponse::Quit;
     }
     match shell.close_requested() {
         CloseResponse::Close => QuitResponse::Quit,
         CloseResponse::Defer => QuitResponse::Defer,
+    }
+}
+
+pub(super) fn on_quit(shell: &mut Shell, _: &mut Tx) {
+    if shell.closing == Closing::Open {
+        let _worker = shell.prepare_close();
+    }
+    shell.close_timeout = None;
+    shell.closing = Closing::Closed;
+    if !shell.saves.is_idle() {
+        shell.saves.flush_blocking(QUIT_SAVE_TIMEOUT);
     }
 }
 
