@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use loom_domain::Theme;
+use loom_domain::{ArtistId, Theme};
 use loom_subsonic::{AlbumListType, Page};
 use rune::image::{encode_png_rgba8, png_rgba8};
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
@@ -16,7 +16,7 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    ALBUMS, ALBUMS_LIST, CONNECT, Capture, GPUI, PAIRS, PLAYLIST, PNG, PODCASTS, RADIO,
+    ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, GPUI, PAIRS, PLAYLIST, PNG, PODCASTS, RADIO,
     RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
@@ -25,11 +25,13 @@ type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type SceneRoute = (&'static str, fn(&mut Shell));
 
 const LOAD_ROUNDS: usize = 8;
+const CAPTURE_ARTIST_ID: &str = "artist-0";
 const PLAYLIST_TO_OPEN: &str = "playlist-1";
 pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (ALBUMS.name, albums),
     (ALBUMS_LIST.name, albums),
+    (ARTIST.name, artist),
     (PLAYLIST.name, playlist),
     (RADIO.name, radio),
     (PODCASTS.name, podcasts),
@@ -37,7 +39,7 @@ pub(super) const SCENES: &[SceneRoute] = &[
 
 fn connect(_shell: &mut Shell) {}
 
-fn albums(shell: &mut Shell) {
+fn open_albums(shell: &mut Shell) {
     let Ok(server) = saved_server() else {
         unreachable!("the fixture server is available");
     };
@@ -50,6 +52,18 @@ fn albums(shell: &mut Shell) {
         super::Page::Library(super::LibraryView::Albums),
         UNIX_EPOCH,
     );
+}
+
+fn albums(shell: &mut Shell) {
+    open_albums(shell);
+}
+
+fn artist(shell: &mut Shell) {
+    open_albums(shell);
+    let Ok(id) = ArtistId::try_from(CAPTURE_ARTIST_ID) else {
+        unreachable!("the fixture artist is available");
+    };
+    shell.open_artist(id);
 }
 
 fn playlist(shell: &mut Shell) {
@@ -133,24 +147,21 @@ fn tree(capture: Capture, route: fn(&mut Shell)) -> TestResult<String> {
             io::Error::other(format!("{}: empty Rune element tree", capture.name())).into(),
         );
     }
-    Ok(normalize_page_ids(&format!("{elements:#?}\n")))
+    let formatted = format!("{elements:#?}\n");
+    Ok(normalize_numbered(
+        &normalize_numbered(&formatted, "page-", true),
+        "table-",
+        false,
+    ))
 }
 
-fn normalize_page_ids(tree: &str) -> String {
-    let tree = normalize_numbered(tree, "page-");
-    normalize_numbered(&tree, "-table-")
-}
-
-fn normalize_numbered(tree: &str, marker: &str) -> String {
+fn normalize_numbered(tree: &str, marker: &str, scroll: bool) -> String {
     let mut normalized = String::with_capacity(tree.len());
     let mut rest = tree;
     while let Some(position) = rest.find(marker) {
-        let start = position + marker.len();
-        normalized.push_str(&rest[..start]);
-        rest = &rest[start..];
-        if marker == "page-"
-            && let Some(scrolled) = rest.strip_prefix("scroll-")
-        {
+        normalized.push_str(&rest[..position + marker.len()]);
+        rest = &rest[position + marker.len()..];
+        if scroll && let Some(scrolled) = rest.strip_prefix("scroll-") {
             normalized.push_str("scroll-");
             rest = scrolled;
         }

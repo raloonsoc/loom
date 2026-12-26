@@ -14,6 +14,9 @@ use super::playlists::TrackSource;
 use super::track_table::TableEdit;
 use super::{PageId, Shell};
 
+pub(in crate::shell) const INSTANT_MIX_UNAVAILABLE: &str = "Instant mix is not available yet";
+pub(in crate::shell) use commands::{FAVORITE_LABEL, UNFAVORITE_LABEL};
+
 use commands::MenuCommand;
 pub(super) use library::MenuLibrary;
 pub(super) use view::MENU_KEY;
@@ -203,7 +206,7 @@ impl Shell {
     }
 
     fn start_track_mix(&mut self, _track: Track) {
-        self.show_notice("Instant mix is not available yet");
+        self.show_notice(INSTANT_MIX_UNAVAILABLE);
     }
 
     fn remove_menu_playlist_entry(&mut self, entry: &PlaylistEntry) {

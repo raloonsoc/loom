@@ -130,6 +130,11 @@ impl TrackTable {
         CoverArea::owned(self.id, self.instance)
     }
 
+    #[must_use]
+    pub(in crate::shell) fn is_empty(&self) -> bool {
+        self.tracks.is_empty()
+    }
+
     pub fn play_from(&self, shell: &mut Shell, index: usize) {
         if index < self.tracks.len() {
             shell.play_tracks(self.tracks.to_vec(), index);
