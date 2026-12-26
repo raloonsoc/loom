@@ -13,7 +13,7 @@ use crate::fixtures::{
     WRONG_API_KEY, WRONG_PASSWORD, saved_server,
 };
 use crate::shell::test_support::manual_app;
-use crate::shell::{INITIAL_SIZE, LibraryContent, Screen, Shell, Startup};
+use crate::shell::{INITIAL_SIZE, LibraryContent, LibraryView, Page, Screen, Shell, Startup};
 use crate::{ConnectError, ServerConnector, SettingsStore};
 
 mod secrets;
@@ -119,7 +119,7 @@ fn shows_a_credentials_error_for_a_wrong_password() {
     );
     assert!(matches!(&runtime.state.screen, Screen::Connect(_)));
     let Some(form) = connect_form(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert_eq!(form.url.text, VALID_URL);
     assert_eq!(form.username.text, USERNAME);
@@ -155,7 +155,7 @@ fn shows_an_api_key_error_for_a_rejected_key() {
     );
     assert!(matches!(&runtime.state.screen, Screen::Connect(_)));
     let Some(form) = connect_form(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert_eq!(form.credential_kind, CredentialKind::ApiKey);
     assert_eq!(form.api_key.expose_secret(str::to_owned), WRONG_API_KEY);
@@ -229,6 +229,7 @@ fn opens_the_library_directly_when_a_server_is_saved() -> Result<(), Box<dyn std
     let Screen::Library {
         server: shown,
         content,
+        ..
     } = &runtime.state.screen
     else {
         return Err("the screen changed".into());
@@ -315,7 +316,7 @@ fn connecting_disables_the_form_and_ignores_method_changes() {
     click(&mut runtime, API_KEY_METHOD_ID);
     assert!(matches!(&runtime.state.screen, Screen::Connect(_)));
     let Some(form) = connect_form(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert_eq!(form.credential_kind, CredentialKind::Password);
 
@@ -328,7 +329,7 @@ fn connecting_disables_the_form_and_ignores_method_changes() {
     runtime.frame(0.0);
     assert!(matches!(&runtime.state.screen, Screen::Connect(_)));
     let Some(form) = connect_form(&runtime) else {
-        return;
+        unreachable!("the test setup is available");
     };
     assert_eq!(form.username.text, USERNAME);
     assert_eq!(form.password.expose_secret(str::to_owned), PASSWORD);
@@ -346,6 +347,7 @@ fn a_result_after_the_form_is_gone_is_ignored() -> Result<(), Box<dyn std::error
     runtime.update(|shell, _| {
         shell.screen = Screen::Library {
             server: server.clone(),
+            page: Page::Library(LibraryView::Home),
             content: LibraryContent::Connecting,
         };
     });

@@ -3,10 +3,11 @@ use std::f32::consts::{PI, TAU};
 use rune::{Beat, Cursor, El, Icon, LoopSpec, Sequence, Spring, Tx, icon, row, text};
 
 use super::super::SUBMIT_BUTTON_ID;
-use super::{CONNECTING_LABEL, FOCUS_RING_OPACITY, FOCUS_RING_WIDTH, SUBMIT_LABEL, Styles};
+use super::{CONNECTING_LABEL, SUBMIT_LABEL, Styles};
+use crate::ActiveTheme;
 use crate::shell::Shell;
+use crate::theme::FOCUS_RING_WIDTH;
 use crate::visual::easing::{EASE_IN_QUAD, EASE_OUT_QUAD};
-use crate::{ActiveTheme, Rgba};
 
 const BUTTON_HEIGHT: f32 = 32.0;
 const BUTTON_PADDING_X: f32 = 10.0;
@@ -37,10 +38,6 @@ pub(super) fn submit_button(connecting: bool, theme: &ActiveTheme, styles: &Styl
     } else {
         SUBMIT_LABEL
     };
-    let ring = Rgba {
-        a: FOCUS_RING_OPACITY,
-        ..theme.input_colors().ring
-    };
     let mut content = row().items_center().justify_center().gap(BUTTON_GAP);
     if connecting {
         content = content.child(
@@ -70,7 +67,7 @@ pub(super) fn submit_button(connecting: bool, theme: &ActiveTheme, styles: &Styl
         .label(label)
         .hover_fill(colors.hover.into())
         .press_fill(colors.active.into())
-        .focus_ring(FOCUS_RING_WIDTH, 0.0, ring.into())
+        .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
         .motion(Spring::NONE)
         .on_press(|shell: &mut Shell, _: &mut Tx| shell.submit_connect())
         .child(content);

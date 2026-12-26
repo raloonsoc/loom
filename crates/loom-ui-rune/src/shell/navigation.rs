@@ -1,0 +1,131 @@
+use loom_domain::{AlbumId, ArtistId, PlaylistId};
+use loom_subsonic::AlbumListType;
+
+use super::Shell;
+use super::library::{
+    AlbumFilter, AlbumList, AlbumPage, AlbumSlot, ArtistPage, FilteredPage, LibraryContent,
+    PlaylistPage, new_page,
+};
+use super::screen::Screen;
+use super::sidebar::LibraryView;
+
+impl Shell {
+    pub fn open_playlist(&mut self, playlist: PlaylistId) {
+        self.show_view(LibraryView::Playlists);
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        let (page, scroll) = new_page();
+        browser.playlist = Some(PlaylistPage {
+            id: page,
+            title: playlist.as_ref().to_owned(),
+            playlist,
+            scroll,
+        });
+    }
+
+    pub fn open_album(&mut self, id: AlbumId) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        let title = browser.album_title(&id);
+        let (page, scroll) = new_page();
+        browser.album = Some(AlbumPage {
+            id: page,
+            title,
+            album: id,
+            scroll,
+        });
+    }
+
+    pub fn open_artist(&mut self, id: ArtistId) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        let title = id.as_ref().to_owned();
+        let (page, scroll) = new_page();
+        browser.album = None;
+        browser.artist = Some(ArtistPage {
+            id: page,
+            title,
+            artist: id,
+            scroll,
+        });
+    }
+
+    pub fn open_album_filter(&mut self, filter: AlbumFilter) {
+        let (owner, page) = {
+            let Screen::Library {
+                content: LibraryContent::Ready(browser),
+                ..
+            } = &mut self.screen
+            else {
+                return;
+            };
+            let owner = browser.id;
+            let (page, scroll) = new_page();
+            let title = filter.title();
+            let list = AlbumList::new(AlbumListType::from(&filter));
+            browser.album = None;
+            browser.artist = None;
+            browser.filtered = Some(FilteredPage {
+                id: page,
+                filter,
+                title,
+                scroll,
+                albums: list,
+            });
+            (owner, page)
+        };
+        self.start_album_load(owner, AlbumSlot::Filtered, page);
+    }
+
+    pub fn close_detail(&mut self) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        if browser.album.take().is_none() && browser.artist.take().is_none() {
+            browser.filtered = None;
+        }
+    }
+
+    pub fn close_details(&mut self) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        browser.album = None;
+        browser.artist = None;
+        browser.filtered = None;
+    }
+
+    pub fn close_playlist(&mut self) {
+        let Screen::Library {
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &mut self.screen
+        else {
+            return;
+        };
+        browser.playlist = None;
+    }
+}

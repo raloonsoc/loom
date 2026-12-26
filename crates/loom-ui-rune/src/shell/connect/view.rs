@@ -14,8 +14,8 @@ use super::{
     PASSWORD_METHOD_ID, URL_INPUT_ID, USERNAME_INPUT_ID, select_credential_kind,
 };
 use crate::text_field::{secret_field, text_field_opt};
-use crate::theme::{gpui_scaled_text_style, gpui_text_style};
-use crate::{ActiveTheme, Choice, IconName, Palette, Rgba, segmented, shadow_sm};
+use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
+use crate::{ActiveTheme, Choice, IconName, Palette, segmented, shadow_sm};
 
 const TITLE: &str = "Connect to a server";
 const SUBTITLE: &str =
@@ -63,9 +63,7 @@ const INPUT_LINE_HEIGHT: f32 = 20.0;
 const BUTTON_SIZE: f32 = 14.0;
 const BUTTON_WEIGHT: f32 = 400.0;
 const BUTTON_LINE_HEIGHT_FACTOR: f32 = 1.25;
-const FOCUS_RING_WIDTH: f32 = 3.0;
 const FOCUS_RING_OFFSET: f32 = 1.0;
-const FOCUS_RING_OPACITY: f32 = 0.5;
 
 const INPUT_FONT: TextStyle = TextStyle::new(INPUT_SIZE, INPUT_WEIGHT).lh(INPUT_LINE_HEIGHT);
 
@@ -276,10 +274,6 @@ fn input_box(element: El, theme: &ActiveTheme, connecting: bool) -> El {
     } else {
         theme.input_colors()
     };
-    let ring = Rgba {
-        a: FOCUS_RING_OPACITY,
-        ..colors.ring
-    };
     let input = element
         .w_full()
         .h(INPUT_HEIGHT)
@@ -299,7 +293,11 @@ fn input_box(element: El, theme: &ActiveTheme, connecting: bool) -> El {
     }
     input
         .focus_border(colors.ring.into())
-        .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, ring.into())
+        .focus_ring(
+            FOCUS_RING_WIDTH,
+            FOCUS_RING_OFFSET,
+            theme.focus_ring().into(),
+        )
         .focus_ring_always()
 }
 

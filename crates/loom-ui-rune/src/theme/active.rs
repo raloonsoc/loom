@@ -7,6 +7,8 @@ use super::palette::{DARK, LIGHT, Palette, hex};
 
 const PRESS_SHADE: f32 = 0.1;
 
+pub(crate) const FOCUS_RING_WIDTH: f32 = 3.0;
+const FOCUS_RING_OPACITY: f32 = 0.5;
 const LIGHT_INPUT_BACKGROUND: Rgba = hex(0xffff_ffff);
 const LIGHT_INPUT_BORDER: Rgba = hex(0xe5e5_e5ff);
 const LIGHT_INPUT_FOREGROUND: Rgba = hex(0x0a0a_0aff);
@@ -122,6 +124,13 @@ impl ActiveTheme {
             foreground: faded(colors.foreground, DISABLED_TEXT_OPACITY),
             placeholder: faded(colors.placeholder, DISABLED_TEXT_OPACITY),
             ..colors
+        }
+    }
+
+    pub(crate) const fn focus_ring(&self) -> Rgba {
+        Rgba {
+            a: FOCUS_RING_OPACITY,
+            ..self.input_colors().ring
         }
     }
 

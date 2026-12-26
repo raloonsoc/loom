@@ -13,6 +13,7 @@ loom-os.workspace = true
 loom-subsonic.workspace = true
 loom-update.workspace = true
 rune.workspace = true
+jiff.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
