@@ -59,13 +59,37 @@ enum Retry {
     OnRequest(Instant),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CoverArea {
+    name: &'static str,
+    owner: u64,
+}
+
+impl CoverArea {
+    #[must_use]
+    pub const fn new(name: &'static str) -> Self {
+        Self { name, owner: 0 }
+    }
+
+    #[must_use]
+    pub const fn owned(name: &'static str, owner: u64) -> Self {
+        Self { name, owner }
+    }
+}
+
+impl From<&'static str> for CoverArea {
+    fn from(name: &'static str) -> Self {
+        Self::new(name)
+    }
+}
+
 pub struct CoverCache<S: 'static> {
     source: Arc<CoverSource>,
     images: Arc<ImageCache>,
     background: Background<S>,
     select: fn(&mut S) -> Option<&mut Self>,
     covers: HashMap<CoverArtId, Cover>,
-    shown: HashMap<&'static str, HashSet<CoverArtId>>,
+    shown: HashMap<CoverArea, HashSet<CoverArtId>>,
     waiting: VecDeque<CoverArtId>,
     downloads: usize,
     colors: HashMap<CoverArtId, Option<CoverColors>>,
@@ -260,14 +284,34 @@ impl<S: 'static> CoverCache<S> {
         );
     }
 
-    pub fn show(&mut self, area: &'static str, ids: HashSet<CoverArtId>) {
+    pub fn show(&mut self, area: impl Into<CoverArea>, ids: HashSet<CoverArtId>) {
         let requested: Vec<_> = ids.iter().cloned().collect();
-        self.shown.insert(area, ids);
+        self.shown.insert(area.into(), ids);
         let visible = self.shown.values().flatten().cloned().collect();
         self.retain_visible(&visible);
         for id in &requested {
             self.cover(id);
         }
+    }
+
+    pub fn hide(&mut self, area: impl Into<CoverArea>) {
+        if self.shown.remove(&area.into()).is_none() {
+            return;
+        }
+        let visible = self.shown.values().flatten().cloned().collect();
+        self.retain_visible(&visible);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shows(&self, area: impl Into<CoverArea>) -> bool {
+        self.shown.contains_key(&area.into())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shows_cover(&self, area: impl Into<CoverArea>, id: &CoverArtId) -> bool {
+        self.shown
+            .get(&area.into())
+            .is_some_and(|ids| ids.contains(id))
     }
 
     fn retain_visible(&mut self, visible: &HashSet<CoverArtId>) {
@@ -377,7 +421,11 @@ impl<S: 'static> CoverCache<S> {
                 let Some(cache) = select(state) else {
                     return Change::Silent;
                 };
+                let visible = cache.shown.values().any(|ids| ids.contains(&result_id));
                 cache.covers.remove(&result_id);
+                if visible {
+                    cache.cover(&result_id);
+                }
                 Change::Visible
             }) {
             Ok(task) => Retry::Scheduled { _task: task },

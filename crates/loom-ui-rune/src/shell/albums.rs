@@ -14,7 +14,7 @@ use super::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, album_grid_layout};
 use super::library::{AlbumList, AlbumLoad, AlbumSlot, Browser, PageId};
 use super::{PageScroll, Shell};
 use crate::theme::gpui_text_style;
-use crate::{ActiveTheme, AlbumSubtitle, MenuTarget, Palette, Tile, TileStyle};
+use crate::{ActiveTheme, AlbumSubtitle, CoverArea, MenuTarget, Palette, Tile, TileStyle};
 
 const GRID_KEY: &str = "album-grid";
 const LIST_KEY: &str = "album-list";
@@ -43,7 +43,7 @@ impl Location {
             .get(index)
     }
 
-    fn show_covers(self, shell: &mut Shell, range: Range<usize>) {
+    fn show_covers(self, shell: &mut Shell, range: Range<usize>, area: CoverArea) {
         if shell.shown_page_id() != Some(self.page) {
             return;
         }
@@ -60,7 +60,7 @@ impl Location {
             .flatten()
             .filter_map(|album| album.cover_art.clone())
             .collect();
-        browser.covers.show(GRID_KEY, visible);
+        browser.covers.show(area, visible);
     }
 }
 
@@ -89,6 +89,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
     };
     let count = shown.list.albums.len();
     let revision = shown.list.revision;
+    let area = cover_area(shown.layout, shown.page);
     let rows = col()
         .w_full()
         .growth(GrowthSpec::default())
@@ -105,7 +106,9 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
                 .virtual_rows(
                     count.div_ceil(columns),
                     height,
-                    move |_: &Shell, index| format!("album-grid-row-{revision}-{index}").into(),
+                    move |_: &Shell, index| {
+                        format!("album-grid-row-{revision}-{columns}-{index}").into()
+                    },
                     move |shell, index| {
                         render_grid_row(
                             shell,
@@ -134,13 +137,20 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
             (rows, 1)
         }
     };
-    let rows = rows.on_visible_rows(move |shell, visible: Range<usize>| {
-        location.show_covers(
-            shell,
-            visible.start * columns..(visible.end * columns).min(count),
-        );
-        false
-    });
+    let rows = rows
+        .on_visible_rows(move |shell, visible: Range<usize>| {
+            location.show_covers(
+                shell,
+                visible.start * columns..(visible.end * columns).min(count),
+                area,
+            );
+            false
+        })
+        .on_unmount(move |shell: &mut Shell, _| {
+            if let Some(browser) = shell.browser_mut() {
+                browser.covers.hide(area);
+            }
+        });
     let viewport = shown.scroll.attach(
         col()
             .w_full()
@@ -151,23 +161,46 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
             .child(rows),
     );
 
-    let mut header = row()
-        .w_full()
-        .items_end()
-        .justify_between()
-        .pb(HEADER_BOTTOM)
-        .child(heading(shown.title, subtitle(shown.list), &palette, scale));
-    if shown.slot != AlbumSlot::Filtered {
-        header = header.child(actions(shell, cx, theme));
-    }
     col()
         .w_full()
         .h_full()
         .px(PAGE_PADDING)
         .pt(PAGE_PADDING)
         .fill(palette.surface.into())
-        .child(header)
+        .child(header(shell, cx, theme, shown, scale))
         .child(viewport)
+}
+
+fn cover_area(layout: AlbumLayout, page: PageId) -> CoverArea {
+    let name = match layout {
+        AlbumLayout::Grid => GRID_KEY,
+        AlbumLayout::List => LIST_KEY,
+    };
+    CoverArea::owned(name, page.value())
+}
+
+fn header(
+    shell: &Shell,
+    cx: &Cx<Shell>,
+    theme: &ActiveTheme,
+    shown: Listing<'_>,
+    scale: f32,
+) -> El {
+    let mut header = row()
+        .w_full()
+        .items_end()
+        .justify_between()
+        .pb(HEADER_BOTTOM)
+        .child(heading(
+            shown.title,
+            subtitle(shown.list),
+            &theme.palette,
+            scale,
+        ));
+    if shown.slot != AlbumSlot::Filtered {
+        header = header.child(actions(shell, cx, theme));
+    }
+    header
 }
 
 fn actions(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme) -> El {

@@ -178,6 +178,7 @@ pub struct Browser {
     pub folders: MusicFolders,
     pub extras: LibraryExtras,
     pub(super) genres: browse::Genres,
+    decades: browse::Decades,
     views: ViewPages,
     refresh_task: Option<Task>,
     pub(super) shuffle_task: Option<Task>,
@@ -208,7 +209,7 @@ impl Browser {
             background,
             |shell: &mut Shell| Some(&mut shell.browser_mut()?.covers),
         );
-        Self {
+        let mut browser = Self {
             id: PageId::next(),
             covers,
             playback,
@@ -234,10 +235,13 @@ impl Browser {
             ),
             extras: LibraryExtras::new(),
             genres: browse::Genres::default(),
+            decades: browse::Decades::default(),
             refresh_task: None,
             shuffle_task: None,
             library,
-        }
+        };
+        browser.sync_decades();
+        browser
     }
 
     pub(crate) fn view_page(&self, view: LibraryView) -> Option<&ViewPage> {

@@ -196,7 +196,6 @@ fn app_with_view(
     .on_quit_request(window_close::on_quit_request)
     .menu_item(settings_item())
     .keymap(keymap())
-    .on_key_capture(albums::sort::on_key)
 }
 
 impl Shell {
