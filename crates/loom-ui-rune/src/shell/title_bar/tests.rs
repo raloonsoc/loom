@@ -5,6 +5,7 @@ use jiff::tz::TimeZone;
 use loom_domain::{Settings, StartView, Theme, WindowMaterial};
 use rune::{Color, Env, Runtime};
 
+use super::window_frame::WindowFrame;
 use super::{
     BREADCRUMB_CAPTION_ID, BREADCRUMB_LEAF_ID, BREADCRUMB_ROOT_ID, Breadcrumb, REFRESH_ID,
     SETTINGS_ROOT, TITLE_BAR_BRAND_KEY, TITLE_BAR_KEY, TITLE_BAR_MAIN_KEY,
@@ -13,7 +14,7 @@ use crate::ServerConnector;
 use crate::fixtures::{FIRST_ALBUM_TITLE, FakeConnector, FakeLibrary};
 use crate::shell::library::home_caption;
 use crate::shell::test_support::{
-    click, library_runtime, open_library, pump, runtime_in, settle, startup,
+    click, library_runtime, open_library, open_library_on_frame, pump, runtime_in, settle, startup,
 };
 use crate::shell::{Page, SettingsSection, Shell};
 
@@ -91,42 +92,62 @@ fn the_opaque_title_bar_shows_the_page_background_like_gpui() {
 fn the_library_title_bar_uses_the_sidebar_and_surface_colours() {
     use crate::theme::{DARK, LIGHT};
 
+    const MACOS_REFRESH: [f32; 4] = [1224.0, 10.0, 32.0, 32.0];
+    const OWN_CONTROLS_REFRESH: [f32; 4] = [1172.0, 10.0, 32.0, 32.0];
+    const FRAMES: [(WindowFrame, [f32; 4]); 2] = [
+        (WindowFrame::Macos, MACOS_REFRESH),
+        (WindowFrame::OwnControls, OWN_CONTROLS_REFRESH),
+    ];
+    const LIGHTS: [&str; 3] = ["window-minimize", "window-maximize", "window-close"];
+
     for (theme, palette) in [(Theme::Light, LIGHT), (Theme::Dark, DARK)] {
-        let settings = Settings {
-            start_view: StartView::Albums,
-            theme,
-            window_material: WindowMaterial::Opaque,
-            ..Settings::default()
-        };
-        let Some((mut runtime, _executor, _connector)) =
-            open_library(FakeLibrary::default(), settings)
-        else {
-            unreachable!("the test setup is available");
-        };
-        runtime.frame(0.0);
-        let elements = runtime.elements();
-        let fill = |key: &str| {
-            elements
-                .iter()
-                .find(|element| element.key.as_deref() == Some(key))
-                .map(|element| element.fill)
-        };
-        let expected_brand: Color = palette.sidebar_background.into();
-        let expected_main: Color = palette.surface.into();
-        assert_eq!(fill(TITLE_BAR_BRAND_KEY), Some(expected_brand));
-        assert_eq!(fill(TITLE_BAR_MAIN_KEY), Some(expected_main));
-        assert_eq!(
-            runtime.presented(TITLE_BAR_BRAND_KEY).map(|(rect, _)| rect),
-            Some([0.0, 0.0, 232.0, 52.0])
-        );
-        assert_eq!(
-            runtime.presented(TITLE_BAR_MAIN_KEY).map(|(rect, _)| rect),
-            Some([232.0, 0.0, 1048.0, 52.0])
-        );
-        assert_eq!(
-            runtime.presented(REFRESH_ID).map(|(rect, _)| rect),
-            Some([1224.0, 10.0, 32.0, 32.0])
-        );
+        for (frame, refresh) in FRAMES {
+            let settings = Settings {
+                start_view: StartView::Albums,
+                theme,
+                window_material: WindowMaterial::Opaque,
+                ..Settings::default()
+            };
+            let Some((mut runtime, _executor, _connector)) =
+                open_library_on_frame(frame, FakeLibrary::default(), settings)
+            else {
+                unreachable!("the test setup is available");
+            };
+            runtime.frame(0.0);
+            let elements = runtime.elements();
+            let fill = |key: &str| {
+                elements
+                    .iter()
+                    .find(|element| element.key.as_deref() == Some(key))
+                    .map(|element| element.fill)
+            };
+            let expected_brand: Color = palette.sidebar_background.into();
+            let expected_main: Color = palette.surface.into();
+            assert_eq!(fill(TITLE_BAR_BRAND_KEY), Some(expected_brand), "{frame:?}");
+            assert_eq!(fill(TITLE_BAR_MAIN_KEY), Some(expected_main), "{frame:?}");
+            assert_eq!(
+                runtime.presented(TITLE_BAR_BRAND_KEY).map(|(rect, _)| rect),
+                Some([0.0, 0.0, 232.0, 52.0]),
+                "{frame:?}"
+            );
+            assert_eq!(
+                runtime.presented(TITLE_BAR_MAIN_KEY).map(|(rect, _)| rect),
+                Some([232.0, 0.0, 1048.0, 52.0]),
+                "{frame:?}"
+            );
+            assert_eq!(
+                runtime.presented(REFRESH_ID).map(|(rect, _)| rect),
+                Some(refresh),
+                "{frame:?}"
+            );
+            for id in LIGHTS {
+                assert_eq!(
+                    runtime.presented(id).is_some(),
+                    frame == WindowFrame::OwnControls,
+                    "{frame:?}: {id}"
+                );
+            }
+        }
     }
 }
 

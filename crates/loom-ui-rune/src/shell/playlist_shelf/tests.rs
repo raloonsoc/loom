@@ -156,6 +156,7 @@ fn shelf_runtime() -> (
             settings: Settings::default(),
             output_device: None,
             updater: None,
+            media: None,
         },
         std::sync::Arc::clone(&connector) as std::sync::Arc<dyn crate::ServerConnector>,
         std::sync::Arc::new(crate::fixtures::MemorySettings::default()),

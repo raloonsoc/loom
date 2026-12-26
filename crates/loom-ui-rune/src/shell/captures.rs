@@ -255,6 +255,7 @@ fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
         settings: capture.settings(),
         output_device: None,
         updater: None,
+        media: None,
     };
     let server_connector: Arc<dyn ServerConnector> = Arc::new(connector());
     let settings_store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());

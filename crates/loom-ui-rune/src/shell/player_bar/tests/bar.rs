@@ -245,6 +245,7 @@ fn blocking_runtime() -> (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector
             settings: Settings::default(),
             output_device: None,
             updater: None,
+            media: None,
         },
         Arc::clone(&connector) as Arc<dyn ServerConnector>,
         store as Arc<dyn SettingsStore>,

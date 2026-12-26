@@ -1,7 +1,12 @@
 mod bar;
+mod bookmarks;
+mod media;
 mod output;
 mod playback;
+mod queue;
+mod scrobbling;
 mod shortcuts;
+mod up_next;
 mod volume;
 
 use std::sync::Arc;
@@ -45,7 +50,7 @@ pub(super) fn other_tracks() -> Vec<Track> {
     tracks
 }
 
-pub(super) fn runtime_with(
+pub(in crate::shell) fn runtime_with(
     connector: &Arc<FakeConnector>,
     store: &Arc<MemorySettings>,
     settings: Settings,
@@ -61,6 +66,7 @@ pub(super) fn runtime_with(
             settings,
             output_device,
             updater: None,
+            media: None,
         },
         Arc::clone(connector) as Arc<dyn ServerConnector>,
         Arc::clone(store) as Arc<dyn SettingsStore>,
@@ -73,12 +79,12 @@ pub(super) fn runtime_with(
     (runtime, executor)
 }
 
-pub(super) fn tick(runtime: &mut Runtime<Shell>, executor: &ManualExecutor) {
+pub(in crate::shell) fn tick(runtime: &mut Runtime<Shell>, executor: &ManualExecutor) {
     executor.advance(EVENT_POLL_INTERVAL);
     pump(runtime, executor);
 }
 
-pub(super) fn play_first(
+pub(in crate::shell) fn play_first(
     runtime: &mut Runtime<Shell>,
     connector: &FakeConnector,
     state: PlaybackState,
@@ -102,7 +108,7 @@ pub(super) fn started() -> Started {
     (runtime, executor, connector)
 }
 
-pub(super) fn deliver(
+pub(in crate::shell) fn deliver(
     runtime: &mut Runtime<Shell>,
     executor: &ManualExecutor,
     connector: &FakeConnector,
