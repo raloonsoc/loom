@@ -207,13 +207,12 @@ fn render_collapse(palette: &Palette) -> El {
         )
 }
 
-fn render_cover(cover: Option<&rune::Image>, palette: &Palette) -> El {
+pub(super) fn render_cover(cover: Option<&rune::Image>, palette: &Palette) -> El {
     let frame = row()
         .w_full()
         .aspect_ratio(1.0)
         .center()
         .radius(COVER_RADIUS)
-        .clip_corners([COVER_RADIUS; 4])
         .motion(Spring::NONE)
         .fill(palette.icon_surface.into())
         .box_shadow(shadow_layer(
@@ -228,6 +227,7 @@ fn render_cover(cover: Option<&rune::Image>, palette: &Palette) -> El {
                 .w_full()
                 .h_full()
                 .radius(COVER_RADIUS)
+                .clip_corners([COVER_RADIUS; 4])
                 .motion(Spring::NONE)
                 .pixels_fit(image.pixels(), SurfaceFit::Fill),
         ),
