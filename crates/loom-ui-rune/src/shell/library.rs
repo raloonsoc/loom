@@ -3,6 +3,7 @@ mod album_list;
 mod browse;
 mod caption;
 mod extras;
+mod home;
 mod pages;
 mod render;
 #[cfg(test)]
@@ -24,6 +25,8 @@ use super::album_page::AlbumPage;
 use super::annotation_sync::AnnotationSync;
 use super::artist_grid::ArtistGrid;
 use super::artist_page::ArtistPage;
+use super::favorites::FavoritesView;
+use super::instant_mix::InstantMix;
 use super::library_scan::LibraryScan;
 use super::music_folders::MusicFolders;
 use super::page_scroll::PageScroll;
@@ -157,6 +160,7 @@ pub struct Browser {
     pub(super) playlist_shelf: PlaylistShelf,
     next_page: u64,
     pub home_caption: Option<String>,
+    pub home: home::Home,
     pub(crate) album: Option<AlbumPage>,
     pub(crate) artist: Option<ArtistPage>,
     pub(crate) filtered: Option<FilteredPage>,
@@ -164,12 +168,13 @@ pub struct Browser {
     pub scan: LibraryScan,
     pub folders: MusicFolders,
     pub extras: LibraryExtras,
+    pub(crate) favorites: FavoritesView,
+    pub(crate) mix: InstantMix,
     pub(super) genres: browse::Genres,
     pub(super) artists: ArtistGrid,
     decades: browse::Decades,
     views: ViewPages,
     refresh_task: Option<Task>,
-    pub(super) shuffle_task: Option<Task>,
 }
 
 impl Browser {
@@ -221,6 +226,7 @@ impl Browser {
             playlist_shelf: PlaylistShelf::new(),
             next_page,
             home_caption: home_caption(now, TimeZone::system()),
+            home: home::Home::new(server.id.clone(), now),
             views,
             album: None,
             artist: None,
@@ -235,11 +241,12 @@ impl Browser {
                 server.music_folder,
             ),
             extras: LibraryExtras::new(),
+            favorites: FavoritesView::new(),
+            mix: InstantMix::default(),
             genres: browse::Genres::default(),
             artists: ArtistGrid::default(),
             decades: browse::Decades::default(),
             refresh_task: None,
-            shuffle_task: None,
             library,
         };
         browser.sync_decades();

@@ -46,6 +46,13 @@ impl ManualExecutor {
         self.lock().queue.len()
     }
 
+    pub(crate) fn pending_named(&self, name: &'static str) -> bool {
+        self.lock()
+            .queue
+            .iter()
+            .any(|scheduled| scheduled.name == name)
+    }
+
     fn lock(&self) -> MutexGuard<'_, Schedule> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }

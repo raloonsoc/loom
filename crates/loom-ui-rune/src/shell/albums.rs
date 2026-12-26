@@ -101,7 +101,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
     let count = shown.list.albums.len();
     let revision = shown.list.revision;
     let area = cover_area(shown.layout, shown.page);
-    let playing = playing_album(shell, cx);
+    let playing = playing_album(shell, cx, &shown.list.albums);
     let rows = col()
         .w_full()
         .growth(GrowthSpec::default())
@@ -188,10 +188,12 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
         .child(viewport)
 }
 
-fn playing_album(shell: &Shell, cx: &Cx<Shell>) -> Option<PlayingAlbum> {
-    shell
-        .now_playing_album()
-        .map(|(album, state)| (album, state, playing_heights(state, cx)))
+fn playing_album(shell: &Shell, cx: &Cx<Shell>, albums: &[Album]) -> Option<PlayingAlbum> {
+    let (album, state) = shell.now_playing_album()?;
+    if !albums.iter().any(|shown| shown.id == album) {
+        return None;
+    }
+    Some((album, state, playing_heights(state, cx)))
 }
 
 fn cover_area(layout: AlbumLayout, page: PageId) -> CoverArea {

@@ -1,40 +1,36 @@
-use std::sync::Arc;
-
-use loom_subsonic::SubsonicError;
-
-use super::PageId;
-use crate::background::{Change, Task};
 use crate::shell::Shell;
+use crate::shell::folder_view::FolderView;
 use crate::shell::podcast_view::PodcastView;
 use crate::shell::radio_view::RadioView;
 use crate::shell::shares::Shares;
 
-const FOLDERS_PROBE_TASK: &str = "loom-folders-probe";
-
-#[derive(Default)]
 pub struct LibraryExtras {
-    folders: bool,
+    pub(crate) folder_view: FolderView,
     pub(crate) radio: RadioView,
     pub(crate) podcasts: PodcastView,
     pub(crate) shares: Shares,
-    folders_task: Option<Task>,
+}
+
+impl Default for LibraryExtras {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl LibraryExtras {
     #[must_use]
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
-            folders: false,
+            folder_view: FolderView::new(),
             radio: RadioView::new(),
             podcasts: PodcastView::new(),
             shares: Shares::new(),
-            folders_task: None,
         }
     }
 
     #[must_use]
     pub const fn folders_available(&self) -> bool {
-        self.folders
+        self.folder_view.available()
     }
 
     #[must_use]
@@ -56,48 +52,7 @@ impl Shell {
         self.reload_radio();
         self.reload_podcasts();
         self.reload_shares();
-        self.probe_folders(owner);
-    }
-
-    pub(crate) fn probe_folders(&mut self, owner: PageId) {
-        let Some(library) = self
-            .browser_owned(owner)
-            .map(|browser| Arc::clone(&browser.library))
-        else {
-            return;
-        };
-        let background = self.background.clone();
-        let scheduled = background.run(
-            FOLDERS_PROBE_TASK,
-            move || library.folder_index().map(|_| ()),
-            move |shell, result, _| shell.finish_folders_probe(owner, result),
-        );
-        match scheduled {
-            Ok(task) => {
-                if let Some(browser) = self.browser_owned_mut(owner) {
-                    browser.extras.folders_task = Some(task);
-                }
-            }
-            Err(error) => tracing::warn!(%error, "could not check folder browsing"),
-        }
-    }
-
-    fn finish_folders_probe(&mut self, owner: PageId, result: Result<(), SubsonicError>) -> Change {
-        match result {
-            Ok(()) => {}
-            Err(error) => {
-                tracing::debug!(%error, "the server does not browse by folder");
-                return Change::Silent;
-            }
-        }
-        let Some(browser) = self.browser_owned_mut(owner) else {
-            return Change::Silent;
-        };
-        if browser.extras.folders {
-            return Change::Silent;
-        }
-        browser.extras.folders = true;
-        Change::Visible
+        self.show_folder_root(owner);
     }
 }
 
@@ -107,9 +62,9 @@ mod tests {
 
     use loom_domain::Settings;
 
-    use super::FOLDERS_PROBE_TASK;
     use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
     use crate::shell::Startup;
+    use crate::shell::folder_view::FOLDER_LOAD_TASK;
     use crate::shell::sidebar::LibraryView;
     use crate::shell::test_support::{manual_runtime, open_library, pump, settle};
     use crate::{ServerConnector, SettingsStore};
@@ -139,7 +94,7 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_appears_when_its_probe_reports_availability() {
+    fn an_entry_appears_when_its_folder_load_succeeds() {
         let connector = Arc::new(FakeConnector::with_library(FakeLibrary::default()));
         let connection: Arc<dyn ServerConnector> = connector;
         let Some(server) = saved_server().ok() else {
@@ -153,7 +108,7 @@ mod tests {
         };
         let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());
         let (mut runtime, executor) = manual_runtime(startup, connection, store);
-        executor.hold(FOLDERS_PROBE_TASK);
+        executor.hold(FOLDER_LOAD_TASK);
         pump(&mut runtime, &executor);
         settle(&mut runtime);
         assert!(runtime.find(LibraryView::Folders.entry_id()).is_none());
@@ -175,7 +130,7 @@ mod tests {
         };
         runtime.update(|shell, _| {
             if let Some(browser) = shell.browser_mut() {
-                browser.extras.folders = false;
+                browser.extras.folder_view.set_available(false);
             }
         });
         settle(&mut runtime);

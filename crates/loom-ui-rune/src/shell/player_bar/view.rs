@@ -116,7 +116,7 @@ fn render_track(
         cx,
     ));
     if track.artists.display.is_some() {
-        info = info.child(artists::render(track, player, palette, scale));
+        info = info.child(artists::render(track, palette, scale));
     }
     row()
         .w(TRACK_WIDTH)
@@ -276,6 +276,7 @@ fn render_progress(player: &Player, palette: &Palette, scale: f32) -> El {
             "Playback position",
             palette,
             &player.progress,
+            &player.progress,
             Shell::on_progress_slider,
         )
         .wheel_passes_below()
@@ -294,10 +295,17 @@ fn render_volume(player: &Player, palette: &Palette) -> El {
     let slider = SliderRange::new(0.0, f32::from(MAX_VOLUME_PERCENT), Some(1.0)).map(|range| {
         LineSlider {
             range,
-            value: f32::from(player.volume.percent()),
+            value: player.volume_level.get(),
             disabled: false,
         }
-        .render(VOLUME_KEY, "Volume", palette, Shell::on_volume_slider)
+        .render_live(
+            VOLUME_KEY,
+            "Volume",
+            palette,
+            &player.volume_fraction,
+            &player.volume_level,
+            Shell::on_volume_slider,
+        )
         .wheel_passes_below()
     });
     row()

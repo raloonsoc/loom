@@ -2,7 +2,7 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use loom_domain::{AlbumId, ArtistId, PlaybackEvent, PlaybackState, Theme};
 use loom_subsonic::{AlbumListType, Page};
@@ -16,8 +16,9 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, GPUI, PAIRS, PLAYER_BAR, PLAYLIST, PNG,
-    PODCASTS, RADIO, RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels, connector,
+    ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, FAVORITES, FOLDERS, GPUI, LISTEN_NOW, PAIRS,
+    PLAYER_BAR, PLAYLIST, PNG, PODCASTS, RADIO, RGBA_CHANNELS, RUNE, SETTLED, TREE, compare_pixels,
+    connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
@@ -34,9 +35,12 @@ pub(super) const SCENES: &[SceneRoute] = &[
     (PLAYER_BAR.name, player_bar),
     (ALBUMS.name, albums),
     (ALBUMS_LIST.name, albums),
+    (LISTEN_NOW.name, listen_now),
     (ALBUM_SCENE, album),
     (ARTIST.name, artist),
     (PLAYLIST.name, playlist),
+    (FAVORITES.name, favorites),
+    (FOLDERS.name, folders),
     (RADIO.name, radio),
     (PODCASTS.name, podcasts),
 ];
@@ -117,6 +121,37 @@ fn open_albums(shell: &mut Shell) {
     );
 }
 
+fn favorites(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Favorites),
+        UNIX_EPOCH,
+    );
+    shell.show_view(LibraryView::Favorites);
+}
+
+fn folders(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Folders),
+        UNIX_EPOCH,
+    );
+}
+
 fn albums(shell: &mut Shell) {
     open_albums(shell);
 }
@@ -163,6 +198,21 @@ fn podcasts(shell: &mut Shell) {
     shell.show_view(LibraryView::Podcasts);
 }
 
+fn listen_now(shell: &mut Shell) {
+    let Ok(server) = saved_server() else {
+        unreachable!("the fixture server is available");
+    };
+    let Ok(session) = connector().resume(server) else {
+        unreachable!("the fixture session is available");
+    };
+    super::library::open_session(
+        shell,
+        session,
+        super::Page::Library(super::LibraryView::Home),
+        SystemTime::now(),
+    );
+}
+
 fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
     Capture::all().filter_map(|capture| {
         SCENES
@@ -176,10 +226,12 @@ fn app(capture: Capture) -> (App<Shell>, Arc<ManualExecutor>) {
     let executor = Arc::new(ManualExecutor::new());
     let saved_server = if [
         CONNECT.name,
-        PLAYER_BAR.name,
         ALBUMS.name,
         ALBUMS_LIST.name,
         PLAYLIST.name,
+        FAVORITES.name,
+        FOLDERS.name,
+        PLAYER_BAR.name,
     ]
     .contains(&capture.scene.name)
     {

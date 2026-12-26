@@ -82,9 +82,10 @@ impl LineSlider {
         label: impl Into<String>,
         palette: &Palette,
         fraction: &Live<f32>,
+        value: &Live<f32>,
         on_event: impl Fn(&mut S, LineSliderEvent, &mut Tx) + Clone + 'static,
     ) -> El {
-        self.render_inner(key, label, palette, Some(fraction), on_event)
+        self.render_inner(key, label, palette, Some((fraction, value)), on_event)
     }
 
     fn render_inner<S: 'static>(
@@ -92,7 +93,7 @@ impl LineSlider {
         key: impl Into<String>,
         label: impl Into<String>,
         palette: &Palette,
-        live_fraction: Option<&Live<f32>>,
+        live_fraction: Option<(&Live<f32>, &Live<f32>)>,
         on_event: impl Fn(&mut S, LineSliderEvent, &mut Tx) + Clone + 'static,
     ) -> El {
         let range = self.range;
@@ -108,7 +109,7 @@ impl LineSlider {
             .radius(LINE_RADIUS)
             .fill(palette.accent.into());
         let fill = match live_fraction {
-            Some(live) => fill.w_full().origin(0.0, 0.5).live_w_frac(live),
+            Some((fraction, _)) => fill.w_full().origin(0.0, 0.5).live_w_frac(fraction),
             None => fill.w_frac(fraction),
         };
         let slider = row()
@@ -138,14 +139,14 @@ impl LineSlider {
                     .child(fill),
             );
         let slider = match live_fraction {
-            Some(live) => slider.live_range_value(live),
+            Some((_, value)) => slider.live_range_value(value),
             None => slider,
         };
         if self.disabled {
             return slider;
         }
 
-        let live_fraction = live_fraction.cloned();
+        let live_fraction = live_fraction.map(|(fraction, _)| fraction.clone());
         let step_fraction = live_fraction.clone();
         let current_value = move |live: Option<&Live<f32>>| {
             live.map_or(current, |live| range.width().mul_add(live.get(), range.min))

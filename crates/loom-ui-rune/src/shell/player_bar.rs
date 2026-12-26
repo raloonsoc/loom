@@ -33,7 +33,7 @@ use crate::background::Background;
 use crate::{CoverArea, Marquee, MusicLibrary, Playback, PlaybackControl, Task};
 
 #[cfg(test)]
-pub(super) use events::EVENT_POLL_INTERVAL;
+pub(super) use events::{EVENT_POLL_INTERVAL, EVENTS_TASK};
 pub(super) use shortcuts::on_playback_keys;
 pub(super) use view::render;
 
@@ -94,6 +94,8 @@ pub(super) struct Player {
     seeking: bool,
     progress: Live<f32>,
     elapsed: LiveText,
+    volume_level: Live<f32>,
+    volume_fraction: Live<f32>,
     volume: Volume,
     muted_from: Option<Volume>,
     pending_volume: Option<volume::PendingVolume>,
@@ -101,7 +103,6 @@ pub(super) struct Player {
     stream_format: Option<PlayedStream>,
     output: output_picker::OutputPicker,
     marquee: Marquee,
-    hovered_artist: Option<(TrackId, usize)>,
     bookmarks: bookmarks::Bookmarks,
     queue_sync: queue_sync::QueueSync,
     restore_task: Option<Task>,
@@ -146,6 +147,10 @@ impl Player {
             seeking: false,
             progress: Live::new(0.0),
             elapsed: LiveText::new(format_duration(Duration::ZERO)),
+            volume_level: Live::new(f32::from(volume.percent())),
+            volume_fraction: Live::new(
+                f32::from(volume.percent()) / f32::from(volume::MAX_VOLUME_PERCENT),
+            ),
             volume,
             muted_from: None,
             pending_volume: None,
@@ -153,7 +158,6 @@ impl Player {
             stream_format: None,
             output: output_picker::OutputPicker::default(),
             marquee: Marquee::new(TITLE_MARQUEE_KEY),
-            hovered_artist: None,
             bookmarks: bookmarks::Bookmarks::default(),
             queue_sync: queue_sync::QueueSync::default(),
             restore_task: None,
