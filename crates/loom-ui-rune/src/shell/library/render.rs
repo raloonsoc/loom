@@ -1,5 +1,5 @@
 use loom_domain::Server;
-use rune::{El, col, el, row, text};
+use rune::{Cx, El, col, el, row, text};
 
 use super::super::screen::{Page, Screen};
 use super::super::sidebar::{self, LibraryView};
@@ -25,7 +25,7 @@ const BODY_SIZE: f32 = 14.0;
 const BODY_WEIGHT: f32 = 400.0;
 const TRANSITION_PREFIX: &str = "page-";
 
-pub(crate) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
+pub(crate) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, scale: f32) -> El {
     let Screen::Library {
         server,
         page,
@@ -35,7 +35,7 @@ pub(crate) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
         return el();
     };
     let palette = &theme.palette;
-    let (key, body) = page_body(shell, *page, server, content, theme, scale);
+    let (key, body) = page_body(shell, cx, *page, server, content, theme, scale);
     let main = col()
         .key(PAGE_LAYER_ID)
         .w_full()
@@ -63,6 +63,7 @@ fn transition_key(page: PageId) -> String {
 
 fn page_body(
     shell: &Shell,
+    cx: &Cx<Shell>,
     page: Page,
     server: &Server,
     content: &LibraryContent,
@@ -74,12 +75,13 @@ fn page_body(
             section.entry_id().to_owned(),
             super::pages::settings_page(section.label(), &shell.settings_scroll, theme, scale),
         ),
-        Page::Library(view) => library_body(shell, view, server, content, theme, scale),
+        Page::Library(view) => library_body(shell, cx, view, server, content, theme, scale),
     }
 }
 
 fn library_body(
     shell: &Shell,
+    cx: &Cx<Shell>,
     view: LibraryView,
     server: &Server,
     content: &LibraryContent,
@@ -101,12 +103,13 @@ fn library_body(
             FAILED_PAGE_KEY.to_owned(),
             placeholder(view.label(), error.to_string(), true, theme, scale),
         ),
-        LibraryContent::Ready(browser) => ready_body(shell, view, browser, theme, scale),
+        LibraryContent::Ready(browser) => ready_body(shell, cx, view, browser, theme, scale),
     }
 }
 
 fn ready_body(
     shell: &Shell,
+    cx: &Cx<Shell>,
     view: LibraryView,
     browser: &Browser,
     theme: &ActiveTheme,
@@ -153,20 +156,21 @@ fn ready_body(
             .map_or_else(el, |page| {
                 super::pages::title_page(&page.title, &page.scroll, theme, scale)
             }),
-        ShownPage::View(view, id) => browser.view_page(view).map_or_else(el, |page| {
-            if view == LibraryView::Albums {
-                super::pages::album_list_page(
-                    shell,
-                    AlbumSlot::View(LibraryView::Albums),
-                    id,
-                    &page.scroll,
-                    None,
-                    theme,
-                    scale,
-                )
-            } else {
-                super::pages::title_page(view.label(), &page.scroll, theme, scale)
+        ShownPage::View(view, id) => browser.view_page(view).map_or_else(el, |page| match view {
+            LibraryView::Albums => super::pages::album_list_page(
+                shell,
+                AlbumSlot::View(LibraryView::Albums),
+                id,
+                &page.scroll,
+                None,
+                theme,
+                scale,
+            ),
+            LibraryView::Radio => super::pages::radio_page(shell, &page.scroll, theme, scale),
+            LibraryView::Podcasts => {
+                super::pages::podcasts_page(shell, cx, &page.scroll, theme, scale)
             }
+            _ => super::pages::title_page(view.label(), &page.scroll, theme, scale),
         }),
     };
     (key, body)

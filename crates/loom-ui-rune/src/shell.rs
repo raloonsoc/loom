@@ -28,9 +28,12 @@ mod notice;
 mod output_device;
 mod page_scroll;
 mod playback_commands;
+mod podcast_view;
+mod radio_view;
 mod saves;
 mod screen;
 mod settings;
+mod shares;
 mod sidebar;
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -292,7 +295,7 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         ));
     let content = match &shell.screen {
         Screen::Connect(_) => connect::render(shell, &theme, scale),
-        Screen::Library { .. } => library::render(shell, &theme, scale),
+        Screen::Library { .. } => library::render(shell, cx, &theme, scale),
     };
     root = root
         .child(title_bar::render(shell, cx, &theme, scale))

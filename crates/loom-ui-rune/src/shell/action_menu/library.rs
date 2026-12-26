@@ -9,7 +9,6 @@ use crate::background::{Change, Task};
 use crate::shell::Shell;
 
 const LOAD_PLAYLISTS: &str = "loom-menu-playlists";
-const PROBE_SHARING: &str = "loom-menu-sharing";
 const ADD_TRACKS: &str = "loom-menu-add-tracks";
 const SET_FAVORITE: &str = "loom-menu-set-favorite";
 const FAVORITE_FAILED: &str = "Could not update favorites";
@@ -23,40 +22,12 @@ struct FavoriteUpdate {
 
 #[derive(Default)]
 pub(in crate::shell) struct MenuLibrary {
-    pub(super) sharing: bool,
     pub(super) playlists: Vec<Playlist>,
     favorites: HashMap<StarTarget, FavoriteUpdate>,
     loading: Option<Task>,
-    probing: Option<Task>,
 }
 
 impl Shell {
-    pub(in crate::shell) fn probe_menu_sharing(&mut self) {
-        let Some((owner, library)) = self.browser().map(|b| (b.id, Arc::clone(&b.library))) else {
-            return;
-        };
-        let result = self.background.run(
-            PROBE_SHARING,
-            move || library.shares(),
-            move |shell, result, _| {
-                let Some(browser) = shell.browser_owned_mut(owner) else {
-                    return Change::Silent;
-                };
-                browser.menu_library.probing = None;
-                browser.menu_library.sharing = result.is_ok();
-                Change::Visible
-            },
-        );
-        match result {
-            Ok(task) => {
-                if let Some(browser) = self.browser_owned_mut(owner) {
-                    browser.menu_library.probing = Some(task);
-                }
-            }
-            Err(error) => tracing::warn!(%error, "could not check sharing support"),
-        }
-    }
-
     pub(in crate::shell) fn reload_menu_playlists(&mut self) {
         let Some((owner, library)) = self.browser().map(|b| (b.id, Arc::clone(&b.library))) else {
             return;
