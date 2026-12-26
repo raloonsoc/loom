@@ -1,6 +1,6 @@
 use std::cell::Cell;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use loom_cache::CoverArtStore;
 use loom_domain::{OutputDeviceId, Server, Settings, WindowMaterial};
@@ -128,7 +128,6 @@ pub struct Shell {
     track_drop_hover: Option<(&'static str, usize)>,
     custom_covers: Option<crate::CustomCovers<Shell>>,
     motion_reduced: Cell<bool>,
-    wall_now: Cell<SystemTime>,
     media: Option<MediaBridge>,
     artwork: Option<Arc<CoverArtStore>>,
 }
@@ -214,7 +213,6 @@ fn app_with_view(
             track_drop_hover: None,
             custom_covers: None,
             motion_reduced: Cell::new(false),
-            wall_now: Cell::new(SystemTime::UNIX_EPOCH),
             media: None,
             artwork,
         };
@@ -333,7 +331,6 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     cx.reduced_motion(reduced);
     let window_active = cx.window_focused();
     let now = cx.wall_time();
-    shell.wall_now.set(now);
     let immersion = immersive::update(shell, cx, window_active, reduced, now);
 
     let mut root = col()
@@ -378,18 +375,18 @@ fn on_quit(shell: &mut Shell, tx: &mut Tx) -> bool {
     true
 }
 
-fn on_open_settings(shell: &mut Shell, _: &mut Tx) -> bool {
-    shell.open_settings(SettingsSection::default());
+fn on_open_settings(shell: &mut Shell, tx: &mut Tx) -> bool {
+    shell.open_settings(SettingsSection::default(), tx);
     true
 }
 
-fn on_show_albums(shell: &mut Shell, _: &mut Tx) -> bool {
-    shell.show_view(LibraryView::Albums);
+fn on_show_albums(shell: &mut Shell, tx: &mut Tx) -> bool {
+    shell.show_view(LibraryView::Albums, tx);
     true
 }
 
-fn on_show_artists(shell: &mut Shell, _: &mut Tx) -> bool {
-    shell.show_view(LibraryView::Artists);
+fn on_show_artists(shell: &mut Shell, tx: &mut Tx) -> bool {
+    shell.show_view(LibraryView::Artists, tx);
     true
 }
 

@@ -395,7 +395,7 @@ fn decades_are_scanned_only_when_the_album_list_revision_changes() {
     };
     assert!(scans > 0);
     let renders = view_renders();
-    runtime.update(|shell, _| shell.show_view(LibraryView::Years));
+    runtime.update(|shell, tx| shell.show_view(LibraryView::Years, tx));
     settle(&mut runtime);
     assert!(view_renders() > renders, "the years page is drawn again");
     assert_eq!(
@@ -466,22 +466,22 @@ fn navigating_away_closes_the_sort_menu() {
     let Some(playlist) = PlaylistId::try_from("playlist-0").ok() else {
         unreachable!("the fixture playlist id is valid");
     };
-    let routes: [fn(&mut crate::Shell, AlbumId, ArtistId, PlaylistId); 4] = [
-        |shell, album, _, _| shell.open_album(album),
-        |shell, _, artist, _| shell.open_artist(artist),
-        |shell, _, _, playlist| shell.open_playlist(playlist),
-        |shell, _, _, _| shell.open_album_filter(AlbumFilter::Genre("Folk".into())),
+    let routes: [fn(&mut crate::Shell, AlbumId, ArtistId, PlaylistId, &mut rune::Tx); 4] = [
+        |shell, album, _, _, _| shell.open_album(album),
+        |shell, _, artist, _, _| shell.open_artist(artist),
+        |shell, _, _, playlist, tx| shell.open_playlist(playlist, tx),
+        |shell, _, _, _, _| shell.open_album_filter(AlbumFilter::Genre("Folk".into())),
     ];
     for route in routes {
         click(&mut runtime, SORT_BUTTON);
         assert!(runtime.presented(SORT_MENU).is_some());
         let (album, artist, playlist) = (album.clone(), artist.clone(), playlist.clone());
-        runtime.update(|shell, _| route(shell, album, artist, playlist));
+        runtime.update(|shell, tx| route(shell, album, artist, playlist, tx));
         pump(&mut runtime, &executor);
         settle(&mut runtime);
         assert!(runtime.presented(SORT_MENU).is_none());
-        runtime.update(|shell, _| {
-            shell.show_view(LibraryView::Albums);
+        runtime.update(|shell, tx| {
+            shell.show_view(LibraryView::Albums, tx);
             shell.close_details();
             shell.close_playlist();
         });

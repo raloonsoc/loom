@@ -376,14 +376,15 @@ fn changing_the_view_closes_the_menu() {
     );
     let track = fixture_tracks().remove(0);
     for navigate in [
-        (|shell: &mut Shell| shell.show_view(crate::LibraryView::Artists)) as fn(&mut Shell),
-        |shell| shell.open_settings(crate::SettingsSection::General),
+        (|shell: &mut Shell, tx: &mut Tx| shell.show_view(crate::LibraryView::Artists, tx))
+            as fn(&mut Shell, &mut Tx),
+        |shell, tx| shell.open_settings(crate::SettingsSection::General, tx),
     ] {
         runtime.update(|shell, tx| {
             shell.open_action_menu(MenuTarget::track(track.clone()), (10.0, 10.0), tx);
         });
         settle(&mut runtime);
-        runtime.update(|shell, _| navigate(shell));
+        runtime.update(|shell, tx| navigate(shell, tx));
         settle(&mut runtime);
         assert!(runtime.find(action_menu::MENU_KEY).is_none());
     }

@@ -140,7 +140,7 @@ impl Shell {
             Screen::Library {
                 page: Page::Settings(_),
                 ..
-            } => self.open_settings(SettingsSection::default()),
+            } => self.open_settings(SettingsSection::default(), tx),
             Screen::Library { .. } | Screen::Connect(_) => self.close_detail(),
         }
     }

@@ -340,7 +340,7 @@ fn playlists_stay_open_on_their_view_and_close_on_another_view() {
     let Some(playlist) = PlaylistId::try_from("playlist-0").ok() else {
         unreachable!("the test setup is available");
     };
-    runtime.update(|shell, _| shell.open_playlist(playlist.clone()));
+    runtime.update(|shell, tx| shell.open_playlist(playlist.clone(), tx));
     settle(&mut runtime);
     assert_eq!(
         runtime.state.screen_page(),
@@ -350,12 +350,12 @@ fn playlists_stay_open_on_their_view_and_close_on_another_view() {
     assert!(page.is_some());
     assert_eq!(runtime.state.shown_page_id(), page);
 
-    runtime.update(|shell, _| shell.show_view(LibraryView::Playlists));
+    runtime.update(|shell, tx| shell.show_view(LibraryView::Playlists, tx));
     settle(&mut runtime);
     assert!(browser(&runtime).is_some_and(|browser| browser.playlist.is_some()));
     assert_eq!(runtime.state.shown_page_id(), page);
 
-    runtime.update(|shell, _| shell.show_view(LibraryView::Albums));
+    runtime.update(|shell, tx| shell.show_view(LibraryView::Albums, tx));
     settle(&mut runtime);
     assert!(browser(&runtime).is_some_and(|browser| browser.playlist.is_none()));
     assert_eq!(

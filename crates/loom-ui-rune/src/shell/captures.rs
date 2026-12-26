@@ -194,7 +194,8 @@ fn favorites(shell: &mut Shell) {
         super::Page::Library(super::LibraryView::Favorites),
         UNIX_EPOCH,
     );
-    shell.show_view(LibraryView::Favorites);
+    let mut tx = rune::Tx::default();
+    shell.show_view(LibraryView::Favorites, &mut tx);
 }
 
 fn folders(shell: &mut Shell) {
@@ -246,16 +247,19 @@ fn playlist(shell: &mut Shell) {
         UNIX_EPOCH,
     );
     if let Ok(id) = loom_domain::PlaylistId::try_from(PLAYLIST_TO_OPEN) {
-        shell.open_playlist(id);
+        let mut tx = rune::Tx::default();
+        shell.open_playlist(id, &mut tx);
     }
 }
 
 fn radio(shell: &mut Shell) {
-    shell.show_view(LibraryView::Radio);
+    let mut tx = rune::Tx::default();
+    shell.show_view(LibraryView::Radio, &mut tx);
 }
 
 fn podcasts(shell: &mut Shell) {
-    shell.show_view(LibraryView::Podcasts);
+    let mut tx = rune::Tx::default();
+    shell.show_view(LibraryView::Podcasts, &mut tx);
 }
 
 fn listen_now(shell: &mut Shell) {

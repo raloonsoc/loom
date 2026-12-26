@@ -1,5 +1,6 @@
 use loom_domain::{AlbumId, ArtistId, PlaylistId};
 use loom_subsonic::AlbumListType;
+use rune::Tx;
 
 use super::Shell;
 use super::album_page::AlbumPage;
@@ -10,8 +11,8 @@ use super::screen::Screen;
 use super::sidebar::LibraryView;
 
 impl Shell {
-    pub fn open_playlist(&mut self, playlist: PlaylistId) {
-        self.show_view(LibraryView::Playlists);
+    pub fn open_playlist(&mut self, playlist: PlaylistId, tx: &mut Tx) {
+        self.show_view(LibraryView::Playlists, tx);
         let now_playing = self.now_playing();
         let (owner, page_id) = {
             let Screen::Library {

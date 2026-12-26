@@ -223,9 +223,9 @@ impl Shell {
 
     pub(super) fn see_all_home(&mut self, target: SeeAll, tx: &mut Tx) {
         match target {
-            SeeAll::Favorites => self.show_view(LibraryView::Favorites),
+            SeeAll::Favorites => self.show_view(LibraryView::Favorites, tx),
             SeeAll::Albums(sort) => {
-                self.show_view(LibraryView::Albums);
+                self.show_view(LibraryView::Albums, tx);
                 self.sort_albums_from_home(sort, tx);
             }
         }

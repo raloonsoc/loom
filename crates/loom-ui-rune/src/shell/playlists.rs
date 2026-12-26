@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use loom_domain::{AlbumId, Playlist, PlaylistId, TrackId};
 use loom_subsonic::{PlaylistChanges, SubsonicError};
+use rune::Tx;
 
 use super::Shell;
 use super::library::PageId;
@@ -99,7 +100,7 @@ impl Shell {
         let result = self.background.run(
             CREATE_TASK,
             move || library.create_playlist(&name, &[]),
-            move |shell, result, _| shell.finish_create_playlist(owner, result),
+            move |shell, result, tx| shell.finish_create_playlist(owner, result, tx),
         );
         match result {
             Ok(task) => task.detach(),
@@ -111,6 +112,7 @@ impl Shell {
         &mut self,
         owner: PageId,
         result: Result<Option<loom_domain::PlaylistDetail>, SubsonicError>,
+        tx: &mut Tx,
     ) -> Change {
         if self.browser_owned(owner).is_none() {
             return Change::Silent;
@@ -124,7 +126,7 @@ impl Shell {
         };
         self.reload_playlists();
         if let Some(id) = created {
-            self.open_playlist(id);
+            self.open_playlist(id, tx);
         }
         Change::Visible
     }
@@ -157,7 +159,9 @@ impl Shell {
         let result = self.background.run(
             EDIT_TASK,
             move || send(library.as_ref(), &target, edit),
-            move |shell, result, _| shell.finish_playlist_edit(owner, &playlist, deleting, result),
+            move |shell, result, tx| {
+                shell.finish_playlist_edit(owner, &playlist, deleting, result, tx)
+            },
         );
         match result {
             Ok(task) => task.detach(),
@@ -171,13 +175,14 @@ impl Shell {
         playlist: &PlaylistId,
         deleting: bool,
         result: Result<(), SubsonicError>,
+        tx: &mut Tx,
     ) -> Change {
         if self.browser_owned(owner).is_none() {
             return Change::Silent;
         }
         self.reload_playlists();
         match (result, deleting) {
-            (Ok(()), true) => self.handle_playlist_deleted(playlist),
+            (Ok(()), true) => self.handle_playlist_deleted(playlist, tx),
             (Ok(()), false) => self.reload_playlist_if_open(playlist),
             (Err(error), _) => {
                 tracing::warn!(%error, "the server did not apply the playlist edit");
@@ -187,13 +192,13 @@ impl Shell {
         Change::Visible
     }
 
-    fn handle_playlist_deleted(&mut self, playlist: &PlaylistId) {
+    fn handle_playlist_deleted(&mut self, playlist: &PlaylistId, tx: &mut Tx) {
         let open = self
             .browser()
             .and_then(|browser| browser.playlist.as_ref())
             .map(|page| page.playlist.clone());
         if open.as_ref() == Some(playlist) {
-            self.show_view(LibraryView::Albums);
+            self.show_view(LibraryView::Albums, tx);
         }
     }
 }

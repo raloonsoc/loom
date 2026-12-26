@@ -22,7 +22,7 @@ use crate::cover_cache::COLORS_TASK;
 use crate::fixtures::{FakeConnector, FakeLibrary};
 use crate::shell::Shell;
 use crate::shell::album_page::PLAY_ID;
-use crate::shell::sidebar::SIDEBAR_ID;
+use crate::shell::sidebar::{SETTINGS_ENTRY_ID, SIDEBAR_ID};
 use crate::shell::test_support::{click, pump, reset_view_renders, settle, view_renders};
 use crate::theme::{LIGHT, Veil, veil};
 
@@ -315,6 +315,30 @@ fn reveal_offset(runtime: &Runtime<Shell>) -> Option<f32> {
     runtime
         .presented(TRACK_REVEAL_KEY)
         .map(|(reveal, _)| reveal[1] - sheet)
+}
+
+#[test]
+fn collapsing_through_the_sidebar_after_drifting_slides_out() {
+    for key in [SETTINGS_ENTRY_ID, "sidebar-albums"] {
+        let (mut runtime, executor, _connector) = expanded(Settings::default());
+        run_drift(&mut runtime, &executor, Duration::from_secs(2));
+        runtime.update(|shell, tx| {
+            if key == SETTINGS_ENTRY_ID {
+                shell.open_settings(crate::SettingsSection::default(), tx);
+            } else {
+                shell.show_view(crate::LibraryView::Albums, tx);
+            }
+        });
+        runtime.frame(0.0);
+        let start = player(&runtime).map_or(0.0, |player| player.immersion().level());
+        assert!(start > 0.5, "{key} starts from the open sheet: {start}");
+        advance(&mut runtime, &executor, HALF_SLIDE);
+        let halfway = player(&runtime).map_or(0.0, |player| player.immersion().level());
+        assert!(
+            halfway > 0.0 && halfway < start,
+            "{key} slides out: {halfway}"
+        );
+    }
 }
 
 #[test]
