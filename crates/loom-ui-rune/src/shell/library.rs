@@ -15,12 +15,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use jiff::tz::TimeZone;
-use loom_domain::{Album, AlbumId, AlbumLayout, AlbumSort, ArtistId, PlaylistId, Settings};
+use loom_domain::{Album, AlbumId, AlbumLayout, AlbumSort, PlaylistId, Settings};
 use loom_subsonic::AlbumListType;
 use rune::ImageCache;
 
 pub(crate) use super::LibraryContent;
 use super::action_menu::MenuLibrary;
+use super::artist_grid::ArtistGrid;
+use super::artist_page::ArtistPage;
 use super::library_scan::LibraryScan;
 use super::music_folders::MusicFolders;
 use super::page_scroll::PageScroll;
@@ -76,13 +78,6 @@ pub struct ViewPage {
 pub struct AlbumPage {
     pub id: PageId,
     pub album: AlbumId,
-    pub title: String,
-    pub scroll: PageScroll,
-}
-
-pub struct ArtistPage {
-    pub id: PageId,
-    pub artist: ArtistId,
     pub title: String,
     pub scroll: PageScroll,
 }
@@ -178,6 +173,7 @@ pub struct Browser {
     pub folders: MusicFolders,
     pub extras: LibraryExtras,
     pub(super) genres: browse::Genres,
+    pub(super) artists: ArtistGrid,
     views: ViewPages,
     refresh_task: Option<Task>,
     pub(super) shuffle_task: Option<Task>,
@@ -234,6 +230,7 @@ impl Browser {
             ),
             extras: LibraryExtras::new(),
             genres: browse::Genres::default(),
+            artists: ArtistGrid::default(),
             refresh_task: None,
             shuffle_task: None,
             library,

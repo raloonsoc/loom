@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use loom_domain::Theme;
+use loom_domain::{ArtistId, Theme};
 use loom_subsonic::{AlbumListType, Page};
 use rune::image::{encode_png_rgba8, png_rgba8};
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
@@ -15,8 +15,8 @@ use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
-    ALBUMS, ALBUMS_LIST, CONNECT, Capture, GPUI, PAIRS, PNG, RGBA_CHANNELS, RUNE, SETTLED, TREE,
-    compare_pixels, connector,
+    ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, GPUI, PAIRS, PNG, RGBA_CHANNELS, RUNE, SETTLED,
+    TREE, compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
@@ -24,15 +24,17 @@ type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type SceneRoute = (&'static str, fn(&mut Shell));
 
 const LOAD_ROUNDS: usize = 8;
+const CAPTURE_ARTIST_ID: &str = "artist-0";
 pub(super) const SCENES: &[SceneRoute] = &[
     (CONNECT.name, connect),
     (ALBUMS.name, albums),
     (ALBUMS_LIST.name, albums),
+    (ARTIST.name, artist),
 ];
 
 fn connect(_shell: &mut Shell) {}
 
-fn albums(shell: &mut Shell) {
+fn open_albums(shell: &mut Shell) {
     let Ok(server) = saved_server() else {
         unreachable!("the fixture server is available");
     };
@@ -45,6 +47,18 @@ fn albums(shell: &mut Shell) {
         super::Page::Library(super::LibraryView::Albums),
         UNIX_EPOCH,
     );
+}
+
+fn albums(shell: &mut Shell) {
+    open_albums(shell);
+}
+
+fn artist(shell: &mut Shell) {
+    open_albums(shell);
+    let Ok(id) = ArtistId::try_from(CAPTURE_ARTIST_ID) else {
+        unreachable!("the fixture artist is available");
+    };
+    shell.open_artist(id);
 }
 
 fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {

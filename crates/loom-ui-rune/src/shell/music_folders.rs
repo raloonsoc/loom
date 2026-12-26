@@ -144,6 +144,7 @@ impl Shell {
         if let Some(page) = filtered_page {
             self.refresh_album_list(owner, AlbumSlot::Filtered, page);
         }
+        self.load_artists();
         self.probe_folders(owner);
     }
 }

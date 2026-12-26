@@ -13,7 +13,9 @@ const LIBRARY_REFRESH_TASK: &str = "loom-library-refresh";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RefreshTarget {
     AlbumList(AlbumSlot, PageId),
+    Artist(PageId),
     Genres,
+    Artists,
     None,
 }
 
@@ -26,7 +28,9 @@ impl Shell {
             RefreshTarget::AlbumList(slot, page) => {
                 self.refresh_album_list(owner, slot, page);
             }
+            RefreshTarget::Artist(page) => self.load_artist(owner, page),
             RefreshTarget::Genres => self.load_genres(),
+            RefreshTarget::Artists => self.load_artists(),
             RefreshTarget::None => {}
         }
     }
@@ -41,8 +45,10 @@ impl Shell {
             return None;
         };
         let owner = browser.id;
-        let target = if browser.album.is_some() || browser.artist.is_some() {
+        let target = if browser.album.is_some() {
             RefreshTarget::None
+        } else if let Some(artist) = &browser.artist {
+            RefreshTarget::Artist(artist.id)
         } else if let Some(filtered) = &browser.filtered {
             RefreshTarget::AlbumList(AlbumSlot::Filtered, filtered.id)
         } else {
@@ -53,8 +59,8 @@ impl Shell {
                         RefreshTarget::AlbumList(AlbumSlot::View(LibraryView::Albums), page.id)
                     }),
                 LibraryView::Genres => RefreshTarget::Genres,
+                LibraryView::Artists => RefreshTarget::Artists,
                 LibraryView::Home
-                | LibraryView::Artists
                 | LibraryView::Favorites
                 | LibraryView::Folders
                 | LibraryView::Radio

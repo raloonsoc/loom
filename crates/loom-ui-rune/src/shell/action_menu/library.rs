@@ -186,23 +186,27 @@ impl Shell {
     }
 
     pub(in crate::shell) fn toggle_menu_favorite(&mut self, target: &MenuTarget) {
+        let (star, current) = (target.star_target(), target.favorite());
+        self.toggle_favorite(&star, current);
+    }
+
+    pub(in crate::shell) fn toggle_favorite(&mut self, star: &StarTarget, current: Favorite) {
         let Some(browser) = self.browser_mut() else {
             return;
         };
         let owner = browser.id;
-        let star = target.star_target();
         let update = browser
             .menu_library
             .favorites
             .entry(star.clone())
             .or_insert_with(|| FavoriteUpdate {
-                confirmed: target.favorite(),
-                desired: target.favorite(),
+                confirmed: current,
+                desired: current,
                 pending: None,
             });
         update.desired = !update.desired;
         if update.pending.is_none() {
-            self.send_favorite(owner, star);
+            self.send_favorite(owner, star.clone());
         }
     }
 

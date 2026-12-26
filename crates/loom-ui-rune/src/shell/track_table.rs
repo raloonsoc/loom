@@ -79,9 +79,13 @@ impl TrackTable {
     pub fn set_tracks(&mut self, tracks: Vec<Track>) {
         self.tracks = tracks.into();
     }
-
     pub fn set_now_playing(&mut self, now_playing: Option<(TrackId, PlaybackState)>) {
         self.now_playing = now_playing;
+    }
+
+    #[must_use]
+    pub(in crate::shell) fn is_empty(&self) -> bool {
+        self.tracks.is_empty()
     }
 
     pub fn play_from(&self, shell: &mut Shell, index: usize) {
