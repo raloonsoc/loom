@@ -1,0 +1,355 @@
+use loom_domain::{Favorite, Rating, Track};
+use loom_subsonic::StarTarget;
+use rune::{Cursor, Cx, El, Spring, Tx, col, el, icon, row, text};
+
+use super::menus::{MORE_SIZE, with_track_menu};
+use super::release::disc_title;
+use super::{AlbumPage, LoadedAlbum, TrackRow};
+use crate::shell::Shell;
+use crate::shell::annotation_sync::heart_icon;
+use crate::shell::library::{Browser, PageId};
+use crate::theme::gpui_text_style;
+use crate::visual::{playing_mark, rating_stars};
+use crate::{ActiveTheme, IconName, Palette};
+
+const TRACK_ID_PREFIX: &str = "album-track";
+const DURATION_ID_PREFIX: &str = "album-track-duration";
+pub(super) const CLOCK_HEADER_ID: &str = "album-duration-header";
+const HEART_ID_PREFIX: &str = "album-track-heart";
+const RATING_ID_PREFIX: &str = "album-track-rating";
+const MORE_ID_PREFIX: &str = "album-track-more";
+const DISC_TITLE_ID_PREFIX: &str = "album-disc-title";
+const NUMBER_HEADER: &str = "#";
+const TITLE_HEADER: &str = "TITLE";
+
+const ROW_HEIGHT: f32 = 42.0;
+const ROW_PADDING_X: f32 = 16.0;
+const ROW_RADIUS: f32 = 8.0;
+const NUMBER_WIDTH: f32 = 32.0;
+const ROW_TEXT_SIZE: f32 = 14.0;
+const ROW_TEXT_WEIGHT: f32 = 400.0;
+const HEADER_TEXT_SIZE: f32 = 11.0;
+const CLOCK_SIZE: f32 = 13.0;
+const ROW_PLAY_ICON_SIZE: f32 = 11.0;
+const FEATURING_GAP: f32 = 6.0;
+const HEART_SIZE: f32 = 14.0;
+const HEART_GAP: f32 = 20.0;
+const RATING_STAR_SIZE: f32 = 12.0;
+const DISC_TITLE_TOP: f32 = 20.0;
+const DISC_TITLE_BOTTOM: f32 = 6.0;
+const DISC_TITLE_GAP: f32 = 8.0;
+const DISC_TITLE_SIZE: f32 = 13.0;
+const DISC_TITLE_WEIGHT: f32 = 500.0;
+const DISC_ICON_SIZE: f32 = 14.0;
+const HIDDEN: f32 = 0.0;
+const SHOWN: f32 = 1.0;
+const TABULAR: [([u8; 4], u16); 1] = [(*b"tnum", 1)];
+
+pub(super) fn disc_title_id(disc: u32) -> String {
+    format!("{DISC_TITLE_ID_PREFIX}-{disc}")
+}
+
+pub(super) fn track_id(position: usize) -> String {
+    format!("{TRACK_ID_PREFIX}-{position}")
+}
+
+pub(super) fn duration_id(position: usize) -> String {
+    format!("{DURATION_ID_PREFIX}-{position}")
+}
+
+pub(super) fn heart_id(position: usize) -> String {
+    format!("{HEART_ID_PREFIX}-{position}")
+}
+
+pub(super) fn rating_group(position: usize) -> String {
+    format!("{RATING_ID_PREFIX}-{position}")
+}
+
+pub(super) fn track_more_id(position: usize) -> String {
+    format!("{MORE_ID_PREFIX}-{position}")
+}
+
+#[cfg(test)]
+pub(super) fn track_star_id(position: usize, star: Rating) -> String {
+    format!("{}/rating-{}", rating_group(position), u8::from(star))
+}
+
+struct RowContext<'a> {
+    browser: &'a Browser,
+    page: &'a AlbumPage,
+    cx: &'a Cx<Shell>,
+    theme: &'a ActiveTheme,
+    scale: f32,
+}
+
+pub(super) fn render(
+    browser: &Browser,
+    page: &AlbumPage,
+    album: &LoadedAlbum,
+    cx: &Cx<Shell>,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    let palette = &theme.palette;
+    let context = RowContext {
+        browser,
+        page,
+        cx,
+        theme,
+        scale,
+    };
+    let mut rows = Vec::new();
+    let mut previous_disc = None;
+    for (position, index) in page.visible_positions().into_iter().enumerate() {
+        let (Some(row_data), Some(track)) = (album.rows.get(index), album.tracks.get(index)) else {
+            continue;
+        };
+        if track.disc_number != previous_disc {
+            previous_disc = track.disc_number;
+            if let (Some(disc), Some(title)) = (
+                track.disc_number,
+                disc_title(&album.album.metadata, track.disc_number),
+            ) {
+                rows.push(render_disc_title(disc, title, palette, scale));
+            }
+        }
+        rows.push(render_row(&context, position, index, row_data, track));
+    }
+    col()
+        .w_full()
+        .child(header_row(palette, scale))
+        .children(rows)
+}
+
+fn header_row(palette: &Palette, scale: f32) -> El {
+    let style = gpui_text_style(HEADER_TEXT_SIZE, ROW_TEXT_WEIGHT, scale);
+    row()
+        .w_full()
+        .h(ROW_HEIGHT)
+        .px(ROW_PADDING_X)
+        .items_center()
+        .border_layout()
+        .border_sides([0.0, 0.0, 1.0, 0.0], palette.border.into())
+        .child(
+            row().w(NUMBER_WIDTH).shrink_by(0.0).child(
+                text(NUMBER_HEADER)
+                    .font(style)
+                    .color(palette.muted_text.into()),
+            ),
+        )
+        .child(
+            row().grow(1.0).min_w(0.0).child(
+                text(TITLE_HEADER)
+                    .font(style)
+                    .color(palette.muted_text.into()),
+            ),
+        )
+        .child(
+            row()
+                .key(CLOCK_HEADER_ID)
+                .shrink_by(0.0)
+                .child(icon(IconName::Clock.icon(), CLOCK_SIZE).color(palette.muted_text.into())),
+        )
+        .child(row().w(MORE_SIZE).shrink_by(0.0))
+}
+
+fn render_disc_title(disc: u32, title: &str, palette: &Palette, scale: f32) -> El {
+    row()
+        .key(disc_title_id(disc))
+        .w_full()
+        .pt(DISC_TITLE_TOP)
+        .pb(DISC_TITLE_BOTTOM)
+        .px(ROW_PADDING_X)
+        .items_center()
+        .gap(DISC_TITLE_GAP)
+        .child(icon(IconName::Album.icon(), DISC_ICON_SIZE).color(palette.muted_text.into()))
+        .child(
+            text(title.to_owned())
+                .min_w(0.0)
+                .shrink_by(1.0)
+                .wrap()
+                .font(gpui_text_style(DISC_TITLE_SIZE, DISC_TITLE_WEIGHT, scale))
+                .color(palette.muted_text.into()),
+        )
+}
+
+fn render_row(
+    context: &RowContext<'_>,
+    position: usize,
+    index: usize,
+    row_data: &TrackRow,
+    track: &Track,
+) -> El {
+    let palette = &context.theme.palette;
+    let owner = context.browser.id;
+    let page_id = context.page.id;
+    let playing = context.page.is_playing(index);
+    let favorite = context
+        .browser
+        .annotations
+        .favorite_for(&StarTarget::Track(track.id.clone()), track.favorite);
+    let rating = context
+        .browser
+        .annotations
+        .rating_for(&StarTarget::Track(track.id.clone()), track.rating);
+    let mut line = row()
+        .key(track_id(position))
+        .w_full()
+        .h(ROW_HEIGHT)
+        .px(ROW_PADDING_X)
+        .items_center()
+        .radius(ROW_RADIUS)
+        .motion(Spring::NONE)
+        .hover_group_pointer()
+        .cursor(Cursor::Pointer)
+        .on_press(move |shell: &mut Shell, _: &mut Tx| {
+            shell.play_album_from(owner, page_id, index);
+        })
+        .focusable(false);
+    if playing {
+        line = line.fill(palette.positive_surface.into());
+    } else {
+        line = line.hover_fill(palette.hover_background.into());
+    }
+    let line = line
+        .child(number_cell(context, position, row_data, playing))
+        .child(title_cell(row_data, playing, palette, context.scale))
+        .child(rating_cell(owner, position, track, rating, palette))
+        .child(heart_cell(owner, position, track, favorite, palette))
+        .child(
+            text(row_data.duration.clone())
+                .key(duration_id(position))
+                .font(gpui_text_style(
+                    ROW_TEXT_SIZE,
+                    ROW_TEXT_WEIGHT,
+                    context.scale,
+                ))
+                .font_features(TABULAR)
+                .color(palette.muted_text.into()),
+        );
+    with_track_menu(line, position, track, palette)
+}
+
+fn number_cell(
+    context: &RowContext<'_>,
+    position: usize,
+    row_data: &TrackRow,
+    playing: bool,
+) -> El {
+    let palette = &context.theme.palette;
+    let cell = row().w(NUMBER_WIDTH).shrink_by(0.0).items_center();
+    if let Some((_, state)) = context.page.now_playing.as_ref().filter(|_| playing) {
+        return cell.child(playing_mark(
+            format!("album-playing-mark-{position}"),
+            *state,
+            palette,
+            context.cx,
+        ));
+    }
+    let line_height = gpui_text_style(ROW_TEXT_SIZE, ROW_TEXT_WEIGHT, context.scale).line_px();
+    cell.child(
+        text(row_data.number.clone())
+            .font(gpui_text_style(
+                ROW_TEXT_SIZE,
+                ROW_TEXT_WEIGHT,
+                context.scale,
+            ))
+            .font_features(TABULAR)
+            .color(palette.muted_text.into())
+            .group_opacity(SHOWN, HIDDEN),
+    )
+    .child(
+        el().absolute(0.0, (line_height - ROW_PLAY_ICON_SIZE) / 2.0)
+            .motion(Spring::NONE)
+            .group_opacity(HIDDEN, SHOWN)
+            .child(icon(IconName::Play.icon(), ROW_PLAY_ICON_SIZE).color(palette.text.into())),
+    )
+}
+
+fn title_cell(row_data: &TrackRow, playing: bool, palette: &Palette, scale: f32) -> El {
+    let style = gpui_text_style(ROW_TEXT_SIZE, ROW_TEXT_WEIGHT, scale);
+    let title_color = if playing {
+        palette.playing_accent
+    } else {
+        palette.text
+    };
+    let mut cell = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .items_center()
+        .gap(FEATURING_GAP)
+        .child(
+            text(row_data.title.clone())
+                .shrink_by(0.0)
+                .max_w_full()
+                .truncate()
+                .font(style)
+                .color(title_color.into()),
+        );
+    if let Some(featuring) = &row_data.featuring {
+        cell = cell.child(
+            text(featuring.clone())
+                .min_w(0.0)
+                .truncate()
+                .font(style)
+                .color(palette.muted_text.into()),
+        );
+    }
+    cell
+}
+
+fn rating_cell(
+    owner: PageId,
+    position: usize,
+    track: &Track,
+    rating: Rating,
+    palette: &Palette,
+) -> El {
+    let mut cell = row().shrink_by(0.0).mr(HEART_GAP);
+    if rating == Rating::Unrated {
+        cell = cell.group_opacity(HIDDEN, SHOWN);
+    }
+    let id = track.id.clone();
+    let fallback = track.rating;
+    cell.child(rating_stars::<Shell>(
+        rating_group(position),
+        rating,
+        RATING_STAR_SIZE,
+        palette,
+        move |shell: &mut Shell, rating: Rating, _: &mut Tx| {
+            shell.rate_track(owner, id.clone(), fallback, rating);
+        },
+    ))
+}
+
+fn heart_cell(
+    owner: PageId,
+    position: usize,
+    track: &Track,
+    favorite: Favorite,
+    palette: &Palette,
+) -> El {
+    let starred = favorite == Favorite::Starred;
+    let id = track.id.clone();
+    let fallback = track.favorite;
+    let mut cell = row()
+        .key(heart_id(position))
+        .shrink_by(0.0)
+        .mr(HEART_GAP)
+        .cursor(Cursor::Pointer)
+        .motion(Spring::NONE)
+        .on_press(move |shell: &mut Shell, _: &mut Tx| {
+            shell.toggle_track_favorite(owner, id.clone(), fallback);
+        })
+        .focusable(false);
+    if !starred {
+        cell = cell.group_opacity(HIDDEN, SHOWN);
+    }
+    cell.child(
+        icon(heart_icon(favorite).icon(), HEART_SIZE).color(if starred {
+            palette.playing_accent.into()
+        } else {
+            palette.muted_text.into()
+        }),
+    )
+}

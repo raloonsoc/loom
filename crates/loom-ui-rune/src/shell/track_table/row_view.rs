@@ -1,11 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use loom_domain::{CreditSegment, Track, TrackId};
-use rune::{Cursor, El, Link, LinkPaint, Spring, Tx, col, el, icon, row, text};
+use loom_domain::{Track, TrackId};
+use rune::{Cursor, El, Spring, Tx, col, el, icon, row, text};
 
 use super::{Edit, ROW_HEIGHT, RowEditing, menu_target};
 use crate::shell::Shell;
+use crate::shell::artist_links;
 use crate::shell::cover_thumb::thumbnail;
 use crate::theme::gpui_text_style;
 use crate::visual::playing_bars;
@@ -80,7 +81,7 @@ impl Rows {
                     .items_center()
                     .child(number),
             )
-            .child(self.title(shell, track, playing.is_some()))
+            .child(self.title(shell, track, index, playing.is_some()))
             .child(self.album(track))
             .child(
                 self.label(
@@ -139,50 +140,22 @@ impl Rows {
         text(content.into()).font(gpui_text_style(size, REGULAR, self.scale))
     }
 
-    fn title(&self, shell: &Shell, track: &Track, playing: bool) -> El {
+    fn title(&self, shell: &Shell, track: &Track, index: usize, playing: bool) -> El {
         let mut title = self.label(track.title.clone(), ROW_TEXT_SIZE).truncate();
         if playing {
             title = title.color(self.palette.playing_accent.into());
         }
         let mut lines = col().grow(1.0).min_w(0.0).gap(LINE_GAP).child(title);
         if track.artists.display.is_some() {
-            lines = lines.child(
-                row().min_w(0.0).clip_x().children(
-                    track
-                        .artists
-                        .segments()
-                        .into_iter()
-                        .enumerate()
-                        .map(|(index, segment)| match segment {
-                            CreditSegment::Text(value) => self
-                                .label(value, DETAIL_SIZE)
-                                .shrink_by(0.0)
-                                .color(self.palette.muted_text.into()),
-                            CreditSegment::Artist { artist, text } => {
-                                let label = self
-                                    .label(text, DETAIL_SIZE)
-                                    .min_w(0.0)
-                                    .truncate()
-                                    .color(self.palette.muted_text.into())
-                                    .key(format!("track-artist-{index}"));
-                                match artist.id.clone() {
-                                    Some(id) => label
-                                        .link(
-                                            Link::new(0..text.len(), "artist").hover(
-                                                LinkPaint::new()
-                                                    .underline(self.palette.muted_text.into()),
-                                            ),
-                                        )
-                                        .focusable(false)
-                                        .on_link(move |shell: &mut Shell, _, _| {
-                                            shell.open_artist(id.clone());
-                                        }),
-                                    None => label,
-                                }
-                            }
-                        }),
-                ),
-            );
+            let link_prefix = format!("{}-artist-{index}", self.id);
+            lines = lines.child(artist_links::render(
+                &track.artists,
+                &link_prefix,
+                DETAIL_SIZE,
+                REGULAR,
+                self.palette.muted_text,
+                self.scale,
+            ));
         }
         let mut cell = row().grow(1.0).min_w(0.0).items_center().gap(TITLE_GAP);
         if self.covers {

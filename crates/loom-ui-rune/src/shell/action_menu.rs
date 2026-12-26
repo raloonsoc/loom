@@ -13,6 +13,10 @@ use rune::Tx;
 use super::instant_mix::MixSeed;
 use super::{PageId, Shell};
 
+pub(in crate::shell) const INSTANT_MIX_UNAVAILABLE: &str = "Instant mix is not available yet";
+
+pub(in crate::shell) use commands::{FAVORITE_LABEL, UNFAVORITE_LABEL};
+
 use commands::MenuCommand;
 pub(super) use library::MenuLibrary;
 pub(super) use view::MENU_KEY;
@@ -42,14 +46,14 @@ impl MenuTarget {
         }
     }
 
-    fn star_target(&self) -> StarTarget {
+    pub(in crate::shell) fn star_target(&self) -> StarTarget {
         match self {
             Self::Track { track, .. } => StarTarget::Track(track.id.clone()),
             Self::Album(album) => StarTarget::Album(album.id.clone()),
         }
     }
 
-    fn favorite(&self) -> Favorite {
+    pub(in crate::shell) fn favorite(&self) -> Favorite {
         match self {
             Self::Track { track, .. } => track.favorite,
             Self::Album(album) => album.favorite,
@@ -124,6 +128,11 @@ impl Shell {
 
     pub fn close_action_menu(&mut self) {
         self.action_menu = None;
+    }
+
+    #[cfg(test)]
+    pub(in crate::shell) fn menu_target(&self) -> Option<MenuTarget> {
+        self.current_menu().map(|menu| menu.target.clone())
     }
 
     fn current_menu(&self) -> Option<&OpenMenu> {

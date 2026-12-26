@@ -124,6 +124,11 @@ impl TrackTable {
             .is_some_and(|(playing, _)| self.tracks.iter().any(|track| &track.id == playing));
     }
 
+    #[must_use]
+    pub(in crate::shell) fn is_empty(&self) -> bool {
+        self.tracks.is_empty()
+    }
+
     pub fn play_from(&self, shell: &mut Shell, index: usize) {
         if index < self.tracks.len() {
             shell.play_tracks(self.tracks.to_vec(), index);

@@ -2,9 +2,10 @@ use loom_domain::{AlbumId, ArtistId, PlaylistId};
 use loom_subsonic::AlbumListType;
 
 use super::Shell;
+use super::album_page::AlbumPage;
+use super::artist_page::ArtistPage;
 use super::library::{
-    AlbumFilter, AlbumList, AlbumPage, AlbumSlot, ArtistPage, FilteredPage, LibraryContent,
-    PlaylistPage, new_page,
+    AlbumFilter, AlbumList, AlbumSlot, FilteredPage, LibraryContent, PlaylistPage, new_page,
 };
 use super::screen::Screen;
 use super::sidebar::LibraryView;
@@ -30,41 +31,38 @@ impl Shell {
 
     pub fn open_album(&mut self, id: AlbumId) {
         self.close_album_sort_menu();
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &mut self.screen
-        else {
-            return;
+        let (owner, page) = {
+            let Screen::Library {
+                content: LibraryContent::Ready(browser),
+                ..
+            } = &mut self.screen
+            else {
+                return;
+            };
+            let (page, scroll) = new_page();
+            let owner = browser.id;
+            browser.album = Some(AlbumPage::new(page, id, scroll));
+            (owner, page)
         };
-        let title = browser.album_title(&id);
-        let (page, scroll) = new_page();
-        browser.album = Some(AlbumPage {
-            id: page,
-            title,
-            album: id,
-            scroll,
-        });
+        self.start_album_detail_load(owner, page);
     }
 
     pub fn open_artist(&mut self, id: ArtistId) {
         self.close_album_sort_menu();
-        let Screen::Library {
-            content: LibraryContent::Ready(browser),
-            ..
-        } = &mut self.screen
-        else {
-            return;
+        let (owner, page) = {
+            let Screen::Library {
+                content: LibraryContent::Ready(browser),
+                ..
+            } = &mut self.screen
+            else {
+                return;
+            };
+            let (page, scroll) = new_page();
+            browser.album = None;
+            browser.artist = Some(ArtistPage::new(id, page, scroll));
+            (browser.id, page)
         };
-        let title = id.as_ref().to_owned();
-        let (page, scroll) = new_page();
-        browser.album = None;
-        browser.artist = Some(ArtistPage {
-            id: page,
-            title,
-            artist: id,
-            scroll,
-        });
+        self.load_artist(owner, page);
     }
 
     pub fn open_album_filter(&mut self, filter: AlbumFilter) {

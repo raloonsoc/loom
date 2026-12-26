@@ -44,6 +44,7 @@ pub struct Scene {
 pub const CONNECT: Scene = Scene::new("connect", Screen::Connect);
 pub const ALBUMS: Scene = Scene::new("albums", Screen::Albums);
 pub const ALBUMS_LIST: Scene = Scene::new("albums-list", Screen::AlbumsList);
+pub const ARTIST: Scene = Scene::new("artist", Screen::Artist);
 pub const FAVORITES: Scene = Scene::new("favorites", Screen::Favorites);
 pub const FOLDERS: Scene = Scene::new("folders", Screen::Folders);
 pub const RADIO: Scene = Scene::new("radio", Screen::Radio);
@@ -54,7 +55,7 @@ pub const SCENES: &[Scene] = &[
     ALBUMS,
     ALBUMS_LIST,
     Scene::new("album", Screen::Album),
-    Scene::new("artist", Screen::Artist),
+    ARTIST,
     Scene::new("playlist", Screen::Playlist),
     Scene::new("search", Screen::Search),
     Scene::new("queue", Screen::Queue),

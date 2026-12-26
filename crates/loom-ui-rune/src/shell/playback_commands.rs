@@ -31,6 +31,26 @@ impl Shell {
         }
     }
 
+    pub fn play_tracks_shuffled(&mut self, tracks: Vec<Track>) {
+        let Some(count) = u64::try_from(tracks.len()).ok().filter(|&count| count > 0) else {
+            return;
+        };
+        let seed = ShuffleSeed(RandomState::new().hash_one(()));
+        let start = usize::try_from(seed.0 % count).unwrap_or_default();
+        let mut queue = match PlaybackQueue::new(tracks, start) {
+            Ok(queue) => queue,
+            Err(error) => {
+                tracing::warn!(%error, "could not build the playback queue");
+                return;
+            }
+        };
+        queue.set_repeat(self.settings.repeat);
+        queue.enable_shuffle(ShuffleSeed(RandomState::new().hash_one(())));
+        if self.send_track_command(Command::Play(queue)) {
+            self.set_track_playback_state(PlaybackState::Loading);
+        }
+    }
+
     pub fn play_tracks_next(&mut self, tracks: Vec<Track>) {
         self.insert_tracks(tracks, QueuePlacement::Next);
     }
