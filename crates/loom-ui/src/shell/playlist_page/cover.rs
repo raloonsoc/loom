@@ -14,6 +14,7 @@ use crate::shell::Shell;
 use crate::shell::cover_thumb::{cover_image, cover_key, thumbnail};
 use crate::shell::playlist_button::{Look, Variant, button};
 use crate::theme::gpui_text_style;
+use crate::visual::surface_press;
 
 pub(super) const COVER_ID: &str = "playlist-cover";
 pub(super) const REMOVE_PHOTO_ID: &str = "playlist-remove-photo";
@@ -120,7 +121,7 @@ pub(super) fn cover_art(
         .on_mount(move |shell: &mut Shell, _| shell.request_playlist_cover(&request))
         .child(art);
     if let (Some(owner), true) = (owner, shell.custom_covers.is_some()) {
-        cover = cover
+        cover = surface_press(cover)
             .hover_group_pointer()
             .cursor(Cursor::Pointer)
             .motion(Spring::NONE)

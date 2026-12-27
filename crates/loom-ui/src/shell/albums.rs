@@ -12,9 +12,12 @@ use rune::{
 };
 
 use super::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, album_grid_layout};
+use super::cover_flight::CoverFlight;
 use super::library::{AlbumList, AlbumLoad, AlbumSlot, Browser, PageId};
 use super::{PageScroll, Shell};
 use crate::theme::gpui_text_style;
+use crate::visual::button_press;
+use crate::visual::fade_edges;
 use crate::visual::{playing_bars, playing_heights};
 use crate::{
     ActiveTheme, AlbumSubtitle, CoverArea, IconName, MenuTarget, Palette, Tile, TileStyle,
@@ -181,7 +184,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
                 browser.covers.hide(area);
             }
         });
-    let viewport = shown.scroll.attach(
+    let viewport = shown.scroll.attach(fade_edges(
         col()
             .w_full()
             .grow(1.0)
@@ -189,7 +192,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
             .scroll(ScrollSpec::default())
             .mount_whole()
             .child(rows),
-    );
+    ));
 
     col()
         .w_full()
@@ -321,9 +324,15 @@ fn render_grid_row(
     let Some(browser) = shell.browser() else {
         return el();
     };
+    let area = format!("{GRID_KEY}-{}", range.len());
     let cards = range.filter_map(|index| {
         let album = location.album(shell, index)?;
-        let tile = Tile::album(album, AlbumSubtitle::Artist, cover(browser, album));
+        let flight = CoverFlight::new(location.page, &area, index, album);
+        let flight_key = flight.key.clone();
+        let tile = Tile {
+            flight: Some(&flight_key),
+            ..Tile::album(album, AlbumSubtitle::Artist, cover(browser, album))
+        };
         let subtitle = style.subtitle(&tile.subtitle);
         let artist_line = if let Some(artist) = album.artists.primary_id() {
             let artist = artist.clone();
@@ -352,7 +361,9 @@ fn render_grid_row(
         let card = tile
             .render_album_card(width, style, artist_line, mark, overlay)
             .key(id.as_ref())
-            .on_press(move |shell: &mut Shell| shell.open_album(id.clone()))
+            .on_press(move |shell: &mut Shell| {
+                shell.open_album_from_cover(id.clone(), flight.clone());
+            })
             .focusable(false);
         Some(with_menu(card, album))
     });
@@ -379,7 +390,7 @@ fn now_playing_toggle(state: PlaybackState, palette: &Palette) -> El {
         PlaybackState::Playing | PlaybackState::Loading => IconName::Pause,
         PlaybackState::Paused | PlaybackState::Stopped => IconName::Play,
     };
-    shadow_sm(
+    shadow_sm(button_press(
         row()
             .key(NOW_PLAYING_TOGGLE_KEY)
             .size(TOGGLE_SIZE, TOGGLE_SIZE)
@@ -397,7 +408,7 @@ fn now_playing_toggle(state: PlaybackState, palette: &Palette) -> El {
                 tx.live_only();
             })
             .child(icon(icon_name.icon(), TOGGLE_ICON_SIZE).color(palette.on_accent.into())),
-    )
+    ))
 }
 
 fn with_menu(card: El, album: &Album) -> El {

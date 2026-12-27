@@ -1,6 +1,7 @@
 use rune::{Cursor, Cx, El, Tx, icon, row, text};
 
 use super::hover_ease::hover_surface;
+use super::press::button_press;
 use crate::theme::gpui_text_style;
 use crate::{IconName, Palette};
 
@@ -41,5 +42,5 @@ pub fn header_button<S: 'static>(
                 ))
                 .color(palette.text.into()),
         );
-    hover_surface(button, palette.hover_background, cx)
+    hover_surface(button_press(button), palette.hover_background, cx)
 }

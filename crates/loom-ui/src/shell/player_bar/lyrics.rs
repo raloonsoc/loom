@@ -14,6 +14,7 @@ use crate::shell::Shell;
 use crate::shell::library::PageId;
 use crate::theme::{ActiveTheme, gpui_text_style};
 use crate::visual::easing::EASE_OUT_QUINT;
+use crate::visual::fade_lyrics_edges;
 use crate::{MusicLibrary, Palette};
 
 mod sweep;
@@ -314,16 +315,18 @@ fn render_synced(
     });
     let viewport = cx.layout(LINES_KEY).unwrap_or([0.0; 4]);
     let tail = viewport[3] * (1.0 - FOCUS_FRACTION);
-    let mut viewport_el = col()
-        .key(LINES_KEY)
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .mt(CONTENT_TOP)
-        .scroll(ScrollSpec::default())
-        .transition(Transition::none())
-        .children(lines)
-        .child(el().h(tail).shrink_by(0.0));
+    let mut viewport_el = fade_lyrics_edges(
+        col()
+            .key(LINES_KEY)
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .mt(CONTENT_TOP)
+            .scroll(ScrollSpec::default())
+            .transition(Transition::none())
+            .children(lines)
+            .child(el().h(tail).shrink_by(0.0)),
+    );
     if let Some(target) = view.line.and_then(|line| focus_target(cx, viewport, line)) {
         let key = format!("{SCROLL_ID}-{}", view.generation);
         viewport_el = viewport_el.child(el().key(key).h(0.0).on_mount_any(move |tx| {
@@ -365,21 +368,23 @@ fn focus_target(cx: &Cx<Shell>, viewport: [f32; 4], line: usize) -> Option<f32> 
 
 fn render_plain(content: &str, theme: &ActiveTheme, scale: f32) -> El {
     let palette: &Palette = &theme.palette;
-    col()
-        .key(PLAIN_KEY)
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .mt(CONTENT_TOP)
-        .px(LINE_PADDING_X)
-        .scroll(ScrollSpec::default())
-        .children(content.lines().map(|line| {
-            text(line.to_owned())
-                .w_full()
-                .wrap()
-                .font(gpui_text_style(PLAIN_SIZE, NORMAL, scale))
-                .color(palette.text.into())
-        }))
+    fade_lyrics_edges(
+        col()
+            .key(PLAIN_KEY)
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .mt(CONTENT_TOP)
+            .px(LINE_PADDING_X)
+            .scroll(ScrollSpec::default())
+            .children(content.lines().map(|line| {
+                text(line.to_owned())
+                    .w_full()
+                    .wrap()
+                    .font(gpui_text_style(PLAIN_SIZE, NORMAL, scale))
+                    .color(palette.text.into())
+            })),
+    )
 }
 
 fn render_status(label: &'static str, theme: &ActiveTheme, scale: f32) -> El {

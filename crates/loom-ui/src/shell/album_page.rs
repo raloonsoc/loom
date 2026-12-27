@@ -12,12 +12,16 @@ mod release;
 mod title;
 mod tracks;
 
+pub(in crate::shell) use menus::MORE_TRACK_LABEL;
+
 #[cfg(test)]
 mod tests;
 
 use super::Shell;
+use super::cover_flight::CoverFlight;
 use super::library::{Browser, PageId};
 use super::page_scroll::PageScroll;
+use crate::visual::fade_edges;
 use crate::{ActiveTheme, CoverArea, status_text};
 
 pub(in crate::shell) const ALBUM_COVER_AREA: &str = "album-page";
@@ -107,6 +111,8 @@ pub struct AlbumPage {
     artist_loading: Option<crate::Task>,
     filter: TextEdit,
     now_playing: Option<(TrackId, PlaybackState)>,
+    flight: Option<CoverFlight>,
+    cover_hidden: bool,
 }
 
 impl AlbumPage {
@@ -123,7 +129,20 @@ impl AlbumPage {
             artist_loading: None,
             filter: TextEdit::default(),
             now_playing: None,
+            flight: None,
+            cover_hidden: false,
         }
+    }
+
+    pub(super) fn fly_from(&mut self, flight: CoverFlight) {
+        self.flight = Some(flight);
+    }
+
+    fn flight_key(&self) -> Option<&str> {
+        self.flight
+            .as_ref()
+            .filter(|_| !self.cover_hidden)
+            .map(|flight| flight.key.as_str())
     }
 
     pub fn set_now_playing(&mut self, now_playing: Option<(TrackId, PlaybackState)>) {
@@ -206,14 +225,20 @@ pub(crate) fn render(
     scale: f32,
 ) -> El {
     let palette = &theme.palette;
-    let body = match &page.state {
-        AlbumState::Loading => status_text(LOADING_LABEL, palette, scale),
-        AlbumState::Failed => status_text(FAILED_LABEL, palette, scale),
-        AlbumState::Ready(album) => col()
-            .w_full()
-            .child(header::render(browser, page.id, album, theme, scale))
-            .child(tracks::render(browser, page, album, cx, theme, scale)),
-    };
+    let body =
+        match &page.state {
+            AlbumState::Loading => col()
+                .w_full()
+                .children(page.flight.as_ref().map(|flight| {
+                    header::render_arriving(browser, flight, page.flight_key(), palette)
+                }))
+                .child(status_text(LOADING_LABEL, palette, scale)),
+            AlbumState::Failed => status_text(FAILED_LABEL, palette, scale),
+            AlbumState::Ready(album) => col()
+                .w_full()
+                .child(header::render(browser, page, album, theme, scale))
+                .child(tracks::render(browser, page, album, cx, theme, scale)),
+        };
     let owner = browser.id;
     let page_id = page.id;
     let cover_area = page.cover_area;
@@ -232,14 +257,31 @@ pub(crate) fn render(
             }
         })
         .child(body);
-    let viewport = col()
-        .w_full()
-        .h_full()
-        .scroll(ScrollSpec::default())
-        .mount_whole()
-        .fill(palette.surface.into())
-        .child(content);
-    page.scroll.attach(viewport)
+    let viewport = fade_edges(
+        col()
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec::default())
+            .mount_whole()
+            .fill(palette.surface.into())
+            .child(content),
+    );
+    let hidden = page.cover_hidden;
+    page.scroll
+        .attach_watching(viewport, move |shell: &mut Shell, offset, tx| {
+            let now_hidden = offset >= PAGE_PADDING + header::COVER_SIZE;
+            if now_hidden == hidden {
+                tx.live_only();
+                return;
+            }
+            if let Some(page) = shell
+                .browser_owned_mut(owner)
+                .and_then(|browser| browser.album.as_mut())
+                .filter(|page| page.id == page_id)
+            {
+                page.cover_hidden = now_hidden;
+            }
+        })
 }
 
 pub(super) fn format_duration(duration: Duration) -> String {

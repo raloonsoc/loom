@@ -1,13 +1,14 @@
 use std::sync::Arc;
 
 use loom_domain::Track;
-use rune::{DragPayload, El, PayloadHoverPhase, Spring, el, text};
+use rune::{DragPayload, El, Haptic, ImpactStrength, PayloadHoverPhase, Spring, el, text};
 
 use super::row_view::Rows;
 use super::{Edit, move_edit};
 use crate::shell::Shell;
 use crate::theme::gpui_text_style;
 
+const REORDER_HAPTIC: Haptic = Haptic::Impact(ImpactStrength::Light);
 const PREVIEW_PADDING: f32 = 8.0;
 const PREVIEW_BORDER: f32 = 1.0;
 
@@ -75,6 +76,7 @@ impl Rows {
             })
             .on_payload_drop_as(move |shell, drag: &DraggedRow, _, tx| {
                 if let Some(change) = move_edit(drag.index, index, count) {
+                    tx.haptic(REORDER_HAPTIC);
                     edit(shell, change, tx);
                 }
             })

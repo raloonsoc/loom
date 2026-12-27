@@ -18,6 +18,7 @@ use super::page_scroll::PageScroll;
 use super::{MenuTarget, PlaylistEntry, Shell};
 use crate::ActiveTheme;
 use crate::CoverArea;
+use crate::visual::fade_edges;
 use crate::visual::playing_heights;
 
 use row_view::Rows;
@@ -208,13 +209,15 @@ impl TrackTable {
             .child(list);
         match self.height {
             TableHeight::Fill => {
-                let viewport = col()
-                    .w_full()
-                    .grow(1.0)
-                    .min_h(0.0)
-                    .scroll(ScrollSpec::default())
-                    .no_scroll_anchor()
-                    .child(table);
+                let viewport = fade_edges(
+                    col()
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .scroll(ScrollSpec::default())
+                        .no_scroll_anchor()
+                        .child(table),
+                );
                 let viewport = if editable {
                     viewport.scroll_drag_auto_scroll(rune::DragAutoScroll::default())
                 } else {

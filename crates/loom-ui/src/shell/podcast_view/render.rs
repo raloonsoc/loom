@@ -5,6 +5,7 @@ use super::super::{PageScroll, Shell};
 use super::rows;
 use super::{BACK_ID, EpisodeList, Load, OpenChannel, PodcastView, SECTION_GAP};
 use crate::theme::gpui_text_style;
+use crate::visual::fade_edges;
 use crate::{ActiveTheme, IconName, Palette, header_button, page_section, status_text};
 
 const PODCASTS_PAGE_ID: &str = "podcasts-page";
@@ -48,13 +49,15 @@ pub(in crate::shell) fn render(
         .gap(SECTION_GAP)
         .child(render_header(view, cx, palette, scale))
         .child(body);
-    let viewport = col()
-        .w_full()
-        .h_full()
-        .scroll(ScrollSpec::default())
-        .mount_whole()
-        .fill(palette.surface.into())
-        .child(content);
+    let viewport = fade_edges(
+        col()
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec::default())
+            .mount_whole()
+            .fill(palette.surface.into())
+            .child(content),
+    );
     scroll.attach(viewport)
 }
 

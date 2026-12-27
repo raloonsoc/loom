@@ -7,9 +7,16 @@ Everything that changes for people using Loom, release by release. The format fo
 ### Added
 
 - **Lyrics that light up letter by letter.** Songs whose lyrics carry word times now fill in as each word is sung. It needs a server that sends those times, such as Navidrome 0.63 or later with TTML or Enhanced LRC lyrics; other synced lyrics keep moving line by line. With reduced motion, each word lights up whole.
+- **Press feedback.** Buttons, cards and covers now shrink slightly while you press them and spring back. With reduced motion, they keep their size.
+- **Trackpad feedback on macOS.** A Force Touch trackpad now taps when you drag the volume to its minimum or maximum, and when you drop a song in a new place in a playlist.
+- **Tooltips.** Resting the pointer on a button that only shows an icon now says what it does, with its keyboard shortcut when it has one. Titles that are cut short show their full text the same way.
+- **Soft scroll edges.** Lists, pages, menus and lyrics now fade out where more content is hidden, instead of being cut off.
+- **Covers that fly.** Opening an album from its cover moves the cover to the album page and back, and Now Playing does the same with the cover in the player bar. With reduced motion, nothing moves.
+- **Sticky disc titles.** On an album with several discs, the title of the disc you are scrolling through now stays at the top until the next one pushes it away.
 
 ### Changed
 
+- **Frosted panels.** Search, menus and the player bar now blur what is behind them, so titles and covers no longer show through the results.
 - **Dimmer surrounding lyrics.** The lines around the one being sung are darker, so the current line stands out more.
 - **Liquid Glass icon on macOS.** The Loom icon now has translucent rings and follows the light, dark, clear, and tinted icon styles on macOS 26 and later.
 

@@ -6,6 +6,7 @@ use rune::{
 use super::super::library::AlbumSlot;
 use super::super::{LibraryView, Shell};
 use crate::theme::gpui_text_style;
+use crate::visual::button_press;
 use crate::{IconName, Palette, glass_surface};
 
 const SORT_BUTTON_ID: &str = "album-sort";
@@ -50,7 +51,7 @@ const fn label(sort: AlbumSort) -> &'static str {
 
 pub(super) fn button(sort: AlbumSort, palette: &Palette, scale: f32) -> El {
     let glyph = |name: IconName| icon(name.icon(), ICON_SIZE).color(palette.muted_text.into());
-    row()
+    let button = row()
         .key(SORT_BUTTON_ID)
         .h(BUTTON_HEIGHT)
         .shrink_by(0.0)
@@ -80,7 +81,8 @@ pub(super) fn button(sort: AlbumSort, palette: &Palette, scale: f32) -> El {
         .focusable(false)
         .child(glyph(IconName::Sort))
         .child(text(label(sort)).font(gpui_text_style(TEXT_SIZE, TEXT_WEIGHT, scale)))
-        .child(glyph(IconName::Collapse))
+        .child(glyph(IconName::Collapse));
+    button_press(button)
 }
 
 pub(in crate::shell) fn menu(shell: &Shell, palette: &Palette, scale: f32) -> Option<El> {

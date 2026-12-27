@@ -14,7 +14,7 @@ fn near(value: f32, expected: f32) {
 fn entrances(page: u8) -> El {
     col()
         .child(page_transition(format!("page-{page}"), el()))
-        .child(menu_entrance("menu", el().w(20.0).h(20.0)).absolute(0.0, 0.0))
+        .child(menu_entrance(el().key("menu").w(20.0).h(20.0)).absolute(0.0, 0.0))
 }
 
 #[test]
@@ -151,7 +151,7 @@ fn hover_reverses_from_the_shown_level_and_settles_without_wakes() -> Result<(),
 #[test]
 fn menu_stops_requesting_frames_at_the_end_of_its_own_entrance() {
     let mut runtime = App::new(AppSpec::without_init("menu", SIZE, |(), _| {
-        menu_entrance("menu", el().size(20.0, 20.0))
+        menu_entrance(el().key("menu").size(20.0, 20.0))
     }))
     .with_state(())
     .headless_runtime(SIZE, Env::default());

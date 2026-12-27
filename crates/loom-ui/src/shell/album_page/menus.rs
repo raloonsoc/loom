@@ -3,9 +3,12 @@ use rune::{Cursor, El, Spring, Tx, icon, row};
 
 use super::tracks::track_more_id;
 use crate::shell::{MenuTarget, Shell};
+use crate::visual::button_press;
 use crate::{IconName, Palette};
 
 pub(in crate::shell) const ALBUM_MORE_ID: &str = "album-more";
+pub(in crate::shell) const MORE_TRACK_LABEL: &str = "More track actions";
+const MORE_ALBUM_LABEL: &str = "More album actions";
 pub(super) const MORE_SIZE: f32 = 28.0;
 const MORE_ICON_SIZE: f32 = 16.0;
 const MORE_RADIUS: f32 = 6.0;
@@ -45,7 +48,8 @@ pub(super) fn with_track_menu(
                 })
                 .focusable(false)
                 .role("button")
-                .label("More track actions")
+                .label(MORE_TRACK_LABEL)
+                .help(MORE_TRACK_LABEL)
                 .child(
                     icon(IconName::More.icon(), MORE_ICON_SIZE).color(palette.muted_text.into()),
                 ),
@@ -57,7 +61,7 @@ pub(super) fn with_track_menu(
 
 pub(super) fn album_more_button(album: &Album, palette: &Palette) -> El {
     let target = MenuTarget::Album(Box::new(album.clone()));
-    row()
+    let button = row()
         .key(ALBUM_MORE_ID)
         .size(HEADER_MORE_SIZE, HEADER_MORE_SIZE)
         .shrink_by(0.0)
@@ -76,6 +80,8 @@ pub(super) fn album_more_button(album: &Album, palette: &Palette) -> El {
         })
         .focusable(false)
         .role("button")
-        .label("More album actions")
-        .child(icon(IconName::More.icon(), MORE_ICON_SIZE).color(palette.text.into()))
+        .label(MORE_ALBUM_LABEL)
+        .help(MORE_ALBUM_LABEL)
+        .child(icon(IconName::More.icon(), MORE_ICON_SIZE).color(palette.text.into()));
+    button_press(button)
 }

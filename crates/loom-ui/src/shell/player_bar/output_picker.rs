@@ -7,6 +7,8 @@ use rune::{Align, Cursor, El, Side, Spring, Transition, Tx, col, icon, row, text
 
 use super::Shell;
 use crate::theme::gpui_text_style;
+use crate::visual::button_press;
+use crate::visual::truncated_text;
 use crate::{ActiveTheme, Change, IconName, Palette, Task, glass_surface};
 
 pub(super) const OUTPUT_CHIP_KEY: &str = "now-playing-output";
@@ -68,7 +70,7 @@ impl Shell {
         let label = self.playback_output_label()?;
         let glyph = playing.map_or(IconName::Speaker, |device| kind_icon(device.kind));
 
-        Some(
+        Some(button_press(
             row()
                 .key(OUTPUT_CHIP_KEY)
                 .shrink_by(0.0)
@@ -87,13 +89,12 @@ impl Shell {
                 .on_press(|shell: &mut Self, tx: &mut Tx| shell.toggle_output_picker(tx))
                 .child(icon(glyph.icon(), CHIP_ICON_SIZE).color(palette.muted_text.into()))
                 .child(
-                    text(label)
+                    truncated_text(label)
                         .min_w(0.0)
-                        .truncate()
                         .font(gpui_text_style(CHIP_TEXT_SIZE, NORMAL, scale))
                         .color(palette.text.into()),
                 ),
-        )
+        ))
     }
 
     #[must_use]
@@ -284,9 +285,8 @@ fn option(index: usize, device: &OutputDevice, current: bool, palette: &Palette,
                     .group_opacity(1.0, HOVER_OPACITY),
             )
             .child(
-                text(device.name.clone())
+                truncated_text(&device.name)
                     .min_w(0.0)
-                    .truncate()
                     .font(gpui_text_style(
                         OPTION_TEXT_SIZE,
                         if current { MEDIUM } else { NORMAL },

@@ -14,6 +14,7 @@ use crate::CoverCache;
 use crate::shell::Shell;
 use crate::shell::library::{Browser, PageId, ViewPage};
 use crate::theme::gpui_text_style;
+use crate::visual::fade_edges;
 
 const PAGE_ID: &str = "home-page";
 pub(super) const GREETING_SECTION_KEY: &str = "home-section-greeting";
@@ -112,12 +113,14 @@ pub(in crate::shell::library) fn home_page(
         .pb(PAGE_BOTTOM_PADDING)
         .gap(SECTION_GAP)
         .children(sections);
-    let viewport = col()
-        .w_full()
-        .h_full()
-        .scroll(ScrollSpec::default())
-        .mount_whole()
-        .fill(theme.palette.surface.into())
-        .child(content);
+    let viewport = fade_edges(
+        col()
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec::default())
+            .mount_whole()
+            .fill(theme.palette.surface.into())
+            .child(content),
+    );
     page.scroll.attach(viewport)
 }

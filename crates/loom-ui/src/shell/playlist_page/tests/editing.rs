@@ -2,7 +2,7 @@ use std::time::SystemTime;
 
 use loom_domain::{PlaylistId, Settings, TrackId};
 use loom_subsonic::PlaylistChanges;
-use rune::{Key, KeyPlatform};
+use rune::{Haptic, ImpactStrength, Key, KeyPlatform};
 
 use super::super::{CONFIRM_DELETE_ID, DELETE_ID, LOAD_TASK, PlaylistState, TRACKS_LIST_ID};
 use super::{
@@ -257,4 +257,20 @@ fn the_menu_removes_the_right_playlist_entry() {
         Some(expected_ids.clone())
     );
     assert_eq!(page_ids(&runtime), Some(expected_ids));
+}
+
+#[test]
+fn only_a_drop_in_a_new_place_taps_the_trackpad() {
+    let (mut runtime, executor, _connector) = open_default();
+    open_page(&mut runtime, &executor, SHORT_PLAYLIST);
+    runtime.take_haptics();
+
+    drag_row(&mut runtime, 2, 2);
+    assert_eq!(runtime.take_haptics(), []);
+
+    drag_row(&mut runtime, 2, 0);
+    assert_eq!(
+        runtime.take_haptics(),
+        [Haptic::Impact(ImpactStrength::Light)]
+    );
 }

@@ -3,19 +3,27 @@ use rune::{
     text,
 };
 
+use loom_domain::Track;
+
 use super::super::stream_status::{self, SHEET_STREAM_STATUS_KEY, StatusPlacement};
 use super::super::view::{self, ControlSizes, PROGRESS_KEY, TABULAR_FEATURES, VOLUME_KEY};
 use super::super::{Player, Sheet};
-use super::{COLLAPSE_KEY, PLAYING_COLUMN_KEY, SHEET_KEY, TRACK_REVEAL, TRACK_REVEAL_KEY};
+use super::{
+    COLLAPSE_KEY, PLAYING_COLUMN_KEY, SHEET_COVER_KEY, SHEET_KEY, TRACK_REVEAL, TRACK_REVEAL_KEY,
+};
 use crate::ActiveTheme;
 use crate::shell::Shell;
+use crate::shell::cover_flight::{flying, now_playing_key};
 use crate::shell::immersive::Immersion;
 use crate::shell::library::Browser;
 use crate::theme::gpui_text_style;
+use crate::visual::button_press;
 use crate::visual::entrance::{entrance, rise};
 use crate::visual::{LineSlider, SliderRange, shadow_layer};
 use crate::{IconName, Palette};
 
+const SHEET_COVER_LEFT_KEY: &str = "now-playing-cover-left";
+const COLLAPSE_LABEL: &str = "Close now playing";
 const TRACK_RISE: f32 = 12.0;
 const TRACK_RISE_BEATS: [Beat; 2] = rise(TRACK_REVEAL, TRACK_RISE);
 const ARTIST_SEPARATOR: &str = " · ";
@@ -153,7 +161,7 @@ fn render_playing_column(
         .key(TRACK_REVEAL_KEY)
         .w_full()
         .transition(Transition::none())
-        .child(render_cover(cover, palette))
+        .child(sheet_cover(player, track, cover, palette))
         .child(el().pt(TITLE_TOP).w_full().child(title))
         .child(el().pt(SUBTITLE_TOP).w_full().child(subtitle));
     let reveal = entrance(
@@ -205,10 +213,25 @@ fn render_playing_column(
     )
 }
 
+fn sheet_cover(
+    player: &Player,
+    track: &Track,
+    cover: Option<&rune::Image>,
+    palette: &Palette,
+) -> El {
+    if player.sheet == Sheet::Closing {
+        return el().key(SHEET_COVER_LEFT_KEY).w_full().aspect_ratio(1.0);
+    }
+    flying(
+        render_cover(cover, palette).key(SHEET_COVER_KEY),
+        &now_playing_key(&track.id),
+    )
+}
+
 fn render_collapse(palette: &Palette) -> El {
     el().pin(Some(COLLAPSE_INSET), Some(COLLAPSE_INSET), None, None)
         .transition(Transition::none())
-        .child(
+        .child(button_press(
             row()
                 .key(COLLAPSE_KEY)
                 .size(COLLAPSE_SIZE, COLLAPSE_SIZE)
@@ -219,11 +242,14 @@ fn render_collapse(palette: &Palette) -> El {
                 .wheel_passes_below()
                 .cursor(Cursor::Pointer)
                 .hover_fill(palette.hover_background.into())
+                .role("button")
+                .label(COLLAPSE_LABEL)
+                .help(COLLAPSE_LABEL)
                 .on_press(|shell: &mut Shell, tx: &mut Tx| shell.collapse_now_playing(tx))
                 .child(
                     icon(IconName::Collapse.icon(), COLLAPSE_ICON_SIZE).color(palette.text.into()),
                 ),
-        )
+        ))
 }
 
 pub(super) fn render_cover(cover: Option<&rune::Image>, palette: &Palette) -> El {

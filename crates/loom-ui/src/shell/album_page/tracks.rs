@@ -1,15 +1,15 @@
 use loom_domain::{Favorite, Rating, Track};
 use loom_subsonic::StarTarget;
-use rune::{Cursor, Cx, El, Spring, Tx, col, el, icon, row, text};
+use rune::{BackdropBlur, Cursor, Cx, El, Spring, Tx, col, el, icon, row, text};
 
 use super::menus::{MORE_SIZE, with_track_menu};
 use super::release::disc_title;
 use super::{AlbumPage, LoadedAlbum, TrackRow};
 use crate::shell::Shell;
-use crate::shell::annotation_sync::heart_icon;
+use crate::shell::annotation_sync::{favorite_label, heart_icon};
 use crate::shell::library::{Browser, PageId};
 use crate::theme::gpui_text_style;
-use crate::visual::{playing_mark, rating_stars};
+use crate::visual::{playing_mark, rating_stars, truncated_text};
 use crate::{ActiveTheme, IconName, Palette};
 
 const TRACK_ID_PREFIX: &str = "album-track";
@@ -40,6 +40,9 @@ const DISC_TITLE_BOTTOM: f32 = 6.0;
 const DISC_TITLE_GAP: f32 = 8.0;
 const DISC_TITLE_SIZE: f32 = 13.0;
 const DISC_TITLE_WEIGHT: f32 = 500.0;
+const HAIRLINE: f32 = 1.0;
+const STUCK_REVEAL_SPAN: f32 = 8.0;
+const STUCK_BLUR_SIGMA: f32 = 24.0;
 const DISC_ICON_SIZE: f32 = 14.0;
 const HIDDEN: f32 = 0.0;
 const SHOWN: f32 = 1.0;
@@ -98,7 +101,8 @@ pub(super) fn render(
         theme,
         scale,
     };
-    let mut rows = Vec::new();
+    let mut sections: Vec<El> = Vec::new();
+    let mut section = col().w_full();
     let mut previous_disc = None;
     for (position, index) in page.visible_positions().into_iter().enumerate() {
         let (Some(row_data), Some(track)) = (album.rows.get(index), album.tracks.get(index)) else {
@@ -106,19 +110,21 @@ pub(super) fn render(
         };
         if track.disc_number != previous_disc {
             previous_disc = track.disc_number;
+            sections.push(std::mem::replace(&mut section, col().w_full()));
             if let (Some(disc), Some(title)) = (
                 track.disc_number,
                 disc_title(&album.album.metadata, track.disc_number),
             ) {
-                rows.push(render_disc_title(disc, title, palette, scale));
+                section = section.child(render_disc_title(disc, title, palette, scale));
             }
         }
-        rows.push(render_row(&context, position, index, row_data, track));
+        section = section.child(render_row(&context, position, index, row_data, track));
     }
+    sections.push(section);
     col()
         .w_full()
         .child(header_row(palette, scale))
-        .children(rows)
+        .children(sections)
 }
 
 fn header_row(palette: &Palette, scale: f32) -> El {
@@ -162,6 +168,9 @@ fn render_disc_title(disc: u32, title: &str, palette: &Palette, scale: f32) -> E
         .px(ROW_PADDING_X)
         .items_center()
         .gap(DISC_TITLE_GAP)
+        .sticky_top(0.0)
+        .hit()
+        .child(stuck_backing(palette))
         .child(icon(IconName::Album.icon(), DISC_ICON_SIZE).color(palette.muted_text.into()))
         .child(
             text(title.to_owned())
@@ -171,6 +180,20 @@ fn render_disc_title(disc: u32, title: &str, palette: &Palette, scale: f32) -> E
                 .font(gpui_text_style(DISC_TITLE_SIZE, DISC_TITLE_WEIGHT, scale))
                 .color(palette.muted_text.into()),
         )
+}
+
+fn stuck_backing(palette: &Palette) -> El {
+    let backing = el()
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .motion(Spring::NONE)
+        .fill(palette.surface.into())
+        .border_sides([0.0, 0.0, HAIRLINE, 0.0], palette.border.into())
+        .stuck_reveal(STUCK_REVEAL_SPAN);
+    if palette.surface.a < 1.0 {
+        backing.backdrop_blur(BackdropBlur::new(STUCK_BLUR_SIGMA))
+    } else {
+        backing
+    }
 }
 
 fn render_row(
@@ -279,18 +302,16 @@ fn title_cell(row_data: &TrackRow, playing: bool, palette: &Palette, scale: f32)
         .items_center()
         .gap(FEATURING_GAP)
         .child(
-            text(row_data.title.clone())
+            truncated_text(&row_data.title)
                 .shrink_by(0.0)
                 .max_w_full()
-                .truncate()
                 .font(style)
                 .color(title_color.into()),
         );
     if let Some(featuring) = &row_data.featuring {
         cell = cell.child(
-            text(featuring.clone())
+            truncated_text(featuring)
                 .min_w(0.0)
-                .truncate()
                 .font(style)
                 .color(palette.muted_text.into()),
         );
@@ -336,6 +357,9 @@ fn heart_cell(
         .key(heart_id(position))
         .shrink_by(0.0)
         .mr(HEART_GAP)
+        .role("button")
+        .label(favorite_label(favorite))
+        .help(favorite_label(favorite))
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
         .on_press(move |shell: &mut Shell, _: &mut Tx| {

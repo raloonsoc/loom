@@ -3,11 +3,14 @@ use rune::{Cursor, Cx, El, Spring, Tx, el, icon, row};
 use super::shelves::HomeRow;
 use crate::ActiveTheme;
 use crate::shell::Shell;
+use crate::visual::button_press;
 use crate::visual::hover_surface;
 use crate::{IconName, Palette};
 
 pub(super) const PREVIOUS_ID: &str = "home-row-previous";
 pub(super) const NEXT_ID: &str = "home-row-next";
+const PREVIOUS_LABEL: &str = "Previous page";
+const NEXT_LABEL: &str = "Next page";
 const ARROW_SIZE: f32 = 28.0;
 const ARROW_RADIUS: f32 = ARROW_SIZE / 2.0;
 const ARROW_ICON_SIZE: f32 = 16.0;
@@ -27,6 +30,13 @@ impl Direction {
         match self {
             Self::Previous => IconName::ChevronLeft,
             Self::Next => IconName::ChevronRight,
+        }
+    }
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Previous => PREVIOUS_LABEL,
+            Self::Next => NEXT_LABEL,
         }
     }
 
@@ -116,11 +126,14 @@ fn arrow_button(
         .radius(ARROW_RADIUS)
         .motion(Spring::NONE)
         .focusable(false)
+        .role("button")
+        .label(direction.label())
+        .help(direction.label())
         .child(icon(direction.glyph().icon(), ARROW_ICON_SIZE).color(palette.text.into()));
     if !can_page(direction, metrics) {
         return button.opacity(DISABLED_OPACITY);
     }
-    button
+    button_press(button)
         .cursor(Cursor::Pointer)
         .on_press(move |shell: &mut Shell, tx: &mut Tx| {
             shell.page_home_row(home_row, direction, tx);

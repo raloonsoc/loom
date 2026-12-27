@@ -5,6 +5,7 @@ use super::{CONNECTING_LABEL, SUBMIT_LABEL, Styles};
 use crate::ActiveTheme;
 use crate::shell::Shell;
 use crate::theme::FOCUS_RING_WIDTH;
+use crate::visual::button_press;
 use crate::visual::spinner;
 
 const BUTTON_HEIGHT: f32 = 32.0;
@@ -49,6 +50,7 @@ pub(super) fn submit_button(connecting: bool, theme: &ActiveTheme, styles: &Styl
         .motion(Spring::NONE)
         .on_press(|shell: &mut Shell, _: &mut Tx| shell.submit_connect())
         .child(content);
+    let button = button_press(button);
     if connecting {
         button.opacity(BUTTON_LOADING_OPACITY)
     } else {

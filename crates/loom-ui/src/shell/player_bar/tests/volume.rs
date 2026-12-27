@@ -6,7 +6,7 @@ use loom_domain::{
     Bitrate, ModeMemory, Normalization, NormalizationMode, PlaybackState, RepeatMode, Settings,
     ShuffleMode, StreamFormat, StreamQuality, Volume,
 };
-use rune::{Key, Mods, Runtime};
+use rune::{Haptic, ImpactStrength, Key, Mods, Runtime};
 
 use super::super::view::{REPEAT_KEY, SHUFFLE_KEY, VOLUME_KEY};
 use super::super::volume::{MAX_VOLUME_PERCENT, VOLUME_SAVE_DELAY};
@@ -20,6 +20,11 @@ const QUIETER: u8 = 95;
 const QUIETEST: u8 = 90;
 const HALFWAY: f32 = 0.5;
 const HALF_VOLUME: u8 = 50;
+const PAST_START: f32 = -0.2;
+const FURTHER_PAST_START: f32 = -0.4;
+const PAST_END: f32 = 1.2;
+const FURTHER_PAST_END: f32 = 1.4;
+const HAPTIC_GAP: f64 = 0.05;
 
 fn started_with(
     settings: Settings,
@@ -329,4 +334,40 @@ fn playback_preferences_are_sent_to_the_engine_on_start() {
     };
     assert_eq!(player.shuffle, ShuffleMode::On);
     assert_eq!(player.repeat, RepeatMode::All);
+}
+
+#[test]
+fn a_volume_drag_taps_once_on_reaching_each_end() {
+    let (mut runtime, _, _, _) = started_with(Settings::default());
+    let Some(([x, y, width, height], _)) = runtime.presented(VOLUME_KEY) else {
+        unreachable!("the volume slider is visible");
+    };
+    let y = y + height / 2.0;
+    let tap = Haptic::Impact(ImpactStrength::Light);
+    runtime.pointer_down(x + width * HALFWAY, y);
+    runtime.frame(HAPTIC_GAP);
+    runtime.take_haptics();
+    for (target, expected) in [
+        (PAST_END, vec![tap]),
+        (FURTHER_PAST_END, vec![]),
+        (HALFWAY, vec![]),
+        (PAST_START, vec![tap]),
+        (FURTHER_PAST_START, vec![]),
+    ] {
+        runtime.pointer_move(x + width * target, y);
+        runtime.frame(HAPTIC_GAP);
+        assert_eq!(runtime.take_haptics(), expected, "at {target}");
+    }
+    runtime.pointer_up(x + width * FURTHER_PAST_START, y);
+    runtime.frame(HAPTIC_GAP);
+    assert_eq!(runtime.take_haptics(), []);
+}
+
+#[test]
+fn volume_keys_reaching_an_end_do_not_tap_the_trackpad() {
+    let (mut runtime, _, _, _) = started_with(Settings::default());
+    runtime.take_haptics();
+    press(&mut runtime, Key::Down, Mods::CMD);
+    press(&mut runtime, Key::Up, Mods::CMD);
+    assert_eq!(runtime.take_haptics(), []);
 }

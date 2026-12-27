@@ -258,10 +258,10 @@ fn slider(spec: &SliderSpec, palette: &Palette) -> El {
     .render(spec.key, spec.title, palette, spec.on_event)
 }
 
-fn on_volume_event(shell: &mut Shell, event: LineSliderEvent, _tx: &mut Tx) {
+fn on_volume_event(shell: &mut Shell, event: LineSliderEvent, tx: &mut Tx) {
     match event {
-        LineSliderEvent::Change(value) => shell.on_settings_volume_slider(value, false),
-        LineSliderEvent::Release(value) => shell.on_settings_volume_slider(value, true),
+        LineSliderEvent::Change(value) => shell.on_settings_volume_slider(value, false, tx),
+        LineSliderEvent::Release(value) => shell.on_settings_volume_slider(value, true, tx),
     }
 }
 

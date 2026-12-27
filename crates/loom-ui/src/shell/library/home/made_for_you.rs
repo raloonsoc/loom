@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use loom_domain::{Album, ArtistId, CoverArtId, Track};
 use loom_subsonic::{SongCount, SubsonicError};
-use rune::{Cursor, El, Spring, Tx, col, row, text};
+use rune::{Cursor, El, Spring, Tx, col, row};
 
 use super::super::super::album_tile::{TileShape, render_cover};
 use super::Home;
@@ -11,6 +11,8 @@ use crate::shell::Shell;
 use crate::shell::album_tile::COLUMN_GAP;
 use crate::shell::instant_mix::{MIX_SIZE, MixSeed};
 use crate::theme::gpui_text_style;
+use crate::visual::surface_press;
+use crate::visual::truncated_text;
 use crate::{CoverCache, IconName, MusicLibrary};
 
 pub(super) const CARD_PREFIX: &str = "home-mix";
@@ -116,7 +118,7 @@ pub(super) fn render_made_for_you(
         .iter()
         .enumerate()
         .map(|(position, mix)| {
-            row()
+            let card = row()
                 .key(format!("{CARD_PREFIX}-{position}"))
                 .w(CARD_WIDTH)
                 .shrink_by(ZERO)
@@ -142,22 +144,21 @@ pub(super) fn render_made_for_you(
                         .grow(GROW)
                         .min_w(ZERO)
                         .child(
-                            text(mix.title.clone())
+                            truncated_text(&mix.title)
                                 .w_full()
-                                .truncate()
                                 .motion(Spring::NONE)
                                 .font(gpui_text_style(TITLE_SIZE, SEMIBOLD, ctx.scale))
                                 .color(palette.text.into()),
                         )
                         .child(
-                            text(mix.subtitle.clone())
+                            truncated_text(&mix.subtitle)
                                 .w_full()
-                                .truncate()
                                 .motion(Spring::NONE)
                                 .font(gpui_text_style(SUBTITLE_SIZE, REGULAR, ctx.scale))
                                 .color(palette.muted_text.into()),
                         ),
-                )
+                );
+            surface_press(card)
         })
         .collect();
     let ids: HashSet<CoverArtId> = home

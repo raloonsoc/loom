@@ -36,9 +36,14 @@ mod artist_page;
 
 mod command_palette;
 mod connect;
+mod cover_flight;
+#[cfg(test)]
+mod cover_flight_tests;
 mod cover_thumb;
 mod favorites;
 mod folder_view;
+#[cfg(test)]
+mod help_tests;
 mod immersive;
 mod instant_mix;
 mod library;
@@ -56,13 +61,19 @@ mod playlist_page;
 mod playlist_shelf;
 mod playlists;
 mod podcast_view;
+#[cfg(test)]
+mod press_tests;
 mod radio_view;
 mod saves;
 mod screen;
 mod scrobble_sync;
+#[cfg(test)]
+mod scroll_fade_tests;
 mod settings;
 mod shares;
 mod sidebar;
+#[cfg(test)]
+mod sticky_disc_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod title_bar;
@@ -93,6 +104,7 @@ pub use track_table::{RowEditing, TableEdit, TableHeight, TrackTable};
 const APP_NAME: &str = "Loom";
 pub(crate) const INITIAL_SIZE: (f32, f32) = (1280.0, 800.0);
 const SHELL_KEY: &str = "app-shell";
+const CONTENT_KEY: &str = "app-content";
 const RESUME_TASK: &str = "loom-resume-server";
 
 #[derive(Debug, PartialEq, Eq, Error)]
@@ -374,7 +386,14 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     };
     root = root
         .child(title_bar::render(shell, cx, &theme, scale, immersion))
-        .child(col().grow(1.0).min_h(0.0).w_full().child(content));
+        .child(
+            col()
+                .key(CONTENT_KEY)
+                .grow(1.0)
+                .min_h(0.0)
+                .w_full()
+                .child(content),
+        );
     root = root.children(shell.render_playback_output_menu(&theme, scale));
     root = root.children(albums::sort::menu(shell, &theme.palette, scale));
     if let Some(notice) = &shell.notice {

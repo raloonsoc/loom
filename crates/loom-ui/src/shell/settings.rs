@@ -14,6 +14,7 @@ use super::screen::LibraryContent;
 use super::sidebar::{SidebarEntry, sidebar_entry};
 use super::{PageScroll, Shell};
 use crate::theme::gpui_text_style;
+use crate::visual::fade_edges;
 use crate::{ActiveTheme, IconName};
 
 const SCROLL_KEY_PREFIX: &str = "scroll-";
@@ -110,7 +111,7 @@ impl SettingsSection {
 
 pub(super) struct SettingsUi {
     custom_accent: TextEdit,
-    volume_draft: Option<f32>,
+    pub(in crate::shell) volume_draft: Option<f32>,
     preamp_draft: Option<f32>,
 }
 
@@ -150,18 +151,20 @@ pub(super) fn render(
         .gap(PAGE_GAP)
         .child(header)
         .child(body);
-    let viewport = col()
-        .w_full()
-        .h_full()
-        .grow(1.0)
-        .min_w(0.0)
-        .scroll(ScrollSpec::default())
-        .mount_whole()
-        .px(PAGE_PADDING_X)
-        .pt(PAGE_PADDING_TOP)
-        .pb(PAGE_PADDING_BOTTOM)
-        .fill(palette.surface.into())
-        .child(content);
+    let viewport = fade_edges(
+        col()
+            .w_full()
+            .h_full()
+            .grow(1.0)
+            .min_w(0.0)
+            .scroll(ScrollSpec::default())
+            .mount_whole()
+            .px(PAGE_PADDING_X)
+            .pt(PAGE_PADDING_TOP)
+            .pb(PAGE_PADDING_BOTTOM)
+            .fill(palette.surface.into())
+            .child(content),
+    );
     row()
         .w_full()
         .h_full()
