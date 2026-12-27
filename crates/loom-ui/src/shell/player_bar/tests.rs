@@ -1,5 +1,6 @@
 mod backdrop;
 mod bar;
+mod bar_press;
 mod bookmarks;
 mod media;
 mod output;

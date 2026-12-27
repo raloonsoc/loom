@@ -30,6 +30,8 @@ pub(super) const TOGGLE_KEY: &str = "player-toggle";
 pub(super) const NEXT_KEY: &str = "player-next";
 pub(super) const REPEAT_KEY: &str = "player-repeat";
 pub(in crate::shell) const BAR_COVER_KEY: &str = "player-cover";
+pub(super) const BAR_TITLE_KEY: &str = "player-title";
+pub(super) const VOLUME_ICON_KEY: &str = "player-volume-icon";
 pub(in crate::shell) const EXPAND_KEY: &str = "player-expand";
 pub(super) const VOLUME_KEY: &str = "player-volume";
 pub(super) const BAR_INSET: f32 = 16.0;
@@ -107,7 +109,7 @@ pub(in crate::shell) fn render(
         .gap(BAR_GAP)
         .hit()
         .wheel_passes_below()
-        .on_background_press(|_: &mut Shell, tx: &mut Tx| tx.live_only());
+        .on_background_press(|shell: &mut Shell, tx: &mut Tx| shell.expand_now_playing(tx));
     let bar = glass_surface(bar, BAR_RADIUS, palette)
         .child(render_track(browser, player, track, cx, palette, scale))
         .child(render_controls(player, palette, BAR_CONTROLS, false))
@@ -151,6 +153,7 @@ fn render_track(
         .size(COVER_SIZE, COVER_SIZE)
         .shrink_by(0.0)
         .radius(COVER_RADIUS)
+        .cursor(Cursor::Pointer)
         .fill(palette.icon_surface.into());
     if let Some(image) = track
         .cover_art
@@ -160,13 +163,20 @@ fn render_track(
         cover = cover.pixels_fit(image.pixels(), SurfaceFit::Fill);
     }
     let cover = flying(cover.key(BAR_COVER_KEY), &now_playing_key(&track.id));
-    let mut info = col().grow(1.0).min_w(0.0).child(player.marquee.render(
+    let title = player.marquee.render(
         &track.title,
         gpui_text_style(TITLE_SIZE, MEDIUM, scale),
         palette.text,
         player.state,
         cx,
-    ));
+    );
+    let mut info = col().grow(1.0).min_w(0.0).child(
+        col()
+            .key(BAR_TITLE_KEY)
+            .w_full()
+            .cursor(Cursor::Pointer)
+            .child(title),
+    );
     if track.artists.display.is_some() {
         info = info.child(artists::render(track, palette, scale));
     }
@@ -383,7 +393,7 @@ fn render_progress(player: &Player, palette: &Palette, scale: f32) -> El {
         .items_center()
         .gap(PROGRESS_GAP)
         .child(time(&elapsed).live_text(&player.elapsed))
-        .child(el().grow(1.0).min_w(0.0).children(slider))
+        .child(keeps_press(el().grow(1.0).min_w(0.0)).children(slider))
         .child(time(&total))
 }
 
@@ -404,12 +414,21 @@ fn render_volume(player: &Player, palette: &Palette) -> El {
         )
         .wheel_passes_below()
     });
-    row()
+    keeps_press(row())
         .shrink_by(0.0)
         .items_center()
         .gap(VOLUME_GAP)
-        .child(icon(IconName::Volume.icon(), CONTROL_SIZE).color(palette.text.into()))
+        .child(
+            row()
+                .key(VOLUME_ICON_KEY)
+                .child(icon(IconName::Volume.icon(), CONTROL_SIZE).color(palette.text.into())),
+        )
         .children(slider.map(|slider| el().w(VOLUME_WIDTH).child(slider)))
+}
+
+fn keeps_press(area: El) -> El {
+    area.wheel_passes_below()
+        .on_background_press(|_: &mut Shell, tx: &mut Tx| tx.live_only())
 }
 
 impl Shell {

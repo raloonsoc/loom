@@ -18,6 +18,7 @@ Everything that changes for people using Loom, release by release. The format fo
 
 - **Frosted panels.** Search, menus and the player bar now blur what is behind them, so titles and covers no longer show through the results.
 - **Clearer settings cards.** A card that is alone in its section no longer starts with a title that looked like one more setting, and where a section has several cards, each title now sits above its card.
+- **A bigger way into Now Playing.** Pressing the cover, the title or any empty space of the player bar now opens Now Playing, not just the arrow.
 - **Dimmer surrounding lyrics.** The lines around the one being sung are darker, so the current line stands out more.
 - **Liquid Glass icon on macOS.** The Loom icon now has translucent rings and follows the light, dark, clear, and tinted icon styles on macOS 26 and later.
 
