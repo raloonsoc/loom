@@ -293,6 +293,7 @@ fn next_jump_and_auto_advance_show_the_requested_track_while_disrupted() {
         &executor,
         &connector,
         vec![PlaybackEvent::QueueChanged {
+            current: Some(first.id.clone()),
             played: Vec::new(),
             upcoming: vec![second.id.clone(), third.id.clone()],
         }],
@@ -303,7 +304,14 @@ fn next_jump_and_auto_advance_show_the_requested_track_while_disrupted() {
         &mut runtime,
         &executor,
         &connector,
-        vec![PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering)],
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(second.id.clone()),
+                played: vec![first.id.clone()],
+                upcoming: vec![third.id.clone()],
+            },
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering),
+        ],
     );
     assert!(text_present(&runtime, &second.title));
 
@@ -313,7 +321,14 @@ fn next_jump_and_auto_advance_show_the_requested_track_while_disrupted() {
         &mut runtime,
         &executor,
         &connector,
-        vec![PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering)],
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(third.id.clone()),
+                played: vec![first.id.clone(), second.id.clone()],
+                upcoming: Vec::new(),
+            },
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering),
+        ],
     );
     assert!(text_present(&runtime, &third.title));
 
@@ -325,10 +340,12 @@ fn next_jump_and_auto_advance_show_the_requested_track_while_disrupted() {
             PlaybackEvent::StreamHealthChanged(StreamHealth::Healthy),
             PlaybackEvent::TrackStarted(first.id.clone()),
             PlaybackEvent::QueueChanged {
+                current: Some(first.id.clone()),
                 played: Vec::new(),
                 upcoming: vec![second.id.clone(), third.id.clone()],
             },
             PlaybackEvent::QueueChanged {
+                current: Some(second.id.clone()),
                 played: vec![first.id.clone()],
                 upcoming: vec![third.id.clone()],
             },
@@ -488,6 +505,17 @@ fn new_drop_clears_stream_resumed_banner() {
 
     advance(&mut runtime, &executor, RECOVERY_BANNER_DURATION);
     assert!(text_present(&runtime, "Buffering…"));
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StreamHealthChanged(StreamHealth::Healthy)],
+    );
+    assert!(
+        !text_present(&runtime, "Stream resumed"),
+        "a cleared recovery banner must not reappear after a buffering-only dip"
+    );
 }
 
 #[test]
@@ -548,5 +576,202 @@ fn slow_first_load_requests_cover_art_and_updates_sheet_remaining() {
 
     click(&mut runtime, EXPAND_KEY);
     advance(&mut runtime, &executor, SHEET_SLIDE);
-    assert!(!text_present(&runtime, "-–:––"));
+    assert!(!text_present(&runtime, "–:––"));
+}
+
+#[test]
+fn engine_announced_current_wins_for_restart_add_to_queue_and_skipped_404() {
+    let (mut runtime, executor, connector) = started();
+    let tracks = default_tracks();
+    let [first, second, third, ..] = tracks.as_slice() else {
+        unreachable!("default album has at least three tracks");
+    };
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(second.id.clone()),
+                played: vec![first.id.clone()],
+                upcoming: vec![third.id.clone()],
+            },
+            PlaybackEvent::TrackStarted(second.id.clone()),
+            PlaybackEvent::Progress {
+                position: std::time::Duration::from_secs(10),
+            },
+        ],
+    );
+    click(&mut runtime, super::super::view::PREVIOUS_KEY);
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(second.id.clone()),
+                played: vec![first.id.clone()],
+                upcoming: vec![third.id.clone()],
+            },
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering),
+        ],
+    );
+    assert!(text_present(&runtime, &second.title));
+    assert!(!text_present(&runtime, &first.title));
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::QueueChanged {
+            current: Some(second.id.clone()),
+            played: vec![first.id.clone()],
+            upcoming: vec![third.id.clone()],
+        }],
+    );
+    assert!(text_present(&runtime, &second.title));
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::TrackFailed {
+                track: second.id.clone(),
+                reason: loom_domain::TrackFailure::Unavailable,
+            },
+            PlaybackEvent::QueueChanged {
+                current: Some(third.id.clone()),
+                played: vec![first.id.clone(), second.id.clone()],
+                upcoming: Vec::new(),
+            },
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Interrupted(
+                StreamInterruption::ConnectionLost,
+            )),
+        ],
+    );
+    assert!(text_present(&runtime, &third.title));
+}
+
+#[test]
+fn waiting_for_requested_track_shows_zero_elapsed_and_saves_queue_without_duplicate() {
+    let (mut runtime, executor, connector) = started();
+    let tracks = default_tracks();
+    let [first, second, third, ..] = tracks.as_slice() else {
+        unreachable!("default album has at least three tracks");
+    };
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::Progress {
+            position: std::time::Duration::from_secs(42),
+        }],
+    );
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(second.id.clone()),
+                played: vec![first.id.clone()],
+                upcoming: vec![third.id.clone()],
+            },
+            PlaybackEvent::StateChanged(PlaybackState::Paused),
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Interrupted(
+                StreamInterruption::ConnectionLost,
+            )),
+        ],
+    );
+    let Some(current) = player(&runtime) else {
+        unreachable!("player exists");
+    };
+    assert_eq!(&*current.elapsed.get(), "0:00");
+    assert_eq!(
+        current.played,
+        vec![first.id.clone()],
+        "played holds only track 0"
+    );
+    assert_eq!(
+        current.requested,
+        Some(second.id.clone()),
+        "requested holds track 1"
+    );
+
+    runtime.update(|shell, _| shell.save_queue_before_close());
+    crate::shell::test_support::pump(&mut runtime, &executor);
+    let saved = connector.library.queue_saves().pop();
+    assert_eq!(
+        saved.as_ref().map(|queue| queue
+            .tracks()
+            .iter()
+            .map(|track| track.id.clone())
+            .collect::<Vec<_>>()),
+        Some(vec![first.id.clone(), second.id.clone(), third.id.clone()])
+    );
+    assert_eq!(
+        saved.as_ref().map(|queue| queue.position),
+        Some(std::time::Duration::ZERO)
+    );
+}
+
+#[test]
+fn hovering_the_retry_pill_dims_the_whole_pill_and_border_layout_is_included() {
+    let (mut runtime, executor, connector) = started();
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StreamHealthChanged(
+            StreamHealth::Interrupted(StreamInterruption::ConnectionLost),
+        )],
+    );
+    let Some(([px, py, pw, ph], _)) = runtime.presented(STREAM_STATUS_KEY) else {
+        unreachable!("status pill is presented");
+    };
+    assert!(
+        pw > 0.0 && ph >= 26.0,
+        "pill keeps full border layout height"
+    );
+
+    let normal_opacity = pill_opacity(&mut runtime);
+    runtime.pointer_move(px + pw * 0.5, py + ph * 0.5);
+    runtime.frame(0.5);
+    let hovered_opacity = pill_opacity(&mut runtime);
+    assert!(
+        (normal_opacity - 1.0).abs() < 0.01,
+        "pill starts opaque: normal={normal_opacity}"
+    );
+    assert!(
+        hovered_opacity < 0.9,
+        "hovering dims the whole pill: normal={normal_opacity} hovered={hovered_opacity}"
+    );
+}
+
+fn pill_opacity(runtime: &mut rune::Runtime<crate::shell::Shell>) -> f32 {
+    let mut stack = vec![1.0_f32];
+    for command in runtime.frame_snapshot(0.0).snapshot.commands {
+        match command {
+            rune::PaintCommand::PushOpacityGroup(alpha) => {
+                let top = stack.last().copied().unwrap_or(1.0);
+                stack.push(top * alpha);
+            }
+            rune::PaintCommand::PushClip(_) | rune::PaintCommand::PushTransform(_) => {
+                let top = stack.last().copied().unwrap_or(1.0);
+                stack.push(top);
+            }
+            rune::PaintCommand::Pop => {
+                if stack.len() > 1 {
+                    stack.pop();
+                }
+            }
+            rune::PaintCommand::Fill { key: Some(key), .. } if &*key == STREAM_STATUS_KEY => {
+                return stack.last().copied().unwrap_or(1.0);
+            }
+            _ => {}
+        }
+    }
+    1.0
 }

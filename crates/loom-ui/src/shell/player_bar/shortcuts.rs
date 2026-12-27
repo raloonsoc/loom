@@ -78,27 +78,15 @@ impl Shell {
     pub(super) fn send_playback(&mut self, command: Command) -> bool {
         let mut cleared = false;
         if let Some(player) = self.player_mut() {
-            match &command {
-                Command::Next => {
-                    cleared = player.stream_status.health.is_disrupted();
-                    let next = player.upcoming.first().cloned();
-                    player.request_track(next);
-                }
-                Command::Previous => {
-                    if let Some(previous) = player.played.last().cloned() {
-                        cleared = player.stream_status.health.is_disrupted();
-                        player.request_track(Some(previous));
-                    }
-                }
-                Command::JumpTo(track) => {
-                    cleared = player.stream_status.health.is_disrupted();
-                    player.request_track(Some(track.clone()));
-                }
-                Command::Stop => {
-                    cleared = player.stream_status.health.is_disrupted();
-                    player.request_track(None);
-                }
-                _ => {}
+            if matches!(
+                command,
+                Command::Next | Command::Previous | Command::JumpTo(_) | Command::Stop
+            ) {
+                cleared = player.stream_status.health.is_disrupted();
+                player.clear_stream_status();
+            }
+            if matches!(command, Command::Stop) {
+                player.requested = None;
             }
             player.send(command);
         }

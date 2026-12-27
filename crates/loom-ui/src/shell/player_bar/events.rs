@@ -158,7 +158,9 @@ impl Shell {
             return false;
         }
         player.remaining.set(player.remaining_label());
-        player.elapsed.set(super::format_duration(player.position));
+        player
+            .elapsed
+            .set(super::format_duration(player.displayed_position()));
         true
     }
 
@@ -242,16 +244,14 @@ impl Player {
                 tracing::warn!(%track, ?reason, "a track could not be played");
                 false
             }
-            PlaybackEvent::QueueChanged { played, upcoming } => {
-                let changed = self.played != played || self.upcoming != upcoming;
-                if self
-                    .now
-                    .as_ref()
-                    .is_some_and(|now| played.last() == Some(now))
-                    && let Some(next) = self.upcoming.first().cloned()
-                {
-                    self.requested = Some(next);
-                }
+            PlaybackEvent::QueueChanged {
+                current,
+                played,
+                upcoming,
+            } => {
+                let changed =
+                    self.requested != current || self.played != played || self.upcoming != upcoming;
+                self.requested = current;
                 self.queue_changed();
                 self.played = played;
                 self.upcoming = upcoming;

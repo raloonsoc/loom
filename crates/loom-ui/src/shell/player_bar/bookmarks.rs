@@ -36,7 +36,9 @@ impl Player {
 
     pub(super) fn bookmark_position(&mut self) {
         let Some(change) = self
-            .current()
+            .now
+            .as_ref()
+            .and_then(|id| self.tracks.get(id))
             .and_then(|track| BookmarkChange::leaving(track, self.position))
         else {
             return;
@@ -47,7 +49,9 @@ impl Player {
     pub(super) fn offer_resume(&mut self) {
         self.bookmarks.offer = None;
         let Some(track) = self
-            .current()
+            .now
+            .as_ref()
+            .and_then(|id| self.tracks.get(id))
             .filter(|track| track.is_bookmarkable())
             .cloned()
         else {

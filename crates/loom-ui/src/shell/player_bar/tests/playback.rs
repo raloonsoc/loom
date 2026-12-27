@@ -181,6 +181,7 @@ fn queue_events_keep_the_played_and_upcoming_tracks() {
         &executor,
         &connector,
         vec![PlaybackEvent::QueueChanged {
+            current: Some(first.clone()),
             played: vec![first.clone()],
             upcoming: vec![second.clone()],
         }],

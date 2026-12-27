@@ -26,7 +26,7 @@ impl Player {
     }
 
     pub(super) fn jump_to(&mut self, track: TrackId) {
-        self.request_track(Some(track.clone()));
+        self.clear_stream_status();
         self.send(Command::JumpTo(track));
     }
 }

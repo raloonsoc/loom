@@ -277,9 +277,23 @@ impl Player {
         self.tracks.get(id)
     }
 
-    fn request_track(&mut self, track: Option<TrackId>) {
-        self.requested = track;
+    fn is_waiting_for_requested(&self) -> bool {
+        self.stream_status.health.is_disrupted()
+            && self.requested.is_some()
+            && self.requested != self.now
+    }
+
+    fn displayed_position(&self) -> Duration {
+        if self.is_waiting_for_requested() {
+            Duration::ZERO
+        } else {
+            self.position
+        }
+    }
+
+    fn clear_stream_status(&mut self) {
         self.stream_status.clear();
+        self.elapsed.set(format_duration(self.displayed_position()));
         self.remaining.set(self.remaining_label());
     }
 
@@ -319,14 +333,10 @@ impl Player {
     }
 
     fn remaining_label(&self) -> String {
+        let position = self.displayed_position();
         self.duration().map_or_else(
             || self.total_label(),
-            |duration| {
-                format!(
-                    "-{}",
-                    format_duration(duration.saturating_sub(self.position))
-                )
-            },
+            |duration| format!("-{}", format_duration(duration.saturating_sub(position))),
         )
     }
 

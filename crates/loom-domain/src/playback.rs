@@ -75,6 +75,7 @@ pub enum PlaybackEvent {
         reason: TrackFailure,
     },
     QueueChanged {
+        current: Option<TrackId>,
         played: Vec<TrackId>,
         upcoming: Vec<TrackId>,
     },

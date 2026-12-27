@@ -89,6 +89,7 @@ fn a_saved_queue_is_restored_paused_at_its_track_and_position() {
         &connector,
         vec![
             PlaybackEvent::QueueChanged {
+                current: Some(fourth.clone()),
                 played: vec![first, second, third],
                 upcoming: vec![fifth],
             },
@@ -147,6 +148,7 @@ fn queue_changes_save_the_whole_queue_with_the_current_track() {
         &connector,
         vec![
             PlaybackEvent::QueueChanged {
+                current: Some(second.clone()),
                 played: vec![first],
                 upcoming: vec![third, fourth, fifth],
             },
@@ -233,6 +235,7 @@ fn an_in_flight_queue_save_cannot_overwrite_the_close_save() {
         vec![
             PlaybackEvent::Progress { position: LISTENED },
             PlaybackEvent::QueueChanged {
+                current: Some(mix_track(0)),
                 played: Vec::new(),
                 upcoming: vec![mix_track(1)],
             },

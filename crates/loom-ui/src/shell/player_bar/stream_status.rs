@@ -268,15 +268,16 @@ pub(super) fn render(
         return Some(pill.child(content));
     }
     Some(
-        pill.role("button")
-            .label(presentation.label.as_ref())
-            .cursor(Cursor::Pointer)
-            .motion(Spring::NONE)
-            .wheel_passes_below()
-            .hover_group_pointer()
-            .group_opacity(1.0, HOVER_OPACITY)
-            .on_press(|shell: &mut Shell, _: &mut Tx| shell.retry_stream())
-            .child(content),
+        row().shrink_by(0.0).hover_group_pointer().child(
+            pill.role("button")
+                .label(presentation.label.as_ref())
+                .cursor(Cursor::Pointer)
+                .motion(Spring::NONE)
+                .wheel_passes_below()
+                .group_opacity(1.0, HOVER_OPACITY)
+                .on_press(|shell: &mut Shell, _: &mut Tx| shell.retry_stream())
+                .child(content),
+        ),
     )
 }
 

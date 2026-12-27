@@ -166,7 +166,10 @@ impl<O: AudioOutput> Worker<O> {
             Command::Next => self.advance(Advance::Skip),
             Command::Previous => match self.queue.previous(self.position()) {
                 Some(Previous::Moved) => self.start_current(),
-                Some(Previous::RestartCurrent) => self.open(Input::Load, Duration::ZERO),
+                Some(Previous::RestartCurrent) => {
+                    self.publish_queue();
+                    self.open(Input::Load, Duration::ZERO);
+                }
                 None => {}
             },
             Command::JumpTo(track) => {
@@ -292,14 +295,18 @@ impl<O: AudioOutput> Worker<O> {
     }
 
     fn publish_queue(&self) {
+        let current = self.queue.current().map(|track| track.id.clone());
         let played = self.queue.played().map(|track| track.id.clone()).collect();
         let upcoming = self
             .queue
             .upcoming()
             .map(|track| track.id.clone())
             .collect();
-        self.events
-            .publish(PlaybackEvent::QueueChanged { played, upcoming });
+        self.events.publish(PlaybackEvent::QueueChanged {
+            current,
+            played,
+            upcoming,
+        });
     }
 
     fn set_volume(&mut self, volume: Volume) {

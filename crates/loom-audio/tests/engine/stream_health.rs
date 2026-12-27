@@ -605,3 +605,227 @@ fn pause_during_drop_resumes_from_the_preserved_position() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn stable_playback_resets_reconnect_attempts() -> TestResult {
+    let song = track("stable-then-drop")?;
+    let (drop1_tx, drop1_rx) = mpsc::channel();
+    let (drop2_tx, drop2_rx) = mpsc::channel();
+    let mut gate1 = Some(drop1_rx);
+    let mut gate2 = Some(drop2_rx);
+    let (head1, _) = split_wav(Duration::from_secs(4), Duration::from_millis(600));
+    let (head2, _) = split_wav(Duration::from_secs(4), Duration::from_millis(1_500));
+    let full = pcm_wav(Duration::from_secs(4));
+    let source = ScriptedSource::new(move |attempt, position| match attempt {
+        0 => Ok(OpenedTrack {
+            reader: Box::new(GatedReader {
+                head: Cursor::new(head1.clone()),
+                tail: Cursor::new(Vec::new()),
+                gate: gate1.take(),
+                drop_after_head: Some(StreamError::Connection),
+                in_tail: false,
+            }),
+            starts_at: Duration::ZERO,
+        }),
+        1 => Ok(OpenedTrack {
+            reader: Box::new(GatedReader {
+                head: Cursor::new(head2.clone()),
+                tail: Cursor::new(Vec::new()),
+                gate: gate2.take(),
+                drop_after_head: Some(StreamError::Connection),
+                in_tail: false,
+            }),
+            starts_at: position,
+        }),
+        _ => Ok(OpenedTrack {
+            reader: Box::new(Cursor::new(full.clone())),
+            starts_at: position,
+        }),
+    });
+    let (engine, events) = fast_engine(SharedSource(source))?;
+
+    engine.send(Command::Play(single_track_queue(&song)?))?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StateChanged(PlaybackState::Playing),
+    )?;
+    drop1_tx.send(())?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Reconnecting {
+            attempt: 1,
+            max_attempts: FAST_TIMING.max_reconnect_attempts,
+        }),
+    )?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Healthy),
+    )?;
+
+    let deadline = Instant::now() + EVENT_TIMEOUT;
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if let PlaybackEvent::Progress { position } = events.recv_timeout(remaining)?
+            && position >= FAST_TIMING.stable_playback_duration + Duration::from_millis(100)
+        {
+            break;
+        }
+    }
+    drop2_tx.send(())?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Reconnecting {
+            attempt: 1,
+            max_attempts: FAST_TIMING.max_reconnect_attempts,
+        }),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn pause_during_confirming_keeps_the_stream_without_reopening() -> TestResult {
+    let song = track("pause-confirming")?;
+    let (drop_tx, drop_rx) = mpsc::channel();
+    let mut gate = Some(drop_rx);
+    let (head, _) = split_wav(Duration::from_secs(4), Duration::from_millis(500));
+    let full = pcm_wav(Duration::from_secs(4));
+    let source = ScriptedSource::new(move |attempt, position| {
+        if attempt == 0 {
+            Ok(OpenedTrack {
+                reader: Box::new(GatedReader {
+                    head: Cursor::new(head.clone()),
+                    tail: Cursor::new(Vec::new()),
+                    gate: gate.take(),
+                    drop_after_head: Some(StreamError::Connection),
+                    in_tail: false,
+                }),
+                starts_at: Duration::ZERO,
+            })
+        } else {
+            Ok(OpenedTrack {
+                reader: Box::new(Cursor::new(full.clone())),
+                starts_at: position,
+            })
+        }
+    });
+    let (engine, events) = fast_engine(SharedSource(Arc::clone(&source)))?;
+
+    engine.send(Command::Play(single_track_queue(&song)?))?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StateChanged(PlaybackState::Playing),
+    )?;
+    drop_tx.send(())?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Reconnecting {
+            attempt: 1,
+            max_attempts: FAST_TIMING.max_reconnect_attempts,
+        }),
+    )?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Healthy),
+    )?;
+    engine.send(Command::Pause)?;
+    wait_for(&events, &PlaybackEvent::StateChanged(PlaybackState::Paused))?;
+    engine.send(Command::Resume)?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StateChanged(PlaybackState::Playing),
+    )?;
+
+    assert_eq!(
+        source.positions().len(),
+        2,
+        "pause during Confirming must not reopen the stream: {:?}",
+        source.positions()
+    );
+    Ok(())
+}
+
+#[test]
+fn drop_during_confirming_resumes_from_the_new_position() -> TestResult {
+    let song = track("drop-confirming")?;
+    let (drop1_tx, drop1_rx) = mpsc::channel();
+    let (drop2_tx, drop2_rx) = mpsc::channel();
+    let mut gate1 = Some(drop1_rx);
+    let mut gate2 = Some(drop2_rx);
+    let (head, _) = split_wav(Duration::from_secs(4), Duration::from_millis(500));
+    let full = pcm_wav(Duration::from_secs(4));
+    let source = ScriptedSource::new(move |attempt, position| match attempt {
+        0 => Ok(OpenedTrack {
+            reader: Box::new(GatedReader {
+                head: Cursor::new(head.clone()),
+                tail: Cursor::new(Vec::new()),
+                gate: gate1.take(),
+                drop_after_head: Some(StreamError::Connection),
+                in_tail: false,
+            }),
+            starts_at: Duration::ZERO,
+        }),
+        1 => Ok(OpenedTrack {
+            reader: Box::new(GatedReader {
+                head: Cursor::new(head.clone()),
+                tail: Cursor::new(Vec::new()),
+                gate: gate2.take(),
+                drop_after_head: Some(StreamError::Connection),
+                in_tail: false,
+            }),
+            starts_at: position,
+        }),
+        _ => Ok(OpenedTrack {
+            reader: Box::new(Cursor::new(full.clone())),
+            starts_at: position,
+        }),
+    });
+    let (engine, events) = fast_engine(SharedSource(Arc::clone(&source)))?;
+
+    engine.send(Command::Play(single_track_queue(&song)?))?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StateChanged(PlaybackState::Playing),
+    )?;
+    drop1_tx.send(())?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Reconnecting {
+            attempt: 1,
+            max_attempts: FAST_TIMING.max_reconnect_attempts,
+        }),
+    )?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Healthy),
+    )?;
+    let positions_before = source.positions();
+    let first_resume = positions_before[1];
+    let deadline = Instant::now() + EVENT_TIMEOUT;
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if let PlaybackEvent::Progress { position } = events.recv_timeout(remaining)?
+            && position > first_resume
+        {
+            break;
+        }
+    }
+    drop2_tx.send(())?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Reconnecting {
+            attempt: 2,
+            max_attempts: FAST_TIMING.max_reconnect_attempts,
+        }),
+    )?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Healthy),
+    )?;
+
+    let positions = source.positions();
+    assert!(
+        positions.len() >= 3 && positions[2] > first_resume,
+        "expected drop during Confirming to resume past {first_resume:?}, got {positions:?}"
+    );
+    Ok(())
+}

@@ -25,7 +25,7 @@ fn play_next_queues_a_track_after_the_current_one_without_restarting_it() -> Tes
         placement: QueuePlacement::Next,
     })?;
 
-    let seen = wait_for(&events, &queue_changed(&[], &[three, two]))?;
+    let seen = wait_for(&events, &queue_changed(one, &[], &[three, two]))?;
     assert_eq!(
         lifecycle(&seen),
         Vec::new(),
@@ -55,6 +55,6 @@ fn add_to_queue_plays_the_track_before_the_rest_of_the_queue() -> TestResult {
         placement: QueuePlacement::Last,
     })?;
 
-    wait_for(&events, &queue_changed(&[], &[three, two]))?;
+    wait_for(&events, &queue_changed(one, &[], &[three, two]))?;
     Ok(())
 }

@@ -125,6 +125,7 @@ fn playback_sheet(shell: &mut Shell, with_upcoming: bool, open_lyrics: bool) {
     shell.open_album(album);
     shell.play_tracks(tracks, 0);
     connector.emit(PlaybackEvent::QueueChanged {
+        current: Some(track.clone()),
         played: Vec::new(),
         upcoming,
     });

@@ -126,11 +126,16 @@ impl Player {
     }
 
     fn queue_snapshot(&self) -> Option<SavedQueue> {
-        let now = self.now.as_ref()?;
+        let current = self.requested.as_ref().or(self.now.as_ref())?;
+        let position = if self.requested.is_some() && self.requested != self.now {
+            Duration::ZERO
+        } else {
+            self.position
+        };
         let tracks = self
             .played
             .iter()
-            .chain(std::iter::once(now))
+            .chain(std::iter::once(current))
             .chain(&self.upcoming)
             .map(|id| {
                 self.tracks
@@ -139,7 +144,7 @@ impl Player {
                     .cloned()
             })
             .collect::<Option<Vec<_>>>()?;
-        SavedQueue::new(tracks, self.played.len(), self.position).ok()
+        SavedQueue::new(tracks, self.played.len(), position).ok()
     }
 }
 
