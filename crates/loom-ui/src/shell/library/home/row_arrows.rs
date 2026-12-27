@@ -3,6 +3,7 @@ use rune::{Cursor, Cx, El, Spring, Tx, el, icon, row};
 use super::shelves::HomeRow;
 use crate::ActiveTheme;
 use crate::shell::Shell;
+use crate::visual::button_press;
 use crate::visual::hover_surface;
 use crate::{IconName, Palette};
 
@@ -120,7 +121,7 @@ fn arrow_button(
     if !can_page(direction, metrics) {
         return button.opacity(DISABLED_OPACITY);
     }
-    button
+    button_press(button)
         .cursor(Cursor::Pointer)
         .on_press(move |shell: &mut Shell, tx: &mut Tx| {
             shell.page_home_row(home_row, direction, tx);

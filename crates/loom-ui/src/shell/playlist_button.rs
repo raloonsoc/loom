@@ -2,6 +2,7 @@ use rune::{Color, Cursor, El, Spring, Tx, icon, row, text};
 
 use super::Shell;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style};
+use crate::visual::button_press;
 use crate::{ActiveTheme, IconName};
 
 const HEIGHT_MEDIUM: f32 = 32.0;
@@ -154,6 +155,7 @@ pub(super) fn button(
         .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
         .role("button")
         .on_press(on_press);
+    element = button_press(element);
     if let Some(border) = colors.border {
         element = element.border_layout().border(BORDER, border);
     }

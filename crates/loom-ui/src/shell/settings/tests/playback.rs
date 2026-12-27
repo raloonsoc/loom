@@ -5,6 +5,7 @@ use loom_domain::{
     Bitrate, Decibels, ModeMemory, Normalization, NormalizationMode, RepeatMode, Settings,
     ShuffleMode, StreamFormat, StreamQuality, Volume,
 };
+use rune::{Haptic, ImpactStrength};
 
 use super::super::SettingsSection;
 use super::{Opened, REPEAT_KEY, SHUFFLE_KEY, click, drag, drag_points, play_first, text_present};
@@ -26,6 +27,8 @@ const HALFWAY: f32 = 0.5;
 const PREAMP_SIX_DB_FRACTION: f32 = 0.75;
 const START_FRACTION: f32 = 0.2;
 const HALF_VOLUME: u8 = 50;
+const PAST_START: f32 = -0.2;
+const HAPTIC_GAP: f64 = 0.05;
 
 fn volume(percent: u8) -> Volume {
     Volume::try_from(percent).unwrap_or_else(|_| unreachable!("the volume is in range"))
@@ -294,4 +297,25 @@ fn remembered_shuffle_and_repeat_are_restored_on_next_session() {
     click(&mut forgetting.runtime, SHUFFLE_KEY);
     forgetting.pump();
     assert_eq!(forgetting.saved().shuffle, shuffle_before);
+}
+
+#[test]
+fn a_volume_setting_drag_taps_once_on_reaching_an_end() {
+    let mut opened = Opened::memory(FakeLibrary::default(), Settings::default());
+    opened.open_section(SettingsSection::Playback);
+    let (start, muted) = drag_points(&opened.runtime, VOLUME_SETTING_ID, HALFWAY, PAST_START);
+    opened.runtime.pointer_down(start.0, start.1);
+    opened.runtime.frame(HAPTIC_GAP);
+    opened.runtime.take_haptics();
+    opened.runtime.pointer_move(muted.0, muted.1);
+    opened.runtime.frame(HAPTIC_GAP);
+    assert_eq!(
+        opened.runtime.take_haptics(),
+        [Haptic::Impact(ImpactStrength::Light)]
+    );
+    opened.runtime.pointer_move(muted.0 - 1.0, muted.1);
+    opened.runtime.frame(HAPTIC_GAP);
+    opened.runtime.pointer_up(muted.0 - 1.0, muted.1);
+    opened.runtime.frame(HAPTIC_GAP);
+    assert_eq!(opened.runtime.take_haptics(), []);
 }

@@ -9,6 +9,7 @@ use crate::shell::annotation_sync::heart_icon;
 use crate::shell::artist_links;
 use crate::shell::library::{Browser, PageId};
 use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
+use crate::visual::button_press;
 use crate::visual::{rating_stars, shadow_layer};
 use crate::{ActiveTheme, IconName, Palette, TileShape, render_cover};
 
@@ -314,6 +315,7 @@ fn solid_button(
         .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
         .role("button")
         .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(colors.label.into()));
+    let button = button_press(button);
     match label {
         Some(label) => button.label(label).child(
             text(label)
@@ -370,6 +372,7 @@ fn outline_button(
         .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
         .role("button")
         .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(colors.foreground.into()));
+    let button = button_press(button);
     match label {
         Some(label) => button
             .h(BUTTON_HEIGHT)

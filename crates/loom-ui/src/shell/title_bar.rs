@@ -7,6 +7,7 @@ use super::settings::SettingsSection;
 use super::sidebar::{LibraryView, SIDEBAR_WIDTH};
 use super::{LibraryContent, Shell};
 use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
+use crate::visual::button_press;
 use crate::{ActiveTheme, IconName, LOGO};
 
 mod album_layout;
@@ -346,7 +347,7 @@ fn render_refresh_button(theme: &ActiveTheme) -> El {
         .key(TITLE_BAR_REFRESH_SLOT_KEY)
         .mr(REFRESH_MARGIN_RIGHT)
         .shrink_by(0.0)
-        .child(
+        .child(button_press(
             row()
                 .key(REFRESH_ID)
                 .size(REFRESH_SIZE, REFRESH_SIZE)
@@ -370,7 +371,7 @@ fn render_refresh_button(theme: &ActiveTheme) -> El {
                     icon(IconName::Refresh.icon(), REFRESH_ICON_SIZE)
                         .color(Color::srgba(foreground)),
                 ),
-        )
+        ))
 }
 
 fn render_window_controls(cx: &Cx<Shell>, frame: window_frame::WindowFrame) -> El {

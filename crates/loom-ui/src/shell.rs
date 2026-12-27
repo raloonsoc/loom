@@ -56,6 +56,8 @@ mod playlist_page;
 mod playlist_shelf;
 mod playlists;
 mod podcast_view;
+#[cfg(test)]
+mod press_tests;
 mod radio_view;
 mod saves;
 mod screen;

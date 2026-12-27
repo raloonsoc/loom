@@ -12,6 +12,7 @@ use crate::shell::Shell;
 use crate::shell::immersive::Immersion;
 use crate::shell::library::Browser;
 use crate::theme::gpui_text_style;
+use crate::visual::button_press;
 use crate::visual::entrance::{entrance, rise};
 use crate::visual::{LineSlider, SliderRange, shadow_layer};
 use crate::{IconName, Palette};
@@ -208,7 +209,7 @@ fn render_playing_column(
 fn render_collapse(palette: &Palette) -> El {
     el().pin(Some(COLLAPSE_INSET), Some(COLLAPSE_INSET), None, None)
         .transition(Transition::none())
-        .child(
+        .child(button_press(
             row()
                 .key(COLLAPSE_KEY)
                 .size(COLLAPSE_SIZE, COLLAPSE_SIZE)
@@ -223,7 +224,7 @@ fn render_collapse(palette: &Palette) -> El {
                 .child(
                     icon(IconName::Collapse.icon(), COLLAPSE_ICON_SIZE).color(palette.text.into()),
                 ),
-        )
+        ))
 }
 
 pub(super) fn render_cover(cover: Option<&rune::Image>, palette: &Palette) -> El {

@@ -2,12 +2,13 @@ use std::time::Duration;
 
 use loom_audio::Command;
 use loom_domain::Volume;
-use rune::Tx;
+use rune::{Haptic, ImpactStrength, Tx};
 
 use super::{Player, Shell};
 use crate::{Change, LineSliderEvent, Task};
 
 pub(super) const VOLUME_SAVE_DELAY: Duration = Duration::from_millis(500);
+const VOLUME_LIMIT_HAPTIC: Haptic = Haptic::Impact(ImpactStrength::Light);
 const VOLUME_SAVE_TASK: &str = "loom-playback-volume";
 pub(super) const MAX_VOLUME_PERCENT: u8 = 100;
 
@@ -33,7 +34,20 @@ pub(in crate::shell) fn volume_at(value: f32) -> Option<Volume> {
         .and_then(|percent| Volume::try_from(percent).ok())
 }
 
+pub(in crate::shell) fn tap_on_volume_limit(previous: Volume, next: Volume, tx: &mut Tx) {
+    if previous != next && (next == Volume::MUTED || next == Volume::FULL) {
+        tx.haptic(VOLUME_LIMIT_HAPTIC);
+    }
+}
+
 impl Shell {
+    pub(in crate::shell) fn heard_volume(&self) -> Volume {
+        self.player()
+            .map(|player| player.volume)
+            .or_else(|| self.settings_ui.volume_draft.and_then(volume_at))
+            .unwrap_or(self.settings.volume)
+    }
+
     pub(in crate::shell) fn set_volume_from_settings(&mut self, volume: Volume) {
         if let Some(player) = self.player_mut() {
             player.pending_volume = None;
@@ -111,6 +125,7 @@ impl Shell {
         let Some(player) = self.player_mut() else {
             return;
         };
+        tap_on_volume_limit(player.volume, volume, tx);
         player.apply_volume(volume);
         if matches!(event, LineSliderEvent::Release(_)) {
             player.pending_volume = None;

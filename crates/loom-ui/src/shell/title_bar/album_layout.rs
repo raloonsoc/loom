@@ -3,6 +3,7 @@ use rune::{Color, Cursor, El, Spring, Transition, Tx, icon, row};
 
 use super::{LibraryView, Page, Screen, Shell};
 use crate::shell::library::{ShownPage, ViewPage};
+use crate::visual::button_press;
 use crate::{ActiveTheme, IconName};
 
 const TOGGLE_ID: &str = "album-layout";
@@ -53,7 +54,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> Option<El> {
         } else {
             (Color::TRANSPARENT, palette.muted_text)
         };
-        row()
+        let button = row()
             .key(key)
             .size(BUTTON_SIZE, BUTTON_SIZE)
             .center()
@@ -67,7 +68,8 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> Option<El> {
             .label(label)
             .on_press(move |shell: &mut Shell, tx: &mut Tx| shell.set_album_layout(layout, tx))
             .focusable(false)
-            .child(icon(glyph.icon(), ICON_SIZE).color(tint.into()))
+            .child(icon(glyph.icon(), ICON_SIZE).color(tint.into()));
+        button_press(button)
     };
     Some(
         row()

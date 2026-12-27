@@ -7,6 +7,7 @@ use rune::{Align, Cursor, El, Side, Spring, Transition, Tx, col, icon, row, text
 
 use super::Shell;
 use crate::theme::gpui_text_style;
+use crate::visual::button_press;
 use crate::{ActiveTheme, Change, IconName, Palette, Task, glass_surface};
 
 pub(super) const OUTPUT_CHIP_KEY: &str = "now-playing-output";
@@ -68,7 +69,7 @@ impl Shell {
         let label = self.playback_output_label()?;
         let glyph = playing.map_or(IconName::Speaker, |device| kind_icon(device.kind));
 
-        Some(
+        Some(button_press(
             row()
                 .key(OUTPUT_CHIP_KEY)
                 .shrink_by(0.0)
@@ -93,7 +94,7 @@ impl Shell {
                         .font(gpui_text_style(CHIP_TEXT_SIZE, NORMAL, scale))
                         .color(palette.text.into()),
                 ),
-        )
+        ))
     }
 
     #[must_use]

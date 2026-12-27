@@ -5,7 +5,7 @@ use loom_domain::{
 };
 use rune::Tx;
 
-use super::super::player_bar::{Player, volume_at};
+use super::super::player_bar::{Player, tap_on_volume_limit, volume_at};
 use super::super::{Page, Screen};
 use super::{SettingsSection, Shell, section_scroll};
 use crate::background::Change;
@@ -87,10 +87,12 @@ impl Shell {
         }
     }
 
-    pub(super) fn on_settings_volume_slider(&mut self, value: f32, release: bool) {
+    pub(super) fn on_settings_volume_slider(&mut self, value: f32, release: bool, tx: &mut Tx) {
         let volume = volume_at(value);
+        let previous = self.heard_volume();
         self.settings_ui.volume_draft = (!release).then_some(value);
         if let Some(volume) = volume {
+            tap_on_volume_limit(previous, volume, tx);
             self.set_volume_from_settings(volume);
             if release {
                 self.change_settings(|settings| settings.volume = volume);

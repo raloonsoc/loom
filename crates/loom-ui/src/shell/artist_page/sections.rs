@@ -15,6 +15,7 @@ use crate::shell::album_tile::{
 };
 use crate::shell::library::PageId;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
+use crate::visual::button_press;
 use crate::{
     ActiveTheme, Browser, CoverArea, IconName, Palette, Rgba, header_button, page_section,
 };
@@ -215,7 +216,7 @@ fn heart_button(theme: &ActiveTheme, favorite: Favorite, artist: ArtistId) -> El
         Favorite::Starred => IconName::HeartFilled,
         Favorite::Unstarred => IconName::Heart,
     };
-    row()
+    let button = row()
         .key(ARTIST_HEART_ID)
         .size(HEART_SIZE, HEART_SIZE)
         .shrink_by(0.0)
@@ -242,7 +243,8 @@ fn heart_button(theme: &ActiveTheme, favorite: Favorite, artist: ArtistId) -> El
         .on_press(move |shell: &mut Shell, _: &mut Tx| {
             shell.toggle_artist_favorite(artist.clone());
         })
-        .child(icon(glyph.icon(), HEART_ICON_SIZE).color(colors.foreground.into()))
+        .child(icon(glyph.icon(), HEART_ICON_SIZE).color(colors.foreground.into()));
+    button_press(button)
 }
 
 fn render_section(

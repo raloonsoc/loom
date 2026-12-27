@@ -110,7 +110,7 @@ impl SettingsSection {
 
 pub(super) struct SettingsUi {
     custom_accent: TextEdit,
-    volume_draft: Option<f32>,
+    pub(in crate::shell) volume_draft: Option<f32>,
     preamp_draft: Option<f32>,
 }
 

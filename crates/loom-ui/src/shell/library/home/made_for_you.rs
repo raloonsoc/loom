@@ -11,6 +11,7 @@ use crate::shell::Shell;
 use crate::shell::album_tile::COLUMN_GAP;
 use crate::shell::instant_mix::{MIX_SIZE, MixSeed};
 use crate::theme::gpui_text_style;
+use crate::visual::surface_press;
 use crate::{CoverCache, IconName, MusicLibrary};
 
 pub(super) const CARD_PREFIX: &str = "home-mix";
@@ -116,7 +117,7 @@ pub(super) fn render_made_for_you(
         .iter()
         .enumerate()
         .map(|(position, mix)| {
-            row()
+            let card = row()
                 .key(format!("{CARD_PREFIX}-{position}"))
                 .w(CARD_WIDTH)
                 .shrink_by(ZERO)
@@ -157,7 +158,8 @@ pub(super) fn render_made_for_you(
                                 .font(gpui_text_style(SUBTITLE_SIZE, REGULAR, ctx.scale))
                                 .color(palette.muted_text.into()),
                         ),
-                )
+                );
+            surface_press(card)
         })
         .collect();
     let ids: HashSet<CoverArtId> = home

@@ -11,6 +11,7 @@ use crate::shell::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, grid_layout};
 use crate::shell::albums::{HEADER_BOTTOM, heading};
 use crate::shell::{LibraryView, PageScroll, Shell};
 use crate::theme::gpui_text_style;
+use crate::visual::surface_press;
 use crate::{ActiveTheme, status_text};
 
 const GENRES_TASK: &str = "loom-genres";
@@ -236,7 +237,7 @@ impl BrowseTile {
                     .font(gpui_text_style(DETAIL_SIZE, DETAIL_WEIGHT, scale))
                     .color(Color::srgba(TILE_DETAIL_TEXT)),
             );
-        col()
+        let card = col()
             .key(self.title.as_str())
             .shrink_by(0.0)
             .motion(Spring::NONE)
@@ -244,7 +245,8 @@ impl BrowseTile {
             .hover_group_pointer()
             .on_press(move |shell: &mut Shell| shell.open_album_filter(filter.clone()))
             .focusable(false)
-            .child(body)
+            .child(body);
+        surface_press(card)
     }
 }
 

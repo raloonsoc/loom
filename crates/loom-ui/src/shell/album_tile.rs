@@ -5,7 +5,7 @@ use rune::{Cursor, El, Image, Spring, SurfaceFit, Tx, col, icon, row, text};
 
 use super::sidebar::SIDEBAR_WIDTH;
 use crate::theme::gpui_text_style;
-use crate::visual::hover_card_with_motion;
+use crate::visual::{hover_card_with_motion, surface_press};
 use crate::{IconName, Palette};
 
 pub(super) const PAGE_PADDING: f32 = 40.0;
@@ -166,7 +166,7 @@ impl<'a> Tile<'a> {
             .child(title)
             .child(subtitle);
         hover_card_with_motion(
-            card,
+            surface_press(card),
             CARD_BORDER,
             style.palette.text,
             style.palette.glass_edge,

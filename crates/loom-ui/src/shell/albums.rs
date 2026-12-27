@@ -15,6 +15,7 @@ use super::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, album_grid_layout};
 use super::library::{AlbumList, AlbumLoad, AlbumSlot, Browser, PageId};
 use super::{PageScroll, Shell};
 use crate::theme::gpui_text_style;
+use crate::visual::button_press;
 use crate::visual::{playing_bars, playing_heights};
 use crate::{
     ActiveTheme, AlbumSubtitle, CoverArea, IconName, MenuTarget, Palette, Tile, TileStyle,
@@ -379,7 +380,7 @@ fn now_playing_toggle(state: PlaybackState, palette: &Palette) -> El {
         PlaybackState::Playing | PlaybackState::Loading => IconName::Pause,
         PlaybackState::Paused | PlaybackState::Stopped => IconName::Play,
     };
-    shadow_sm(
+    shadow_sm(button_press(
         row()
             .key(NOW_PLAYING_TOGGLE_KEY)
             .size(TOGGLE_SIZE, TOGGLE_SIZE)
@@ -397,7 +398,7 @@ fn now_playing_toggle(state: PlaybackState, palette: &Palette) -> El {
                 tx.live_only();
             })
             .child(icon(icon_name.icon(), TOGGLE_ICON_SIZE).color(palette.on_accent.into())),
-    )
+    ))
 }
 
 fn with_menu(card: El, album: &Album) -> El {

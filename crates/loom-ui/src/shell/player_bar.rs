@@ -54,7 +54,7 @@ pub(in crate::shell) use side_panel::{LYRICS_TAB_ID, PanelTab};
 #[cfg(test)]
 pub(in crate::shell) use view::EXPAND_KEY;
 pub(super) use view::render;
-pub(in crate::shell) use volume::volume_at;
+pub(in crate::shell) use volume::{tap_on_volume_limit, volume_at};
 
 pub(in crate::shell) fn render_sheet(
     shell: &Shell,

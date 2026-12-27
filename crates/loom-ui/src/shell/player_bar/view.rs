@@ -9,6 +9,7 @@ use super::stream_status::{self, STREAM_STATUS_KEY, StatusPlacement};
 use super::volume::MAX_VOLUME_PERCENT;
 use super::{Player, Shell, format_duration};
 use crate::theme::gpui_text_style;
+use crate::visual::button_press;
 use crate::{
     ActiveTheme, IconName, LineSlider, LineSliderEvent, Palette, Rgba, SliderRange, glass_surface,
 };
@@ -244,7 +245,7 @@ fn control(
     color: Rgba,
     on_press: impl Fn(&mut Shell, &mut Tx) + 'static,
 ) -> El {
-    row()
+    let button = row()
         .key(key)
         .shrink_by(0.0)
         .items_center()
@@ -260,7 +261,8 @@ fn control(
             icon(glyph.icon(), size)
                 .color(color.into())
                 .group_opacity(1.0, HOVER_OPACITY),
-        )
+        );
+    button_press(button)
 }
 
 fn toggle_button(
@@ -270,7 +272,7 @@ fn toggle_button(
     sizes: ControlSizes,
     on_press: impl Fn(&mut Shell, &mut Tx) + 'static,
 ) -> El {
-    row()
+    let button = row()
         .key(TOGGLE_KEY)
         .size(sizes.toggle, sizes.toggle)
         .shrink_by(0.0)
@@ -284,11 +286,12 @@ fn toggle_button(
         .motion(Spring::NONE)
         .wheel_passes_below()
         .on_press(on_press)
-        .child(icon(glyph.icon(), sizes.toggle_icon).color(palette.on_accent.into()))
+        .child(icon(glyph.icon(), sizes.toggle_icon).color(palette.on_accent.into()));
+    button_press(button)
 }
 
 fn render_expand(palette: &Palette) -> El {
-    row()
+    let button = row()
         .key(EXPAND_KEY)
         .size(EXPAND_SIZE, EXPAND_SIZE)
         .shrink_by(0.0)
@@ -302,7 +305,8 @@ fn render_expand(palette: &Palette) -> El {
         .motion(Spring::NONE)
         .wheel_passes_below()
         .on_press(|shell: &mut Shell, tx: &mut Tx| shell.expand_now_playing(tx))
-        .child(icon(IconName::Expand.icon(), CONTROL_SIZE).color(palette.text.into()))
+        .child(icon(IconName::Expand.icon(), CONTROL_SIZE).color(palette.text.into()));
+    button_press(button)
 }
 
 fn render_progress(player: &Player, palette: &Palette, scale: f32) -> El {

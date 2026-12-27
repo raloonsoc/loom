@@ -7,6 +7,8 @@ Everything that changes for people using Loom, release by release. The format fo
 ### Added
 
 - **Lyrics that light up letter by letter.** Songs whose lyrics carry word times now fill in as each word is sung. It needs a server that sends those times, such as Navidrome 0.63 or later with TTML or Enhanced LRC lyrics; other synced lyrics keep moving line by line. With reduced motion, each word lights up whole.
+- **Press feedback.** Buttons, cards and covers now shrink slightly while you press them and spring back. With reduced motion, they keep their size.
+- **Trackpad feedback on macOS.** A Force Touch trackpad now taps when you drag the volume to its minimum or maximum, and when you drop a song in a new place in a playlist.
 
 ### Changed
 
