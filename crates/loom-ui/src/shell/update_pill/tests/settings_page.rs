@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use loom_domain::Settings;
 use rune::Runtime;
 
 use super::super::view::UPDATE_PILL_ID;
@@ -28,15 +29,27 @@ const LAST_CHECK_FAILED: &str = "The last check failed.";
 const SELF_UPDATE_UNAVAILABLE: &str = "This copy of Loom doesn't update itself.";
 const EARLY: Duration = Duration::from_mins(5);
 
-fn open_page(updater: Option<Arc<dyn Updater>>) -> (Runtime<Shell>, Arc<ManualExecutor>) {
+pub(super) fn open_page(
+    updater: Option<Arc<dyn Updater>>,
+) -> (Runtime<Shell>, Arc<ManualExecutor>) {
+    open_page_with(
+        updater,
+        Settings::default(),
+        Arc::new(MemorySettings::default()),
+    )
+}
+
+pub(super) fn open_page_with(
+    updater: Option<Arc<dyn Updater>>,
+    settings: Settings,
+    store: Arc<MemorySettings>,
+) -> (Runtime<Shell>, Arc<ManualExecutor>) {
     let mut startup = startup();
+    startup.settings = settings;
     startup.saved_server = Some(require_fixture(saved_server().ok()));
     startup.updater = updater;
-    let (mut runtime, executor) = manual_runtime(
-        startup,
-        Arc::new(FakeConnector::default()),
-        Arc::new(MemorySettings::default()),
-    );
+    let (mut runtime, executor) =
+        manual_runtime(startup, Arc::new(FakeConnector::default()), store);
     pump(&mut runtime, &executor);
     settle(&mut runtime);
     click(&mut runtime, SIDEBAR_SETTINGS_ID);

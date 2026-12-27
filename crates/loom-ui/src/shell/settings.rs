@@ -13,7 +13,7 @@ use rune::{Cx, El, ScrollSpec, TextEdit, Tx, col, row, text};
 
 use super::screen::LibraryContent;
 use super::sidebar::{SidebarEntry, sidebar_entry};
-use super::update_pill::INSTALLED_VERSION;
+use super::update_pill::short_version;
 use super::{PageScroll, Shell};
 use crate::theme::gpui_text_style;
 use crate::visual::fade_edges;
@@ -231,7 +231,7 @@ fn settings_nav(active: SettingsSection, theme: &ActiveTheme, scale: f32) -> El 
 
 fn with_installed_version(entry: El, theme: &ActiveTheme, scale: f32) -> El {
     entry.mt(NAV_APART_GAP).child(
-        text(INSTALLED_VERSION)
+        text(short_version(env!("CARGO_PKG_VERSION")))
             .font(gpui_text_style(NAV_VERSION_SIZE, controls::NORMAL, scale))
             .color(theme.palette.muted_text.into()),
     )

@@ -1,13 +1,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use loom_domain::UpdateChannel;
+
 use crate::error::UpdateError;
 use crate::github::GithubReleases;
 use crate::platform;
 use crate::release::{AvailableUpdate, PreparedUpdate};
 use crate::version::AppVersion;
 
-const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/raloonsoc/loom/releases/latest";
+const RELEASES_URL: &str = "https://api.github.com/repos/raloonsoc/loom/releases";
 
 pub struct SelfUpdate {
     releases: GithubReleases,
@@ -25,7 +27,7 @@ impl SelfUpdate {
         let asset_name = platform::ASSET_NAME.ok_or(UpdateError::Unsupported)?;
         let installed = platform::installed_copy(executable)?;
         Ok(Self {
-            releases: GithubReleases::new(LATEST_RELEASE_URL, current, asset_name),
+            releases: GithubReleases::new(RELEASES_URL, current, asset_name),
             asset_name,
             staging: platform::staging_directory(&installed),
             installed,
@@ -35,8 +37,8 @@ impl SelfUpdate {
     /// # Errors
     ///
     /// Returns [`UpdateError`] when GitHub cannot be reached or its answer cannot be read.
-    pub fn check(&self) -> Result<Option<AvailableUpdate>, UpdateError> {
-        self.releases.check()
+    pub fn check(&self, channel: UpdateChannel) -> Result<Option<AvailableUpdate>, UpdateError> {
+        self.releases.check(channel)
     }
 
     /// # Errors

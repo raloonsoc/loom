@@ -6,18 +6,19 @@ use crate::error::{CacheError, InvalidRow};
 
 const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view, \
      window_material, accent, motion, album_sort, album_layout, stream_quality, normalization, \
-     preamp FROM settings WHERE id = 1";
+     preamp, update_channel FROM settings WHERE id = 1";
 const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material, accent, \
-     motion, album_sort, album_layout, stream_quality, normalization, preamp) \
-     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) \
+     motion, album_sort, album_layout, stream_quality, normalization, preamp, update_channel) \
+     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) \
      ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume, \
      mode_memory = excluded.mode_memory, shuffle = excluded.shuffle, \
      repeat = excluded.repeat, start_view = excluded.start_view, \
      window_material = excluded.window_material, accent = excluded.accent, \
      motion = excluded.motion, album_sort = excluded.album_sort, \
      album_layout = excluded.album_layout, stream_quality = excluded.stream_quality, \
-     normalization = excluded.normalization, preamp = excluded.preamp";
+     normalization = excluded.normalization, preamp = excluded.preamp, \
+     update_channel = excluded.update_channel";
 
 struct SettingsRow {
     theme: String,
@@ -34,6 +35,7 @@ struct SettingsRow {
     stream_quality: String,
     normalization: String,
     preamp: f32,
+    update_channel: String,
 }
 
 impl TryFrom<SettingsRow> for Settings {
@@ -57,6 +59,7 @@ impl TryFrom<SettingsRow> for Settings {
                 mode: row.normalization.parse()?,
                 preamp: Decibels::try_from(row.preamp)?,
             },
+            update_channel: row.update_channel.parse()?,
         })
     }
 }
@@ -86,6 +89,7 @@ impl Database {
                     stream_quality: row.get(11)?,
                     normalization: row.get(12)?,
                     preamp: row.get(13)?,
+                    update_channel: row.get(14)?,
                 })
             })
             .optional()?;
@@ -118,6 +122,7 @@ impl Database {
                 settings.stream_quality.to_string(),
                 settings.normalization.mode.to_string(),
                 f64::from(settings.normalization.preamp.value()),
+                settings.update_channel.to_string(),
             ],
         )?;
 
@@ -132,7 +137,7 @@ mod tests {
     use loom_domain::{
         AccentColor, AlbumLayout, AlbumSort, Bitrate, Decibels, HexColor, ModeMemory,
         MotionPreference, Normalization, NormalizationMode, RepeatMode, Settings, ShuffleMode,
-        StartView, StreamFormat, StreamQuality, Theme, Volume, WindowMaterial,
+        StartView, StreamFormat, StreamQuality, Theme, UpdateChannel, Volume, WindowMaterial,
     };
     use rusqlite::Connection;
 
@@ -157,6 +162,7 @@ mod tests {
     const CREATE_VERSION_EIGHT: &str = include_str!("migrations/0008_add_stream_quality.sql");
     const INSERT_ALBUMS_START_VIEW: &str = "INSERT INTO settings          (id, theme, volume, mode_memory, shuffle, repeat, start_view)          VALUES (1, 'system', 100, 'forget', 'off', 'off', 'albums')";
     const MICA_SCHEMA: usize = 12;
+    const SCHEMA_BEFORE_CHANNELS: usize = 14;
     const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
@@ -182,7 +188,33 @@ mod tests {
                 mode: NormalizationMode::Automatic,
                 preamp: Decibels::try_from(-3.0)?,
             },
+            update_channel: UpdateChannel::Nightly,
         })
+    }
+
+    #[test]
+    fn settings_saved_before_update_channels_existed_load_as_stable() -> Result<(), Box<dyn Error>>
+    {
+        let temporary = TemporaryDatabase::new();
+        {
+            let connection = Connection::open(&temporary.path)?;
+            for migration in MIGRATIONS.get(..SCHEMA_BEFORE_CHANNELS).unwrap_or_default() {
+                connection.execute_batch(migration)?;
+            }
+            connection.pragma_update(
+                None,
+                "user_version",
+                u32::try_from(SCHEMA_BEFORE_CHANNELS)?,
+            )?;
+            connection.execute(INSERT_ALBUMS_START_VIEW, [])?;
+        }
+
+        let upgraded = Database::open(&temporary.path)?;
+
+        assert_eq!(upgraded.settings()?.update_channel, UpdateChannel::Stable);
+        assert_eq!(upgraded.settings()?.start_view, StartView::Albums);
+
+        Ok(())
     }
 
     #[test]

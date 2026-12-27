@@ -1,10 +1,11 @@
+use loom_domain::UpdateChannel;
 use loom_update::{AvailableUpdate, PreparedUpdate, SelfUpdate, UpdateError};
 
 pub trait Updater: Send + Sync {
     /// # Errors
     ///
     /// Returns [`UpdateError`] when the latest release cannot be fetched or read.
-    fn check(&self) -> Result<Option<AvailableUpdate>, UpdateError>;
+    fn check(&self, channel: UpdateChannel) -> Result<Option<AvailableUpdate>, UpdateError>;
 
     /// # Errors
     ///
@@ -18,8 +19,8 @@ pub trait Updater: Send + Sync {
 }
 
 impl Updater for SelfUpdate {
-    fn check(&self) -> Result<Option<AvailableUpdate>, UpdateError> {
-        SelfUpdate::check(self)
+    fn check(&self, channel: UpdateChannel) -> Result<Option<AvailableUpdate>, UpdateError> {
+        SelfUpdate::check(self, channel)
     }
 
     fn prepare(&self, update: &AvailableUpdate) -> Result<PreparedUpdate, UpdateError> {

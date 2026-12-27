@@ -2,44 +2,58 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::Path;
 
+use loom_domain::UpdateChannel;
 use sha2::{Digest, Sha256};
 
 use crate::digest::Sha256Digest;
 use crate::error::UpdateError;
-use crate::release::{AvailableUpdate, newer_release};
+use crate::release::{AvailableUpdate, newer_release, newest_release};
 use crate::version::AppVersion;
 
 const ACCEPT: &str = "Accept";
 const GITHUB_JSON: &str = "application/vnd.github+json";
 const USER_AGENT: &str = "User-Agent";
 const NOT_FOUND: u16 = 404;
+const LATEST_SEGMENT: &str = "latest";
+const PAGE_SIZE_PARAMETER: &str = "per_page";
+const RECENT_RELEASES: u8 = 30;
 
 pub(crate) struct GithubReleases {
     agent: ureq::Agent,
-    latest_release_url: String,
+    releases_url: String,
     current: AppVersion,
     asset_name: &'static str,
 }
 
 impl GithubReleases {
     pub(crate) fn new(
-        latest_release_url: impl Into<String>,
+        releases_url: impl Into<String>,
         current: AppVersion,
         asset_name: &'static str,
     ) -> Self {
         Self {
             agent: ureq::Agent::new_with_defaults(),
-            latest_release_url: latest_release_url.into(),
+            releases_url: releases_url.into(),
             current,
             asset_name,
         }
     }
 
-    #[tracing::instrument(skip_all, fields(current = %self.current))]
-    pub(crate) fn check(&self) -> Result<Option<AvailableUpdate>, UpdateError> {
-        let response = self
-            .agent
-            .get(&self.latest_release_url)
+    #[tracing::instrument(skip_all, fields(current = %self.current, channel = %channel))]
+    pub(crate) fn check(
+        &self,
+        channel: UpdateChannel,
+    ) -> Result<Option<AvailableUpdate>, UpdateError> {
+        let request = match channel {
+            UpdateChannel::Stable => self
+                .agent
+                .get(format!("{}/{LATEST_SEGMENT}", self.releases_url)),
+            UpdateChannel::Nightly => self
+                .agent
+                .get(&self.releases_url)
+                .query(PAGE_SIZE_PARAMETER, RECENT_RELEASES.to_string()),
+        };
+        let response = request
             .header(ACCEPT, GITHUB_JSON)
             .header(USER_AGENT, format!("Loom/{}", self.current))
             .call();
@@ -48,7 +62,10 @@ impl GithubReleases {
             Err(ureq::Error::StatusCode(NOT_FOUND)) => return Ok(None),
             Err(error) => return Err(error.into()),
         };
-        newer_release(&payload, self.current, self.asset_name)
+        match channel {
+            UpdateChannel::Stable => newer_release(&payload, self.current, self.asset_name),
+            UpdateChannel::Nightly => newest_release(&payload, self.current, self.asset_name),
+        }
     }
 
     #[tracing::instrument(skip_all, fields(version = %update.version))]
@@ -107,6 +124,8 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
+    use loom_domain::UpdateChannel;
+
     use super::GithubReleases;
     use crate::digest::Sha256Digest;
     use crate::error::UpdateError;
@@ -114,13 +133,14 @@ mod tests {
     use crate::release::tests::{ASSET, release_payload};
     use crate::version::AppVersion;
 
+    const RELEASES_PATH: &str = "/repos/raloonsoc/loom/releases";
     const LATEST_PATH: &str = "/repos/raloonsoc/loom/releases/latest";
     const ASSET_PATH: &str = "/download/Loom-macos-universal.tar.gz";
     const ARCHIVE: &[u8] = b"a release archive";
     const CURRENT: AppVersion = AppVersion::new(0, 1, 0);
 
     fn releases(server: &mockito::Server) -> GithubReleases {
-        GithubReleases::new(format!("{}{LATEST_PATH}", server.url()), CURRENT, ASSET)
+        GithubReleases::new(format!("{}{RELEASES_PATH}", server.url()), CURRENT, ASSET)
     }
 
     fn update(server: &mockito::Server, digest: Sha256Digest) -> AvailableUpdate {
@@ -146,7 +166,7 @@ mod tests {
             .with_body(release_payload("v0.2.0", &url, Some(&digest)))
             .create();
 
-        let found = releases(&server).check();
+        let found = releases(&server).check(UpdateChannel::Stable);
 
         latest.assert();
         assert!(matches!(found, Ok(Some(update)) if update.version == AppVersion::new(0, 2, 0)));
@@ -156,8 +176,41 @@ mod tests {
     fn reports_no_update_while_the_repository_has_no_release() {
         let mut server = mockito::Server::new();
         let _latest = server.mock("GET", LATEST_PATH).with_status(404).create();
+        let _listing = server
+            .mock("GET", RELEASES_PATH)
+            .match_query(mockito::Matcher::Any)
+            .with_status(404)
+            .create();
 
-        assert!(matches!(releases(&server).check(), Ok(None)));
+        for channel in [UpdateChannel::Stable, UpdateChannel::Nightly] {
+            assert!(matches!(releases(&server).check(channel), Ok(None)));
+        }
+    }
+
+    #[test]
+    fn lists_the_recent_releases_on_the_nightly_channel() {
+        let mut server = mockito::Server::new();
+        let digest = Sha256Digest::of(ARCHIVE);
+        let url = format!("{}{ASSET_PATH}", server.url());
+        let listing = server
+            .mock("GET", RELEASES_PATH)
+            .match_query(mockito::Matcher::UrlEncoded(
+                "per_page".to_owned(),
+                "30".to_owned(),
+            ))
+            .with_body(format!(
+                "[{}]",
+                release_payload("v0.2.1-nightly.20261227", &url, Some(&digest))
+            ))
+            .create();
+
+        let found = releases(&server).check(UpdateChannel::Nightly);
+
+        listing.assert();
+        assert!(matches!(
+            found,
+            Ok(Some(update)) if update.version.to_string() == "0.2.1-nightly.20261227"
+        ));
     }
 
     #[test]

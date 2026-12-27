@@ -3,7 +3,7 @@ use loom_domain::{
 };
 use rune::{El, Tx, row, text};
 
-use super::controls::{card, row as setting_row, switch};
+use super::controls::{Press, card, row as setting_row, switch};
 use crate::theme::gpui_text_style;
 use crate::{
     ActiveTheme, Choice, LineSlider, LineSliderEvent, Palette, Shell, SliderRange, segmented,
@@ -118,7 +118,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
                 REMEMBER_MODES_ID,
                 settings.mode_memory == ModeMemory::Remember,
                 palette,
-                on_toggle_memory,
+                Press::Enabled(on_toggle_memory),
             ),
             palette,
             scale,
