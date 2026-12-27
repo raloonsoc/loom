@@ -1,6 +1,7 @@
 mod fakes;
 mod output_switch;
 mod queue_insert;
+mod stream_health;
 
 use std::{
     error::Error,
@@ -147,8 +148,9 @@ fn ids(tracks: &[&Track]) -> Vec<TrackId> {
     tracks.iter().map(|track| track.id.clone()).collect()
 }
 
-fn queue_changed(played: &[&Track], upcoming: &[&Track]) -> PlaybackEvent {
+fn queue_changed(current: &Track, played: &[&Track], upcoming: &[&Track]) -> PlaybackEvent {
     PlaybackEvent::QueueChanged {
+        current: Some(current.id.clone()),
         played: ids(played),
         upcoming: ids(upcoming),
     }
@@ -301,10 +303,10 @@ fn playing_and_skipping_publish_the_upcoming_tracks() -> TestResult {
     let [one, two, three] = &tracks;
 
     engine.send(Command::Play(queue(&[one, two, three])?))?;
-    wait_for(&events, &queue_changed(&[], &[two, three]))?;
+    wait_for(&events, &queue_changed(one, &[], &[two, three]))?;
     engine.send(Command::Next)?;
 
-    wait_for(&events, &queue_changed(&[one], &[three]))?;
+    wait_for(&events, &queue_changed(two, &[one], &[three]))?;
     Ok(())
 }
 
@@ -326,7 +328,7 @@ fn jumping_to_a_track_starts_it_and_publishes_what_follows() -> TestResult {
 
     let seen = wait_for(&events, &started(two))?;
     assert!(
-        seen.contains(&queue_changed(&[one], &[three])),
+        seen.contains(&queue_changed(two, &[one], &[three])),
         "saw {seen:?}"
     );
     Ok(())
@@ -686,7 +688,7 @@ fn enabling_shuffle_publishes_the_shuffled_upcoming_tracks() -> TestResult {
 
     engine.send(Command::EnableShuffle(SHUFFLE_SEED))?;
 
-    wait_for(&events, &queue_changed(&[], &shuffled))?;
+    wait_for(&events, &queue_changed(&tracks[0], &[], &shuffled))?;
     Ok(())
 }
 

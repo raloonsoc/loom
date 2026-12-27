@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod logging;
+mod self_update;
 mod storage;
 mod window;
 
@@ -14,7 +15,7 @@ fn main() -> Result<()> {
     tracing::debug!("debug logging is enabled");
 
     let storage = storage::open()?;
-    window::run(storage);
+    window::run(storage)?;
 
     Ok(())
 }

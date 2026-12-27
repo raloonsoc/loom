@@ -1,0 +1,312 @@
+use std::collections::HashSet;
+
+use loom_domain::{CoverArtId, Playlist, PlaylistId};
+use rune::{
+    Align, Cursor, El, Key, KeyEvent, Mods, Spring, TextEdit, TextStyle, Tx, col, row, text,
+};
+
+use super::Shell;
+use super::cover_thumb::{cover_image, cover_key, thumbnail};
+use super::playlist_button::{Look, Variant, button};
+use crate::text_field::text_field_opt;
+use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
+use crate::{ActiveTheme, CoverArea, IconName};
+
+const SECTION_LABEL: &str = "Playlists";
+const ENTRY_ID_PREFIX: &str = "sidebar-playlist";
+const COVER_ID_PREFIX: &str = "sidebar-playlist-cover";
+const SHELF_COVERS_KEY: &str = "sidebar-playlist-covers";
+pub(super) const COVER_AREA: &str = "sidebar-playlist";
+pub(super) const NEW_PLAYLIST_ID: &str = "sidebar-new-playlist";
+pub(super) const NEW_PLAYLIST_NAME_ID: &str = "sidebar-new-playlist-name";
+const NEW_PLAYLIST_PLACEHOLDER: &str = "Playlist name";
+const SONG_SINGULAR: &str = "song";
+const SONG_PLURAL: &str = "songs";
+
+const ENTRY_GAP: f32 = 2.0;
+const ENTRY_PADDING_X: f32 = 8.0;
+const ENTRY_PADDING_Y: f32 = 4.0;
+const ENTRY_RADIUS: f32 = 8.0;
+const THUMB_SIZE: f32 = 32.0;
+const THUMB_GAP: f32 = 10.0;
+const NAME_SIZE: f32 = 14.0;
+const COUNT_SIZE: f32 = 12.0;
+const SECTION_LABEL_SIZE: f32 = 12.0;
+const SECTION_LABEL_GAP: f32 = 6.0;
+
+const INPUT_HEIGHT: f32 = 32.0;
+const INPUT_PADDING_X: f32 = 10.0;
+const INPUT_RADIUS: f32 = 6.0;
+const INPUT_BORDER: f32 = 1.0;
+const INPUT_FONT_SIZE: f32 = 14.0;
+const INPUT_LINE_HEIGHT: f32 = 20.0;
+const INPUT_FOCUS_OFFSET: f32 = 1.0;
+const INPUT_FONT: TextStyle = TextStyle::new(INPUT_FONT_SIZE, 400.0).lh(INPUT_LINE_HEIGHT);
+
+pub(super) struct PlaylistShelf {
+    pub(super) selected: Option<PlaylistId>,
+    pub(super) naming: bool,
+    pub(super) new_name: TextEdit,
+}
+
+impl PlaylistShelf {
+    pub(super) fn new() -> Self {
+        Self {
+            selected: None,
+            naming: false,
+            new_name: TextEdit::default(),
+        }
+    }
+}
+
+pub(super) fn entry_id(position: usize) -> String {
+    format!("{ENTRY_ID_PREFIX}-{position}")
+}
+
+pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
+    let Some(browser) = shell.browser() else {
+        return col();
+    };
+    let state = &browser.playlist_shelf;
+    let owner = browser.id;
+    let area = CoverArea::owned(COVER_AREA, owner.value());
+    let mut visible = Vec::new();
+    for playlist in &browser.playlists.entries {
+        let custom = shell
+            .custom_covers
+            .as_ref()
+            .is_some_and(|covers| covers.has_custom(&playlist.id));
+        if !custom && let Some(cover) = playlist.cover_art.clone() {
+            visible.push(cover);
+        }
+    }
+    let mut entries = col().w_full().gap(ENTRY_GAP);
+    for (position, playlist) in browser.playlists.entries.iter().enumerate() {
+        let selected = state.selected.as_ref() == Some(&playlist.id);
+        entries = entries.child(entry(shell, position, playlist, selected, theme, scale));
+    }
+    let visible_set: HashSet<CoverArtId> = visible.iter().cloned().collect();
+    let entries = entries
+        .key(format!("{SHELF_COVERS_KEY}-{}", cover_key(&visible)))
+        .on_mount(move |shell: &mut Shell, _| {
+            if let Some(browser) = shell.browser_owned_mut(owner) {
+                browser.covers.show(area, visible_set.clone());
+            }
+        })
+        .on_unmount(move |shell: &mut Shell, _| {
+            if let Some(browser) = shell.browser_owned_mut(owner) {
+                browser.covers.hide(area);
+            }
+        });
+    let mut list = col().w_full().gap(ENTRY_GAP).child(header(theme, scale));
+    if state.naming {
+        list = list.child(name_field(browser, theme));
+    }
+    list.child(entries)
+}
+
+fn header(theme: &ActiveTheme, scale: f32) -> El {
+    let palette = &theme.palette;
+    row()
+        .w_full()
+        .pl(ENTRY_PADDING_X)
+        .pb(SECTION_LABEL_GAP)
+        .items_center()
+        .justify_between()
+        .child(
+            text(SECTION_LABEL)
+                .font(gpui_text_style(SECTION_LABEL_SIZE, 400.0, scale))
+                .color(palette.muted_text.into()),
+        )
+        .child(button(
+            Look {
+                key: NEW_PLAYLIST_ID,
+                label: None,
+                icon: Some(IconName::Add),
+                variant: Variant::Ghost,
+                small: true,
+            },
+            theme,
+            scale,
+            |shell: &mut Shell, tx: &mut Tx| shell.start_playlist_naming(tx),
+        ))
+}
+
+fn name_field(browser: &super::library::Browser, theme: &ActiveTheme) -> El {
+    let colors = theme.input_colors();
+    text_field_opt(
+        &browser.playlist_shelf.new_name,
+        INPUT_FONT,
+        NEW_PLAYLIST_PLACEHOLDER,
+        playlist_name_lens,
+    )
+    .key(NEW_PLAYLIST_NAME_ID)
+    .placeholder(NEW_PLAYLIST_PLACEHOLDER, colors.placeholder.into())
+    .w_full()
+    .h(INPUT_HEIGHT)
+    .px(INPUT_PADDING_X)
+    .align_y(Align::Center)
+    .fill(colors.background.into())
+    .border_layout()
+    .border(INPUT_BORDER, colors.border.into())
+    .radius(INPUT_RADIUS)
+    .color(colors.foreground.into())
+    .motion(Spring::NONE)
+    .focus_border(colors.ring.into())
+    .focus_ring(
+        FOCUS_RING_WIDTH,
+        INPUT_FOCUS_OFFSET,
+        theme.focus_ring().into(),
+    )
+    .focus_ring_always()
+    .on_submit(|shell: &mut Shell, tx: &mut Tx| shell.submit_playlist_name(tx))
+    .on_key_preview(playlist_name_keys)
+    .on_focus_change(|shell: &mut Shell, focused, _| {
+        if !focused {
+            shell.playlist_name_lost_focus();
+        }
+    })
+}
+
+fn playlist_name_lens(shell: &mut Shell) -> Option<&mut TextEdit> {
+    Some(&mut shell.browser_mut()?.playlist_shelf.new_name)
+}
+
+fn playlist_name_keys(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if event.key == Key::Escape && event.mods == Mods::NONE {
+        shell.cancel_playlist_naming(tx);
+        true
+    } else {
+        false
+    }
+}
+
+fn entry(
+    shell: &Shell,
+    position: usize,
+    playlist: &Playlist,
+    selected: bool,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    let palette = &theme.palette;
+    let noun = if playlist.track_count == 1 {
+        SONG_SINGULAR
+    } else {
+        SONG_PLURAL
+    };
+    let count = format!("{} {noun}", playlist.track_count);
+    let id = playlist.id.clone();
+    let element = row()
+        .key(entry_id(position))
+        .w_full()
+        .px(ENTRY_PADDING_X)
+        .py(ENTRY_PADDING_Y)
+        .items_center()
+        .gap(THUMB_GAP)
+        .radius(ENTRY_RADIUS)
+        .cursor(Cursor::Pointer)
+        .motion(Spring::NONE)
+        .on_press(move |shell: &mut Shell, tx: &mut Tx| shell.open_playlist(id.clone(), tx))
+        .child(entry_cover(shell, playlist, theme))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(
+                    text(playlist.name.clone())
+                        .truncate()
+                        .font(gpui_text_style(NAME_SIZE, 400.0, scale)),
+                )
+                .child(
+                    text(count)
+                        .truncate()
+                        .font(gpui_text_style(COUNT_SIZE, 400.0, scale))
+                        .color(palette.muted_text.into()),
+                ),
+        );
+    if selected {
+        element.fill(palette.selected_background.into())
+    } else {
+        element.hover_fill(palette.hover_background.into())
+    }
+}
+
+fn entry_cover(shell: &Shell, playlist: &Playlist, theme: &ActiveTheme) -> El {
+    let palette = &theme.palette;
+    let inner = if let Some(image) = shell
+        .custom_covers
+        .as_ref()
+        .and_then(|covers| covers.image(&playlist.id))
+    {
+        cover_image(image, IconName::Playlist, THUMB_SIZE, palette)
+    } else {
+        thumbnail(
+            shell,
+            playlist.cover_art.as_ref(),
+            IconName::Playlist,
+            THUMB_SIZE,
+            palette,
+        )
+    };
+    let id = playlist.id.clone();
+    row()
+        .key(format!("{COVER_ID_PREFIX}-{}", playlist.id.as_ref()))
+        .size(THUMB_SIZE, THUMB_SIZE)
+        .shrink_by(0.0)
+        .on_mount(move |shell: &mut Shell, _| shell.request_playlist_cover(&id))
+        .child(inner)
+}
+
+impl Shell {
+    pub(super) fn start_playlist_naming(&mut self, tx: &mut Tx) {
+        let Some(browser) = self.browser_mut() else {
+            return;
+        };
+        browser.playlist_shelf.naming = true;
+        tx.focus(NEW_PLAYLIST_NAME_ID, false);
+    }
+
+    pub(super) fn cancel_playlist_naming(&mut self, tx: &mut Tx) {
+        self.stop_playlist_naming();
+        tx.blur();
+    }
+
+    pub(super) fn submit_playlist_name(&mut self, tx: &mut Tx) {
+        let Some(name) = self.browser_mut().map(|browser| {
+            let name = browser.playlist_shelf.new_name.text.trim().to_owned();
+            browser.playlist_shelf.naming = false;
+            browser.playlist_shelf.new_name.clear();
+            name
+        }) else {
+            return;
+        };
+        tx.blur();
+        if name.is_empty() {
+            return;
+        }
+        self.create_playlist(name);
+    }
+
+    pub(super) fn playlist_name_lost_focus(&mut self) {
+        self.stop_playlist_naming();
+    }
+
+    fn stop_playlist_naming(&mut self) {
+        let Some(browser) = self.browser_mut() else {
+            return;
+        };
+        browser.playlist_shelf.naming = false;
+        browser.playlist_shelf.new_name.clear();
+    }
+
+    pub(super) fn request_playlist_cover(&mut self, playlist: &PlaylistId) {
+        let Some(covers) = &mut self.custom_covers else {
+            return;
+        };
+        covers.cover(playlist);
+    }
+}
+
+#[cfg(test)]
+mod tests;

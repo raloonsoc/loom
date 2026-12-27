@@ -1,5 +1,6 @@
 mod decoder;
 mod events;
+mod recovery;
 mod source;
 mod state;
 mod worker;
@@ -16,8 +17,10 @@ use std::{
 use events::Events;
 use loom_domain::{
     DecodedFormat, Normalization, OutputDeviceId, PlaybackEvent, PlaybackQueue, QueuePlacement,
-    RepeatMode, ShuffleSeed, StreamQuality, Track, TrackFailure, TrackId, Volume,
+    RepeatMode, ShuffleSeed, StreamInterruption, StreamQuality, Track, TrackFailure, TrackId,
+    Volume,
 };
+pub use recovery::StreamTiming;
 pub use source::{OpenedTrack, TrackSource};
 use thiserror::Error;
 use worker::Worker;
@@ -36,6 +39,7 @@ pub enum Command {
     },
     Pause,
     Resume,
+    Retry,
     Seek(Duration),
     Next,
     Previous,
@@ -80,6 +84,7 @@ enum Report {
         format: DecodedFormat,
     },
     Failed(TrackFailure),
+    Interrupted(StreamInterruption),
 }
 
 enum Message {
@@ -112,6 +117,25 @@ impl Engine {
         O: AudioOutput + 'static,
         S: TrackSource + 'static,
     {
+        Self::spawn_with_timing(open_output, source, codecs, StreamTiming::default())
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`EngineError`] when the engine thread cannot be spawned or the
+    /// audio output cannot be opened on it.
+    #[tracing::instrument(skip_all)]
+    pub fn spawn_with_timing<F, O, S>(
+        open_output: F,
+        source: S,
+        codecs: Arc<Codecs>,
+        timing: StreamTiming,
+    ) -> Result<(Self, Receiver<PlaybackEvent>), EngineError>
+    where
+        F: FnMut(Option<&OutputDeviceId>) -> Result<O, OutputError> + Send + 'static,
+        O: AudioOutput + 'static,
+        S: TrackSource + 'static,
+    {
         let (inbox, messages) = mpsc::channel();
         let (event_sender, events) = mpsc::sync_channel(EVENT_CAPACITY);
         let (opened_sender, opened) = mpsc::sync_channel(1);
@@ -136,6 +160,7 @@ impl Engine {
                         reports,
                         Events::new(event_sender),
                     )
+                    .with_timing(timing)
                     .run();
                 });
             })

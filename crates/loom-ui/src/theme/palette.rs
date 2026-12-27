@@ -1,43 +1,47 @@
-use gpui_kit::Rgba;
+use super::color::Rgba;
 
 const CHANNEL_MAX: f32 = 255.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Palette {
-    pub(crate) page_background: Rgba,
-    pub(crate) surface: Rgba,
-    pub(crate) border: Rgba,
-    pub(crate) icon_surface: Rgba,
-    pub(crate) text: Rgba,
-    pub(crate) muted_text: Rgba,
-    pub(crate) danger: Rgba,
-    pub(crate) danger_surface: Rgba,
-    pub(crate) danger_border: Rgba,
-    pub(crate) danger_text: Rgba,
-    pub(crate) sidebar_background: Rgba,
-    pub(crate) selected_background: Rgba,
-    pub(crate) hover_background: Rgba,
-    pub(crate) playing_accent: Rgba,
-    pub(crate) positive_surface: Rgba,
-    pub(crate) raised_surface: Rgba,
-    pub(crate) sheet_surface: Rgba,
-    pub(crate) sheet_panel: Rgba,
-    pub(crate) switch_on: Rgba,
-    pub(crate) switch_off: Rgba,
-    pub(crate) switch_knob: Rgba,
-    pub(crate) glass_top: Rgba,
-    pub(crate) glass_bottom: Rgba,
-    pub(crate) glass_edge: Rgba,
-    pub(crate) glass_highlight: Rgba,
-    pub(crate) shadow: Rgba,
-    pub(crate) shadow_near: Rgba,
-    pub(crate) line_track: Rgba,
-    pub(crate) muted_control: Rgba,
-    pub(crate) accent: Rgba,
-    pub(crate) on_accent: Rgba,
+pub struct Palette {
+    pub page_background: Rgba,
+    pub surface: Rgba,
+    pub border: Rgba,
+    pub icon_surface: Rgba,
+    pub text: Rgba,
+    pub muted_text: Rgba,
+    pub danger: Rgba,
+    pub danger_surface: Rgba,
+    pub danger_border: Rgba,
+    pub danger_text: Rgba,
+    pub warning: Rgba,
+    pub warning_surface: Rgba,
+    pub warning_border: Rgba,
+    pub warning_text: Rgba,
+    pub sidebar_background: Rgba,
+    pub selected_background: Rgba,
+    pub hover_background: Rgba,
+    pub playing_accent: Rgba,
+    pub positive_surface: Rgba,
+    pub raised_surface: Rgba,
+    pub sheet_surface: Rgba,
+    pub sheet_panel: Rgba,
+    pub switch_on: Rgba,
+    pub switch_off: Rgba,
+    pub switch_knob: Rgba,
+    pub glass_top: Rgba,
+    pub glass_bottom: Rgba,
+    pub glass_edge: Rgba,
+    pub glass_highlight: Rgba,
+    pub shadow: Rgba,
+    pub shadow_near: Rgba,
+    pub line_track: Rgba,
+    pub muted_control: Rgba,
+    pub accent: Rgba,
+    pub on_accent: Rgba,
 }
 
-pub(crate) const LIGHT: Palette = Palette {
+pub const LIGHT: Palette = Palette {
     page_background: hex(0xf7f6_f3ff),
     surface: hex(0xffff_ffff),
     border: hex(0xebeb_ebff),
@@ -48,6 +52,10 @@ pub(crate) const LIGHT: Palette = Palette {
     danger_surface: hex(0xfef2_f2ff),
     danger_border: hex(0xfeca_caff),
     danger_text: hex(0xb91c_1cff),
+    warning: hex(0xd977_06ff),
+    warning_surface: hex(0xfffb_ebff),
+    warning_border: hex(0xfde6_8aff),
+    warning_text: hex(0x9240_0eff),
     sidebar_background: hex(0xfafa_faff),
     selected_background: hex(0xebeb_ebff),
     hover_background: hex(0xf1f1_f2ff),
@@ -71,7 +79,7 @@ pub(crate) const LIGHT: Palette = Palette {
     on_accent: hex(0xffff_ffff),
 };
 
-pub(crate) const DARK: Palette = Palette {
+pub const DARK: Palette = Palette {
     page_background: hex(0x0d0d_0fff),
     surface: hex(0x1717_1aff),
     border: hex(0x2626_2bff),
@@ -82,6 +90,10 @@ pub(crate) const DARK: Palette = Palette {
     danger_surface: hex(0x3115_15ff),
     danger_border: hex(0x6b1f_1fff),
     danger_text: hex(0xfca5_a5ff),
+    warning: hex(0xfbbf_24ff),
+    warning_surface: hex(0x2b1f_0bff),
+    warning_border: hex(0x6b4a_11ff),
+    warning_text: hex(0xfde6_8aff),
     sidebar_background: hex(0x1212_14ff),
     selected_background: hex(0x2c2c_32ff),
     hover_background: hex(0x1d1d_21ff),
@@ -106,7 +118,8 @@ pub(crate) const DARK: Palette = Palette {
 };
 
 impl Palette {
-    pub(crate) const fn translucent(self, shell: f32, pane: f32) -> Self {
+    #[must_use]
+    pub const fn translucent(self, shell: f32, pane: f32) -> Self {
         let mut palette = self;
         palette.page_background.a = shell;
         palette.sidebar_background.a = pane;
@@ -115,6 +128,7 @@ impl Palette {
     }
 }
 
+#[must_use]
 pub(super) const fn hex(rgba: u32) -> Rgba {
     let [r, g, b, a] = rgba.to_be_bytes();
     Rgba {
@@ -131,8 +145,6 @@ const fn channel(value: u8) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::rgba;
-
     use super::*;
     use crate::theme::contrast::{contrast, luminance};
 
@@ -156,9 +168,105 @@ mod tests {
     }
 
     #[test]
-    fn hex_matches_the_gpui_colour_parser() {
-        assert_eq!(hex(WHITE), rgba(WHITE));
-        assert_eq!(hex(TRANSLUCENT_GREY), rgba(TRANSLUCENT_GREY));
+    fn light_and_dark_keep_their_exact_colors() {
+        assert_eq!(
+            LIGHT,
+            Palette {
+                page_background: hex(0xf7f6_f3ff),
+                surface: hex(0xffff_ffff),
+                border: hex(0xebeb_ebff),
+                icon_surface: hex(0xf4f4_f5ff),
+                text: hex(0x1818_1bff),
+                muted_text: hex(0x6868_6fff),
+                danger: hex(0xef44_44ff),
+                danger_surface: hex(0xfef2_f2ff),
+                danger_border: hex(0xfeca_caff),
+                danger_text: hex(0xb91c_1cff),
+                warning: hex(0xd977_06ff),
+                warning_surface: hex(0xfffb_ebff),
+                warning_border: hex(0xfde6_8aff),
+                warning_text: hex(0x9240_0eff),
+                sidebar_background: hex(0xfafa_faff),
+                selected_background: hex(0xebeb_ebff),
+                hover_background: hex(0xf1f1_f2ff),
+                playing_accent: hex(0x5a9e_1aff),
+                positive_surface: hex(0xecfd_f0ff),
+                raised_surface: hex(0xffff_ffff),
+                sheet_surface: hex(0xffff_ffff),
+                sheet_panel: hex(0xfafa_faff),
+                switch_on: hex(0x1818_1bff),
+                switch_off: hex(0xe4e4_e7ff),
+                switch_knob: hex(0xffff_ffff),
+                glass_top: hex(0xffff_ffeb),
+                glass_bottom: hex(0xf4f4_f6de),
+                glass_edge: hex(0x0000_0012),
+                glass_highlight: hex(0xffff_fff2),
+                shadow: hex(0x0000_001c),
+                shadow_near: hex(0x0000_000f),
+                line_track: hex(0x1818_1b1f),
+                muted_control: hex(0x7171_7aff),
+                accent: hex(0x1818_1bff),
+                on_accent: hex(0xffff_ffff),
+            }
+        );
+        assert_eq!(
+            DARK,
+            Palette {
+                page_background: hex(0x0d0d_0fff),
+                surface: hex(0x1717_1aff),
+                border: hex(0x2626_2bff),
+                icon_surface: hex(0x2222_26ff),
+                text: hex(0xf5f5_f7ff),
+                muted_text: hex(0xa8a8_b1ff),
+                danger: hex(0xf871_71ff),
+                danger_surface: hex(0x3115_15ff),
+                danger_border: hex(0x6b1f_1fff),
+                danger_text: hex(0xfca5_a5ff),
+                warning: hex(0xfbbf_24ff),
+                warning_surface: hex(0x2b1f_0bff),
+                warning_border: hex(0x6b4a_11ff),
+                warning_text: hex(0xfde6_8aff),
+                sidebar_background: hex(0x1212_14ff),
+                selected_background: hex(0x2c2c_32ff),
+                hover_background: hex(0x1d1d_21ff),
+                playing_accent: hex(0x8bd1_4aff),
+                positive_surface: hex(0x1a2b_17ff),
+                raised_surface: hex(0x2f2f_35ff),
+                sheet_surface: hex(0x1111_13ff),
+                sheet_panel: hex(0x1616_19ff),
+                switch_on: hex(0x8bd1_4aff),
+                switch_off: hex(0x3a3a_41ff),
+                switch_knob: hex(0xffff_ffff),
+                glass_top: hex(0x2626_2be6),
+                glass_bottom: hex(0x1b1b_1fdb),
+                glass_edge: hex(0xffff_ff17),
+                glass_highlight: hex(0xffff_ff12),
+                shadow: hex(0x0000_0080),
+                shadow_near: hex(0x0000_004d),
+                line_track: hex(0xffff_ff26),
+                muted_control: hex(0xa8a8_b1ff),
+                accent: hex(0xf5f5_f7ff),
+                on_accent: hex(0x0d0d_0fff),
+            }
+        );
+    }
+
+    #[test]
+    fn hex_encodes_each_byte_as_a_unit_channel() {
+        assert_eq!(
+            hex(WHITE),
+            Rgba {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            }
+        );
+        let grey = hex(TRANSLUCENT_GREY);
+        assert!((grey.r - f32::from(0x71_u8) / CHANNEL_MAX).abs() < f32::EPSILON);
+        assert!((grey.g - f32::from(0x71_u8) / CHANNEL_MAX).abs() < f32::EPSILON);
+        assert!((grey.b - f32::from(0x7a_u8) / CHANNEL_MAX).abs() < f32::EPSILON);
+        assert!((grey.a - f32::from(0x80_u8) / CHANNEL_MAX).abs() < f32::EPSILON);
     }
 
     #[test]
@@ -207,5 +315,13 @@ mod tests {
     #[test]
     fn the_dark_selection_stands_out_from_hover() {
         assert!(contrast(DARK.selected_background, DARK.hover_background) >= SELECTION_OVER_HOVER);
+    }
+
+    #[test]
+    fn warning_and_danger_labels_stay_readable_on_their_surfaces() {
+        for palette in [LIGHT, DARK] {
+            assert!(contrast(palette.warning_text, palette.warning_surface) >= SECONDARY_CONTRAST);
+            assert!(contrast(palette.danger_text, palette.danger_surface) >= SECONDARY_CONTRAST);
+        }
     }
 }

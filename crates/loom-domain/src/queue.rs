@@ -2,6 +2,7 @@ mod insert;
 mod saved;
 mod shuffle;
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use thiserror::Error;
@@ -53,6 +54,7 @@ pub struct PlaybackQueue {
     tracks: Vec<Track>,
     order: Vec<usize>,
     cursor: usize,
+    manual: HashSet<usize>,
     repeat: RepeatMode,
     shuffle: ShuffleMode,
 }
@@ -73,6 +75,7 @@ impl PlaybackQueue {
             order: (0..tracks.len()).collect(),
             tracks,
             cursor: start,
+            manual: HashSet::new(),
             repeat: RepeatMode::default(),
             shuffle: ShuffleMode::default(),
         })
@@ -126,6 +129,7 @@ impl PlaybackQueue {
             self.cursor = next;
         } else if self.wraps() {
             self.cursor = 0;
+            self.manual.clear();
         } else {
             return None;
         }
@@ -142,9 +146,10 @@ impl PlaybackQueue {
         }
 
         if let Some(previous) = self.cursor.checked_sub(1) {
-            self.cursor = previous;
+            self.move_back_to(previous);
         } else if self.wraps() {
-            self.cursor = self.order.len() - 1;
+            self.order.sort_by_key(|index| self.manual.contains(index));
+            self.cursor = self.order.len().saturating_sub(self.manual.len() + 1);
         } else {
             return Some(Previous::RestartCurrent);
         }
@@ -153,11 +158,16 @@ impl PlaybackQueue {
     }
 
     pub fn jump_to(&mut self, track: &TrackId) -> Option<&Track> {
-        self.cursor = self.order.iter().position(|&index| {
+        let target = self.order.iter().position(|&index| {
             self.tracks
                 .get(index)
                 .is_some_and(|queued| &queued.id == track)
         })?;
+        if target < self.cursor {
+            self.move_back_to(target);
+        } else {
+            self.cursor = target;
+        }
         self.current()
     }
 
@@ -169,13 +179,19 @@ impl PlaybackQueue {
         let Some(&playing) = self.order.get(self.cursor) else {
             return;
         };
+        let pending = self.pending_manual().to_vec();
 
         let mut remaining: Vec<usize> = (0..self.tracks.len())
-            .filter(|&index| index != playing)
+            .filter(|index| *index != playing && !pending.contains(index))
             .collect();
         shuffle::shuffle(&mut remaining, seed);
 
-        self.order = std::iter::once(playing).chain(remaining).collect();
+        self.manual
+            .retain(|index| *index == playing || pending.contains(index));
+        self.order = std::iter::once(playing)
+            .chain(pending)
+            .chain(remaining)
+            .collect();
         self.cursor = 0;
     }
 
@@ -184,10 +200,23 @@ impl PlaybackQueue {
             return;
         }
         self.shuffle = ShuffleMode::Off;
-        let playing = self.order.get(self.cursor).copied().unwrap_or_default();
+        let Some(&playing) = self.order.get(self.cursor) else {
+            return;
+        };
+        let pending = self.pending_manual().to_vec();
 
-        self.order = (0..self.tracks.len()).collect();
-        self.cursor = playing;
+        self.manual
+            .retain(|index| *index == playing || pending.contains(index));
+        let (before, after): (Vec<usize>, Vec<usize>) = (0..self.tracks.len())
+            .filter(|index| *index != playing && !pending.contains(index))
+            .partition(|&index| index < playing);
+        self.cursor = before.len();
+        self.order = before
+            .into_iter()
+            .chain(std::iter::once(playing))
+            .chain(pending)
+            .chain(after)
+            .collect();
     }
 
     fn wraps(&self) -> bool {

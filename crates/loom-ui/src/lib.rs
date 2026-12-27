@@ -1,23 +1,34 @@
+#[cfg(test)]
+pub mod fixtures;
+
 mod app_menu;
-mod app_shell;
-mod assets;
+mod background;
+mod cover_cache;
+mod custom_covers;
+mod icons;
 mod keymap;
 mod lyrics_index;
 mod music_library;
 mod playback;
+mod playback_format;
 mod playlist_covers;
 mod scrobble_backlog;
 mod server_connector;
 mod settings_store;
+mod shell;
 mod system_media;
+mod text_field;
 mod theme;
 mod updater;
+mod visual;
 mod window_material;
 
-pub use app_menu::set_app_menus;
-pub use app_shell::{AppShell, Startup, shell_window_options};
-pub use assets::AppAssets;
-pub use keymap::{ShowAlbums, ShowArtists, bind_keys};
+pub use app_menu::{SETTINGS_LABEL, settings_item};
+pub use background::{Background, Change, Executor, Job, Task, ThreadExecutor, Tick};
+pub use cover_cache::{CoverArea, CoverCache, CoverColors, CoverTint, MOST_COLORS};
+pub use custom_covers::{CoverRejected, CustomCovers};
+pub use icons::{IconName, LOGO};
+pub use keymap::*;
 pub use lyrics_index::{LyricsIndex, ServerLyricsIndex};
 pub use music_library::MusicLibrary;
 pub use playback::{Playback, PlaybackControl};
@@ -25,6 +36,21 @@ pub use playlist_covers::{PlaylistCovers, ServerPlaylistCovers};
 pub use scrobble_backlog::{ScrobbleBacklog, ServerBacklog};
 pub use server_connector::{ConnectError, ServerConnector, Session, SubsonicConnector};
 pub use settings_store::SettingsStore;
+pub use shell::{
+    AlbumFilter, AlbumList, AlbumLoad, AlbumPage, AlbumSubtitle, ArtistPage, Breadcrumb, Browser,
+    ConnectFailure, ConnectForm, ConnectStatus, FilteredPage, LIBRARY_REFRESH_INTERVAL,
+    LibraryContent, LibraryExtras, LibraryScan, LibraryView, MediaSource, MenuTarget, MixSeed,
+    MusicFolders, NativeWindowError, Notice, Page, PageId, PageScroll, PlaylistEntry, PlaylistPage,
+    RowEditing, SCAN_POLL_INTERVAL, Screen, SettingsSection, Shell, Startup, TableEdit,
+    TableHeight, Tile, TileShape, TileStyle, TrackTable, ViewPage, app, render_cover, tile_width,
+};
 pub use system_media::{MediaSessionPort, SystemMedia};
-pub use theme::{UI_FONT_FAMILY, register_fonts};
+pub use text_field::text_field;
+pub use theme::{
+    ActiveTheme, Appearance, ButtonColors, DARK, FONT_FAMILIES, FONTS, InputColors, LIGHT,
+    MONO_FONT_FAMILY, Palette, Rgba, UI_FONT_FAMILY, Veil, accent_color, backdrop_tone, contrast,
+    darken, hue_color, lighten, luminance, mix, over_backdrop, readable_on, veil, with_accent,
+};
 pub use updater::Updater;
+
+pub use visual::*;

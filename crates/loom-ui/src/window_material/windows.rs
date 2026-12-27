@@ -1,42 +1,23 @@
 use std::ffi::c_void;
 use std::ptr;
-use std::sync::OnceLock;
 
-use gpui_kit::{Window, WindowBackgroundAppearance};
 use loom_domain::WindowMaterial;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use rune::raw_window_handle::RawWindowHandle;
+use rune::{El, Tx, WindowBackdrop};
 
-use super::SystemMaterials;
+use super::{DarkMemo, SystemMaterials};
 
 pub(super) const OFFERED: &[WindowMaterial] = &[WindowMaterial::Opaque, WindowMaterial::Blurred];
 
-type Hwnd = *mut c_void;
 type Hkey = isize;
-type Bool = i32;
+type Hwnd = *mut c_void;
 
-const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
-const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
-const DWMSBT_NONE: u32 = 1;
-const DWMSBT_MAINWINDOW: u32 = 2;
-const DWMSBT_TRANSIENTWINDOW: u32 = 3;
-const DWMSBT_TABBEDWINDOW: u32 = 4;
-const FIRST_SYSTEM_BACKDROP_BUILD: u32 = 22_621;
 const SUCCESS: i32 = 0;
 const HKEY_CURRENT_USER: Hkey = 0x8000_0001_u32.cast_signed() as Hkey;
 const RRF_RT_REG_DWORD: u32 = 0x0000_0010;
 const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 const TRANSPARENCY_VALUE: &str = "EnableTransparency";
-const CSD_VERSION_LEN: usize = 128;
-
-#[repr(C)]
-struct OsVersionInfo {
-    size: u32,
-    major: u32,
-    minor: u32,
-    build: u32,
-    platform: u32,
-    csd_version: [u16; CSD_VERSION_LEN],
-}
+const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
 
 #[link(name = "dwmapi")]
 unsafe extern "system" {
@@ -56,69 +37,11 @@ unsafe extern "system" {
     ) -> i32;
 }
 
-#[link(name = "ntdll")]
-unsafe extern "system" {
-    fn RtlGetVersion(info: *mut OsVersionInfo) -> i32;
-}
-
 pub(super) fn system() -> SystemMaterials {
     SystemMaterials {
         transparency: transparency_enabled(),
         blur: true,
         native: None,
-    }
-}
-
-pub(super) fn apply(window: &mut Window, wanted: WindowBackgroundAppearance, dark: bool) {
-    let hwnd = window_handle(window);
-    if let Some(hwnd) = hwnd {
-        set_attribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &Bool::from(dark));
-    }
-    window.set_background_appearance(WindowBackgroundAppearance::Opaque);
-    let Some(hwnd) = hwnd.filter(|_| windows_build() >= FIRST_SYSTEM_BACKDROP_BUILD) else {
-        window.set_background_appearance(wanted);
-        return;
-    };
-    match wanted {
-        WindowBackgroundAppearance::Opaque => {}
-        WindowBackgroundAppearance::Transparent => {
-            window.set_background_appearance(WindowBackgroundAppearance::Transparent);
-        }
-        WindowBackgroundAppearance::Blurred
-        | WindowBackgroundAppearance::MicaBackdrop
-        | WindowBackgroundAppearance::MicaAltBackdrop => {
-            window.set_background_appearance(WindowBackgroundAppearance::MicaBackdrop);
-        }
-    }
-    set_attribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop_type(wanted));
-}
-
-const fn backdrop_type(wanted: WindowBackgroundAppearance) -> u32 {
-    match wanted {
-        WindowBackgroundAppearance::Blurred => DWMSBT_TRANSIENTWINDOW,
-        WindowBackgroundAppearance::MicaBackdrop => DWMSBT_MAINWINDOW,
-        WindowBackgroundAppearance::MicaAltBackdrop => DWMSBT_TABBEDWINDOW,
-        WindowBackgroundAppearance::Opaque | WindowBackgroundAppearance::Transparent => DWMSBT_NONE,
-    }
-}
-
-fn window_handle(window: &Window) -> Option<Hwnd> {
-    let RawWindowHandle::Win32(handle) = HasWindowHandle::window_handle(window).ok()?.as_raw()
-    else {
-        return None;
-    };
-    Some(handle.hwnd.get() as Hwnd)
-}
-
-fn set_attribute<T>(hwnd: Hwnd, attribute: u32, value: &T) {
-    let size = u32::try_from(size_of::<T>()).unwrap_or(u32::MAX);
-    // SAFETY: `hwnd` is the live window GPUI handed out through
-    // `raw-window-handle`, and `value` is a plain value whose size is passed
-    // alongside it, as `DwmSetWindowAttribute` requires.
-    let status =
-        unsafe { DwmSetWindowAttribute(hwnd, attribute, ptr::from_ref(value).cast(), size) };
-    if status != SUCCESS {
-        tracing::debug!(attribute, status, "the window attribute was not applied");
     }
 }
 
@@ -147,20 +70,82 @@ fn transparency_enabled() -> bool {
     status != SUCCESS || enabled != 0
 }
 
-fn windows_build() -> u32 {
-    static BUILD: OnceLock<u32> = OnceLock::new();
-    *BUILD.get_or_init(|| {
-        let mut info = OsVersionInfo {
-            size: u32::try_from(size_of::<OsVersionInfo>()).unwrap_or(u32::MAX),
-            major: 0,
-            minor: 0,
-            build: 0,
-            platform: 0,
-            csd_version: [0; CSD_VERSION_LEN],
-        };
-        // SAFETY: `info` is an `OSVERSIONINFOW` with its size set, as
-        // `RtlGetVersion` requires.
-        let status = unsafe { RtlGetVersion(&raw mut info) };
-        if status == SUCCESS { info.build } else { 0 }
-    })
+pub(super) const fn backdrop(material: WindowMaterial) -> WindowBackdrop {
+    match material {
+        WindowMaterial::Opaque => WindowBackdrop::None,
+        WindowMaterial::Blurred | WindowMaterial::Glass => WindowBackdrop::Acrylic,
+    }
+}
+
+pub(super) const fn transparent(material: WindowMaterial) -> bool {
+    backdrop(material).is_active()
+}
+
+pub(super) fn layer(_: WindowMaterial) -> Option<El> {
+    None
+}
+
+pub(super) fn apply(material: WindowMaterial, tx: &mut Tx) {
+    let backdrop = backdrop(material);
+    if backdrop.is_active() {
+        tx.set_window_backdrop(backdrop);
+    } else {
+        tx.set_window_backdrop(WindowBackdrop::None);
+        tx.set_window_transparent(false);
+    }
+}
+
+pub(super) fn apply_dark(shell: &crate::Shell, dark: bool) {
+    static LAST_DARK: DarkMemo = DarkMemo::new();
+
+    shell
+        .with_native_window(|handle| {
+            if let RawWindowHandle::Win32(win32) = handle.as_raw() {
+                let hwnd = win32.hwnd.get();
+                if LAST_DARK.claim(hwnd, dark) {
+                    set_immersive_dark(hwnd as Hwnd, dark);
+                }
+            }
+        })
+        .unwrap_or(());
+}
+
+fn set_immersive_dark(hwnd: Hwnd, dark: bool) {
+    let enabled: i32 = i32::from(dark);
+    let size = u32::try_from(size_of::<i32>()).unwrap_or(u32::MAX);
+    // SAFETY: `hwnd` is the live window handle Rune handed out through
+    // `raw-window-handle`, and `enabled` is a `BOOL` value of size `size`.
+    let status = unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            ptr::from_ref(&enabled).cast(),
+            size,
+        )
+    };
+    if status != SUCCESS {
+        tracing::debug!(status, "the dark mode attribute was not applied");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use loom_domain::WindowMaterial;
+    use rune::WindowBackdrop;
+
+    use super::{backdrop, transparent};
+
+    #[test]
+    fn glass_shares_the_blurred_backdrop() {
+        assert_eq!(backdrop(WindowMaterial::Opaque), WindowBackdrop::None);
+        assert_eq!(backdrop(WindowMaterial::Blurred), WindowBackdrop::Acrylic);
+        assert_eq!(backdrop(WindowMaterial::Glass), WindowBackdrop::Acrylic);
+    }
+
+    #[test]
+    fn translucent_materials_open_transparent_windows() {
+        assert!(!transparent(WindowMaterial::Opaque));
+        assert!(transparent(WindowMaterial::Blurred));
+        assert!(transparent(WindowMaterial::Glass));
+    }
 }

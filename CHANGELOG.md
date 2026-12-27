@@ -4,6 +4,16 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+### Added
+
+- **Stream stall and connection drop indicators.** The player bar and Now Playing sheet now show when playback is buffering, stalled, reconnecting, or interrupted (connection lost, timed out, or server unreachable), with one-click retry and a brief **Stream resumed** confirmation when playback recovers.
+
+### Changed
+
+- **Rune UI toolkit.** Loom now renders its desktop interface with Rune instead of GPUI, keeping the same layout, themes, shortcuts, settings, server data, and self-update behavior.
+- **macOS 13 minimum.** Loom now requires macOS 13 (Ventura) or later because Rune's Metal backend requires it.
+- **Add to queue plays before the rest of the album or playlist.** Songs you add now play after the ones you already added and before the remaining tracks, and then the album or playlist continues where it was. **Play next** still puts songs right after the current one. (Known limitation: the boundary between manually queued tracks and album tracks is not persisted across restarts.)
+
 ## [0.1.2] - 2026-12-09
 
 ### Added

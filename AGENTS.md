@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Engineering guide for agents working on **Loom**, a native desktop music client (GPUI) compatible with Subsonic and OpenSubsonic servers (such as Navidrome, Gonic, and Airsonic). `CLAUDE.md` points here; this is the single source of these rules.
+Engineering guide for agents working on **Loom**, a native desktop music client (Rune) compatible with Subsonic and OpenSubsonic servers (such as Navidrome, Gonic, and Airsonic). `CLAUDE.md` points here; this is the single source of these rules.
 
 ---
 
@@ -10,27 +10,27 @@ Virtual Cargo workspace: the root `Cargo.toml` has no `[package]`, only `[worksp
 
 | Crate | Responsibility |
 |---|---|
-| `loom-domain` | Pure domain: typed IDs (`TrackId`, `AlbumId`, `ArtistId`, `PlaylistId`, `ServerId`), library models (artists, albums, tracks, cover art references, synced/unsynced LRC lyrics), playback queue, repeat/shuffle modes, playback state, settings, and typed app events. **No GPUI, audio, or I/O dependencies.** |
+| `loom-domain` | Pure domain: typed IDs (`TrackId`, `AlbumId`, `ArtistId`, `PlaylistId`, `ServerId`), library models (artists, albums, tracks, cover art references, synced/unsynced LRC lyrics), playback queue, repeat/shuffle modes, playback state, settings, and typed app events. **No Rune, audio, or I/O dependencies.** |
 | `loom-subsonic` | REST client for **Subsonic / OpenSubsonic** over `reqwest`: authentication (*salt + MD5 token* and legacy fallback), OpenSubsonic extension negotiation (`getOpenSubsonicExtensions`), library browsing, search, cover art fetching, synced lyrics, stream URL building, and scrobbling (`scrobble` / `nowPlaying`). |
 | `loom-audio` | Native audio engine (`symphonia` + `cpal` or `libmpv`): HTTP streaming with ring buffering, gapless playback, crossfade, volume/ReplayGain handling, and bounded channel emission of playback state and progress events. |
 | `loom-cache` | Local disk persistence: SQLite database (`rusqlite`/`sqlx`) for metadata caching, persisted playback queues, offline history, disk cover art cache (`blake3` hashing), and secure credential storage via the OS keyring (with config-folder fallback). |
 | `loom-os` | Operating system integration: native media controls (MPRIS on Linux, SMTC on Windows, NowPlaying on macOS via `souvlaki`) and system media keys. |
 | `loom-update` | Self-update from GitHub releases: checks the latest release, downloads the platform asset, verifies its published SHA-256 digest, swaps the installed copy (or runs the Windows installer), and relaunches Loom. |
-| `loom-ui` | All GPUI views, elements, actions, light/dark themes, per-platform keymap (`keymap.rs`), virtualized lists for large libraries, and the persistent player bar. |
-| `loom-app` | Main binary (`loom`): bootstrap, manual dependency injection, `tracing` setup, background thread wiring, and GPUI window creation. Kept thin. |
+| `loom-ui` | All Rune views, elements, actions, light/dark themes, per-platform keymap (`keymap.rs`), virtualized lists for large libraries, and the persistent player bar. |
+| `loom-app` | Main binary (`loom`): bootstrap, manual dependency injection, `tracing` setup, background thread wiring, and Rune window creation. Kept thin. |
 
 ### Dependency Rules (Mandatory)
 
 - `loom-app -> loom-ui -> {loom-domain, loom-subsonic, loom-audio, loom-cache, loom-os, loom-update}`
 - `loom-app -> {loom-subsonic, loom-audio, loom-cache, loom-os, loom-update}` (instantiates concrete adapters and injects them into the UI/coordinator).
 - `loom-subsonic`, `loom-audio`, `loom-cache`, `loom-os`, and `loom-update` depend only on `loom-domain`. They never depend on each other.
-- `loom-domain` depends on **no workspace crate** and on none of `gpui`, `symphonia`, `cpal`, `reqwest`, or `tokio`.
-- **`gpui` is only allowed in `loom-ui` and `loom-app`.** No other crate may import it.
+- `loom-domain` depends on **no workspace crate** and on none of `rune`, `gpui`, `symphonia`, `cpal`, `reqwest`, or `tokio`.
+- **No `gpui` crate may appear anywhere in the dependency graph; `rune` is only allowed in `loom-ui` and `loom-app`.** No other crate may import it.
 - No extra edges, no dependency cycles.
 
 ### Internal Structure of `loom-ui`
 
-The root view lives in `app_shell.rs` and each functional concern is a child module in `app_shell/` with its own `impl AppShell` block (sidebar, player bar, playback queue, album grid/detail, artist detail, playlists, synced lyrics, search, settings, server management, keybindings, window close). Children see the shell's private fields; widen visibility only to `pub(super)` for items called by sibling modules.
+The root view lives in `shell.rs` and each functional concern is a child module in `shell/` with its own `impl Shell` block (sidebar, title bar, player bar, album grid/page, artist grid/page, playlists, favorites, folders, radio, podcasts, command palette, settings, connect, scrobble sync, media bridge, update pill, window close). Children see the shell's private fields; widen visibility only to `pub(super)` for items called by sibling modules.
 
 ---
 
@@ -77,7 +77,7 @@ The root view lives in `app_shell.rs` and each functional concern is a child mod
 - **Traits only at real boundaries:** create a trait only when there is an I/O seam replaced in tests or at least two real implementations. No interfaces "just in case".
 - **Manual dependency injection:** pass dependencies through constructors and wire everything in `loom-app`. No DI frameworks, service locators, or global mutable singletons.
 - **Borrow in, own out:** take `&str`, `&[T]`, `&Path`, `impl AsRef<Path>`; return owned values.
-- **Ownership over cloning:** do not sprinkle `.clone()`, `Rc<RefCell<_>>`, or `Arc<Mutex<_>>` to silence the borrow checker; redesign using IDs + maps, message passing, or GPUI entities (`Entity<T>`).
+- **Ownership over cloning:** do not sprinkle `.clone()`, `Rc<RefCell<_>>`, or `Arc<Mutex<_>>` to silence the borrow checker; redesign using IDs + maps, message passing, or `Shell` state owned by the Rune runtime.
 - **Forbidden: `Mutex<()>` and `Arc<Mutex<()>>`.** A lock must explicitly guard the state it wraps.
 - **Guard clauses** instead of nested `if` blocks; keep the happy path unindented.
 - **Iterators and combinators** over index loops when clearer; `Cow<'_, str>` when heap allocation is only conditionally needed.
@@ -95,11 +95,11 @@ The root view lives in `app_shell.rs` and each functional concern is a child mod
 - **Run independent work concurrently** (`futures::join!`, parallel background tasks) rather than sequentially.
 - **Stream, don't buffer:** remote audio streams and large payloads are consumed incrementally through bounded channels.
 
-### GPUI and Performance
+### Rune and Performance
 
-- Follow `gpui-component` / `gpui-kit` guidelines for entity ownership (`Entity<T>`), `Context<T>` usage, and view composition.
-- Keep GPUI types out of `loom-domain`, `loom-subsonic`, `loom-audio`, `loom-cache`, and `loom-os`.
-- Keep `render` and `paint` free of avoidable allocations, I/O, and locks; use virtualized lists (`uniform_list`) for large track/album libraries and cache decoded cover art textures.
+- Keep Rune types out of `loom-domain`, `loom-subsonic`, `loom-audio`, `loom-cache`, and `loom-os`.
+- Only depend on `rune` (not `rune-kit`) and keep views driven by `Shell` state with background work scheduled through `Background` (keeping the returned `Task` and checking owners before applying late results).
+- Keep view functions free of avoidable allocations, I/O, and locks; use `virtual_rows` for large track/album libraries and `CoverCache` for decoded cover art textures.
 - Never claim a performance improvement without measuring before and after (FPS monitor, traces, or benchmarks).
 
 ### Unsafe and Platform Code
@@ -155,7 +155,7 @@ The mandatory cycle is **Red → Green → Refactor**:
 - **Subsonic / OpenSubsonic client (`loom-subsonic`):** deserialization tests with real server JSON payloads (success responses, Subsonic error codes, optional OpenSubsonic fields, legacy fallbacks) and HTTP mock tests (`wiremock` / `mockito`).
 - **Domain and cache (`loom-domain`, `loom-cache`):** unit tests for queue manipulation, shuffle/repeat transitions, LRC lyric parsing, SQLite migrations, and disk cover art caching.
 - **Audio engine (`loom-audio`):** state machine transitions, ring buffer behavior, and sample decoding without requiring physical audio hardware.
-- **UI (`loom-ui`):** GPUI test-context interaction tests whenever view behavior or keybindings change.
+- **UI (`loom-ui`):** headless Rune runtime interaction tests whenever view behavior or keybindings change.
 
 ### Test Location and Naming
 
@@ -178,7 +178,7 @@ cargo clippy -p <crate> --all-targets -- -D warnings -W clippy::pedantic \
 cargo test -p <crate> <test_name>
 ```
 
-After modifying any `Cargo.toml`, run `taplo fmt` and `just gpui-boundary` to confirm `gpui` only reaches `loom-ui` and `loom-app`.
+After modifying any `Cargo.toml`, run `taplo fmt` and `just gpui-boundary` to confirm no `gpui` crate remains and `rune` only reaches `loom-ui` and `loom-app`.
 
 ### Pre-Commit Checklist
 

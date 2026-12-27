@@ -12,13 +12,22 @@ lint:
 gpui-boundary:
     #!/usr/bin/env bash
     set -euo pipefail
-    graph="$(cargo tree --workspace --exclude loom-ui --exclude loom-app --edges normal --target all --prefix none --format '{p}')"
-    offenders="$(sed -nE 's/^(gpui[^ ]* v[^ ]*).*/\1/p' <<<"${graph}" | sort -u)"
-    if [[ -n "${offenders}" ]]; then
-        printf '%s\n' "${offenders}"
-        echo "error: gpui may only reach loom-ui and loom-app" >&2
-        exit 1
-    fi
+    reject() {
+        local offenders
+        offenders="$(sed -nE "s/^(($1) v[^ ]*).*/\1/p" <<<"$3" | sort -u)"
+        if [[ -n "${offenders}" ]]; then
+            printf '%s\n' "${offenders}"
+            echo "error: $2" >&2
+            exit 1
+        fi
+    }
+    tree() {
+        cargo tree --locked --target all --prefix none --format '{p}' "$@"
+    }
+    gpui_graph="$(tree --workspace --edges normal,build,dev)"
+    reject 'gpui[^ ]*' "gpui crates must not remain in the dependency graph" "${gpui_graph}"
+    rune_graph="$(tree --workspace --exclude loom-ui --exclude loom-app --edges normal,build,dev)"
+    reject 'rune|rune-[^ ]*|loom-ui' "rune may only reach loom-ui and loom-app" "${rune_graph}"
 
 release-preflight: format-check lint gpui-boundary
     cargo test --workspace

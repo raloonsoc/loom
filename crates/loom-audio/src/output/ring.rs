@@ -21,6 +21,7 @@ pub(crate) enum Delivery {
 
 pub(crate) struct SampleProducer {
     inner: HeapProd<f32>,
+    transport: Arc<Transport>,
 }
 
 pub struct SampleConsumer {
@@ -39,7 +40,10 @@ pub(crate) fn sample_ring(
     let (producer, consumer) = HeapRb::new(frames.saturating_mul(channels)).split();
     let transport = Arc::new(Transport::default());
     (
-        SampleProducer { inner: producer },
+        SampleProducer {
+            inner: producer,
+            transport: Arc::clone(&transport),
+        },
         SampleConsumer {
             inner: consumer,
             channels,
@@ -53,6 +57,9 @@ impl SampleProducer {
     pub(crate) fn push_all(&mut self, mut samples: &[f32]) -> Delivery {
         loop {
             let pushed = self.inner.push_slice(samples);
+            if pushed > 0 {
+                self.transport.record_pushed(pushed);
+            }
             samples = samples.get(pushed..).unwrap_or_default();
             if samples.is_empty() {
                 return Delivery::Delivered;
@@ -69,14 +76,34 @@ impl SampleProducer {
     }
 }
 
+impl Drop for SampleProducer {
+    fn drop(&mut self) {
+        self.transport.mark_producer_finished();
+    }
+}
+
 impl SampleConsumer {
     pub fn fill<T: Sample + FromSample<f32>>(&mut self, output: &mut [T]) -> usize {
-        let written = match self.transport.gate() {
+        let gate = self.transport.gate();
+        let written = match gate {
             Gate::Open => self.pop_into(output),
             Gate::Closed => 0,
         };
         for slot in output.iter_mut().skip(written) {
             *slot = T::EQUILIBRIUM;
+        }
+        let producer_alive = self.inner.write_is_held();
+        match gate {
+            Gate::Open if written == 0 && !output.is_empty() && producer_alive => {
+                self.transport.set_starved(true);
+            }
+            Gate::Open if written > 0 || !producer_alive => {
+                self.transport.set_starved(false);
+            }
+            Gate::Open => {}
+            Gate::Closed => {
+                self.transport.set_starved(false);
+            }
         }
         if self.is_exhausted() {
             self.transport.mark_drained();
@@ -97,6 +124,9 @@ impl SampleConsumer {
             *slot = self.inner.try_pop().map_or(T::EQUILIBRIUM, |sample| {
                 T::from_sample((sample * gain).clamp(-FULL_SCALE, FULL_SCALE))
             });
+        }
+        if whole_samples > 0 {
+            self.transport.record_popped(whole_samples);
         }
         let frames = whole_samples / self.channels;
         self.transport
@@ -271,5 +301,38 @@ mod tests {
         consumer.fill(&mut output);
 
         assert_eq!(output, [0.25, -0.25]);
+    }
+
+    #[test]
+    fn reports_starvation_when_open_ring_runs_empty_while_producer_is_alive() {
+        let (mut producer, mut consumer, transport) = open_ring();
+        let mut output = [0.0_f32; 4];
+
+        assert_eq!(consumer.fill(&mut output), 0);
+        assert!(transport.is_starved());
+        assert_eq!(transport.buffered_samples(), 0);
+
+        assert_eq!(producer.push_all(&[0.5, -0.5]), Delivery::Delivered);
+        assert_eq!(transport.buffered_samples(), 2);
+
+        assert_eq!(consumer.fill(&mut output), 2);
+        assert!(!transport.is_starved());
+        assert_eq!(transport.buffered_samples(), 0);
+    }
+
+    #[test]
+    fn never_reports_starvation_while_gate_is_closed_or_after_eof() {
+        let (producer, mut consumer, transport) = sample_ring(FORMAT, TEN_FRAMES);
+        let mut output = [0.0_f32; 4];
+
+        assert_eq!(consumer.fill(&mut output), 0);
+        assert!(!transport.is_starved());
+
+        drop(producer);
+        assert!(transport.is_producer_finished());
+        transport.set_gate(Gate::Open);
+        assert_eq!(consumer.fill(&mut output), 0);
+        assert!(!transport.is_starved());
+        assert!(transport.is_drained());
     }
 }

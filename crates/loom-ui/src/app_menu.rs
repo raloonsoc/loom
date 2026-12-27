@@ -1,47 +1,75 @@
-use gpui_kit::{App, Menu, MenuItem, SystemMenuType};
+use rune::{Action as _, MenuItem, Shortcut, Tx};
 
-use crate::keymap::{OpenSettings, Quit};
+use crate::keymap::{OPEN_SETTINGS_KEYS, OpenSettings};
+use crate::shell::Shell;
 
-const APP_MENU_NAME: &str = "Loom";
-const SETTINGS_LABEL: &str = "Settings…";
-const SERVICES_LABEL: &str = "Services";
-const QUIT_LABEL: &str = "Quit Loom";
+pub const SETTINGS_LABEL: &str = "Settings…";
 
-pub fn set_app_menus(cx: &mut App) {
-    cx.set_menus([Menu::new(APP_MENU_NAME).items([
-        MenuItem::action(SETTINGS_LABEL, OpenSettings),
-        MenuItem::separator(),
-        MenuItem::os_submenu(SERVICES_LABEL, SystemMenuType::Services),
-        MenuItem::separator(),
-        MenuItem::action(QUIT_LABEL, Quit),
-    ])]);
+fn dispatch_open_settings(_: &mut Shell, tx: &mut Tx) {
+    tx.dispatch_typed_action::<OpenSettings>();
+}
+
+#[must_use]
+pub fn settings_item() -> MenuItem<Shell> {
+    let item = MenuItem::new(SETTINGS_LABEL, dispatch_open_settings)
+        .id(OpenSettings::ID)
+        .keys_first();
+    match OPEN_SETTINGS_KEYS.parse::<Shortcut>() {
+        Ok(shortcut) => item.key_equivalent(shortcut),
+        Err(error) => {
+            tracing::warn!(%error, shortcut = OPEN_SETTINGS_KEYS, "the settings shortcut could not be parsed");
+            item
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::{OwnedMenuItem, TestAppContext};
+    use rune::{Action as _, Env, Runtime, Shortcut, Tx, el};
 
-    use super::{APP_MENU_NAME, QUIT_LABEL, set_app_menus};
-    use crate::keymap::Quit;
+    use super::{OPEN_SETTINGS_KEYS, SETTINGS_LABEL, settings_item};
+    use crate::keymap::OpenSettings;
+    use crate::shell::INITIAL_SIZE;
+    use crate::shell::test_support::runtime as shell_runtime;
 
-    #[gpui_kit::test]
-    fn the_app_menu_offers_quit_loom(cx: &mut TestAppContext) {
-        cx.update(set_app_menus);
+    #[test]
+    fn the_app_menu_offers_settings() {
+        let item = settings_item();
+        assert_eq!(SETTINGS_LABEL, "Settings…");
+        assert_eq!(item.title(), SETTINGS_LABEL);
+        assert_eq!(item.item_id(), OpenSettings::ID);
+        assert!(item.is_keys_first());
+        let shortcut = OPEN_SETTINGS_KEYS.parse::<Shortcut>().ok();
+        assert!(shortcut.is_some());
+        assert_eq!(item.key_equivalent_shortcut(), shortcut.as_ref());
+    }
 
-        let quits = cx
-            .update(|cx| cx.get_menus())
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|menu| menu.name.as_ref() == APP_MENU_NAME)
-            .flat_map(|menu| menu.items)
-            .any(|item| {
-                matches!(
-                    item,
-                    OwnedMenuItem::Action { name, action, .. }
-                        if name == QUIT_LABEL && action.partial_eq(&Quit)
-                )
-            });
-
-        assert!(quits);
+    #[test]
+    fn choosing_settings_dispatches_its_action() {
+        struct Menu {
+            shell: Runtime<crate::shell::Shell>,
+            opened: usize,
+        }
+        let state = Menu {
+            shell: shell_runtime(),
+            opened: 0,
+        };
+        let mut runtime = Runtime::new(
+            state,
+            |_, _| {
+                el().on_action::<Menu, OpenSettings>(|menu, _| {
+                    menu.opened += 1;
+                    true
+                })
+            },
+            INITIAL_SIZE,
+            Env::default(),
+        );
+        runtime.frame(0.0);
+        runtime.update(|menu, tx: &mut Tx| {
+            settings_item().invoke(&mut menu.shell.state, tx);
+        });
+        runtime.frame(0.0);
+        assert_eq!(runtime.state.opened, 1);
     }
 }

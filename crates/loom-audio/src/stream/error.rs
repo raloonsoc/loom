@@ -46,6 +46,9 @@ impl From<ureq::Error> for StreamError {
 
 impl From<io::Error> for StreamError {
     fn from(error: io::Error) -> Self {
+        if error.kind() == io::ErrorKind::TimedOut {
+            return Self::Timeout;
+        }
         Self::from(ureq::Error::from(error))
     }
 }
@@ -78,6 +81,13 @@ mod tests {
         let error = io::Error::from(io::ErrorKind::ConnectionReset);
 
         assert_eq!(StreamError::from(error), StreamError::Connection);
+    }
+
+    #[test]
+    fn maps_timed_out_io_errors_to_stream_timeouts() {
+        let error = io::Error::from(io::ErrorKind::TimedOut);
+
+        assert_eq!(StreamError::from(error), StreamError::Timeout);
     }
 
     #[test]
