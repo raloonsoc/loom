@@ -55,6 +55,8 @@ impl Player {
         let position = saved.position;
         let mut queue = PlaybackQueue::from(saved);
         queue.set_repeat(self.repeat);
+        self.requested = queue.current().map(|track| track.id.clone());
+        self.requested_position = position;
         self.send(Command::Cue { queue, position });
     }
 
@@ -127,8 +129,8 @@ impl Player {
 
     fn queue_snapshot(&self) -> Option<SavedQueue> {
         let current = self.requested.as_ref().or(self.now.as_ref())?;
-        let position = if self.requested.is_some() && self.requested != self.now {
-            Duration::ZERO
+        let position = if self.is_waiting_for_requested() {
+            self.requested_position
         } else {
             self.position
         };

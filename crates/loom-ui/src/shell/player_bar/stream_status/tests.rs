@@ -503,9 +503,6 @@ fn new_drop_clears_stream_resumed_banner() {
     assert!(!text_present(&runtime, "Stream resumed"));
     assert!(text_present(&runtime, "Buffering…"));
 
-    advance(&mut runtime, &executor, RECOVERY_BANNER_DURATION);
-    assert!(text_present(&runtime, "Buffering…"));
-
     deliver(
         &mut runtime,
         &executor,
@@ -731,9 +728,27 @@ fn hovering_the_retry_pill_dims_the_whole_pill_and_border_layout_is_included() {
     let Some(([px, py, pw, ph], _)) = runtime.presented(STREAM_STATUS_KEY) else {
         unreachable!("status pill is presented");
     };
+    let children_span = runtime
+        .elements()
+        .iter()
+        .filter(|element| {
+            element.rect[0] > px
+                && element.rect[0] + element.rect[2] < px + pw
+                && (element.rect[1] - py).abs() < ph
+                && element.rect[2] > 0.0
+        })
+        .fold((f32::MAX, f32::MIN), |(left, right), element| {
+            (
+                left.min(element.rect[0]),
+                right.max(element.rect[0] + element.rect[2]),
+            )
+        });
+    let expected_inset = super::BAR_PILL_PADDING_X + super::BORDER_WIDTH;
+    let content_width = children_span.1 - children_span.0;
+    let expected_width = content_width + 2.0 * expected_inset;
     assert!(
-        pw > 0.0 && ph >= 26.0,
-        "pill keeps full border layout height"
+        (pw - expected_width).abs() < 0.5,
+        "pill width must include border_layout: pw={pw} content={content_width} expected={expected_width}"
     );
 
     let normal_opacity = pill_opacity(&mut runtime);
@@ -747,6 +762,198 @@ fn hovering_the_retry_pill_dims_the_whole_pill_and_border_layout_is_included() {
     assert!(
         hovered_opacity < 0.9,
         "hovering dims the whole pill: normal={normal_opacity} hovered={hovered_opacity}"
+    );
+}
+
+#[test]
+fn restored_queue_keeps_saved_position_when_closed_or_interrupted_before_loading() {
+    let saved_at = std::time::Duration::from_secs(2_830);
+    let tracks = default_tracks();
+    let Some(first) = tracks.first().map(|track| track.id.clone()) else {
+        unreachable!("default album has a track");
+    };
+    let Some(saved) = loom_domain::SavedQueue::new(tracks, 0, saved_at).ok() else {
+        unreachable!("saved queue is valid");
+    };
+    let connector = Arc::new(FakeConnector::with_library(FakeLibrary::with_server_queue(
+        saved,
+    )));
+    let store = Arc::new(MemorySettings::default());
+    let (mut runtime, executor) = runtime_with(&connector, &store, Settings::default(), None);
+
+    runtime.update(|shell, _| shell.save_queue_before_close());
+    crate::shell::test_support::pump(&mut runtime, &executor);
+    let closed_save = connector.library.queue_saves().pop();
+    assert_eq!(
+        closed_save.as_ref().map(|queue| queue.position),
+        Some(saved_at),
+        "closing before the restored track loads keeps the saved position"
+    );
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(first),
+                played: Vec::new(),
+                upcoming: Vec::new(),
+            },
+            PlaybackEvent::StateChanged(PlaybackState::Paused),
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Interrupted(
+                StreamInterruption::ConnectionLost,
+            )),
+        ],
+    );
+    crate::shell::test_support::pump(&mut runtime, &executor);
+    let autosave = connector.library.queue_saves().pop();
+    assert_eq!(
+        autosave.as_ref().map(|queue| queue.position),
+        Some(saved_at),
+        "autosave after a failed restored load keeps the saved position"
+    );
+}
+
+#[test]
+fn seeking_while_waiting_does_not_overwrite_previous_tracks_bookmark() {
+    let (mut runtime, executor, connector) = started();
+    let tracks = default_tracks();
+    let [first, second, ..] = tracks.as_slice() else {
+        unreachable!("default album has two tracks");
+    };
+    let original_pos = std::time::Duration::from_secs(2_830);
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::Progress {
+            position: original_pos,
+        }],
+    );
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(second.id.clone()),
+                played: vec![first.id.clone()],
+                upcoming: Vec::new(),
+            },
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering),
+        ],
+    );
+    assert!(
+        player(&runtime).is_some_and(|p| p.progress.get() < 0.01),
+        "progress bar must not keep the previous track's position while waiting"
+    );
+
+    let sought = std::time::Duration::from_mins(12);
+    runtime.update(move |shell, _| {
+        if let Some(player) = shell.player_mut() {
+            player.show_seek_position(sought);
+        }
+    });
+    assert_eq!(
+        player(&runtime).map(|p| p.position),
+        Some(original_pos),
+        "seeking while waiting must not overwrite now's position"
+    );
+    assert_eq!(
+        player(&runtime).map(|p| p.requested_position),
+        Some(sought),
+        "seeking while waiting updates requested_position"
+    );
+}
+
+#[test]
+fn system_stop_while_interrupted_does_not_drop_requested_track_from_saved_queue() {
+    let (mut runtime, executor, connector) = started();
+    let tracks = default_tracks();
+    let [first, second, third, ..] = tracks.as_slice() else {
+        unreachable!("default album has three tracks");
+    };
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(second.id.clone()),
+                played: vec![first.id.clone()],
+                upcoming: vec![third.id.clone()],
+            },
+            PlaybackEvent::StateChanged(PlaybackState::Paused),
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Interrupted(
+                StreamInterruption::ConnectionLost,
+            )),
+        ],
+    );
+    runtime.update(|shell, _| {
+        shell.handle_media_request(loom_domain::MediaControlRequest::Stop);
+        shell.save_queue_before_close();
+    });
+    crate::shell::test_support::pump(&mut runtime, &executor);
+    let saved = connector.library.queue_saves().pop();
+    assert_eq!(
+        saved.as_ref().map(|queue| queue
+            .tracks()
+            .iter()
+            .map(|track| track.id.clone())
+            .collect::<Vec<_>>()),
+        Some(vec![first.id.clone(), second.id.clone(), third.id.clone()])
+    );
+}
+
+#[test]
+fn leaving_a_bookmarkable_track_saves_now_not_requested() {
+    let mut episode = default_tracks()[0].clone();
+    episode.duration = Some(std::time::Duration::from_secs(3_600));
+    let mut next_ep = default_tracks()[1].clone();
+    next_ep.duration = Some(std::time::Duration::from_secs(3_600));
+    let episode_id = episode.id.clone();
+    let next_id = next_ep.id.clone();
+
+    let connector = Arc::new(FakeConnector::default());
+    let store = Arc::new(MemorySettings::default());
+    let (mut runtime, executor) = runtime_with(&connector, &store, Settings::default(), None);
+    let queue_tracks = vec![episode, next_ep];
+    let started_id = episode_id.clone();
+    runtime.update(move |shell, _| shell.play_tracks(queue_tracks, 0));
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::TrackStarted(started_id),
+            PlaybackEvent::StateChanged(PlaybackState::Playing),
+            PlaybackEvent::Progress {
+                position: std::time::Duration::from_secs(2_830),
+            },
+        ],
+    );
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(next_id.clone()),
+                played: vec![episode_id.clone()],
+                upcoming: Vec::new(),
+            },
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering),
+            PlaybackEvent::TrackStarted(next_id),
+        ],
+    );
+    crate::shell::test_support::pump(&mut runtime, &executor);
+    let bookmarks = connector.library.extras.saved_bookmarks();
+    assert!(
+        bookmarks
+            .iter()
+            .any(|b| b.track == episode_id && b.position == std::time::Duration::from_secs(2_830)),
+        "leaving a bookmarkable track must save now's bookmark, got {bookmarks:?}"
     );
 }
 

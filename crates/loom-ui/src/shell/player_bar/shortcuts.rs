@@ -85,9 +85,6 @@ impl Shell {
                 cleared = player.stream_status.health.is_disrupted();
                 player.clear_stream_status();
             }
-            if matches!(command, Command::Stop) {
-                player.requested = None;
-            }
             player.send(command);
         }
         cleared
@@ -119,9 +116,9 @@ impl Shell {
                 direction,
                 amount: SEEK_STEP,
             };
-            let target = offset.apply(player.position, player.duration());
+            let target = offset.apply(player.seek_position(), player.duration());
             player.send(Command::Seek(target));
-            player.show_position(target)
+            player.show_seek_position(target)
         };
         self.media_changed();
         moved_line

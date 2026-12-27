@@ -157,10 +157,7 @@ impl Shell {
         if after.as_ref() == previous {
             return false;
         }
-        player.remaining.set(player.remaining_label());
-        player
-            .elapsed
-            .set(super::format_duration(player.displayed_position()));
+        player.sync_display();
         true
     }
 
@@ -210,6 +207,7 @@ impl Player {
                 self.begin_listening(&track, scrobbles);
                 self.now = Some(track);
                 self.requested = None;
+                self.requested_position = Duration::ZERO;
                 let moved_line = self.show_position(Duration::ZERO);
                 self.remaining.set(self.remaining_label());
                 self.offer_resume();
@@ -251,6 +249,9 @@ impl Player {
             } => {
                 let changed =
                     self.requested != current || self.played != played || self.upcoming != upcoming;
+                if self.requested != current {
+                    self.requested_position = Duration::ZERO;
+                }
                 self.requested = current;
                 self.queue_changed();
                 self.played = played;
@@ -264,6 +265,7 @@ impl Player {
                     || !self.played.is_empty()
                     || !self.upcoming.is_empty();
                 self.requested = None;
+                self.requested_position = Duration::ZERO;
                 self.stream_status.clear();
                 self.played.clear();
                 self.upcoming.clear();

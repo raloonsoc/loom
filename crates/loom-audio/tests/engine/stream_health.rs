@@ -829,3 +829,43 @@ fn drop_during_confirming_resumes_from_the_new_position() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn previous_after_threshold_republishes_current_track() -> TestResult {
+    let song = track("restart")?;
+    let full = pcm_wav(Duration::from_secs(10));
+    let source = ScriptedSource::new(move |_, position| {
+        Ok(OpenedTrack {
+            reader: Box::new(Cursor::new(full.clone())),
+            starts_at: position,
+        })
+    });
+    let (engine, events) = fast_engine(SharedSource(source))?;
+
+    engine.send(Command::Play(single_track_queue(&song)?))?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StateChanged(PlaybackState::Playing),
+    )?;
+    let deadline = Instant::now() + EVENT_TIMEOUT;
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if let PlaybackEvent::Progress { position } = events.recv_timeout(remaining)?
+            && position >= Duration::from_secs(4)
+        {
+            break;
+        }
+    }
+    while events.try_recv().is_ok() {}
+
+    engine.send(Command::Previous)?;
+    wait_for(
+        &events,
+        &PlaybackEvent::QueueChanged {
+            current: Some(song.id),
+            played: Vec::new(),
+            upcoming: Vec::new(),
+        },
+    )?;
+    Ok(())
+}

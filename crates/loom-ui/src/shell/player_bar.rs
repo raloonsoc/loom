@@ -127,6 +127,7 @@ pub(super) struct Player {
     tracks: HashMap<TrackId, Track>,
     now: Option<TrackId>,
     requested: Option<TrackId>,
+    requested_position: Duration,
     state: PlaybackState,
     stream_status: stream_status::StreamStatus,
     position: Duration,
@@ -196,6 +197,7 @@ impl Player {
             tracks: HashMap::new(),
             now: None,
             requested: None,
+            requested_position: Duration::ZERO,
             state: PlaybackState::Stopped,
             stream_status: stream_status::StreamStatus::default(),
             position: Duration::ZERO,
@@ -278,23 +280,41 @@ impl Player {
     }
 
     fn is_waiting_for_requested(&self) -> bool {
-        self.stream_status.health.is_disrupted()
-            && self.requested.is_some()
-            && self.requested != self.now
+        self.requested.is_some() && self.requested != self.now
     }
 
     fn displayed_position(&self) -> Duration {
-        if self.is_waiting_for_requested() {
-            Duration::ZERO
+        if self.stream_status.health.is_disrupted() && self.is_waiting_for_requested() {
+            self.requested_position
         } else {
             self.position
         }
     }
 
+    fn seek_position(&self) -> Duration {
+        if self.is_waiting_for_requested() {
+            self.requested_position
+        } else {
+            self.position
+        }
+    }
+
+    fn sync_display(&mut self) {
+        let position = self.displayed_position();
+        self.elapsed.set(format_duration(position));
+        self.remaining.set(self.remaining_label());
+        let fraction = self
+            .duration()
+            .filter(|duration| !duration.is_zero())
+            .map_or(0.0, |duration| {
+                (position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0)
+            });
+        self.progress.set(fraction);
+    }
+
     fn clear_stream_status(&mut self) {
         self.stream_status.clear();
-        self.elapsed.set(format_duration(self.displayed_position()));
-        self.remaining.set(self.remaining_label());
+        self.sync_display();
     }
 
     #[must_use]
@@ -313,21 +333,34 @@ impl Player {
         self.current().and_then(|track| track.duration)
     }
 
+    fn show_seek_position(&mut self, position: Duration) -> bool {
+        if self.is_waiting_for_requested() {
+            self.requested_position = position;
+            self.sync_display();
+            return false;
+        }
+        self.show_position(position)
+    }
+
     fn show_position(&mut self, position: Duration) -> bool {
         let second_changed = self.position.as_secs() != position.as_secs();
         self.position = position;
-        if second_changed {
-            self.elapsed.set(format_duration(position));
-            self.remaining.set(self.remaining_label());
-        }
-        if !self.seeking {
-            let fraction = self
-                .duration()
-                .filter(|duration| !duration.is_zero())
-                .map_or(0.0, |duration| {
-                    (position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0)
-                });
-            self.progress.set(fraction);
+        let showing_requested =
+            self.stream_status.health.is_disrupted() && self.is_waiting_for_requested();
+        if !showing_requested {
+            if second_changed {
+                self.elapsed.set(format_duration(position));
+                self.remaining.set(self.remaining_label());
+            }
+            if !self.seeking {
+                let fraction = self
+                    .duration()
+                    .filter(|duration| !duration.is_zero())
+                    .map_or(0.0, |duration| {
+                        (position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0)
+                    });
+                self.progress.set(fraction);
+            }
         }
         self.follow_lyrics() && self.lyrics_shown()
     }
@@ -361,6 +394,7 @@ impl Player {
             .map(|track| (track.id.clone(), track))
             .collect();
         self.requested = queue.current().map(|track| track.id.clone());
+        self.requested_position = Duration::ZERO;
         self.stream_status.clear();
         self.restore_task = None;
         queue.set_repeat(self.repeat);
@@ -406,7 +440,7 @@ impl Shell {
         if !position.is_zero() {
             self.send_playback(Command::Seek(position));
             if let Some(player) = self.player_mut() {
-                player.show_position(position);
+                player.show_seek_position(position);
             }
             self.media_changed();
         }

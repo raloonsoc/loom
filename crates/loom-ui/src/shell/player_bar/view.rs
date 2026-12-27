@@ -392,7 +392,7 @@ impl Shell {
                         let target =
                             Duration::from_secs_f32((duration.as_secs_f32() * fraction).round());
                         player.send(Command::Seek(target));
-                        moved_line = player.show_position(target);
+                        moved_line = player.show_seek_position(target);
                         sought = true;
                     }
                 }
