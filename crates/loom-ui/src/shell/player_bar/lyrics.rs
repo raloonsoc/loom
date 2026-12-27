@@ -1,9 +1,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use loom_domain::{Lyrics, SyncedLyrics, Track, TrackId};
+use loom_domain::{LyricLine, Lyrics, SungText, SyncedLyrics, Track, TrackId};
 use rune::{
-    Anim, Cursor, Curve, Cx, El, ScrollGlide, ScrollSpec, Spring, Transition, Tx, col, el, text,
+    Anim, Color, Cursor, Curve, Cx, El, RetainedRegion, ScrollGlide, ScrollSpec, Spring, TextStyle,
+    Transition, Tx, col, el, text,
 };
 
 use super::Player;
@@ -15,7 +16,10 @@ use crate::theme::{ActiveTheme, gpui_text_style};
 use crate::visual::easing::EASE_OUT_QUINT;
 use crate::{MusicLibrary, Palette};
 
+mod sweep;
+
 pub(in crate::shell) const LINES_KEY: &str = "lyrics-lines";
+const WORDS_KEY: &str = "lyrics-words";
 const LINE_ID_PREFIX: &str = "lyrics-line";
 const SCROLL_ID: &str = "lyrics-scroll";
 pub(in crate::shell) const PLAIN_KEY: &str = "lyrics-plain";
@@ -62,17 +66,24 @@ pub(in crate::shell) enum LyricsState {
 pub(in crate::shell) struct LyricsView {
     pub(super) line: Option<usize>,
     generation: usize,
+    clock: sweep::SungClock,
+    pub(super) sung: Option<SungText>,
+    region: RetainedRegion,
 }
 
 impl LyricsView {
     fn reset(&mut self, tx: &mut Tx) {
         self.line = None;
+        self.sung = None;
+        self.clock = sweep::SungClock::default();
         tx.scroll_to_instant(LINES_KEY, 0.0, 0.0);
     }
 
     fn move_to(&mut self, line: Option<usize>) {
         self.line = line;
         self.generation += 1;
+        self.sung = None;
+        self.region = RetainedRegion::new();
     }
 }
 
@@ -249,18 +260,30 @@ fn render_synced(
     let palette = &theme.palette;
     let view = &player.lyrics_view;
     let animate = !cx.is_reduced_motion();
+    let style = LineStyle {
+        font: gpui_text_style(LINE_SIZE, BOLD, scale),
+        color: palette.text.into(),
+    };
     let lines = synced.lines().iter().enumerate().map(|(index, line)| {
         let start = line.start;
+        let word_timed = view.line == Some(index) && !line.words.is_empty();
         let opacity = line_opacity(index, view.line);
-        let label = if line.text.is_empty() {
-            INSTRUMENTAL_MARK.to_owned()
-        } else {
-            line.text.clone()
-        };
-        let curve: Anim = if animate {
+        let curve: Anim = if animate && !word_timed {
             Curve::tween(LINE_FADE.as_secs_f32(), EASE_OUT_QUINT).into()
         } else {
             Anim::INSTANT
+        };
+        let words = col().key(WORDS_KEY).w_full();
+        let words = if word_timed {
+            words.retained(&view.region, move |shell: &Shell, _| {
+                shell.sung_line(index, &style)
+            })
+        } else {
+            words.child(
+                line_text(line, &style)
+                    .opacity(opacity)
+                    .opacity_motion(curve),
+            )
         };
         col()
             .key(lyrics_line(index))
@@ -272,15 +295,7 @@ fn render_synced(
             .motion(Spring::NONE)
             .hover_fill(palette.hover_background.into())
             .on_press(move |shell: &mut Shell, _: &mut Tx| shell.seek_to(start))
-            .child(
-                text(label)
-                    .w_full()
-                    .wrap()
-                    .font(gpui_text_style(LINE_SIZE, BOLD, scale))
-                    .color(palette.text.into())
-                    .opacity(opacity)
-                    .opacity_motion(curve),
-            )
+            .child(words)
     });
     let viewport = cx.layout(LINES_KEY).unwrap_or([0.0; 4]);
     let tail = viewport[3] * (1.0 - FOCUS_FRACTION);
@@ -306,6 +321,25 @@ fn render_synced(
         }));
     }
     viewport_el
+}
+
+#[derive(Clone, Copy)]
+struct LineStyle {
+    font: TextStyle,
+    color: Color,
+}
+
+fn line_text(line: &LyricLine, style: &LineStyle) -> El {
+    let label = if line.text.is_empty() {
+        INSTRUMENTAL_MARK
+    } else {
+        line.text.as_str()
+    };
+    text(label.to_owned())
+        .w_full()
+        .wrap()
+        .font(style.font)
+        .color(style.color)
 }
 
 fn focus_target(cx: &Cx<Shell>, viewport: [f32; 4], line: usize) -> Option<f32> {

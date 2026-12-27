@@ -85,6 +85,9 @@ impl Shell {
             };
         }
         visible |= self.sync_current_labels(owner, previous.current.as_ref());
+        if self.sweeps_lyrics() {
+            tx.request_poll();
+        }
         let Some(browser) = self.browser_owned(owner) else {
             return if visible {
                 Change::Visible

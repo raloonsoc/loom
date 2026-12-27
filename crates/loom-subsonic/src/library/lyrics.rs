@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use loom_domain::{LyricLine, Lyrics, LyricsOffset, SyncedLyrics};
+use loom_domain::{LyricLine, Lyrics, LyricsOffset, SyncedLyrics, WordCue};
 use serde::Deserialize;
 
 const UNKNOWN_LANGUAGES: [&str; 2] = ["und", "xxx"];
@@ -20,8 +20,20 @@ struct LyricsList {
     structured_lyrics: Vec<StructuredLyricsPayload>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum LyricsKind {
+    #[default]
+    Main,
+    #[serde(other)]
+    Other,
+}
+
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct StructuredLyricsPayload {
+    #[serde(default)]
+    kind: LyricsKind,
     lang: Option<String>,
     #[serde(default)]
     synced: bool,
@@ -29,12 +41,31 @@ struct StructuredLyricsPayload {
     offset: i64,
     #[serde(default)]
     line: Vec<LinePayload>,
+    #[serde(default)]
+    cue_line: Vec<CueLinePayload>,
 }
 
 #[derive(Debug, Deserialize)]
 struct LinePayload {
     start: Option<u64>,
     value: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct CueLinePayload {
+    index: usize,
+    value: String,
+    #[serde(default)]
+    cue: Vec<CuePayload>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CuePayload {
+    start: u64,
+    end: Option<u64>,
+    byte_start: usize,
+    byte_end: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -49,7 +80,8 @@ struct ClassicLyrics {
 
 impl LyricsListPayload {
     pub(crate) fn into_lyrics(self) -> Option<Lyrics> {
-        let entries = self.lyrics_list.structured_lyrics;
+        let mut entries = self.lyrics_list.structured_lyrics;
+        entries.retain(|entry| entry.kind == LyricsKind::Main);
         let chosen = entries
             .iter()
             .position(|entry| entry.synced)
@@ -73,11 +105,16 @@ impl StructuredLyricsPayload {
         let lines = self
             .line
             .into_iter()
-            .filter_map(|line| {
-                line.start.map(|start| LyricLine {
-                    start: Duration::from_millis(start),
-                    text: line.value,
-                })
+            .enumerate()
+            .filter_map(|(index, line)| {
+                let start = Duration::from_millis(line.start?);
+                let cues = self
+                    .cue_line
+                    .iter()
+                    .filter(|cue_line| cue_line.index == index)
+                    .find_map(|cue_line| cue_line.cues_in(&line.value))
+                    .unwrap_or_default();
+                Some(LyricLine::new(start, line.value).with_cues(&cues))
             })
             .collect::<Vec<_>>();
         if lines.is_empty() {
@@ -91,6 +128,24 @@ impl StructuredLyricsPayload {
     }
 }
 
+impl CueLinePayload {
+    fn cues_in(&self, line: &str) -> Option<Vec<WordCue>> {
+        let shift = line.find(&self.value)?;
+        self.cue
+            .iter()
+            .map(|cue| {
+                let start = shift.checked_add(cue.byte_start)?;
+                let end = shift.checked_add(cue.byte_end)?.checked_add(1)?;
+                Some(WordCue {
+                    start: Duration::from_millis(cue.start),
+                    end: cue.end.map(Duration::from_millis),
+                    text: start..end,
+                })
+            })
+            .collect()
+    }
+}
+
 impl ClassicLyricsPayload {
     pub(crate) fn into_lyrics(self) -> Option<Lyrics> {
         self.lyrics?.value?.parse().ok()
@@ -101,13 +156,15 @@ impl ClassicLyricsPayload {
 mod tests {
     use std::time::Duration;
 
-    use loom_domain::{LyricLine, Lyrics, LyricsOffset, SyncedLyrics};
+    use loom_domain::{LyricLine, LyricWord, Lyrics, LyricsOffset, SyncedLyrics};
 
     use super::{ClassicLyricsPayload, LyricsListPayload};
     use crate::{SubsonicError, parse_response};
 
     const NAVIDROME: &str =
         include_str!("../../tests/fixtures/navidrome_get_lyrics_by_song_id.json");
+    const NAVIDROME_ENHANCED: &str =
+        include_str!("../../tests/fixtures/navidrome_get_lyrics_by_song_id_enhanced.json");
     const NAVIDROME_EMPTY: &str =
         include_str!("../../tests/fixtures/navidrome_get_lyrics_by_song_id_empty.json");
     const GONIC: &str = include_str!("../../tests/fixtures/gonic_get_lyrics.json");
@@ -116,10 +173,7 @@ mod tests {
     const CLASSIC_LRC: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","lyrics":{"value":"[ar:Joni Mitchell]\n[00:01.00]First"}}}"#;
 
     fn line(millis: u64, text: &str) -> LyricLine {
-        LyricLine {
-            start: Duration::from_millis(millis),
-            text: text.to_owned(),
-        }
+        LyricLine::new(Duration::from_millis(millis), text)
     }
 
     #[test]
@@ -193,6 +247,32 @@ mod tests {
         let lyrics = parse_response::<ClassicLyricsPayload>(CLASSIC_EMPTY)?.into_lyrics();
 
         assert_eq!(lyrics, None);
+
+        Ok(())
+    }
+
+    #[test]
+    fn enhanced_lyrics_keep_the_main_words_with_their_times() -> Result<(), SubsonicError> {
+        let lyrics = parse_response::<LyricsListPayload>(NAVIDROME_ENHANCED)?.into_lyrics();
+
+        let Some(Lyrics::Synced(synced)) = lyrics else {
+            unreachable!("the enhanced fixture is synced");
+        };
+        let word = |start, end, text| LyricWord {
+            start: Duration::from_millis(start),
+            end: Duration::from_millis(end),
+            text,
+        };
+        assert_eq!(
+            synced.lines(),
+            [
+                LyricLine {
+                    words: vec![word(900, 1_200, 0..4), word(1_200, 1_700, 4..9)],
+                    ..line(900, "Ñu sides (ooh)")
+                },
+                line(2_900, "No word times"),
+            ]
+        );
 
         Ok(())
     }
