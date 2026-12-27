@@ -2,6 +2,7 @@ mod backdrop;
 mod bar;
 mod bar_press;
 mod bookmarks;
+mod escape;
 mod media;
 mod output;
 mod playback;

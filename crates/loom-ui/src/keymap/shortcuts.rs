@@ -6,6 +6,7 @@ pub const FOCUS_SEARCH_KEYS: &str = "mod+k";
 pub const REFRESH_LIBRARY_KEYS: &str = "f5";
 pub const REFRESH_LIBRARY_ALTERNATE_KEYS: &str = "mod+r";
 pub const CLOSE_PALETTE_KEYS: &str = "escape";
+pub const CLOSE_NOW_PLAYING_KEYS: &str = "escape";
 pub const NEXT_FILTER_KEYS: &str = "tab";
 pub const PREVIOUS_FILTER_KEYS: &str = "shift+tab";
 pub const NEXT_RESULT_KEYS: &str = "down";
@@ -82,7 +83,7 @@ pub struct Shortcut {
     pub keys: &'static str,
 }
 
-pub const SHORTCUTS: [Shortcut; 5] = [
+pub const SHORTCUTS: [Shortcut; 6] = [
     Shortcut {
         label: "Search music",
         keys: FOCUS_SEARCH_KEYS,
@@ -102,6 +103,10 @@ pub const SHORTCUTS: [Shortcut; 5] = [
     Shortcut {
         label: "Open settings",
         keys: OPEN_SETTINGS_KEYS,
+    },
+    Shortcut {
+        label: "Close now playing",
+        keys: CLOSE_NOW_PLAYING_KEYS,
     },
 ];
 
@@ -362,6 +367,7 @@ mod tests {
                 ("Show artists", "mod+2"),
                 ("Refresh library", "f5"),
                 ("Open settings", "mod+comma"),
+                ("Close now playing", "escape"),
             ]
         );
         assert_eq!(

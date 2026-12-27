@@ -12,6 +12,7 @@ use super::{
     COLLAPSE_KEY, PLAYING_COLUMN_KEY, SHEET_COVER_KEY, SHEET_KEY, TRACK_REVEAL, TRACK_REVEAL_KEY,
 };
 use crate::ActiveTheme;
+use crate::keymap::{CLOSE_NOW_PLAYING_KEYS, shortcut_keycaps};
 use crate::shell::Shell;
 use crate::shell::cover_flight::{flying, now_playing_key};
 use crate::shell::immersive::Immersion;
@@ -245,6 +246,7 @@ fn render_collapse(palette: &Palette) -> El {
                 .role("button")
                 .label(COLLAPSE_LABEL)
                 .help(COLLAPSE_LABEL)
+                .help_keys(shortcut_keycaps(CLOSE_NOW_PLAYING_KEYS))
                 .on_press(|shell: &mut Shell, tx: &mut Tx| shell.collapse_now_playing(tx))
                 .child(
                     icon(IconName::Collapse.icon(), COLLAPSE_ICON_SIZE).color(palette.text.into()),

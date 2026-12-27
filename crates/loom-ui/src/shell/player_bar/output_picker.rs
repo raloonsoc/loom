@@ -148,6 +148,11 @@ impl Shell {
         )
     }
 
+    pub(super) fn output_picker_is_open(&self) -> bool {
+        self.player()
+            .is_some_and(|player| player.output.anchor.is_some())
+    }
+
     pub fn close_output_picker(&mut self) {
         if let Some(player) = self.player_mut() {
             player.output.close();
