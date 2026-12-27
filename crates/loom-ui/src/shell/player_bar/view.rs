@@ -2,9 +2,10 @@ use std::time::Duration;
 
 use loom_audio::Command;
 use loom_domain::{PlaybackState, RepeatMode, ShuffleMode, Track};
-use rune::{Cursor, Cx, El, Spring, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{Cursor, Cx, El, Spring, SurfaceFit, Transition, Tx, col, el, icon, row, text};
 
 use super::super::library::Browser;
+use super::stream_status::{self, STREAM_STATUS_KEY, StatusPlacement};
 use super::volume::MAX_VOLUME_PERCENT;
 use super::{Player, Shell, format_duration};
 use crate::theme::gpui_text_style;
@@ -16,6 +17,7 @@ mod artists;
 
 pub(super) const PROGRESS_KEY: &str = "player-progress";
 pub(super) const BAR_KEY: &str = "player-bar";
+const BAR_STACK_KEY: &str = "player-bar-stack";
 pub(super) const SHUFFLE_KEY: &str = "player-shuffle";
 pub(super) const PREVIOUS_KEY: &str = "player-previous";
 pub(super) const TOGGLE_KEY: &str = "player-toggle";
@@ -23,9 +25,10 @@ pub(super) const NEXT_KEY: &str = "player-next";
 pub(super) const REPEAT_KEY: &str = "player-repeat";
 pub(in crate::shell) const EXPAND_KEY: &str = "player-expand";
 pub(super) const VOLUME_KEY: &str = "player-volume";
-const BAR_INSET: f32 = 16.0;
+pub(super) const BAR_INSET: f32 = 16.0;
 const BAR_HEIGHT: f32 = 60.0;
 const BAR_RADIUS: f32 = 16.0;
+const STATUS_BAR_GAP: f32 = 8.0;
 const BAR_PADDING_LEFT: f32 = 8.0;
 const BAR_PADDING_RIGHT: f32 = 12.0;
 const BAR_GAP: f32 = 20.0;
@@ -81,7 +84,6 @@ pub(in crate::shell) fn render(
     let palette = &theme.palette;
     let bar = row()
         .key(BAR_KEY)
-        .pin(Some(BAR_INSET), None, Some(BAR_INSET), Some(BAR_INSET))
         .h(BAR_HEIGHT)
         .pl(BAR_PADDING_LEFT)
         .pr(BAR_PADDING_RIGHT)
@@ -90,17 +92,35 @@ pub(in crate::shell) fn render(
         .hit()
         .wheel_passes_below()
         .on_background_press(|_: &mut Shell, tx: &mut Tx| tx.live_only());
-    Some(
-        glass_surface(bar, BAR_RADIUS, palette)
-            .child(render_track(browser, player, track, cx, palette, scale))
-            .child(render_controls(player, palette, BAR_CONTROLS, false))
-            .child(render_progress(player, palette, scale))
-            .children(super::bookmarks::render_resume_offer(
-                player, palette, scale,
-            ))
-            .child(render_volume(player, palette))
-            .child(render_expand(palette)),
-    )
+    let bar = glass_surface(bar, BAR_RADIUS, palette)
+        .child(render_track(browser, player, track, cx, palette, scale))
+        .child(render_controls(player, palette, BAR_CONTROLS, false))
+        .child(render_progress(player, palette, scale))
+        .children(super::bookmarks::render_resume_offer(
+            player, palette, scale,
+        ))
+        .child(render_volume(player, palette))
+        .child(render_expand(palette));
+    match stream_status::render(
+        player,
+        STREAM_STATUS_KEY,
+        StatusPlacement::Bar,
+        palette,
+        scale,
+    ) {
+        Some(status) => Some(
+            col()
+                .key(BAR_STACK_KEY)
+                .pin(Some(BAR_INSET), None, Some(BAR_INSET), Some(BAR_INSET))
+                .items_center()
+                .gap(STATUS_BAR_GAP)
+                .motion(Spring::NONE)
+                .transition(Transition::none())
+                .child(status)
+                .child(bar.w_full()),
+        ),
+        None => Some(bar.pin(Some(BAR_INSET), None, Some(BAR_INSET), Some(BAR_INSET))),
+    }
 }
 
 fn render_track(
@@ -178,7 +198,9 @@ pub(super) fn render_controls(
             IconName::Previous,
             sizes.icon,
             palette.text,
-            |shell, _| shell.send_playback(Command::Previous),
+            |shell, _| {
+                shell.send_playback(Command::Previous);
+            },
         ))
         .child(toggle_button(
             toggle,
@@ -195,7 +217,9 @@ pub(super) fn render_controls(
             IconName::Next,
             sizes.icon,
             palette.text,
-            |shell, _| shell.send_playback(Command::Next),
+            |shell, _| {
+                shell.send_playback(Command::Next);
+            },
         ))
         .child(control(
             REPEAT_KEY,
@@ -364,11 +388,13 @@ impl Shell {
                 }
                 LineSliderEvent::Release(fraction) => {
                     player.seeking = false;
-                    if let Some(duration) = player.duration() {
+                    if player.state != PlaybackState::Stopped
+                        && let Some(duration) = player.duration()
+                    {
                         let target =
                             Duration::from_secs_f32((duration.as_secs_f32() * fraction).round());
                         player.send(Command::Seek(target));
-                        moved_line = player.show_position(target);
+                        moved_line = player.show_seek_position(target);
                         sought = true;
                     }
                 }

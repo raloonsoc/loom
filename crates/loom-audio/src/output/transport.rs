@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 use loom_domain::Volume;
 
@@ -14,6 +14,9 @@ pub(crate) enum Gate {
 pub(crate) struct Transport {
     open: AtomicBool,
     frames_played: AtomicU64,
+    buffered_samples: AtomicUsize,
+    starved: AtomicBool,
+    producer_finished: AtomicBool,
     drained: AtomicBool,
     gain: AtomicU32,
     normalization: AtomicU32,
@@ -24,6 +27,9 @@ impl Default for Transport {
         Self {
             open: AtomicBool::default(),
             frames_played: AtomicU64::default(),
+            buffered_samples: AtomicUsize::default(),
+            starved: AtomicBool::default(),
+            producer_finished: AtomicBool::default(),
             drained: AtomicBool::default(),
             gain: AtomicU32::new(Volume::FULL.gain().to_bits()),
             normalization: AtomicU32::new(UNITY.to_bits()),
@@ -48,6 +54,9 @@ impl Transport {
 
     pub(crate) fn set_gate(&self, gate: Gate) {
         self.open.store(gate == Gate::Open, Ordering::Relaxed);
+        if gate == Gate::Closed {
+            self.starved.store(false, Ordering::Relaxed);
+        }
     }
 
     pub(crate) fn gate(&self) -> Gate {
@@ -62,12 +71,44 @@ impl Transport {
         self.frames_played.load(Ordering::Relaxed)
     }
 
+    pub(crate) fn buffered_samples(&self) -> usize {
+        self.buffered_samples.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn is_starved(&self) -> bool {
+        self.starved.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn is_producer_finished(&self) -> bool {
+        self.producer_finished.load(Ordering::Relaxed)
+    }
+
     pub(crate) fn is_drained(&self) -> bool {
         self.drained.load(Ordering::Relaxed)
     }
 
+    pub(super) fn record_pushed(&self, samples: usize) {
+        self.buffered_samples.fetch_add(samples, Ordering::Relaxed);
+    }
+
+    pub(super) fn record_popped(&self, samples: usize) {
+        let _ = self
+            .buffered_samples
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                Some(current.saturating_sub(samples))
+            });
+    }
+
     pub(super) fn record_played(&self, frames: u64) {
         self.frames_played.fetch_add(frames, Ordering::Relaxed);
+    }
+
+    pub(super) fn set_starved(&self, starved: bool) {
+        self.starved.store(starved, Ordering::Relaxed);
+    }
+
+    pub(super) fn mark_producer_finished(&self) {
+        self.producer_finished.store(true, Ordering::Relaxed);
     }
 
     pub(super) fn mark_drained(&self) {

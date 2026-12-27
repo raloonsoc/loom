@@ -18,18 +18,21 @@ const VOLUME_STEP: u8 = 5;
 pub(in crate::shell) fn on_playback_keys(element: El) -> El {
     element
         .on_action::<Shell, TogglePlayback>(|shell, tx| {
-            shell.toggle_playback();
-            tx.live_only();
+            if !shell.toggle_playback() {
+                tx.live_only();
+            }
             true
         })
         .on_action::<Shell, NextTrack>(|shell, tx| {
-            shell.send_playback(Command::Next);
-            tx.live_only();
+            if !shell.send_playback(Command::Next) {
+                tx.live_only();
+            }
             true
         })
         .on_action::<Shell, PreviousTrack>(|shell, tx| {
-            shell.send_playback(Command::Previous);
-            tx.live_only();
+            if !shell.send_playback(Command::Previous) {
+                tx.live_only();
+            }
             true
         })
         .on_action::<Shell, SeekForward>(|shell, tx| {
@@ -72,19 +75,37 @@ pub(in crate::shell) fn on_playback_keys(element: El) -> El {
 }
 
 impl Shell {
-    pub(super) fn send_playback(&self, command: Command) {
-        if let Some(player) = self.player() {
+    pub(super) fn send_playback(&mut self, command: Command) -> bool {
+        let mut cleared = false;
+        if let Some(player) = self.player_mut() {
+            if matches!(command, Command::Previous) && player.is_waiting_for_requested() {
+                player.requested_position = Duration::ZERO;
+                player.sync_display();
+            }
+            if matches!(
+                command,
+                Command::Next | Command::Previous | Command::JumpTo(_) | Command::Stop
+            ) {
+                cleared = player.stream_status.health.is_disrupted();
+                player.clear_stream_status();
+            }
             player.send(command);
         }
+        cleared
     }
 
-    pub(in crate::shell) fn toggle_playback(&self) {
+    pub(in crate::shell) fn toggle_playback(&self) -> bool {
         if let Some(player) = self.player() {
+            if player.stream_status.health.is_interrupted() {
+                player.send(Command::Retry);
+                return true;
+            }
             player.send(match player.state {
                 PlaybackState::Playing | PlaybackState::Loading => Command::Pause,
                 PlaybackState::Paused | PlaybackState::Stopped => Command::Resume,
             });
         }
+        false
     }
 
     fn seek_relative(&mut self, direction: SeekDirection) -> bool {
@@ -92,16 +113,17 @@ impl Shell {
             let Some(player) = self.player_mut() else {
                 return false;
             };
-            if player.current().is_none_or(Track::is_live) {
+            if player.state == PlaybackState::Stopped || player.current().is_none_or(Track::is_live)
+            {
                 return false;
             }
             let offset = SeekOffset {
                 direction,
                 amount: SEEK_STEP,
             };
-            let target = offset.apply(player.position, player.duration());
+            let target = offset.apply(player.seek_position(), player.duration());
             player.send(Command::Seek(target));
-            player.show_position(target)
+            player.show_seek_position(target)
         };
         self.media_changed();
         moved_line

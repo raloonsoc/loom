@@ -36,7 +36,9 @@ impl Player {
 
     pub(super) fn bookmark_position(&mut self) {
         let Some(change) = self
-            .current()
+            .now
+            .as_ref()
+            .and_then(|id| self.tracks.get(id))
             .and_then(|track| BookmarkChange::leaving(track, self.position))
         else {
             return;
@@ -47,7 +49,9 @@ impl Player {
     pub(super) fn offer_resume(&mut self) {
         self.bookmarks.offer = None;
         let Some(track) = self
-            .current()
+            .now
+            .as_ref()
+            .and_then(|id| self.tracks.get(id))
             .filter(|track| track.is_bookmarkable())
             .cloned()
         else {
@@ -92,6 +96,9 @@ impl Player {
     }
 
     pub(super) fn resume_from_bookmark(&mut self) {
+        if self.is_waiting_for_requested() {
+            return;
+        }
         let Some(bookmark) = self.bookmarks.offer.take() else {
             return;
         };
@@ -145,7 +152,7 @@ impl Shell {
             let Some(player) = self.player_mut() else {
                 return;
             };
-            if player.bookmarks.offer.is_none() {
+            if player.bookmarks.offer.is_none() || player.is_waiting_for_requested() {
                 return;
             }
             player.resume_from_bookmark();
@@ -155,6 +162,9 @@ impl Shell {
 }
 
 pub(super) fn render_resume_offer(player: &Player, palette: &Palette, scale: f32) -> Option<El> {
+    if player.is_waiting_for_requested() {
+        return None;
+    }
     let position = player.bookmarks.offer.as_ref()?.position;
     let label = format!("{RESUME_LABEL} {}", format_duration(position));
     Some(

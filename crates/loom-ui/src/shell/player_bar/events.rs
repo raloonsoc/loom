@@ -76,66 +76,47 @@ impl Shell {
         let Some(browser) = self.browser_owned_mut(owner) else {
             return Change::Silent;
         };
-        let previous_track = browser
-            .player
-            .as_ref()
-            .and_then(|player| player.now.clone());
-        let before = browser.player.as_ref().and_then(Player::now_playing);
-        let media_before = browser.player.as_ref().map(Player::media_key);
-        let mut visible = false;
-        {
-            let Browser {
-                player, scrobbles, ..
-            } = browser;
-            if let Some(player) = player.as_mut() {
-                for event in events {
-                    visible |= player.receive(event, scrobbles);
-                }
-                player.sync_queue();
-            }
+        let previous = PlayerSnapshot::from_browser(browser);
+        let (mut visible, transitions) = drain_into_player(browser, events);
+        for transition in transitions {
+            visible |= match transition {
+                EventTransition::Health(health) => self.on_stream_health(owner, health),
+                EventTransition::State(state) => self.maybe_announce_recovery(owner, state),
+            };
         }
+        visible |= self.sync_current_labels(owner, previous.current.as_ref());
+        let Some(browser) = self.browser_owned(owner) else {
+            return if visible {
+                Change::Visible
+            } else {
+                Change::Silent
+            };
+        };
         let after = browser.player.as_ref().and_then(Player::now_playing);
         let track_changed = browser
             .player
             .as_ref()
             .and_then(|player| player.now.clone())
-            != previous_track;
-        let now_playing_changed = before != after;
-        let media_changed = browser.player.as_ref().map(Player::media_key) != media_before;
+            != previous.now;
+        let now_playing_changed = previous.now_playing != after;
+        let media_changed = browser.player.as_ref().map(Player::media_key) != previous.media;
         let cover = browser
             .player
             .as_ref()
             .and_then(Player::current)
             .and_then(|track| track.cover_art.clone());
+        let cover_changed = cover != previous.cover;
         let sheet_open = browser
             .player
             .as_ref()
             .is_some_and(|player| player.sheet != Sheet::Closed);
-        if (track_changed || now_playing_changed)
-            && let Some(browser) = self.browser_owned_mut(owner)
-        {
-            if track_changed {
-                match cover.clone() {
-                    Some(cover) => {
-                        browser.covers.show(COVER_AREA, HashSet::from([cover]));
-                    }
-                    None => browser.covers.hide(COVER_AREA),
-                }
-            }
-            if now_playing_changed {
-                if let Some(page) = browser.album.as_mut() {
-                    page.set_now_playing(after.clone());
-                }
-                if let Some(page) = browser.artist.as_mut() {
-                    page.set_now_playing(after.clone());
-                }
-                if let Some(page) = browser.playlist.as_mut() {
-                    page.set_now_playing(after.clone());
-                }
-                browser.favorites.set_now_playing(after.clone());
-                browser.extras.folder_view.set_now_playing(after.clone());
-            }
-        }
+        self.apply_cover_and_now_playing(
+            owner,
+            cover_changed,
+            cover.clone(),
+            now_playing_changed,
+            after,
+        );
         if sheet_open
             && let Some(cover) = cover
             && let Some(browser) = self.browser_owned_mut(owner)
@@ -160,6 +141,60 @@ impl Shell {
             Change::Silent
         }
     }
+
+    fn sync_current_labels(
+        &mut self,
+        owner: PageId,
+        previous: Option<&loom_domain::TrackId>,
+    ) -> bool {
+        let Some(player) = self
+            .browser_owned_mut(owner)
+            .and_then(|browser| browser.player.as_mut())
+        else {
+            return false;
+        };
+        let after = player.current().map(|track| track.id.clone());
+        if after.as_ref() == previous {
+            return false;
+        }
+        player.sync_display();
+        true
+    }
+
+    fn apply_cover_and_now_playing(
+        &mut self,
+        owner: PageId,
+        cover_changed: bool,
+        cover: Option<loom_domain::CoverArtId>,
+        now_playing_changed: bool,
+        after: Option<(loom_domain::TrackId, PlaybackState)>,
+    ) {
+        if !cover_changed && !now_playing_changed {
+            return;
+        }
+        let Some(browser) = self.browser_owned_mut(owner) else {
+            return;
+        };
+        if cover_changed {
+            match cover {
+                Some(cover) => browser.covers.show(COVER_AREA, HashSet::from([cover])),
+                None => browser.covers.hide(COVER_AREA),
+            }
+        }
+        if now_playing_changed {
+            if let Some(page) = browser.album.as_mut() {
+                page.set_now_playing(after.clone());
+            }
+            if let Some(page) = browser.artist.as_mut() {
+                page.set_now_playing(after.clone());
+            }
+            if let Some(page) = browser.playlist.as_mut() {
+                page.set_now_playing(after.clone());
+            }
+            browser.favorites.set_now_playing(after.clone());
+            browser.extras.folder_view.set_now_playing(after);
+        }
+    }
 }
 
 impl Player {
@@ -171,6 +206,8 @@ impl Player {
                 self.leave_bookmarked_track();
                 self.begin_listening(&track, scrobbles);
                 self.now = Some(track);
+                self.requested = None;
+                self.requested_position = Duration::ZERO;
                 let moved_line = self.show_position(Duration::ZERO);
                 self.remaining.set(self.remaining_label());
                 self.offer_resume();
@@ -196,6 +233,7 @@ impl Player {
                 self.stream_format = Some(stream);
                 changed
             }
+            PlaybackEvent::StreamHealthChanged(_) => false,
             PlaybackEvent::Progress { position } => {
                 self.count_listened(position, scrobbles);
                 self.show_position(position)
@@ -204,8 +242,17 @@ impl Player {
                 tracing::warn!(%track, ?reason, "a track could not be played");
                 false
             }
-            PlaybackEvent::QueueChanged { played, upcoming } => {
-                let changed = self.played != played || self.upcoming != upcoming;
+            PlaybackEvent::QueueChanged {
+                current,
+                played,
+                upcoming,
+            } => {
+                let changed =
+                    self.requested != current || self.played != played || self.upcoming != upcoming;
+                if self.requested != current {
+                    self.requested_position = Duration::ZERO;
+                }
+                self.requested = current;
                 self.queue_changed();
                 self.played = played;
                 self.upcoming = upcoming;
@@ -217,6 +264,9 @@ impl Player {
                 let changed = self.now.take().is_some()
                     || !self.played.is_empty()
                     || !self.upcoming.is_empty();
+                self.requested = None;
+                self.requested_position = Duration::ZERO;
+                self.stream_status.clear();
                 self.played.clear();
                 self.upcoming.clear();
                 self.queue_revision = self.queue_revision.wrapping_add(1);
@@ -226,6 +276,65 @@ impl Player {
             }
         }
     }
+}
+
+struct PlayerSnapshot {
+    now: Option<loom_domain::TrackId>,
+    current: Option<loom_domain::TrackId>,
+    cover: Option<loom_domain::CoverArtId>,
+    now_playing: Option<(loom_domain::TrackId, PlaybackState)>,
+    media: Option<(Option<loom_domain::TrackId>, PlaybackState)>,
+}
+
+impl PlayerSnapshot {
+    fn from_browser(browser: &Browser) -> Self {
+        let player = browser.player.as_ref();
+        Self {
+            now: player.and_then(|player| player.now.clone()),
+            current: player
+                .and_then(Player::current)
+                .map(|track| track.id.clone()),
+            cover: player
+                .and_then(Player::current)
+                .and_then(|track| track.cover_art.clone()),
+            now_playing: player.and_then(Player::now_playing),
+            media: player.map(Player::media_key),
+        }
+    }
+}
+
+enum EventTransition {
+    Health(loom_domain::StreamHealth),
+    State(PlaybackState),
+}
+
+fn drain_into_player(
+    browser: &mut Browser,
+    events: Vec<PlaybackEvent>,
+) -> (bool, Vec<EventTransition>) {
+    let mut visible = false;
+    let mut transitions = Vec::new();
+    let Browser {
+        player, scrobbles, ..
+    } = browser;
+    if let Some(player) = player.as_mut() {
+        for event in events {
+            match event {
+                PlaybackEvent::StreamHealthChanged(health) => {
+                    transitions.push(EventTransition::Health(health));
+                }
+                PlaybackEvent::StateChanged(state) => {
+                    visible |= player.receive(PlaybackEvent::StateChanged(state), scrobbles);
+                    transitions.push(EventTransition::State(state));
+                }
+                other => {
+                    visible |= player.receive(other, scrobbles);
+                }
+            }
+        }
+        player.sync_queue();
+    }
+    (visible, transitions)
 }
 
 fn drain(receiver: &Receiver<PlaybackEvent>) -> (Vec<PlaybackEvent>, bool) {

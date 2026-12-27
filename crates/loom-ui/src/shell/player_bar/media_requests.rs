@@ -16,7 +16,7 @@ impl Player {
         self.current().map(|track| MediaUpdate {
             track: track.clone(),
             state: self.state,
-            position: self.position,
+            position: self.displayed_position(),
         })
     }
 }
@@ -59,7 +59,7 @@ impl Shell {
                 let Some(player) = self.player() else {
                     return false;
                 };
-                let target = offset.apply(player.position, player.duration());
+                let target = offset.apply(player.seek_position(), player.duration());
                 self.seek_from_system(target)
             }
             MediaControlRequest::SetVolume(volume) => {
@@ -82,11 +82,12 @@ impl Shell {
             let Some(player) = self.player_mut() else {
                 return false;
             };
-            if player.current().is_none_or(Track::is_live) {
+            if player.state == PlaybackState::Stopped || player.current().is_none_or(Track::is_live)
+            {
                 return false;
             }
             player.send(Command::Seek(target));
-            player.show_position(target)
+            player.show_seek_position(target)
         };
         self.media_changed();
         moved_line

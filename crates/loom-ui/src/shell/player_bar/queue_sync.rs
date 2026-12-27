@@ -55,6 +55,8 @@ impl Player {
         let position = saved.position;
         let mut queue = PlaybackQueue::from(saved);
         queue.set_repeat(self.repeat);
+        self.requested = queue.current().map(|track| track.id.clone());
+        self.requested_position = position;
         self.send(Command::Cue { queue, position });
     }
 
@@ -126,11 +128,16 @@ impl Player {
     }
 
     fn queue_snapshot(&self) -> Option<SavedQueue> {
-        let now = self.now.as_ref()?;
+        let current = self.requested.as_ref().or(self.now.as_ref())?;
+        let position = if self.is_waiting_for_requested() {
+            self.requested_position
+        } else {
+            self.position
+        };
         let tracks = self
             .played
             .iter()
-            .chain(std::iter::once(now))
+            .chain(std::iter::once(current))
             .chain(&self.upcoming)
             .map(|id| {
                 self.tracks
@@ -139,7 +146,7 @@ impl Player {
                     .cloned()
             })
             .collect::<Option<Vec<_>>>()?;
-        SavedQueue::new(tracks, self.played.len(), self.position).ok()
+        SavedQueue::new(tracks, self.played.len(), position).ok()
     }
 }
 

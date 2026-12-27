@@ -74,6 +74,7 @@ fn track_id(id: &str) -> TrackId {
 
 fn queue_changed(ids: &[&str]) -> PlaybackEvent {
     PlaybackEvent::QueueChanged {
+        current: None,
         played: Vec::new(),
         upcoming: ids.iter().map(|id| track_id(id)).collect(),
     }
@@ -201,7 +202,7 @@ fn up_next_tracks_its_visible_covers_in_its_own_area() {
         unreachable!("the fixture album has a second cover");
     };
     runtime.update(move |shell, _| shell.play_tracks(tracks, 0));
-    connector.emit(PlaybackEvent::TrackStarted(first));
+    connector.emit(PlaybackEvent::TrackStarted(first.clone()));
     connector.emit(PlaybackEvent::StateChanged(PlaybackState::Playing));
     tick(&mut runtime, &executor);
     deliver(
@@ -209,6 +210,7 @@ fn up_next_tracks_its_visible_covers_in_its_own_area() {
         &executor,
         &connector,
         vec![PlaybackEvent::QueueChanged {
+            current: Some(first),
             played: Vec::new(),
             upcoming: vec![upcoming],
         }],
