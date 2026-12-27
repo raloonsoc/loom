@@ -7,7 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use loom_audio::{Rendition, StreamError, TrackSource};
-use loom_domain::{AudioCodec, Credentials, ServerUrl, StreamQuality, Track};
+use loom_domain::{AudioCodec, AuthenticatedUrl, Credentials, ServerUrl, StreamQuality, Track};
 use loom_subsonic::SubsonicClient;
 
 use super::SubsonicTrackSource;
@@ -53,6 +53,10 @@ impl FakeServer {
         self.source
             .open(track, position, quality, rendition)
             .map(drop)
+    }
+
+    pub(super) fn original(&self, track: &Track) -> Option<AuthenticatedUrl> {
+        self.source.original(track)
     }
 
     pub(super) fn request_to(&self, path: &str) -> Result<String, Box<dyn Error>> {

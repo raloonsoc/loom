@@ -3,7 +3,7 @@ use std::time::Duration;
 use loom_audio::Command;
 use loom_domain::{
     Bitrate, Decibels, ModeMemory, Normalization, NormalizationMode, RepeatMode, Settings,
-    ShuffleMode, StreamFormat, StreamQuality, Volume,
+    ShuffleMode, SpatialAudio, StreamFormat, StreamQuality, Volume,
 };
 use rune::{Haptic, ImpactStrength};
 
@@ -23,6 +23,8 @@ const NORMALIZATION_OFF_ID: &str = "normalization-off";
 const NORMALIZATION_ALBUM_ID: &str = "normalization-album";
 const NORMALIZATION_AUTOMATIC_ID: &str = "normalization-automatic";
 const PLAYER_VOLUME_KEY: &str = "player-volume";
+const SPATIAL_AUDIO_OFF_ID: &str = "spatial-audio-off";
+const SPATIAL_AUDIO_ALWAYS_ID: &str = "spatial-audio-always";
 const HALFWAY: f32 = 0.5;
 const PREAMP_SIX_DB_FRACTION: f32 = 0.75;
 const START_FRACTION: f32 = 0.2;
@@ -318,4 +320,38 @@ fn a_volume_setting_drag_taps_once_on_reaching_an_end() {
     opened.runtime.pointer_up(muted.0 - 1.0, muted.1);
     opened.runtime.frame(HAPTIC_GAP);
     assert_eq!(opened.runtime.take_haptics(), []);
+}
+
+#[test]
+fn the_dolby_atmos_setting_is_offered_only_where_the_system_player_exists() {
+    let mut opened = Opened::memory(FakeLibrary::default(), Settings::default());
+    opened.open_section(SettingsSection::Playback);
+
+    assert!(opened.runtime.presented(SPATIAL_AUDIO_OFF_ID).is_none());
+}
+
+#[test]
+fn choosing_a_dolby_atmos_mode_reaches_the_engine_and_is_saved() {
+    let mut opened = Opened::memory(FakeLibrary::default(), Settings::default());
+    opened.connector.player.offer_spatial_audio();
+    opened.open_section(SettingsSection::Playback);
+    assert!(text_present(&opened.runtime, "Dolby Atmos"));
+
+    opened.click(SPATIAL_AUDIO_OFF_ID);
+    opened.pump();
+
+    assert_eq!(
+        last_command(&opened.commands()),
+        Some(&Command::SetSpatialAudio(SpatialAudio::Off))
+    );
+    assert_eq!(opened.saved().spatial_audio, SpatialAudio::Off);
+    let reopened = opened.reopen(FakeLibrary::default());
+    assert!(
+        reopened
+            .commands()
+            .contains(&Command::SetSpatialAudio(SpatialAudio::Off))
+    );
+    opened.click(SPATIAL_AUDIO_ALWAYS_ID);
+    opened.pump();
+    assert_eq!(opened.saved().spatial_audio, SpatialAudio::Always);
 }

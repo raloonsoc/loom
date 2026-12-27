@@ -20,6 +20,10 @@ pub trait PlaybackControl: Send + Sync {
     ///
     /// Returns [`OutputError`] when the system cannot list its audio outputs.
     fn output_devices(&self) -> Result<OutputDevices, OutputError>;
+
+    fn offers_spatial_audio(&self) -> bool {
+        false
+    }
 }
 
 impl PlaybackControl for Engine {
@@ -29,5 +33,9 @@ impl PlaybackControl for Engine {
 
     fn output_devices(&self) -> Result<OutputDevices, OutputError> {
         loom_audio::output_devices()
+    }
+
+    fn offers_spatial_audio(&self) -> bool {
+        Engine::offers_spatial_audio(self)
     }
 }

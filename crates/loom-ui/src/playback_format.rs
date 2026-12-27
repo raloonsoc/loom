@@ -1,8 +1,14 @@
-use loom_domain::{AudioCodec, DecodedFormat, StreamQuality, TrackFormat};
+use loom_domain::{
+    AudioCodec, ChannelCount, DecodedFormat, StreamQuality, Surround, SurroundKind, TrackFormat,
+};
 
 const SEPARATOR: &str = " · ";
 const SOURCE_PREFIX: &str = "from ";
 const HERTZ_PER_TENTH_KILOHERTZ: u32 = 100;
+const ATMOS_LABEL: &str = "Dolby Atmos";
+const DOLBY_DIGITAL_PLUS_LABEL: &str = "Dolby Digital Plus";
+const DOLBY_DIGITAL_LABEL: &str = "Dolby Digital";
+const STEREO_CHANNELS: u8 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FormatBadge {
@@ -16,6 +22,9 @@ pub(crate) fn format_badge(
     quality: StreamQuality,
 ) -> Option<FormatBadge> {
     let file_codec = file.suffix.as_deref().and_then(suffix_codec);
+    if let Some(surround) = decoded.and_then(|decoded| decoded.surround) {
+        return badge(describe_surround(file, file_codec, surround), None);
+    }
     let Some(decoded) = decoded.filter(|decoded| decoded.codec.is_some()) else {
         return badge(describe_file(file, file_codec), None);
     };
@@ -78,6 +87,31 @@ fn describe_file(file: &TrackFormat, codec: Option<AudioCodec>) -> Vec<String> {
         (Some(codec), _) => describe(label(codec), is_lossless(codec), file),
         (None, Some(suffix)) => describe(suffix.to_uppercase(), false, file),
         (None, None) => Vec::new(),
+    }
+}
+
+fn describe_surround(
+    file: &TrackFormat,
+    codec: Option<AudioCodec>,
+    surround: Surround,
+) -> Vec<String> {
+    let mut parts = match surround.kind {
+        SurroundKind::Atmos => return vec![ATMOS_LABEL.to_owned()],
+        SurroundKind::DolbyDigitalPlus => vec![DOLBY_DIGITAL_PLUS_LABEL.to_owned()],
+        SurroundKind::DolbyDigital => vec![DOLBY_DIGITAL_LABEL.to_owned()],
+        SurroundKind::Multichannel => describe_file(file, codec),
+    };
+    parts.extend(surround.channels.and_then(layout));
+    parts
+}
+
+fn layout(channels: ChannelCount) -> Option<String> {
+    match channels.count() {
+        0..=STEREO_CHANNELS => None,
+        6 => Some("5.1".to_owned()),
+        7 => Some("6.1".to_owned()),
+        8 => Some("7.1".to_owned()),
+        count => Some(format!("{count} channels")),
     }
 }
 
@@ -288,5 +322,43 @@ mod tests {
             format_badge(&TrackFormat::default(), None, StreamQuality::Original),
             None
         );
+    }
+
+    #[test]
+    fn names_surround_only_as_far_as_the_stream_proves_it() -> Result<(), Box<dyn Error>> {
+        let dolby = TrackFormat {
+            suffix: Some("eac3".to_owned()),
+            ..TrackFormat::default()
+        };
+        let six = ChannelCount::try_from(6)?;
+        let cases = [
+            (&dolby, SurroundKind::Atmos, "Dolby Atmos"),
+            (
+                &dolby,
+                SurroundKind::DolbyDigitalPlus,
+                "Dolby Digital Plus · 5.1",
+            ),
+            (&dolby, SurroundKind::DolbyDigital, "Dolby Digital · 5.1"),
+            (
+                &hi_res_flac()?,
+                SurroundKind::Multichannel,
+                "FLAC · 24-bit · 96 kHz · 5.1",
+            ),
+        ];
+
+        for (file, kind, expected) in cases {
+            let decoded = DecodedFormat {
+                surround: Some(Surround {
+                    kind,
+                    channels: Some(six),
+                }),
+                ..DecodedFormat::default()
+            };
+            assert_eq!(
+                format_badge(file, Some(decoded), StreamQuality::Original),
+                Some(playing(expected, None))
+            );
+        }
+        Ok(())
     }
 }

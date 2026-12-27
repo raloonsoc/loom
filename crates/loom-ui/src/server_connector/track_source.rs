@@ -50,6 +50,16 @@ impl SubsonicTrackSource {
 }
 
 impl TrackSource for SubsonicTrackSource {
+    fn original(&self, track: &Track) -> Option<AuthenticatedUrl> {
+        if track.is_live() {
+            return None;
+        }
+        self.client
+            .stream_url(&track.id, StreamQuality::Original)
+            .inspect_err(|error| tracing::warn!(%error, "could not build the original file URL"))
+            .ok()
+    }
+
     #[tracing::instrument(skip_all, fields(track_id = %track.id))]
     fn open(
         &self,
@@ -344,5 +354,18 @@ mod tests {
             last_played: None,
             origin: TrackOrigin::Library,
         })
+    }
+
+    #[test]
+    fn the_system_player_gets_the_original_file_untouched() -> TestResult {
+        let server = FakeServer::start(&[])?;
+
+        let url = server
+            .original(&track("eac3", 640)?)
+            .ok_or("a library track has an original file")?;
+
+        assert!(url.expose().contains("format=raw"));
+        assert!(!url.expose().contains("maxBitRate"));
+        Ok(())
     }
 }
