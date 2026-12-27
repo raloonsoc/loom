@@ -18,8 +18,8 @@ use crate::background::manual::ManualExecutor;
 use crate::fixtures::captures::{
     ALBUMS, ALBUMS_LIST, ARTIST, CONNECT, Capture, FAVORITES, FOLDERS, LISTEN_NOW, PLAYER_BAR,
     PLAYLIST, PNG, PODCASTS, RADIO, RUNE, SETTINGS, SETTINGS_GENERAL, SETTINGS_LIBRARY,
-    SETTINGS_PLAYBACK, SETTINGS_SERVERS, SETTINGS_SHORTCUTS, SETTLED, TREE, compare_pixels,
-    connector,
+    SETTINGS_PLAYBACK, SETTINGS_SERVERS, SETTINGS_SHORTCUTS, SETTINGS_UPDATES, SETTLED, TREE,
+    compare_pixels, connector,
 };
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
@@ -60,6 +60,7 @@ pub(super) const SCENES: &[SceneRoute] = &[
     (SETTINGS_PLAYBACK.name, settings_playback),
     (SETTINGS_SERVERS.name, settings_servers),
     (SETTINGS_SHORTCUTS.name, settings_shortcuts),
+    (SETTINGS_UPDATES.name, settings_updates),
 ];
 
 fn connect(_shell: &mut Shell) {}
@@ -320,6 +321,10 @@ fn settings_servers(shell: &mut Shell) {
 
 fn settings_shortcuts(shell: &mut Shell) {
     settings_section(shell, SettingsSection::Shortcuts);
+}
+
+fn settings_updates(shell: &mut Shell) {
+    settings_section(shell, SettingsSection::Updates);
 }
 
 fn captures() -> impl Iterator<Item = (Capture, fn(&mut Shell))> {
