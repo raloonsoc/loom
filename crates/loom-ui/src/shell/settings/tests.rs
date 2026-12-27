@@ -1,4 +1,5 @@
 mod appearance;
+mod cards;
 mod library;
 mod navigation;
 mod persistence;

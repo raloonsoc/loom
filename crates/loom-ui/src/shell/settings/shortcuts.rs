@@ -1,13 +1,12 @@
 use rune::{El, col};
 
-use super::controls::{card, keycaps, row};
+use super::controls::{keycaps, row, titled_card};
 use crate::keymap::{PLAYBACK_SHORTCUTS, SHORTCUTS, Shortcut};
 use crate::{ActiveTheme, Palette};
 
 const NAVIGATION_TITLE: &str = "Navigation";
-const NAVIGATION_SUBTITLE: &str = "Work while the library window is focused";
 const PLAYBACK_TITLE: &str = "Playback";
-const PLAYBACK_SUBTITLE: &str = "Work anywhere except while typing in a field";
+const PLAYBACK_CAPTION: &str = "Work anywhere except while typing in a field";
 const SECTIONS_GAP: f32 = 24.0;
 
 pub(super) fn render(theme: &ActiveTheme, scale: f32) -> El {
@@ -17,14 +16,14 @@ pub(super) fn render(theme: &ActiveTheme, scale: f32) -> El {
         .gap(SECTIONS_GAP)
         .child(shortcut_card(
             NAVIGATION_TITLE,
-            NAVIGATION_SUBTITLE,
+            None,
             &SHORTCUTS,
             palette,
             scale,
         ))
         .child(shortcut_card(
             PLAYBACK_TITLE,
-            PLAYBACK_SUBTITLE,
+            Some(PLAYBACK_CAPTION),
             &PLAYBACK_SHORTCUTS,
             palette,
             scale,
@@ -33,14 +32,14 @@ pub(super) fn render(theme: &ActiveTheme, scale: f32) -> El {
 
 fn shortcut_card(
     title: &str,
-    subtitle: &str,
+    caption: Option<&str>,
     shortcuts: &[Shortcut],
     palette: &Palette,
     scale: f32,
 ) -> El {
-    card(
+    titled_card(
         title,
-        subtitle,
+        caption,
         shortcuts.iter().map(|shortcut| {
             row(
                 shortcut.label,

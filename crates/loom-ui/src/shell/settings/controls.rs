@@ -13,9 +13,10 @@ pub(super) const TOP_BORDER_SIDES: [f32; 4] = [BORDER_WIDTH, 0.0, 0.0, 0.0];
 
 const CARD_RADIUS: f32 = 12.0;
 const CARD_PADDING_X: f32 = 16.0;
-const CARD_HEADER_PADDING_Y: f32 = 14.0;
+const NO_SIDES: [f32; 4] = [0.0; 4];
+const SECTION_HEADER_GAP: f32 = 8.0;
 const CARD_TITLE_SIZE: f32 = 15.0;
-const CARD_SUBTITLE_SIZE: f32 = 13.0;
+const CARD_CAPTION_SIZE: f32 = 12.0;
 pub(super) const ROW_MIN_HEIGHT: f32 = 52.0;
 const ROW_PADDING_X: f32 = 16.0;
 const ROW_PADDING_Y: f32 = 10.0;
@@ -37,13 +38,14 @@ const NOTE_PADDING_X: f32 = 16.0;
 const NOTE_PADDING_Y: f32 = 14.0;
 const NOTE_TEXT_SIZE: f32 = 13.0;
 
-pub(super) fn card(
-    title: &str,
-    subtitle: &str,
-    rows: impl IntoIterator<Item = El>,
-    palette: &Palette,
-    scale: f32,
-) -> El {
+pub(super) fn card(rows: impl IntoIterator<Item = El>, palette: &Palette) -> El {
+    let rows = rows.into_iter().enumerate().map(|(index, row)| {
+        if index == 0 {
+            row.border_sides(NO_SIDES, palette.border.into())
+        } else {
+            row
+        }
+    });
     col()
         .w_full()
         .radius(CARD_RADIUS)
@@ -51,27 +53,38 @@ pub(super) fn card(
         .border(BORDER_WIDTH, palette.border.into())
         .fill(palette.surface.into())
         .clip_rounded(CARD_RADIUS)
-        .child(
-            col()
-                .w_full()
-                .px(CARD_PADDING_X)
-                .py(CARD_HEADER_PADDING_Y)
-                .child(
-                    text(title.to_owned())
-                        .w_full()
-                        .wrap()
-                        .font(gpui_text_style(CARD_TITLE_SIZE, SEMIBOLD, scale))
-                        .color(palette.text.into()),
-                )
-                .child(
-                    text(subtitle.to_owned())
-                        .w_full()
-                        .wrap()
-                        .font(gpui_text_style(CARD_SUBTITLE_SIZE, NORMAL, scale))
-                        .color(palette.muted_text.into()),
-                ),
-        )
         .children(rows)
+}
+
+pub(super) fn titled_card(
+    title: &str,
+    caption: Option<&str>,
+    rows: impl IntoIterator<Item = El>,
+    palette: &Palette,
+    scale: f32,
+) -> El {
+    let header = col()
+        .w_full()
+        .px(CARD_PADDING_X)
+        .child(
+            text(title.to_owned())
+                .w_full()
+                .wrap()
+                .font(gpui_text_style(CARD_TITLE_SIZE, SEMIBOLD, scale))
+                .color(palette.text.into()),
+        )
+        .children(caption.map(|caption| {
+            text(caption.to_owned())
+                .w_full()
+                .wrap()
+                .font(gpui_text_style(CARD_CAPTION_SIZE, NORMAL, scale))
+                .color(palette.muted_text.into())
+        }));
+    col()
+        .w_full()
+        .gap(SECTION_HEADER_GAP)
+        .child(header)
+        .child(card(rows, palette))
 }
 
 pub(super) fn row(
