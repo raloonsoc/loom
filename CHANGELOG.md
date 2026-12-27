@@ -4,6 +4,19 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+### Added
+
+- **Lyrics that light up letter by letter.** Songs whose lyrics carry word times now fill in as each word is sung. It needs a server that sends those times, such as Navidrome 0.63 or later with TTML or Enhanced LRC lyrics; other synced lyrics keep moving line by line. With reduced motion, each word lights up whole.
+
+### Changed
+
+- **Dimmer surrounding lyrics.** The lines around the one being sung are darker, so the current line stands out more.
+- **Liquid Glass icon on macOS.** The Loom icon now has translucent rings and follows the light, dark, clear, and tinted icon styles on macOS 26 and later.
+
+### Fixed
+
+- **Garbled small icon on macOS.** Loom's icon no longer turns into colored stripes at small sizes, such as in the keychain prompt.
+
 ## [0.2.0] - 2026-12-27
 
 Loom now runs on a new UI toolkit. **macOS 12 and earlier are no longer supported**: stay on 0.1.2 there and do not click **Update**.

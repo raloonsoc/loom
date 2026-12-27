@@ -50,7 +50,9 @@ pub use library::{
     Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Folder, FolderContents, Genre,
     LibraryItems, MusicFolder, Track, TrackCount, TrackOrigin,
 };
-pub use lyrics::{EmptyLyrics, LyricLine, Lyrics, LyricsOffset, SyncedLyrics};
+pub use lyrics::{
+    EmptyLyrics, LyricLine, LyricWord, Lyrics, LyricsOffset, SungText, SyncedLyrics, WordCue,
+};
 pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffset};
 pub use output_device::{OutputConnection, OutputDevice, OutputDevices, OutputKind};
 pub use playback::{PlaybackEvent, PlaybackState, StreamHealth, StreamInterruption, TrackFailure};

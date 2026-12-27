@@ -17,6 +17,8 @@ const NAVIDROME_PING_OK: &str = include_str!("../fixtures/navidrome_ping_ok.json
 const NAVIDROME_EXTENSIONS: &str =
     include_str!("../fixtures/navidrome_open_subsonic_extensions.json");
 const NAVIDROME_LYRICS: &str = include_str!("../fixtures/navidrome_get_lyrics_by_song_id.json");
+const NAVIDROME_ENHANCED_LYRICS: &str =
+    include_str!("../fixtures/navidrome_get_lyrics_by_song_id_enhanced.json");
 const GONIC_LYRICS: &str = include_str!("../fixtures/gonic_get_lyrics.json");
 const TRACK_ID: &str = "tr-all-i-want";
 const TITLE: &str = "All I Want";
@@ -122,6 +124,46 @@ fn a_server_with_song_lyrics_is_asked_by_song_id() -> Result<(), Box<dyn std::er
     extensions.assert();
     classic.assert();
     by_song_id.assert();
+
+    Ok(())
+}
+
+fn asks_for_word_times(versions: &str) -> Result<bool, Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", PING_PATH)
+        .match_query(common_query_matchers())
+        .with_body(NAVIDROME_PING_OK)
+        .create();
+    server
+        .mock("GET", EXTENSIONS_PATH)
+        .match_query(common_query_matchers())
+        .with_body(format!(
+            r#"{{"subsonic-response":{{"status":"ok","version":"1.16.1","openSubsonic":true,"openSubsonicExtensions":[{{"name":"formPost","versions":[1]}},{{"name":"songLyrics","versions":{versions}}}]}}}}"#
+        ))
+        .create();
+    let enhanced = server
+        .mock("POST", LYRICS_BY_SONG_ID_PATH)
+        .match_body(Matcher::UrlEncoded("enhanced".into(), "true".into()))
+        .with_body(NAVIDROME_ENHANCED_LYRICS)
+        .create();
+    let plain = server
+        .mock("POST", LYRICS_BY_SONG_ID_PATH)
+        .with_body(NAVIDROME_LYRICS)
+        .create();
+
+    let client = SubsonicClient::connect(server_url(&server)?, credentials())?;
+    client.lyrics(&track()?)?;
+
+    assert_ne!(plain.matched(), enhanced.matched());
+    Ok(enhanced.matched())
+}
+
+#[test]
+fn only_a_server_with_word_timed_lyrics_is_asked_for_them() -> Result<(), Box<dyn std::error::Error>>
+{
+    assert!(asks_for_word_times("[1, 2]")?);
+    assert!(!asks_for_word_times("[1]")?);
 
     Ok(())
 }

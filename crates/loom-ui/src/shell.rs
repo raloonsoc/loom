@@ -168,6 +168,7 @@ fn app_with_view(
         scenes: captures::SCENES,
         fonts: FONTS,
         families: FONT_FAMILIES,
+        poll: Some(poll),
         ..AppSpec::without_init(APP_NAME, INITIAL_SIZE, render)
     });
     let background_handle = app.handle();
@@ -331,6 +332,11 @@ impl Shell {
             .with_raw_handle(f)
             .map_err(NativeWindowError::HandleUnavailable)
     }
+}
+
+fn poll(shell: &mut Shell, clock: f64, tx: &mut Tx) -> bool {
+    shell.sweep_lyrics(clock, tx);
+    false
 }
 
 fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {

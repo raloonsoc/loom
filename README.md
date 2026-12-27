@@ -63,6 +63,7 @@ It is written in Rust and drawn with [Rune](https://github.com/anomalyco/rune), 
 
 - Lyrics fetched from your server through the OpenSubsonic `getLyricsBySongId` extension, with the classic `getLyrics` endpoint as a fallback.
 - **Synced LRC lyrics** follow the song line by line; unsynced lyrics are shown as plain text.
+- **Word-timed lyrics** light up letter by letter as they are sung, when the server sends word times (OpenSubsonic `songLyrics` version 2, such as Navidrome 0.63 or later) or the lyrics are Enhanced LRC.
 
 <p align="center">
   <img src="docs/screenshots/lyrics.png" width="100%" alt="Synced lyrics following the playing song beside the Now playing artwork">

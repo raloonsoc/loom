@@ -67,7 +67,7 @@ jobs:
           cp packaging/macos/Info.plist "${app}/Info.plist"
           plutil -replace CFBundleShortVersionString -string "${VERSION}" "${app}/Info.plist"
           plutil -replace CFBundleVersion -string "${VERSION}" "${app}/Info.plist"
-          cp assets/brand/loom.icns "${app}/Resources/loom.icns"
+          packaging/macos/compile-icon.sh "${app}/Resources"
           codesign --force --deep --sign - dist/Loom.app
           codesign --verify --deep --strict dist/Loom.app
           tar -czf Loom-macos-universal.tar.gz -C dist Loom.app

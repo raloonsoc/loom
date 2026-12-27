@@ -3,10 +3,15 @@ use std::time::Duration;
 
 use thiserror::Error;
 
+mod words;
+
+pub use words::{LyricWord, SungText, WordCue};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LyricLine {
     pub start: Duration,
     pub text: String,
+    pub words: Vec<LyricWord>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -46,6 +51,11 @@ impl SyncedLyrics {
             .into_iter()
             .map(|line| LyricLine {
                 start: offset.shift(line.start),
+                words: line
+                    .words
+                    .into_iter()
+                    .map(|word| word.shifted(offset))
+                    .collect(),
                 ..line
             })
             .collect();
@@ -100,12 +110,17 @@ impl FromStr for Lyrics {
                 plain.push(raw.trim_end());
                 continue;
             }
+            let starts = tags
+                .iter()
+                .filter(|tag| matches!(tag, Tag::Time(_)))
+                .count();
+            let (text, cues) = words::parse(rest.trim());
+            let cues = if starts == 1 { cues } else { Vec::new() };
             for tag in tags {
                 match tag {
-                    Tag::Time(start) => timed.push(LyricLine {
-                        start,
-                        text: rest.trim().to_owned(),
-                    }),
+                    Tag::Time(start) => {
+                        timed.push(LyricLine::new(start, text.as_str()).with_cues(&cues));
+                    }
                     Tag::Offset(value) => offset = value,
                     Tag::Metadata => {}
                 }
@@ -193,10 +208,7 @@ mod tests {
     use super::*;
 
     fn line(millis: u64, text: &str) -> LyricLine {
-        LyricLine {
-            start: Duration::from_millis(millis),
-            text: text.to_owned(),
-        }
+        LyricLine::new(Duration::from_millis(millis), text)
     }
 
     fn synced(text: &str) -> Vec<LyricLine> {

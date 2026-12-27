@@ -271,10 +271,7 @@ mod tests {
         Lyrics::Synced(SyncedLyrics::new(
             LINES
                 .iter()
-                .map(|(text, start)| LyricLine {
-                    start: Duration::from_millis(*start),
-                    text: (*text).to_owned(),
-                })
+                .map(|(text, start)| LyricLine::new(Duration::from_millis(*start), *text))
                 .collect(),
             LyricsOffset::default(),
         ))

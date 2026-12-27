@@ -3,9 +3,10 @@ use std::time::{Duration, SystemTime};
 
 use loom_audio::Command;
 use loom_domain::{
-    LyricLine, Lyrics, LyricsOffset, MediaControlRequest, PlaybackEvent, Settings, SyncedLyrics,
-    TrackId,
+    LyricLine, Lyrics, LyricsOffset, MediaControlRequest, PlaybackEvent, PlaybackState, Settings,
+    SungText, SyncedLyrics, TrackId, WordCue,
 };
+use rune::render::Kind;
 use rune::{Env, Key, KeyPlatform, Mods, Runtime};
 
 use super::super::SHEET_SLIDE;
@@ -42,9 +43,8 @@ fn synced() -> Lyrics {
     let lines = LINE_STARTS
         .iter()
         .enumerate()
-        .map(|(index, &millis)| LyricLine {
-            start: Duration::from_millis(millis),
-            text: format!("Line {index}"),
+        .map(|(index, &millis)| {
+            LyricLine::new(Duration::from_millis(millis), format!("Line {index}"))
         })
         .collect();
     Lyrics::Synced(SyncedLyrics::new(lines, LyricsOffset::default()))
@@ -52,9 +52,11 @@ fn synced() -> Lyrics {
 
 fn long_synced() -> Lyrics {
     let lines = (0..LONG_LYRICS_LINES)
-        .map(|index| LyricLine {
-            start: Duration::from_millis(index * LONG_LINE_SPACING_MS),
-            text: format!("Line {index}"),
+        .map(|index| {
+            LyricLine::new(
+                Duration::from_millis(index * LONG_LINE_SPACING_MS),
+                format!("Line {index}"),
+            )
         })
         .collect();
     Lyrics::Synced(SyncedLyrics::new(lines, LyricsOffset::default()))
@@ -459,3 +461,212 @@ fn hidden_lyrics_follow_progress_without_redrawing() {
 }
 
 const FLOAT_EPSILON: f64 = 0.001;
+
+const WORD_LINE_START: u64 = 10_000;
+const NEXT_WORD_LINE_START: u64 = 14_000;
+const SWEEP_FRAME: f64 = 0.05;
+const SHARE_TOLERANCE: f32 = 0.02;
+const FADE_TOLERANCE: f32 = 0.01;
+
+fn word_timed() -> Lyrics {
+    let at = Duration::from_millis;
+    let line = |start: u64, text: &str| {
+        LyricLine::new(at(start), text).with_cues(&[
+            WordCue {
+                start: at(start),
+                end: Some(at(start + 1_000)),
+                text: 0..4,
+            },
+            WordCue {
+                start: at(start + 2_000),
+                end: Some(at(start + 3_000)),
+                text: 5..10,
+            },
+        ])
+    };
+    Lyrics::Synced(SyncedLyrics::new(
+        vec![
+            line(WORD_LINE_START, "Both sides"),
+            line(NEXT_WORD_LINE_START, "Then never"),
+        ],
+        LyricsOffset::default(),
+    ))
+}
+
+fn sung(runtime: &Runtime<Shell>) -> Option<SungText> {
+    player(runtime).and_then(|player| player.lyrics_view.sung.clone())
+}
+
+fn share(runtime: &Runtime<Shell>) -> Option<f32> {
+    match sung(runtime) {
+        Some(SungText::During { share, .. }) => Some(share),
+        Some(SungText::UpTo(_)) | None => None,
+    }
+}
+
+fn is_near(share: Option<f32>, expected: f32) -> bool {
+    share.is_some_and(|share| (share - expected).abs() < SHARE_TOLERANCE)
+}
+
+#[test]
+fn words_fill_between_progress_reports_without_redrawing_the_shell() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(word_timed()));
+    progress(&mut runtime, &executor, &connector, WORD_LINE_START);
+    let before = share(&runtime);
+    reset_view_renders();
+
+    runtime.frame(SWEEP_FRAME);
+    runtime.frame(SWEEP_FRAME);
+
+    let after = share(&runtime);
+    assert!(
+        before
+            .zip(after)
+            .is_some_and(|(before, after)| after > before + 0.05),
+        "the word fills from {before:?} to {after:?}"
+    );
+    assert_eq!(view_renders(), 0, "only the sung line is drawn again");
+}
+
+#[test]
+fn pausing_freezes_the_word_being_sung() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(word_timed()));
+    progress(&mut runtime, &executor, &connector, WORD_LINE_START + 500);
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StateChanged(PlaybackState::Paused)],
+    );
+    let paused = sung(&runtime);
+
+    run_for(&mut runtime, SETTLE_TIME);
+
+    assert!(paused.is_some());
+    assert_eq!(sung(&runtime), paused);
+}
+
+#[test]
+fn seeking_while_paused_moves_the_sung_words() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(word_timed()));
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StateChanged(PlaybackState::Paused)],
+    );
+
+    progress(
+        &mut runtime,
+        &executor,
+        &connector,
+        NEXT_WORD_LINE_START + 2_500,
+    );
+    assert_eq!(highlighted(&runtime), Some(1));
+    assert!(is_near(share(&runtime), 0.5));
+
+    progress(&mut runtime, &executor, &connector, WORD_LINE_START + 1_500);
+    assert_eq!(highlighted(&runtime), Some(0));
+    assert_eq!(sung(&runtime), Some(SungText::UpTo(4)));
+}
+
+#[test]
+fn with_reduced_motion_a_word_lights_up_whole() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(word_timed()));
+    runtime.set_system_reduced_motion(true);
+    settle(&mut runtime);
+
+    progress(&mut runtime, &executor, &connector, WORD_LINE_START + 100);
+
+    assert_eq!(share(&runtime), Some(1.0));
+}
+
+#[test]
+fn lyrics_without_word_times_have_no_sung_words() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(synced()));
+
+    progress(&mut runtime, &executor, &connector, 13_000);
+
+    assert_eq!(highlighted(&runtime), Some(1));
+    assert_eq!(sung(&runtime), None);
+}
+
+#[test]
+fn a_word_timed_line_stays_a_button_that_seeks() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(word_timed()));
+    progress(&mut runtime, &executor, &connector, WORD_LINE_START + 1_500);
+    run_for(&mut runtime, SETTLE_TIME);
+
+    assert_eq!(line_text_opacity(&runtime, "Both sides"), Some(1.0));
+    click(&mut runtime, &lyrics_line(0));
+
+    assert_eq!(
+        last_command(&connector),
+        Some(Command::Seek(Duration::from_millis(WORD_LINE_START)))
+    );
+}
+
+#[test]
+fn frames_are_requested_only_while_words_fill() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(word_timed()));
+    progress(&mut runtime, &executor, &connector, WORD_LINE_START + 3_500);
+    run_for(&mut runtime, SETTLE_TIME);
+    let after_the_last_word = runtime.next_wake();
+
+    progress(&mut runtime, &executor, &connector, NEXT_WORD_LINE_START);
+    progress(
+        &mut runtime,
+        &executor,
+        &connector,
+        NEXT_WORD_LINE_START + 100,
+    );
+    let while_filling = runtime.next_wake();
+
+    assert_eq!(while_filling, Some(Duration::ZERO));
+    assert_ne!(after_the_last_word, Some(Duration::ZERO));
+}
+
+#[test]
+fn other_lines_are_dimmer_than_the_words_still_to_be_sung() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(word_timed()));
+    progress(&mut runtime, &executor, &connector, WORD_LINE_START + 1_500);
+    run_for(&mut runtime, SETTLE_TIME);
+
+    let next = line_text_opacity(&runtime, "Then never");
+
+    assert!(
+        next.is_some_and(|opacity| opacity <= UNSUNG_OPACITY * 0.7),
+        "the next line shows at {next:?}"
+    );
+}
+
+fn fading_layers(runtime: &Runtime<Shell>) -> Vec<f32> {
+    let settled = NEAR_OPACITY / UNSUNG_OPACITY;
+    runtime
+        .instances
+        .iter()
+        .filter(|instance| instance.kind().is_some_and(|kind| kind == Kind::Layer))
+        .map(|layer| layer.fill[3])
+        .filter(|&alpha| alpha > settled + FADE_TOLERANCE && alpha < 1.0 - FADE_TOLERANCE)
+        .collect()
+}
+
+#[test]
+fn lines_fade_when_the_song_moves_on() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(word_timed()));
+    progress(&mut runtime, &executor, &connector, WORD_LINE_START + 1_500);
+    run_for(&mut runtime, SETTLE_TIME);
+    assert_eq!(fading_layers(&runtime), Vec::<f32>::new());
+
+    connector.emit(PlaybackEvent::Progress {
+        position: Duration::from_millis(NEXT_WORD_LINE_START),
+    });
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(&mut runtime, &executor);
+    runtime.frame(SWEEP_FRAME);
+
+    assert_eq!(highlighted(&runtime), Some(1));
+    assert_ne!(fading_layers(&runtime), Vec::<f32>::new());
+    run_for(&mut runtime, SETTLE_TIME);
+    assert_eq!(fading_layers(&runtime), Vec::<f32>::new());
+}

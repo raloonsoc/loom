@@ -7,6 +7,8 @@ use crate::library::{ClassicLyricsPayload, LyricsListPayload};
 const LYRICS_BY_SONG_ID_ENDPOINT: &str = "getLyricsBySongId";
 const LYRICS_ENDPOINT: &str = "getLyrics";
 const ID_PARAM: &str = "id";
+const ENHANCED_PARAM: &str = "enhanced";
+const ENHANCED: &str = "true";
 const ARTIST_PARAM: &str = "artist";
 const TITLE_PARAM: &str = "title";
 
@@ -21,7 +23,13 @@ impl SubsonicClient {
             .capabilities
             .supports(OpenSubsonicExtension::SongLyrics)
         {
-            let parameters = [(ID_PARAM, track.id.as_ref())];
+            let mut parameters = vec![(ID_PARAM, track.id.as_ref())];
+            if self
+                .capabilities
+                .supports(OpenSubsonicExtension::WordTimedLyrics)
+            {
+                parameters.push((ENHANCED_PARAM, ENHANCED));
+            }
             return Ok(self
                 .call::<LyricsListPayload>(LYRICS_BY_SONG_ID_ENDPOINT, &parameters)?
                 .into_lyrics());
