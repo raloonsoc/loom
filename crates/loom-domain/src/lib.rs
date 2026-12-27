@@ -74,7 +74,7 @@ pub use server::{CredentialKind, Server, UnknownCredentialKind};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::{
     AlbumLayout, AlbumSort, ModeMemory, MotionPreference, Settings, StartView, Theme,
-    UnknownSetting, WindowMaterial,
+    UnknownSetting, UpdateChannel, WindowMaterial,
 };
 pub use share::{Share, ShareTarget};
 pub use stream_quality::{Bitrate, InvalidBitrate, StreamFormat, StreamQuality};

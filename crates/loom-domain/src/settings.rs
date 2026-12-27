@@ -82,6 +82,13 @@ impl WindowMaterial {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum UpdateChannel {
+    #[default]
+    Stable,
+    Nightly,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Settings {
     pub theme: Theme,
@@ -97,6 +104,7 @@ pub struct Settings {
     pub album_layout: AlbumLayout,
     pub stream_quality: StreamQuality,
     pub normalization: Normalization,
+    pub update_channel: UpdateChannel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -197,6 +205,11 @@ impl StoredName for RepeatMode {
         &[(Self::Off, "off"), (Self::All, "all"), (Self::One, "one")];
 }
 
+impl StoredName for UpdateChannel {
+    const NAMES: &'static [(Self, &'static str)] =
+        &[(Self::Stable, "stable"), (Self::Nightly, "nightly")];
+}
+
 macro_rules! stored_name_conversions {
     ($($kind:ty),+) => {$(
         impl fmt::Display for $kind {
@@ -225,7 +238,8 @@ stored_name_conversions!(
     MotionPreference,
     AlbumSort,
     AlbumLayout,
-    NormalizationMode
+    NormalizationMode,
+    UpdateChannel
 );
 
 #[cfg(test)]
@@ -256,6 +270,7 @@ mod tests {
             NormalizationMode::Automatic,
         ]);
         round_trips(&[RepeatMode::Off, RepeatMode::All, RepeatMode::One]);
+        round_trips(&[UpdateChannel::Stable, UpdateChannel::Nightly]);
         round_trips(&[
             WindowMaterial::Opaque,
             WindowMaterial::Blurred,
@@ -292,5 +307,6 @@ mod tests {
         assert_eq!(settings.album_layout, AlbumLayout::Grid);
         assert_eq!(settings.stream_quality, StreamQuality::Original);
         assert_eq!(settings.normalization.mode, NormalizationMode::Off);
+        assert_eq!(settings.update_channel, UpdateChannel::Stable);
     }
 }
