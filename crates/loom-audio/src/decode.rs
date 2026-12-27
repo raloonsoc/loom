@@ -79,6 +79,7 @@ impl Decoder {
                 .bits_per_sample
                 .and_then(|bits| u8::try_from(bits).ok())
                 .and_then(|bits| BitDepth::try_from(bits).ok()),
+            surround: None,
         };
         let codec = codecs
             .registry

@@ -316,6 +316,7 @@ fn the_veil_sits_behind_the_format_badge_over_the_backdrop()
                 codec: Some(AudioCodec::Flac),
                 sample_rate: Some(Hertz::try_from(44_100)?),
                 bit_depth: Some(BitDepth::try_from(16)?),
+                surround: None,
             },
         }],
     );

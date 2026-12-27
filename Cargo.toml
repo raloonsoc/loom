@@ -11,8 +11,13 @@ license = "MIT OR Apache-2.0"
 [workspace.dependencies]
 anyhow = "1"
 blake3 = "1.8"
+block2 = "0.6"
 cpal = "0.18"
 dirs = "7.0"
+dispatch2 = { version = "0.3", default-features = false, features = [
+  "std",
+  "objc2",
+] }
 flate2 = "1.1"
 getrandom = "0.4"
 jiff = "1.1"
@@ -26,6 +31,37 @@ loom-ui = { path = "crates/loom-ui" }
 loom-update = { path = "crates/loom-update" }
 md-5 = "0.11"
 mockito = "1.7"
+objc2 = "0.6"
+objc2-av-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "AVAsset",
+  "AVAssetResourceLoader",
+  "AVAudioProcessingSettings",
+  "AVPlayer",
+  "AVPlayerItem",
+  "block2",
+  "dispatch2",
+  "objc2-core-media",
+] }
+objc2-core-audio = { version = "0.3", default-features = false, features = [
+  "std",
+  "AudioHardware",
+] }
+objc2-core-media = { version = "0.3", default-features = false, features = [
+  "std",
+  "CMTime",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "NSData",
+  "NSError",
+  "NSNotification",
+  "NSObject",
+  "NSOperation",
+  "NSString",
+  "NSURL",
+] }
 raw-window-handle = "0.6"
 ringbuf = "0.6"
 rubato = "5.1"

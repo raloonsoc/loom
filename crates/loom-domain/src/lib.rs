@@ -26,6 +26,7 @@ mod server;
 mod server_url;
 mod settings;
 mod share;
+mod spatial_audio;
 mod stream_quality;
 mod track_format;
 mod volume;
@@ -77,6 +78,9 @@ pub use settings::{
     UnknownSetting, UpdateChannel, WindowMaterial,
 };
 pub use share::{Share, ShareTarget};
+pub use spatial_audio::{
+    OutputRoute, RouteEndpoint, SpatialAudio, SpatialContainer, Surround, SurroundKind,
+};
 pub use stream_quality::{Bitrate, InvalidBitrate, StreamFormat, StreamQuality};
 pub use track_format::{
     BitDepth, ChannelCount, DecodedFormat, Hertz, InvalidTrackFormat, TrackFormat,

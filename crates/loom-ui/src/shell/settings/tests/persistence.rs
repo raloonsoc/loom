@@ -4,8 +4,8 @@ use loom_audio::Command;
 use loom_cache::Database;
 use loom_domain::{
     AccentColor, AlbumLayout, AlbumSort, Bitrate, Decibels, HexColor, ModeMemory, MotionPreference,
-    Normalization, NormalizationMode, RepeatMode, Settings, ShuffleMode, StartView, StreamFormat,
-    StreamQuality, Theme, UpdateChannel, Volume, WindowMaterial,
+    Normalization, NormalizationMode, RepeatMode, Settings, ShuffleMode, SpatialAudio, StartView,
+    StreamFormat, StreamQuality, Theme, UpdateChannel, Volume, WindowMaterial,
 };
 
 use super::super::SettingsSection;
@@ -51,6 +51,7 @@ fn full_settings() -> Settings {
             preamp: Decibels::try_from(-4.5).unwrap_or_else(|_| unreachable!("preamp finite")),
         },
         update_channel: UpdateChannel::Nightly,
+        spatial_audio: SpatialAudio::Always,
     }
 }
 

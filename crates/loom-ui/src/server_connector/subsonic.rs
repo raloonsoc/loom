@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
-use loom_audio::{Codecs, DeviceOutput, Engine};
+use loom_audio::{Codecs, DeviceOutput, Engine, EngineOptions, system_player};
 use loom_cache::{CacheError, Database, PasswordStore, PlaylistCoverStore};
 use loom_domain::{CredentialKind, Credentials, Server, ServerUrl};
 use loom_subsonic::SubsonicClient;
@@ -121,10 +121,14 @@ fn session(
     let client = Arc::new(client);
     let codecs = Arc::new(Codecs::default());
     let decodable = codecs.decodable();
-    let playback = Engine::spawn(
+    let playback = Engine::spawn_with(
         DeviceOutput::open,
         SubsonicTrackSource::new(Arc::clone(&client), decodable),
         codecs,
+        EngineOptions {
+            native: system_player(),
+            ..EngineOptions::default()
+        },
     )
     .map(|(engine, events)| Playback {
         control: Arc::new(engine),

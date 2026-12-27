@@ -143,6 +143,7 @@ fn stream_format_changes_rebuild_and_equal_ones_do_not() -> TestResult {
         codec: Some(AudioCodec::Flac),
         sample_rate: Some(Hertz::try_from(44_100)?),
         bit_depth: Some(BitDepth::try_from(16)?),
+        surround: None,
     };
     reset_view_renders();
     deliver(

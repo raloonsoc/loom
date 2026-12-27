@@ -1,6 +1,6 @@
 use std::{io::Read, time::Duration};
 
-use loom_domain::{StreamQuality, Track};
+use loom_domain::{AuthenticatedUrl, StreamQuality, Track};
 
 use crate::StreamError;
 
@@ -17,6 +17,10 @@ pub enum Rendition {
 }
 
 pub trait TrackSource: Send + Sync {
+    fn original(&self, _track: &Track) -> Option<AuthenticatedUrl> {
+        None
+    }
+
     /// # Errors
     ///
     /// Returns [`StreamError`] when the track cannot be streamed.

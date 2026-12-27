@@ -1,11 +1,25 @@
 use thiserror::Error;
 
 use crate::audio_codec::AudioCodec;
+use crate::spatial_audio::{SpatialContainer, Surround};
 use crate::stream_quality::Bitrate;
 
 const HERTZ_PER_KILOHERTZ: u32 = 1_000;
 
 const DOLBY_DIGITAL_SUFFIXES: [&str; 3] = ["ac3", "eac3", "ec3"];
+const STEREO_CHANNELS: u8 = 2;
+const SPATIAL_CONTAINERS: [(&str, SpatialContainer); 10] = [
+    ("mp4", SpatialContainer::Mp4),
+    ("m4a", SpatialContainer::M4a),
+    ("eac3", SpatialContainer::Eac3),
+    ("ec3", SpatialContainer::Eac3),
+    ("ac3", SpatialContainer::Ac3),
+    ("flac", SpatialContainer::Flac),
+    ("wav", SpatialContainer::Wave),
+    ("aif", SpatialContainer::Aiff),
+    ("aiff", SpatialContainer::Aiff),
+    ("caf", SpatialContainer::Caf),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum InvalidTrackFormat {
@@ -69,7 +83,7 @@ impl TryFrom<u8> for BitDepth {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ChannelCount(u8);
 
 impl ChannelCount {
@@ -108,6 +122,20 @@ impl TrackFormat {
                 .any(|dolby| suffix.eq_ignore_ascii_case(dolby))
         })
     }
+
+    #[must_use]
+    pub fn spatial_container(&self) -> Option<SpatialContainer> {
+        let suffix = self.suffix.as_deref()?;
+        let surround = self.is_dolby_digital()
+            || self
+                .channels
+                .is_some_and(|channels| channels.count() > STEREO_CHANNELS);
+        SPATIAL_CONTAINERS
+            .iter()
+            .filter(|_| surround)
+            .find(|(known, _)| suffix.eq_ignore_ascii_case(known))
+            .map(|(_, container)| *container)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -115,6 +143,7 @@ pub struct DecodedFormat {
     pub codec: Option<AudioCodec>,
     pub sample_rate: Option<Hertz>,
     pub bit_depth: Option<BitDepth>,
+    pub surround: Option<Surround>,
 }
 
 #[cfg(test)]
@@ -165,5 +194,45 @@ mod tests {
             assert!(!with_suffix(suffix).is_dolby_digital(), "{suffix}");
         }
         assert!(!TrackFormat::default().is_dolby_digital());
+    }
+
+    #[test]
+    fn surround_and_dolby_files_in_known_containers_suit_the_system_player()
+    -> Result<(), InvalidTrackFormat> {
+        let file = |suffix: &str, channels: u8| -> Result<TrackFormat, InvalidTrackFormat> {
+            Ok(TrackFormat {
+                suffix: Some(suffix.to_owned()),
+                channels: Some(ChannelCount::try_from(channels)?),
+                ..TrackFormat::default()
+            })
+        };
+
+        for (suffix, channels, container) in [
+            ("eac3", 2, SpatialContainer::Eac3),
+            ("ac3", 6, SpatialContainer::Ac3),
+            ("M4A", 6, SpatialContainer::M4a),
+            ("mp4", 8, SpatialContainer::Mp4),
+            ("flac", 6, SpatialContainer::Flac),
+            ("wav", 6, SpatialContainer::Wave),
+        ] {
+            assert_eq!(
+                file(suffix, channels)?.spatial_container(),
+                Some(container),
+                "{suffix}"
+            );
+        }
+        for (suffix, channels) in [("flac", 2), ("m4a", 2), ("mka", 6), ("ogg", 6), ("mp3", 6)] {
+            assert_eq!(
+                file(suffix, channels)?.spatial_container(),
+                None,
+                "{suffix}"
+            );
+        }
+        let unnumbered = TrackFormat {
+            suffix: Some("ec3".to_owned()),
+            ..TrackFormat::default()
+        };
+        assert_eq!(unnumbered.spatial_container(), Some(SpatialContainer::Eac3));
+        Ok(())
     }
 }

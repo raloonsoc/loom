@@ -29,7 +29,8 @@ use std::time::{Duration, SystemTime};
 use loom_audio::Command;
 use loom_domain::{
     AlbumId, DecodedFormat, ModeMemory, Normalization, PlaybackEvent, PlaybackQueue, PlaybackState,
-    RepeatMode, Settings, ShuffleMode, ShuffleSeed, StreamQuality, Track, TrackId, Volume,
+    RepeatMode, Settings, ShuffleMode, ShuffleSeed, SpatialAudio, StreamQuality, Track, TrackId,
+    Volume,
 };
 use rune::{Cx, El, Live, LiveText};
 
@@ -95,6 +96,7 @@ struct PlayerPreferences {
     repeat: RepeatMode,
     stream_quality: StreamQuality,
     normalization: Normalization,
+    spatial_audio: SpatialAudio,
 }
 
 impl From<Settings> for PlayerPreferences {
@@ -109,6 +111,7 @@ impl From<Settings> for PlayerPreferences {
             repeat,
             stream_quality: settings.stream_quality,
             normalization: settings.normalization,
+            spatial_audio: settings.spatial_audio,
         }
     }
 }
@@ -188,6 +191,7 @@ impl Player {
             repeat,
             stream_quality,
             normalization,
+            spatial_audio,
         } = settings.into();
         let backdrop = backdrop::Backdrop::new(owner, background.clone());
         let player = Self {
@@ -252,6 +256,9 @@ impl Player {
         if normalization != Normalization::default() {
             player.send(Command::SetNormalization(normalization));
         }
+        if spatial_audio != SpatialAudio::default() {
+            player.send(Command::SetSpatialAudio(spatial_audio));
+        }
         player
     }
 
@@ -268,6 +275,14 @@ impl Player {
 
     pub(super) fn set_normalization(&self, normalization: Normalization) {
         self.send(Command::SetNormalization(normalization));
+    }
+
+    pub(super) fn set_spatial_audio(&self, spatial_audio: SpatialAudio) {
+        self.send(Command::SetSpatialAudio(spatial_audio));
+    }
+
+    pub(super) fn offers_spatial_audio(&self) -> bool {
+        self.control.offers_spatial_audio()
     }
 
     pub(super) const fn modes(&self) -> (ShuffleMode, RepeatMode) {

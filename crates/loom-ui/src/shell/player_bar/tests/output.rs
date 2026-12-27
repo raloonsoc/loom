@@ -278,6 +278,7 @@ fn the_format_badge_shows_the_stream_the_engine_decodes() -> Result<(), Box<dyn 
             codec: Some(AudioCodec::Flac),
             sample_rate: Some(Hertz::try_from(44_100)?),
             bit_depth: Some(BitDepth::try_from(16)?),
+            surround: None,
         },
     });
     tick(&mut runtime, &executor);
