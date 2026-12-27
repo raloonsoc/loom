@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::time::Duration;
 
 use loom_audio::Command;
-use loom_domain::{StreamHealth, StreamInterruption};
+use loom_domain::{PlaybackState, StreamHealth, StreamInterruption};
 use rune::{Cursor, El, Spring, Tx, el, icon, row, text};
 
 use super::{Player, Shell};
@@ -14,6 +14,7 @@ use crate::{IconName, Palette, Rgba, Task};
 
 pub(in crate::shell) const STREAM_STATUS_KEY: &str = "player-stream-status";
 pub(in crate::shell) const SHEET_STREAM_STATUS_KEY: &str = "now-playing-stream-status";
+pub(super) const RETRY_ICON_KEY: &str = "stream-status-retry-icon";
 pub(in crate::shell) const RECOVERY_BANNER_DURATION: Duration = Duration::from_millis(2_500);
 const RECOVERY_TASK: &str = "loom-stream-recovery";
 
@@ -108,6 +109,7 @@ impl PillMetrics {
 #[derive(Default)]
 pub(super) struct StreamStatus {
     pub(super) health: StreamHealth,
+    disruption_pending: bool,
     recovered: bool,
     recovery_clear: Option<Task>,
 }
@@ -115,12 +117,19 @@ pub(super) struct StreamStatus {
 impl StreamStatus {
     pub(super) fn clear(&mut self) {
         self.health = StreamHealth::Healthy;
+        self.disruption_pending = false;
         self.recovered = false;
         self.recovery_clear = None;
     }
 
     pub(super) fn presentation(&self) -> Option<StatusPresentation> {
         status_presentation(self.health, self.recovered)
+    }
+
+    pub(super) fn should_announce_recovery(&self, state: PlaybackState) -> bool {
+        self.health == StreamHealth::Healthy
+            && self.disruption_pending
+            && state == PlaybackState::Playing
     }
 }
 
@@ -235,7 +244,9 @@ pub(super) fn render(
         );
     if presentation.retryable && !presentation.busy {
         content = content.child(
-            icon(IconName::Refresh.icon(), metrics.retry_icon_size).color(colors.text.into()),
+            icon(IconName::Refresh.icon(), metrics.retry_icon_size)
+                .key(RETRY_ICON_KEY)
+                .color(colors.text.into()),
         );
     }
     let pill = row()
@@ -246,6 +257,7 @@ pub(super) fn render(
         .items_center()
         .radius(metrics.height * HALF)
         .border(BORDER_WIDTH, colors.border.into())
+        .border_layout()
         .fill(colors.background.into());
     let pill = if placement == StatusPlacement::Bar {
         shadow_md(pill)
@@ -262,67 +274,96 @@ pub(super) fn render(
             .motion(Spring::NONE)
             .wheel_passes_below()
             .hover_group_pointer()
+            .group_opacity(1.0, HOVER_OPACITY)
             .on_press(|shell: &mut Shell, _: &mut Tx| shell.retry_stream())
-            .child(content.group_opacity(1.0, HOVER_OPACITY)),
+            .child(content),
     )
 }
 
 impl Shell {
     pub(super) fn on_stream_health(&mut self, owner: PageId, health: StreamHealth) -> bool {
+        let Some((state, changed)) = self
+            .browser_owned_mut(owner)
+            .and_then(|browser| browser.player.as_mut())
+            .map(|player| {
+                let previous = player.stream_status.health;
+                let changed = previous != health;
+                player.stream_status.health = health;
+                if StreamHealth::indicates_recovery_from(health) {
+                    player.stream_status.disruption_pending = true;
+                }
+                if health != StreamHealth::Healthy {
+                    player.stream_status.recovered = false;
+                    player.stream_status.recovery_clear = None;
+                }
+                (player.state, changed)
+            })
+        else {
+            return false;
+        };
+        if self.maybe_announce_recovery(owner, state) {
+            return true;
+        }
+        changed
+    }
+
+    pub(super) fn maybe_announce_recovery(&mut self, owner: PageId, state: PlaybackState) -> bool {
         let Some(player) = self
             .browser_owned_mut(owner)
             .and_then(|browser| browser.player.as_mut())
         else {
             return false;
         };
-        let previous = player.stream_status.health;
-        let changed = previous != health;
-        player.stream_status.health = health;
-        if health == StreamHealth::Healthy && StreamHealth::indicates_recovery_from(previous) {
-            player.stream_status.recovered = true;
-            let task = self.background.run_after(
-                RECOVERY_TASK,
-                RECOVERY_BANNER_DURATION,
-                || (),
-                move |shell, (), _| {
-                    let Some(player) = shell
-                        .browser_owned_mut(owner)
-                        .and_then(|browser| browser.player.as_mut())
-                    else {
-                        return Change::Silent;
-                    };
-                    player.stream_status.recovery_clear = None;
-                    if !player.stream_status.recovered {
-                        return Change::Silent;
-                    }
-                    player.stream_status.recovered = false;
-                    Change::Visible
-                },
-            );
-            match task {
-                Ok(task) => {
-                    if let Some(player) = self
-                        .browser_owned_mut(owner)
-                        .and_then(|browser| browser.player.as_mut())
-                    {
-                        player.stream_status.recovery_clear = Some(task);
-                    }
+        if player.stream_status.health == StreamHealth::Healthy
+            && matches!(state, PlaybackState::Paused | PlaybackState::Stopped)
+        {
+            player.stream_status.disruption_pending = false;
+            return false;
+        }
+        if !player.stream_status.should_announce_recovery(state) {
+            return false;
+        }
+        player.stream_status.disruption_pending = false;
+        player.stream_status.recovered = true;
+        let task = self.background.run_after(
+            RECOVERY_TASK,
+            RECOVERY_BANNER_DURATION,
+            || (),
+            move |shell, (), _| {
+                let Some(player) = shell
+                    .browser_owned_mut(owner)
+                    .and_then(|browser| browser.player.as_mut())
+                else {
+                    return Change::Silent;
+                };
+                player.stream_status.recovery_clear = None;
+                if !player.stream_status.recovered {
+                    return Change::Silent;
                 }
-                Err(error) => {
-                    tracing::warn!(%error, "could not schedule stream recovery dismissal");
+                player.stream_status.recovered = false;
+                Change::Visible
+            },
+        );
+        match task {
+            Ok(task) => {
+                if let Some(player) = self
+                    .browser_owned_mut(owner)
+                    .and_then(|browser| browser.player.as_mut())
+                {
+                    player.stream_status.recovery_clear = Some(task);
                 }
             }
-            return true;
+            Err(error) => {
+                tracing::warn!(%error, "could not schedule stream recovery dismissal");
+            }
         }
-        if health != StreamHealth::Healthy {
-            player.stream_status.recovered = false;
-            player.stream_status.recovery_clear = None;
-        }
-        changed
+        true
     }
 
     pub(super) fn retry_stream(&self) {
-        self.send_playback(Command::Retry);
+        if let Some(player) = self.player() {
+            player.send(Command::Retry);
+        }
     }
 }
 

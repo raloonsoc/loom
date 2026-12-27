@@ -18,18 +18,21 @@ const VOLUME_STEP: u8 = 5;
 pub(in crate::shell) fn on_playback_keys(element: El) -> El {
     element
         .on_action::<Shell, TogglePlayback>(|shell, tx| {
-            shell.toggle_playback();
-            tx.live_only();
+            if !shell.toggle_playback() {
+                tx.live_only();
+            }
             true
         })
         .on_action::<Shell, NextTrack>(|shell, tx| {
-            shell.send_playback(Command::Next);
-            tx.live_only();
+            if !shell.send_playback(Command::Next) {
+                tx.live_only();
+            }
             true
         })
         .on_action::<Shell, PreviousTrack>(|shell, tx| {
-            shell.send_playback(Command::Previous);
-            tx.live_only();
+            if !shell.send_playback(Command::Previous) {
+                tx.live_only();
+            }
             true
         })
         .on_action::<Shell, SeekForward>(|shell, tx| {
@@ -72,23 +75,48 @@ pub(in crate::shell) fn on_playback_keys(element: El) -> El {
 }
 
 impl Shell {
-    pub(super) fn send_playback(&self, command: Command) {
-        if let Some(player) = self.player() {
+    pub(super) fn send_playback(&mut self, command: Command) -> bool {
+        let mut cleared = false;
+        if let Some(player) = self.player_mut() {
+            match &command {
+                Command::Next => {
+                    cleared = player.stream_status.health.is_disrupted();
+                    let next = player.upcoming.first().cloned();
+                    player.request_track(next);
+                }
+                Command::Previous => {
+                    if let Some(previous) = player.played.last().cloned() {
+                        cleared = player.stream_status.health.is_disrupted();
+                        player.request_track(Some(previous));
+                    }
+                }
+                Command::JumpTo(track) => {
+                    cleared = player.stream_status.health.is_disrupted();
+                    player.request_track(Some(track.clone()));
+                }
+                Command::Stop => {
+                    cleared = player.stream_status.health.is_disrupted();
+                    player.request_track(None);
+                }
+                _ => {}
+            }
             player.send(command);
         }
+        cleared
     }
 
-    pub(in crate::shell) fn toggle_playback(&self) {
+    pub(in crate::shell) fn toggle_playback(&self) -> bool {
         if let Some(player) = self.player() {
             if player.stream_status.health.is_interrupted() {
                 player.send(Command::Retry);
-                return;
+                return true;
             }
             player.send(match player.state {
                 PlaybackState::Playing | PlaybackState::Loading => Command::Pause,
                 PlaybackState::Paused | PlaybackState::Stopped => Command::Resume,
             });
         }
+        false
     }
 
     fn seek_relative(&mut self, direction: SeekDirection) -> bool {

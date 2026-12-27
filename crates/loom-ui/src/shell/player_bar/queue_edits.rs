@@ -25,7 +25,8 @@ impl Player {
         self.send(Command::Insert { tracks, placement });
     }
 
-    pub(super) fn jump_to(&self, track: TrackId) {
+    pub(super) fn jump_to(&mut self, track: TrackId) {
+        self.request_track(Some(track.clone()));
         self.send(Command::JumpTo(track));
     }
 }

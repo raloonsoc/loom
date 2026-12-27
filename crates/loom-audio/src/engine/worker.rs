@@ -202,7 +202,10 @@ impl<O: AudioOutput> Worker<O> {
 
     fn pause(&mut self) {
         self.clear_timers();
-        if let Some(recovery) = self.recovery.take() {
+        if let Some(recovery) = self.recovery
+            && recovery.phase != RecoveryPhase::Confirming
+        {
+            self.recovery = None;
             self.paused_recovery = Some(PausedRecovery {
                 resume_at: recovery.resume_at,
                 track_started: recovery.track_started,
@@ -348,7 +351,9 @@ impl<O: AudioOutput> Worker<O> {
                 let started_now = current.opening == Opening::Track && !current.started;
                 current.started = true;
                 self.failures = 0;
-                self.recovery = None;
+                if let Some(recovery) = self.recovery.as_mut() {
+                    recovery.phase = RecoveryPhase::Confirming;
+                }
                 self.paused_recovery = None;
                 self.clear_timers();
                 self.set_health(StreamHealth::Healthy);
@@ -459,6 +464,15 @@ impl<O: AudioOutput> Worker<O> {
             self.starved_since = None;
         }
         let position = current.position();
+        if self.recovery.is_some_and(|recovery| {
+            recovery.phase == RecoveryPhase::Confirming
+                && position
+                    >= recovery
+                        .resume_at
+                        .saturating_add(self.timing.stable_playback_duration)
+        }) {
+            self.recovery = None;
+        }
         self.events.publish(PlaybackEvent::Progress { position });
     }
 
@@ -552,14 +566,16 @@ impl<O: AudioOutput> Worker<O> {
             self.halt();
             return;
         }
-        let opening = match (input, &self.current, self.state) {
-            (Input::Seek, Some(current), State::Loading(_)) => current.opening,
-            (Input::Seek, _, _) => Opening::Seek,
+        let had_started = self.current.as_ref().is_some_and(|current| current.started)
+            || self.recovery.is_some_and(|recovery| recovery.track_started)
+            || self
+                .paused_recovery
+                .is_some_and(|paused| paused.track_started);
+        let opening = match input {
+            Input::Seek if had_started => Opening::Seek,
             _ => Opening::Track,
         };
-        let track_started = opening == Opening::Seek
-            && (self.current.as_ref().is_some_and(|current| current.started)
-                || self.recovery.is_some_and(|recovery| recovery.track_started));
+        let track_started = opening == Opening::Seek;
         self.recovery = None;
         self.paused_recovery = None;
         self.clear_timers();
@@ -652,7 +668,9 @@ impl<O: AudioOutput> Worker<O> {
     }
 
     fn recovery_target(&self) -> (Duration, bool) {
-        if let Some(recovery) = self.recovery {
+        if let Some(recovery) = self.recovery
+            && recovery.phase != RecoveryPhase::Confirming
+        {
             return (recovery.resume_at, recovery.track_started);
         }
         let is_live = self.queue.current().is_some_and(Track::is_live);
@@ -661,7 +679,8 @@ impl<O: AudioOutput> Worker<O> {
         } else {
             self.position()
         };
-        let track_started = self.current.as_ref().is_some_and(|current| current.started);
+        let track_started = self.current.as_ref().is_some_and(|current| current.started)
+            || self.recovery.is_some_and(|recovery| recovery.track_started);
         (resume_at, track_started)
     }
 

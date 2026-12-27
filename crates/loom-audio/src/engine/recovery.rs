@@ -10,6 +10,7 @@ const LOADING_BUFFERING_DELAY: Duration = Duration::from_millis(500);
 const STALLED_DELAY: Duration = Duration::from_secs(4);
 const REBUFFER_DURATION: Duration = Duration::from_millis(200);
 const RECONNECT_BASE_DELAY: Duration = Duration::from_secs(1);
+const STABLE_PLAYBACK_DURATION: Duration = Duration::from_secs(5);
 const MAX_RECONNECT_ATTEMPTS: u8 = 3;
 const MAX_BACKOFF_SHIFT: u32 = 4;
 
@@ -21,6 +22,7 @@ pub struct StreamTiming {
     pub stalled_delay: Duration,
     pub rebuffer_duration: Duration,
     pub reconnect_base_delay: Duration,
+    pub stable_playback_duration: Duration,
     pub max_reconnect_attempts: u8,
 }
 
@@ -33,6 +35,7 @@ impl Default for StreamTiming {
             stalled_delay: STALLED_DELAY,
             rebuffer_duration: REBUFFER_DURATION,
             reconnect_base_delay: RECONNECT_BASE_DELAY,
+            stable_playback_duration: STABLE_PLAYBACK_DURATION,
             max_reconnect_attempts: MAX_RECONNECT_ATTEMPTS,
         }
     }
@@ -59,6 +62,7 @@ impl StreamTiming {
 pub(super) enum RecoveryPhase {
     WaitingUntil(Instant),
     Attempting,
+    Confirming,
     Exhausted,
 }
 

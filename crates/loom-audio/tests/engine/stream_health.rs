@@ -31,6 +31,7 @@ const FAST_TIMING: StreamTiming = StreamTiming {
     stalled_delay: Duration::from_millis(120),
     rebuffer_duration: Duration::from_millis(40),
     reconnect_base_delay: Duration::from_millis(30),
+    stable_playback_duration: Duration::from_millis(500),
     max_reconnect_attempts: 2,
 };
 const WAV_HEADER_LENGTH: usize = 44;
@@ -241,7 +242,9 @@ fn mid_stream_stall_reports_buffering_then_stalled_and_recovers_when_data_return
 #[test]
 fn mid_stream_drop_reconnects_automatically_and_preserves_the_track() -> TestResult {
     let song = track("highway")?;
-    let (head, _) = split_wav(Duration::from_secs(4), Duration::from_millis(200));
+    let (drop_tx, drop_rx) = mpsc::channel();
+    let mut gate = Some(drop_rx);
+    let (head, _) = split_wav(Duration::from_secs(4), Duration::from_millis(600));
     let full = pcm_wav(Duration::from_secs(4));
     let source = ScriptedSource::new(move |attempt, position| {
         if attempt == 0 {
@@ -249,7 +252,7 @@ fn mid_stream_drop_reconnects_automatically_and_preserves_the_track() -> TestRes
                 reader: Box::new(GatedReader {
                     head: Cursor::new(head.clone()),
                     tail: Cursor::new(Vec::new()),
-                    gate: None,
+                    gate: gate.take(),
                     drop_after_head: Some(StreamError::Connection),
                     in_tail: false,
                 }),
@@ -269,6 +272,16 @@ fn mid_stream_drop_reconnects_automatically_and_preserves_the_track() -> TestRes
         &events,
         &PlaybackEvent::StateChanged(PlaybackState::Playing),
     )?;
+    let deadline = Instant::now() + EVENT_TIMEOUT;
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if let PlaybackEvent::Progress { position } = events.recv_timeout(remaining)?
+            && position > Duration::ZERO
+        {
+            break;
+        }
+    }
+    drop_tx.send(())?;
     let reconnect_seen = wait_for(
         &events,
         &PlaybackEvent::StreamHealthChanged(StreamHealth::Reconnecting {
@@ -293,6 +306,11 @@ fn mid_stream_drop_reconnects_automatically_and_preserves_the_track() -> TestRes
     assert!(
         source.positions().len() >= 2,
         "expected a second open for reconnect: {:?}",
+        source.positions()
+    );
+    assert!(
+        source.positions()[1] > Duration::ZERO,
+        "expected reconnect to resume past 0, got {:?}",
         source.positions()
     );
     Ok(())
@@ -441,5 +459,149 @@ fn slow_initial_load_reports_buffering_and_stalled_until_the_stream_opens() -> T
         &events,
         &PlaybackEvent::StateChanged(PlaybackState::Playing),
     )?;
+    Ok(())
+}
+
+#[test]
+fn repeated_drops_at_the_same_point_exhaust_reconnects_and_enter_interrupted() -> TestResult {
+    let song = track("flapping")?;
+    let (head, _) = split_wav(Duration::from_secs(4), Duration::from_millis(400));
+    let source = ScriptedSource::new(move |_, position| {
+        Ok(OpenedTrack {
+            reader: Box::new(GatedReader {
+                head: Cursor::new(head.clone()),
+                tail: Cursor::new(Vec::new()),
+                gate: None,
+                drop_after_head: Some(StreamError::Connection),
+                in_tail: false,
+            }),
+            starts_at: position,
+        })
+    });
+    let (engine, events) = fast_engine(SharedSource(source))?;
+
+    engine.send(Command::Play(single_track_queue(&song)?))?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StateChanged(PlaybackState::Playing),
+    )?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Reconnecting {
+            attempt: 1,
+            max_attempts: FAST_TIMING.max_reconnect_attempts,
+        }),
+    )?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Reconnecting {
+            attempt: 2,
+            max_attempts: FAST_TIMING.max_reconnect_attempts,
+        }),
+    )?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Interrupted(
+            StreamInterruption::ConnectionLost,
+        )),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn seeking_before_an_interrupted_track_starts_still_emits_track_started() -> TestResult {
+    let song = track("never-started")?;
+    let online = Arc::new(AtomicBool::new(false));
+    let online_flag = Arc::clone(&online);
+    let full = pcm_wav(Duration::from_secs(4));
+    let source = ScriptedSource::new(move |_, position| {
+        if !online_flag.load(Ordering::SeqCst) {
+            return Err(StreamError::Connection);
+        }
+        Ok(OpenedTrack {
+            reader: Box::new(Cursor::new(full.clone())),
+            starts_at: position,
+        })
+    });
+    let (engine, events) = fast_engine(SharedSource(source))?;
+
+    engine.send(Command::Play(single_track_queue(&song)?))?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Interrupted(
+            StreamInterruption::ConnectionLost,
+        )),
+    )?;
+
+    online.store(true, Ordering::SeqCst);
+    engine.send(Command::Seek(Duration::from_secs(1)))?;
+    wait_for(&events, &PlaybackEvent::TrackStarted(song.id))?;
+    Ok(())
+}
+
+#[test]
+fn pause_during_drop_resumes_from_the_preserved_position() -> TestResult {
+    let song = track("pause-in-drop")?;
+    let (drop_tx, drop_rx) = mpsc::channel();
+    let mut gate = Some(drop_rx);
+    let (head, _) = split_wav(Duration::from_secs(4), Duration::from_millis(600));
+    let full = pcm_wav(Duration::from_secs(4));
+    let source = ScriptedSource::new(move |attempt, position| {
+        if attempt == 0 {
+            Ok(OpenedTrack {
+                reader: Box::new(GatedReader {
+                    head: Cursor::new(head.clone()),
+                    tail: Cursor::new(Vec::new()),
+                    gate: gate.take(),
+                    drop_after_head: Some(StreamError::Connection),
+                    in_tail: false,
+                }),
+                starts_at: Duration::ZERO,
+            })
+        } else {
+            Ok(OpenedTrack {
+                reader: Box::new(Cursor::new(full.clone())),
+                starts_at: position,
+            })
+        }
+    });
+    let (engine, events) = fast_engine(SharedSource(Arc::clone(&source)))?;
+
+    engine.send(Command::Play(single_track_queue(&song)?))?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StateChanged(PlaybackState::Playing),
+    )?;
+    let deadline = Instant::now() + EVENT_TIMEOUT;
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if let PlaybackEvent::Progress { position } = events.recv_timeout(remaining)?
+            && position > Duration::ZERO
+        {
+            break;
+        }
+    }
+    drop_tx.send(())?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Reconnecting {
+            attempt: 1,
+            max_attempts: FAST_TIMING.max_reconnect_attempts,
+        }),
+    )?;
+    engine.send(Command::Pause)?;
+    wait_for(&events, &PlaybackEvent::StateChanged(PlaybackState::Paused))?;
+
+    engine.send(Command::Resume)?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StateChanged(PlaybackState::Playing),
+    )?;
+
+    assert!(
+        source.positions().len() >= 2 && source.positions()[1] > Duration::ZERO,
+        "expected resume after pause-during-drop to preserve position, got {:?}",
+        source.positions()
+    );
     Ok(())
 }

@@ -5,14 +5,15 @@ use loom_domain::{PlaybackEvent, PlaybackState, Settings, StreamHealth, StreamIn
 
 use super::super::sheet::SHEET_SLIDE;
 use super::super::tests::{
-    advance, default_tracks, deliver, last_command, player, runtime_with, started, text_present,
+    advance, covered_tracks, default_tracks, deliver, last_command, other_tracks, player,
+    runtime_with, started, text_present,
 };
-use super::super::view::{BAR_KEY, EXPAND_KEY, TOGGLE_KEY};
+use super::super::view::{BAR_KEY, EXPAND_KEY, NEXT_KEY, TOGGLE_KEY};
 use super::{
-    RECOVERY_BANNER_DURATION, SHEET_STREAM_STATUS_KEY, STREAM_STATUS_KEY, StatusTone,
-    status_presentation,
+    RECOVERY_BANNER_DURATION, RETRY_ICON_KEY, SHEET_STREAM_STATUS_KEY, STREAM_STATUS_KEY,
+    StatusTone, status_presentation,
 };
-use crate::fixtures::{FakeConnector, MemorySettings};
+use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings};
 use crate::shell::test_support::click;
 
 #[test]
@@ -252,4 +253,300 @@ fn starting_a_track_while_offline_reveals_the_player_bar_with_the_error() {
     assert!(runtime.presented(BAR_KEY).is_some());
     assert!(runtime.presented(STREAM_STATUS_KEY).is_some());
     assert!(text_present(&runtime, "Connection lost · Retry"));
+}
+
+#[test]
+fn requested_track_takes_priority_over_previous_track_when_offline() {
+    let (mut runtime, executor, connector) = started();
+    let other = other_tracks();
+    let Some(expected_title) = other.first().map(|track| track.title.clone()) else {
+        unreachable!("other album has a track");
+    };
+    runtime.update(move |shell, _| shell.play_tracks(other, 0));
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::StateChanged(PlaybackState::Paused),
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Interrupted(
+                StreamInterruption::ConnectionLost,
+            )),
+        ],
+    );
+
+    assert!(runtime.presented(BAR_KEY).is_some());
+    assert!(runtime.presented(STREAM_STATUS_KEY).is_some());
+    assert!(text_present(&runtime, &expected_title));
+}
+
+#[test]
+fn next_jump_and_auto_advance_show_the_requested_track_while_disrupted() {
+    let (mut runtime, executor, connector) = started();
+    let tracks = default_tracks();
+    let [first, second, third, ..] = tracks.as_slice() else {
+        unreachable!("default album has at least three tracks");
+    };
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::QueueChanged {
+            played: Vec::new(),
+            upcoming: vec![second.id.clone(), third.id.clone()],
+        }],
+    );
+
+    click(&mut runtime, NEXT_KEY);
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering)],
+    );
+    assert!(text_present(&runtime, &second.title));
+
+    let jump_id = third.id.clone();
+    runtime.update(move |shell, _| shell.jump_to(jump_id));
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering)],
+    );
+    assert!(text_present(&runtime, &third.title));
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Healthy),
+            PlaybackEvent::TrackStarted(first.id.clone()),
+            PlaybackEvent::QueueChanged {
+                played: Vec::new(),
+                upcoming: vec![second.id.clone(), third.id.clone()],
+            },
+            PlaybackEvent::QueueChanged {
+                played: vec![first.id.clone()],
+                upcoming: vec![third.id.clone()],
+            },
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering),
+        ],
+    );
+    assert!(text_present(&runtime, &second.title));
+}
+
+#[test]
+fn manual_retry_sequence_shows_stream_resumed_once_playing() {
+    let (mut runtime, executor, connector) = started();
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::StateChanged(PlaybackState::Paused),
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Interrupted(
+                StreamInterruption::ConnectionLost,
+            )),
+        ],
+    );
+
+    click(&mut runtime, STREAM_STATUS_KEY);
+    assert_eq!(last_command(&connector), Some(Command::Retry));
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::StateChanged(PlaybackState::Loading),
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering),
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Healthy),
+        ],
+    );
+    assert!(!text_present(&runtime, "Stream resumed"));
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StateChanged(PlaybackState::Playing)],
+    );
+    assert!(text_present(&runtime, "Stream resumed"));
+}
+
+#[test]
+fn pause_during_reconnect_does_not_show_stream_resumed() {
+    let (mut runtime, executor, connector) = started();
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StreamHealthChanged(
+            StreamHealth::Reconnecting {
+                attempt: 1,
+                max_attempts: 3,
+            },
+        )],
+    );
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::StateChanged(PlaybackState::Paused),
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Healthy),
+        ],
+    );
+
+    assert!(!text_present(&runtime, "Stream resumed"));
+    assert!(runtime.presented(STREAM_STATUS_KEY).is_none());
+}
+
+#[test]
+fn next_while_interrupted_does_not_show_stream_resumed() {
+    let (mut runtime, executor, connector) = started();
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::StateChanged(PlaybackState::Paused),
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Interrupted(
+                StreamInterruption::ConnectionLost,
+            )),
+        ],
+    );
+
+    click(&mut runtime, NEXT_KEY);
+    assert_eq!(last_command(&connector), Some(Command::Next));
+    assert!(
+        runtime.presented(STREAM_STATUS_KEY).is_none(),
+        "next clears the pill immediately"
+    );
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Healthy),
+            PlaybackEvent::StateChanged(PlaybackState::Playing),
+        ],
+    );
+
+    assert!(!text_present(&runtime, "Stream resumed"));
+    assert!(runtime.presented(STREAM_STATUS_KEY).is_none());
+}
+
+#[test]
+fn starting_a_new_play_clears_stream_status() {
+    let (mut runtime, executor, connector) = started();
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StreamHealthChanged(
+            StreamHealth::Interrupted(StreamInterruption::ConnectionLost),
+        )],
+    );
+    assert!(runtime.presented(STREAM_STATUS_KEY).is_some());
+
+    let tracks = other_tracks();
+    runtime.update(move |shell, _| shell.play_tracks(tracks, 0));
+    runtime.frame(0.0);
+
+    assert!(runtime.presented(STREAM_STATUS_KEY).is_none());
+}
+
+#[test]
+fn new_drop_clears_stream_resumed_banner() {
+    let (mut runtime, executor, connector) = started();
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StreamHealthChanged(StreamHealth::Stalled)],
+    );
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StreamHealthChanged(StreamHealth::Healthy)],
+    );
+    assert!(text_present(&runtime, "Stream resumed"));
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering)],
+    );
+    assert!(!text_present(&runtime, "Stream resumed"));
+    assert!(text_present(&runtime, "Buffering…"));
+
+    advance(&mut runtime, &executor, RECOVERY_BANNER_DURATION);
+    assert!(text_present(&runtime, "Buffering…"));
+}
+
+#[test]
+fn retry_icon_is_shown_only_when_interrupted() {
+    let (mut runtime, executor, connector) = started();
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering)],
+    );
+    assert!(runtime.presented(RETRY_ICON_KEY).is_none());
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StreamHealthChanged(
+            StreamHealth::Interrupted(StreamInterruption::ConnectionLost),
+        )],
+    );
+    assert!(runtime.presented(RETRY_ICON_KEY).is_some());
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Healthy),
+            PlaybackEvent::StateChanged(PlaybackState::Playing),
+        ],
+    );
+    assert!(runtime.presented(RETRY_ICON_KEY).is_none());
+}
+
+#[test]
+fn slow_first_load_requests_cover_art_and_updates_sheet_remaining() {
+    let connector = Arc::new(FakeConnector::with_library(FakeLibrary::with_track_covers()));
+    let store = Arc::new(MemorySettings::default());
+    let (mut runtime, executor) = runtime_with(&connector, &store, Settings::default(), None);
+    let tracks = covered_tracks();
+    let Some(cover) = tracks.first().and_then(|track| track.cover_art.clone()) else {
+        unreachable!("covered track has cover art");
+    };
+    runtime.update(move |shell, _| shell.play_tracks(tracks, 0));
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering)],
+    );
+    let loaded = runtime
+        .state
+        .browser()
+        .is_some_and(|browser| browser.covers.image(&cover).is_some());
+    assert!(loaded, "slow first load requests the requested track cover");
+
+    click(&mut runtime, EXPAND_KEY);
+    advance(&mut runtime, &executor, SHEET_SLIDE);
+    assert!(!text_present(&runtime, "-–:––"));
 }

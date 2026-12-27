@@ -40,6 +40,36 @@ fn the_bar_is_hidden_until_a_track_starts() {
 }
 
 #[test]
+fn the_bar_fits_within_its_area_with_and_without_the_status_pill() {
+    let (mut runtime, executor, connector) = super::started();
+    let Some(([x, _, width, _], _)) = runtime.presented(BAR_KEY) else {
+        unreachable!("the player bar is visible");
+    };
+    let content_width = INITIAL_SIZE.0 - crate::shell::sidebar::SIDEBAR_WIDTH;
+    let expected_width = content_width - 2.0 * super::super::view::BAR_INSET;
+    assert!(
+        (width - expected_width).abs() < 1.0,
+        "bar without pill: x={x} width={width}, expected {expected_width}"
+    );
+
+    super::deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::StreamHealthChanged(
+            loom_domain::StreamHealth::Buffering,
+        )],
+    );
+    let Some(([pill_x, _, pill_width, _], _)) = runtime.presented(BAR_KEY) else {
+        unreachable!("the player bar is visible with status pill");
+    };
+    assert!(
+        (pill_width - expected_width).abs() < 1.0,
+        "bar with pill: x={pill_x} width={pill_width}, expected {expected_width}"
+    );
+}
+
+#[test]
 fn transport_controls_match_the_engine_state_and_send_commands() {
     let (mut runtime, executor, connector) = super::started();
     assert_eq!(

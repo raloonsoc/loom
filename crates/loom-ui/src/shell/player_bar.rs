@@ -269,14 +269,18 @@ impl Player {
     }
 
     fn current(&self) -> Option<&Track> {
-        let id = self.now.as_ref().or_else(|| {
-            self.stream_status
-                .health
-                .is_disrupted()
-                .then_some(self.requested.as_ref())
-                .flatten()
-        })?;
+        let id = if self.stream_status.health.is_disrupted() {
+            self.requested.as_ref().or(self.now.as_ref())
+        } else {
+            self.now.as_ref()
+        }?;
         self.tracks.get(id)
+    }
+
+    fn request_track(&mut self, track: Option<TrackId>) {
+        self.requested = track;
+        self.stream_status.clear();
+        self.remaining.set(self.remaining_label());
     }
 
     #[must_use]
