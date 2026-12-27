@@ -138,10 +138,8 @@ fn asks_for_word_times(versions: &str) -> Result<bool, Box<dyn std::error::Error
     server
         .mock("GET", EXTENSIONS_PATH)
         .match_query(common_query_matchers())
-        .with_body(NAVIDROME_EXTENSIONS.replacen(
-            "\"name\": \"songLyrics\",\n        \"versions\": [1]",
-            &format!("\"name\": \"songLyrics\", \"versions\": {versions}"),
-            1,
+        .with_body(format!(
+            r#"{{"subsonic-response":{{"status":"ok","version":"1.16.1","openSubsonic":true,"openSubsonicExtensions":[{{"name":"formPost","versions":[1]}},{{"name":"songLyrics","versions":{versions}}}]}}}}"#
         ))
         .create();
     let enhanced = server
