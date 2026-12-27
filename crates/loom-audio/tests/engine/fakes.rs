@@ -6,7 +6,7 @@ use std::{
     num::{NonZeroU16, NonZeroU32},
     path::Path,
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicU32, AtomicUsize, Ordering},
         mpsc::{self, Receiver, Sender, TryRecvError},
     },
@@ -15,18 +15,19 @@ use std::{
 };
 
 use loom_audio::{
-    AudioFormat, AudioOutput, ChannelCount, OpenedTrack, OutputError, SampleConsumer, SampleRate,
-    StreamError, TrackSource,
+    AudioFormat, AudioOutput, ChannelCount, OpenedTrack, OutputError, Rendition, SampleConsumer,
+    SampleRate, StreamError, TrackSource,
 };
 use loom_domain::{
-    ArtistCredits, Favorite, IdError, Rating, ReplayGain, StreamQuality, Track, TrackFormat,
-    TrackId, TrackOrigin,
+    ArtistCredits, AuthenticatedUrl, Favorite, IdError, OutputRoute, Rating, ReplayGain,
+    RouteEndpoint, StreamQuality, Track, TrackFormat, TrackId, TrackOrigin,
 };
 
 pub const RAMP_SAMPLE_RATE: u32 = 8_000;
 pub const RAMP_STEP: i16 = 1_000;
 const FIXTURE: &str = "tests/fixtures/sine_44100_stereo.flac";
 const FIXTURE_SAMPLE_RATE: u32 = 44_100;
+const DOLBY_FIXTURE: &str = "tests/fixtures/sine_48000_mono_ac3.mp4";
 const MONO: u16 = 1;
 const STEREO: u16 = 2;
 const BYTES_PER_SAMPLE: u16 = 2;
@@ -71,6 +72,18 @@ enum FirstSample {
 pub struct FakeOutput {
     format: AudioFormat,
     control: Sender<Control>,
+    endpoint: Arc<Mutex<RouteEndpoint>>,
+}
+
+impl FakeOutput {
+    pub fn routed(self, endpoint: RouteEndpoint) -> Self {
+        *self.endpoint.lock().unwrap_or_else(PoisonError::into_inner) = endpoint;
+        self
+    }
+
+    pub fn endpoint(&self) -> Arc<Mutex<RouteEndpoint>> {
+        Arc::clone(&self.endpoint)
+    }
 }
 
 #[derive(Default)]
@@ -143,7 +156,11 @@ impl FakeOutput {
                 );
             })?;
         Ok((
-            Self { format, control },
+            Self {
+                format,
+                control,
+                endpoint: Arc::new(Mutex::new(RouteEndpoint::Other)),
+            },
             FakeDevice {
                 consumed,
                 levels,
@@ -156,6 +173,14 @@ impl FakeOutput {
 impl AudioOutput for FakeOutput {
     fn format(&self) -> AudioFormat {
         self.format
+    }
+
+    fn route(&self) -> OutputRoute {
+        OutputRoute {
+            endpoint: *self.endpoint.lock().unwrap_or_else(PoisonError::into_inner),
+            channels: STEREO,
+            device: None,
+        }
     }
 
     fn start(&mut self, samples: SampleConsumer) -> Result<(), OutputError> {
@@ -207,6 +232,8 @@ pub enum Clip {
     Ramp(Duration),
     Level(i16),
     Garbage,
+    Dolby,
+    DolbyUnlessConverted(Duration),
     Missing,
 }
 
@@ -217,6 +244,7 @@ pub enum Offsets {
 }
 
 pub struct FakeSource {
+    originals: bool,
     clips: HashMap<TrackId, Clip>,
     offsets: Offsets,
     opened: Sender<Opened>,
@@ -226,6 +254,7 @@ pub struct FakeSource {
 pub struct Opened {
     pub position: Duration,
     pub quality: StreamQuality,
+    pub rendition: Rendition,
 }
 
 impl FakeSource {
@@ -237,6 +266,7 @@ impl FakeSource {
             .collect();
         (
             Self {
+                originals: false,
                 clips,
                 offsets,
                 opened,
@@ -244,25 +274,44 @@ impl FakeSource {
             opens,
         )
     }
+
+    pub fn with_originals(mut self) -> Self {
+        self.originals = true;
+        self
+    }
 }
 
 impl TrackSource for FakeSource {
+    fn original(&self, track: &Track) -> Option<AuthenticatedUrl> {
+        self.originals
+            .then(|| AuthenticatedUrl::new(format!("http://original/{}", track.id)))
+    }
+
     fn open(
         &self,
         track: &Track,
         position: Duration,
         quality: StreamQuality,
+        rendition: Rendition,
     ) -> Result<OpenedTrack, StreamError> {
         self.opened
-            .send(Opened { position, quality })
+            .send(Opened {
+                position,
+                quality,
+                rendition,
+            })
             .unwrap_or_default();
         let starts_at = match self.offsets {
             Offsets::Honored => position,
             Offsets::Ignored => Duration::ZERO,
         };
         let bytes = match self.clips.get(&track.id) {
-            Some(Clip::Fixture) => fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE))
-                .map_err(|_| StreamError::Connection)?,
+            Some(Clip::Fixture) => fixture(FIXTURE)?,
+            Some(Clip::Dolby) => fixture(DOLBY_FIXTURE)?,
+            Some(Clip::DolbyUnlessConverted(duration)) => match rendition {
+                Rendition::Preferred => fixture(DOLBY_FIXTURE)?,
+                Rendition::Compatible => ramp_wav(starts_at, *duration),
+            },
             Some(Clip::Ramp(duration)) => ramp_wav(starts_at, *duration),
             Some(Clip::Level(level)) => level_wav(*level),
             Some(Clip::Garbage) => vec![GARBAGE_BYTE; GARBAGE_LENGTH],
@@ -273,6 +322,10 @@ impl TrackSource for FakeSource {
             starts_at,
         })
     }
+}
+
+fn fixture(path: &str) -> Result<Vec<u8>, StreamError> {
+    fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).map_err(|_| StreamError::Connection)
 }
 
 pub fn track(id: &str) -> Result<Track, IdError> {

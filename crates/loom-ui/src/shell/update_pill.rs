@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use loom_update::{AvailableUpdate, PreparedUpdate, UpdateError};
+use loom_domain::UpdateChannel;
+use loom_update::{AppVersion, AvailableUpdate, PreparedUpdate, UpdateError};
 use rune::{CloseResponse, Tx};
 
 use super::Shell;
@@ -9,24 +10,42 @@ use super::window_close::Closing;
 use crate::Updater;
 use crate::background::{Change, Task};
 
+pub(super) const INSTALLED_VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
+
 mod view;
 
 #[cfg(test)]
 mod tests;
 
+const NIGHTLY_SHORT_VERSION: &str = "nightly";
 const UPDATE_CHECK_INTERVAL: Duration = Duration::from_mins(15);
 const UPDATE_CHECK_TASK: &str = "loom-update-check";
+const UPDATE_TIMER_TASK: &str = "loom-update-timer";
 const PREPARE_UPDATE_TASK: &str = "loom-update-prepare";
 
 pub(super) struct SelfUpdates {
     updater: Arc<dyn Updater>,
-    stage: UpdateStage,
+    pub(super) stage: UpdateStage,
+    pub(super) schedule: CheckSchedule,
+    pub(super) last_check: LastCheck,
     prepared: Option<PreparedUpdate>,
-    check: Option<Task>,
     prepare: Option<Task>,
 }
 
-enum UpdateStage {
+pub(super) enum CheckSchedule {
+    Idle,
+    Waiting { _timer: Task },
+    Running { _check: Task },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LastCheck {
+    Never,
+    Succeeded,
+    Failed,
+}
+
+pub(super) enum UpdateStage {
     Hidden,
     Available(AvailableUpdate, String),
     Preparing(AvailableUpdate),
@@ -38,10 +57,17 @@ impl SelfUpdates {
         Self {
             updater,
             stage: UpdateStage::Hidden,
+            schedule: CheckSchedule::Idle,
+            last_check: LastCheck::Never,
             prepared: None,
-            check: None,
             prepare: None,
         }
+    }
+
+    fn forget_check(&mut self) {
+        self.schedule = CheckSchedule::Idle;
+        self.stage = UpdateStage::Hidden;
+        self.last_check = LastCheck::Never;
     }
 
     fn fail_preparing(&mut self, update: AvailableUpdate) {
@@ -50,20 +76,69 @@ impl SelfUpdates {
     }
 }
 
+pub(super) fn short_version(installed: &str) -> String {
+    match installed.parse::<AppVersion>() {
+        Ok(version) if version.is_nightly() => NIGHTLY_SHORT_VERSION.to_owned(),
+        Ok(_) | Err(_) => format!("v{installed}"),
+    }
+}
+
 impl Shell {
-    pub(super) fn schedule_update_check(&mut self, delay: Duration) {
+    pub(super) fn switch_update_channel(&mut self, channel: UpdateChannel) {
         let Some(updates) = self.self_updates.as_mut() else {
             return;
         };
+        if channel == self.settings.update_channel
+            || matches!(updates.stage, UpdateStage::Preparing(_))
+        {
+            return;
+        }
+        updates.forget_check();
+        self.change_settings(|settings| settings.update_channel = channel);
+        self.check_for_updates();
+    }
+
+    pub(super) fn check_for_updates(&mut self) {
+        if self.closing == Closing::Closed {
+            return;
+        }
+        let Some(updates) = self.self_updates.as_mut() else {
+            return;
+        };
+        if matches!(updates.schedule, CheckSchedule::Running { .. }) {
+            return;
+        }
         let checker = Arc::clone(&updates.updater);
-        match self.background.run_after(
+        let channel = self.settings.update_channel;
+        match self.background.run(
             UPDATE_CHECK_TASK,
-            delay,
-            move || checker.check(),
+            move || checker.check(channel),
             |shell, found, _| shell.finish_update_check(found),
         ) {
-            Ok(task) => updates.check = Some(task),
-            Err(error) => tracing::warn!(%error, "could not schedule a Loom update check"),
+            Ok(task) => updates.schedule = CheckSchedule::Running { _check: task },
+            Err(error) => {
+                tracing::warn!(%error, "could not schedule a Loom update check");
+                updates.last_check = LastCheck::Failed;
+                self.schedule_update_check();
+            }
+        }
+    }
+
+    fn schedule_update_check(&mut self) {
+        let Some(updates) = self.self_updates.as_mut() else {
+            return;
+        };
+        match self
+            .background
+            .after(UPDATE_TIMER_TASK, UPDATE_CHECK_INTERVAL, |shell, _| {
+                shell.check_for_updates();
+                Change::Visible
+            }) {
+            Ok(task) => updates.schedule = CheckSchedule::Waiting { _timer: task },
+            Err(error) => {
+                tracing::warn!(%error, "could not schedule the next Loom update check");
+                updates.schedule = CheckSchedule::Idle;
+            }
         }
     }
 
@@ -74,23 +149,28 @@ impl Shell {
         if self.closing == Closing::Closed {
             return Change::Silent;
         }
-        self.schedule_update_check(UPDATE_CHECK_INTERVAL);
+        self.schedule_update_check();
         let Some(updates) = self.self_updates.as_mut() else {
             return Change::Silent;
         };
+        updates.last_check = if found.is_ok() {
+            LastCheck::Succeeded
+        } else {
+            LastCheck::Failed
+        };
         let update = match found {
             Ok(Some(update)) => update,
-            Ok(None) => return Change::Silent,
+            Ok(None) => return Change::Visible,
             Err(error) => {
                 tracing::warn!(%error, "could not check for a Loom update");
-                return Change::Silent;
+                return Change::Visible;
             }
         };
         if !matches!(
             updates.stage,
             UpdateStage::Hidden | UpdateStage::Available(..)
         ) {
-            return Change::Silent;
+            return Change::Visible;
         }
         tracing::info!(version = %update.version, "a Loom update is available");
         let message = format!("Update to {}", update.version);
@@ -98,7 +178,7 @@ impl Shell {
         Change::Visible
     }
 
-    fn restart_to_update(&mut self, _: &mut Tx) {
+    pub(super) fn restart_to_update(&mut self, _: &mut Tx) {
         if self.closing == Closing::Closed {
             return;
         }
@@ -160,7 +240,7 @@ impl Shell {
         let Some(updates) = self.self_updates.as_mut() else {
             return;
         };
-        updates.check = None;
+        updates.schedule = CheckSchedule::Idle;
         updates.prepare = None;
         let Some(prepared) = updates.prepared.take() else {
             return;

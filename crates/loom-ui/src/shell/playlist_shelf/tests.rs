@@ -8,6 +8,11 @@ use crate::shell::sidebar::LibraryView;
 use crate::shell::test_support::{click, open_library, pump, require_fixture, settle};
 
 const NEW_PLAYLIST: usize = 2;
+const RING_EXTENT: f32 = 4.0;
+const PLAYLISTS_SCROLL: &str = "sidebar-playlists-scroll";
+const SEARCH_BUTTON: &str = "sidebar-search";
+const LIBRARY_LABEL: &str = "Library";
+const PLAYLISTS_LABEL: &str = "Playlists";
 
 fn open_default() -> (
     Runtime<Shell>,
@@ -51,6 +56,48 @@ fn stored_names(runtime: &Runtime<Shell>) -> Vec<String> {
     } else {
         Vec::new()
     }
+}
+
+fn rect(runtime: &Runtime<Shell>, key: &str) -> [f32; 4] {
+    require_fixture(runtime.presented(key)).0
+}
+
+fn label_left(runtime: &Runtime<Shell>, label: &str) -> f32 {
+    require_fixture(
+        runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.text.as_deref() == Some(label)),
+    )
+    .rect[0]
+}
+
+#[test]
+fn the_focus_rings_of_the_shelf_stay_inside_its_scroll_container() {
+    let (mut runtime, _, _) = open_default();
+    click(&mut runtime, NEW_PLAYLIST_ID);
+    settle(&mut runtime);
+    let [left, top, width, height] = rect(&runtime, PLAYLISTS_SCROLL);
+    for key in [NEW_PLAYLIST_NAME_ID, NEW_PLAYLIST_ID] {
+        let [x, y, w, h] = rect(&runtime, key);
+        assert!(x - left >= RING_EXTENT, "{key} left");
+        assert!(y - top >= RING_EXTENT, "{key} top");
+        assert!(left + width - x - w >= RING_EXTENT, "{key} right");
+        assert!(top + height - y - h >= RING_EXTENT, "{key} bottom");
+    }
+}
+
+#[test]
+fn the_shelf_stays_in_line_with_the_rest_of_the_sidebar() {
+    let (runtime, _, _) = open_default();
+    let [search_left, _, search_width, _] = rect(&runtime, SEARCH_BUTTON);
+    let [entry_left, _, entry_width, _] = rect(&runtime, &entry_id(0));
+    assert!((entry_left - search_left).abs() < f32::EPSILON);
+    assert!((entry_width - search_width).abs() < f32::EPSILON);
+    assert!(
+        (label_left(&runtime, PLAYLISTS_LABEL) - label_left(&runtime, LIBRARY_LABEL)).abs()
+            < f32::EPSILON
+    );
 }
 
 #[test]

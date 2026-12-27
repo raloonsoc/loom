@@ -1,17 +1,17 @@
 use loom_domain::{MusicFolderId, ScanStatus, Share};
 use rune::{Cursor, Cx, El, Spring, Tx, col, icon, row, text};
 
-use super::controls::{NORMAL, ROW_MIN_HEIGHT, TOP_BORDER_SIDES, card, note};
+use super::controls::{NORMAL, ROW_MIN_HEIGHT, TOP_BORDER_SIDES, note, titled_card};
 use crate::theme::gpui_text_style;
 use crate::{ActiveTheme, IconName, LibraryContent, Palette, Shell, header_button};
 
 const FOLDERS_TITLE: &str = "Music folders";
-const FOLDERS_SUBTITLE: &str = "Limit albums, artists, search and mixes to one folder";
+const FOLDERS_CAPTION: &str = "Limit albums, artists, search and mixes to one folder";
 const ONE_FOLDER_NOTE: &str = "This server keeps all its music in one folder.";
 const ALL_FOLDERS_ID: &str = "music-folder-all";
 const ALL_FOLDERS_LABEL: &str = "All folders";
 const FOLDER_KEY_PREFIX: &str = "music-folder";
-const FOLDERS_GAP: f32 = 16.0;
+const FOLDERS_GAP: f32 = 24.0;
 
 const FOLDER_ROW_HEIGHT: f32 = 44.0;
 const FOLDER_ROW_PADDING_X: f32 = 16.0;
@@ -20,14 +20,14 @@ const FOLDER_TEXT_SIZE: f32 = 14.0;
 const FOLDER_ICON_SIZE: f32 = 16.0;
 
 const SCAN_TITLE: &str = "Library scan";
-const SCAN_SUBTITLE: &str = "Scan the server's folders to pick up music you have added.";
+const SCAN_CAPTION: &str = "Scan the server's folders to pick up music you have added.";
 const START_SCAN_ID: &str = "library-scan-start";
 const START_SCAN_LABEL: &str = "Scan now";
 const NOT_SCANNING_LABEL: &str = "Not scanning";
 const SCAN_ROW_GAP: f32 = 12.0;
 
 const SHARED_LINKS_TITLE: &str = "Shared links";
-const SHARED_LINKS_SUBTITLE: &str =
+const SHARED_LINKS_CAPTION: &str =
     "Anyone with one of these links can listen without an account. Click one to copy it.";
 const EMPTY_SHARES_NOTE: &str = "Nothing shared yet. Use Share link on an album or a track.";
 const LINK_KEY_PREFIX: &str = "shared-link";
@@ -86,9 +86,9 @@ fn scan_card(
             |shell: &mut Shell, _tx: &mut Tx| shell.start_scan(),
         )
     });
-    Some(card(
+    Some(titled_card(
         SCAN_TITLE,
-        SCAN_SUBTITLE,
+        Some(SCAN_CAPTION),
         [row()
             .w_full()
             .min_h(ROW_MIN_HEIGHT)
@@ -131,9 +131,9 @@ fn folders_card(
 ) -> El {
     let palette = &theme.palette;
     if choices.is_empty() {
-        return card(
+        return titled_card(
             FOLDERS_TITLE,
-            FOLDERS_SUBTITLE,
+            Some(FOLDERS_CAPTION),
             [note(ONE_FOLDER_NOTE, palette, scale)],
             palette,
             scale,
@@ -159,7 +159,7 @@ fn folders_card(
             scale,
         ));
     }
-    card(FOLDERS_TITLE, FOLDERS_SUBTITLE, rows, palette, scale)
+    titled_card(FOLDERS_TITLE, Some(FOLDERS_CAPTION), rows, palette, scale)
 }
 
 pub(super) fn folder_choice_id(index: usize) -> String {
@@ -225,9 +225,9 @@ fn shared_links_card(
             .map(|(index, share)| link_row(index, share, palette, scale))
             .collect()
     };
-    Some(card(
+    Some(titled_card(
         SHARED_LINKS_TITLE,
-        SHARED_LINKS_SUBTITLE,
+        Some(SHARED_LINKS_CAPTION),
         rows,
         palette,
         scale,

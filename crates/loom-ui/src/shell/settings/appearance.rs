@@ -61,10 +61,8 @@ const MOTIONS: [Choice<MotionPreference>; 3] = [
     },
 ];
 
-const CARD_TITLE: &str = "Theme";
-const CARD_SUBTITLE: &str = "Applies to every window";
 const THEME_LABEL: &str = "Appearance";
-const THEME_DESCRIPTION: &str = "System follows your operating system";
+const THEME_DESCRIPTION: &str = "Applies to every window. System follows your operating system";
 const MATERIAL_LABEL: &str = "Window";
 const MOTION_LABEL: &str = "Animations";
 const MOTION_DESCRIPTION: &str = "System follows your accessibility settings";
@@ -104,8 +102,6 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     let settings = shell.settings;
     let palette = &theme.palette;
     card(
-        CARD_TITLE,
-        CARD_SUBTITLE,
         [
             setting_row(
                 THEME_LABEL,
@@ -152,7 +148,6 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
             ),
         ],
         palette,
-        scale,
     )
 }
 

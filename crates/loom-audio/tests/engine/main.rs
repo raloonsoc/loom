@@ -1,4 +1,6 @@
 mod fakes;
+mod fallback;
+mod native;
 mod output_switch;
 mod queue_insert;
 mod queue_move;
@@ -429,6 +431,7 @@ fn reports_the_format_it_decodes_for_the_track() -> TestResult {
                 codec: Some(AudioCodec::Flac),
                 sample_rate: Some(Hertz::try_from(FIXTURE_SAMPLE_RATE)?),
                 bit_depth: Some(BitDepth::try_from(FIXTURE_BIT_DEPTH)?),
+                surround: None,
             },
         },
     )?;

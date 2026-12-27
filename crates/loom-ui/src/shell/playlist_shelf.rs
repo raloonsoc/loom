@@ -42,7 +42,7 @@ const INPUT_RADIUS: f32 = 6.0;
 const INPUT_BORDER: f32 = 1.0;
 const INPUT_FONT_SIZE: f32 = 14.0;
 const INPUT_LINE_HEIGHT: f32 = 20.0;
-const INPUT_FOCUS_OFFSET: f32 = 1.0;
+pub(super) const INPUT_FOCUS_OFFSET: f32 = 1.0;
 const INPUT_FONT: TextStyle = TextStyle::new(INPUT_FONT_SIZE, 400.0).lh(INPUT_LINE_HEIGHT);
 
 pub(super) struct PlaylistShelf {

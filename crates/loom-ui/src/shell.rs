@@ -1,6 +1,5 @@
 use std::cell::Cell;
 use std::sync::Arc;
-use std::time::Duration;
 
 use loom_cache::CoverArtStore;
 use loom_domain::{OutputDeviceId, Server, Settings, WindowMaterial};
@@ -244,7 +243,7 @@ fn app_with_view(
         if let Some(server) = saved_server {
             shell.resume_saved_server(server);
         }
-        shell.schedule_update_check(Duration::ZERO);
+        shell.check_for_updates();
         shell
     })
     .srgb_blend(true)

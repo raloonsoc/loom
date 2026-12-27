@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use loom_audio::Command;
 use loom_domain::{OutputConnection, OutputDevice, OutputDeviceId, OutputDevices, OutputKind};
-use rune::{Align, Cursor, El, Side, Spring, Transition, Tx, col, icon, row, text};
+use rune::{Align, Cursor, El, Side, Spring, Transition, Tx, col, el, icon, row, text};
 
 use super::Shell;
 use crate::theme::gpui_text_style;
@@ -20,22 +20,18 @@ pub(super) const OUTPUT_TASK: &str = "loom-list-audio-outputs";
 const SYSTEM_DEFAULT_LABEL: &str = "System default";
 const WINDOW_MARGIN: f32 = 8.0;
 const MENU_OFFSET_Y: f32 = 12.0;
-const MENU_GAP: f32 = 8.0;
-const CHIP_HEIGHT: f32 = 26.0;
-const CHIP_MAX_WIDTH: f32 = 180.0;
-const CHIP_PADDING_X: f32 = 10.0;
-const CHIP_GAP: f32 = 6.0;
-const CHIP_TEXT_SIZE: f32 = 12.0;
-const CHIP_ICON_SIZE: f32 = 13.0;
+const MENU_PADDING: f32 = 4.0;
+const MENU_RADIUS: f32 = 12.0;
+const CHIP_SIZE: f32 = 32.0;
+const CHIP_ICON_SIZE: f32 = 16.0;
 const OPTION_HEIGHT: f32 = 36.0;
 const OPTION_MAX_WIDTH: f32 = 280.0;
-const OPTION_RADIUS: f32 = 10.0;
+const OPTION_RADIUS: f32 = 8.0;
 const OPTION_PADDING_X: f32 = 12.0;
 const OPTION_GAP: f32 = 8.0;
 const OPTION_TEXT_SIZE: f32 = 13.0;
 const OPTION_ICON_SIZE: f32 = 15.0;
 const TAG_SIZE: f32 = 9.0;
-const HOVER_OPACITY: f32 = 0.75;
 const NORMAL: f32 = 400.0;
 const MEDIUM: f32 = 500.0;
 const SEMIBOLD: f32 = 600.0;
@@ -48,22 +44,16 @@ enum Listing {
     Failed,
 }
 
-#[derive(Clone, Copy)]
-enum MenuAnchor {
-    Chip,
-    Point([f32; 2]),
-}
-
 #[derive(Default)]
 pub(super) struct OutputPicker {
     listing: Listing,
-    anchor: Option<MenuAnchor>,
+    open: bool,
     refreshing: Option<Task>,
 }
 
 impl Shell {
     #[must_use]
-    pub fn render_playback_output(&self, theme: &ActiveTheme, scale: f32) -> Option<El> {
+    pub fn render_playback_output(&self, theme: &ActiveTheme) -> Option<El> {
         let player = self.player()?;
         let playing = player.output.playing(self.output_device.as_ref());
         let palette = &theme.palette;
@@ -73,55 +63,39 @@ impl Shell {
         Some(button_press(
             row()
                 .key(OUTPUT_CHIP_KEY)
+                .size(CHIP_SIZE, CHIP_SIZE)
                 .shrink_by(0.0)
-                .h(CHIP_HEIGHT)
-                .max_w(CHIP_MAX_WIDTH)
-                .px(CHIP_PADDING_X)
-                .items_center()
-                .gap(CHIP_GAP)
-                .radius(CHIP_HEIGHT / 2.0)
+                .center()
+                .radius(CHIP_SIZE / 2.0)
                 .fill(palette.icon_surface.into())
                 .hover_fill(palette.hover_background.into())
                 .motion(Spring::NONE)
                 .cursor(Cursor::Pointer)
                 .role("button")
                 .label(label)
-                .on_press(|shell: &mut Self, tx: &mut Tx| shell.toggle_output_picker(tx))
-                .child(icon(glyph.icon(), CHIP_ICON_SIZE).color(palette.muted_text.into()))
-                .child(
-                    truncated_text(label)
-                        .min_w(0.0)
-                        .font(gpui_text_style(CHIP_TEXT_SIZE, NORMAL, scale))
-                        .color(palette.text.into()),
-                ),
+                .help(label.to_owned())
+                .on_press(|shell: &mut Self, _: &mut Tx| shell.toggle_output_picker())
+                .child(icon(glyph.icon(), CHIP_ICON_SIZE).color(palette.muted_text.into())),
         ))
     }
 
     #[must_use]
     pub fn render_playback_output_menu(&self, theme: &ActiveTheme, scale: f32) -> Option<El> {
         let output = &self.player()?.output;
-        let anchor = output.anchor?;
-        let palette = &theme.palette;
-        let menu = match anchor {
-            MenuAnchor::Chip => col().key(OUTPUT_MENU_KEY).anchored(
-                OUTPUT_CHIP_KEY,
-                Side::Top,
-                Align::End,
-                MENU_OFFSET_Y,
-            ),
-            MenuAnchor::Point(point) => col().key(OUTPUT_MENU_KEY).anchored_rect(
-                [point[0], point[1], 0.0, 0.0],
-                Side::Top,
-                Align::End,
-                MENU_OFFSET_Y,
-            ),
+        if !output.open {
+            return None;
         }
-        .hit()
-        .gap(MENU_GAP)
-        .items_end()
-        .transition(Transition::none())
-        .on_background_press(|_: &mut Self, tx: &mut Tx| tx.live_only())
-        .anchored_margin(WINDOW_MARGIN);
+        let palette = &theme.palette;
+        let menu = col()
+            .key(OUTPUT_MENU_KEY)
+            .anchored(OUTPUT_CHIP_KEY, Side::Top, Align::End, MENU_OFFSET_Y)
+            .hit()
+            .px(MENU_PADDING)
+            .py(MENU_PADDING)
+            .transition(Transition::none())
+            .on_background_press(|_: &mut Self, tx: &mut Tx| tx.live_only())
+            .anchored_margin(WINDOW_MARGIN);
+        let menu = glass_surface(menu, MENU_RADIUS, palette);
         let menu = match &output.listing {
             Listing::Unknown => menu.child(status(LOADING_LABEL, palette, scale)),
             Listing::Failed => menu.child(status(FAILED_LABEL, palette, scale)),
@@ -138,14 +112,17 @@ impl Shell {
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .transition(Transition::none())
                 .child(
-                    rune::el()
-                        .w_full()
+                    el().w_full()
                         .h_full()
                         .transition(Transition::none())
                         .on_press(|shell: &mut Self, _: &mut Tx| shell.close_output_picker()),
                 )
                 .child(menu),
         )
+    }
+
+    pub(super) fn output_picker_is_open(&self) -> bool {
+        self.player().is_some_and(|player| player.output.open)
     }
 
     pub fn close_output_picker(&mut self) {
@@ -181,20 +158,17 @@ impl Shell {
         )
     }
 
-    fn toggle_output_picker(&mut self, tx: &mut Tx) {
-        let anchor = tx.press_point().map_or(MenuAnchor::Chip, |point| {
-            MenuAnchor::Point([point.window_x, point.window_y])
-        });
+    fn toggle_output_picker(&mut self) {
         let Some(browser) = self.browser_mut() else {
             return;
         };
         let Some(player) = browser.player.as_mut() else {
             return;
         };
-        if player.output.anchor.take().is_some() {
+        player.output.open = !player.output.open;
+        if !player.output.open {
             return;
         }
-        player.output.anchor = Some(anchor);
         self.refresh_playback_outputs();
     }
 
@@ -248,7 +222,7 @@ impl Shell {
 
 impl OutputPicker {
     pub(super) fn close(&mut self) {
-        self.anchor = None;
+        self.open = false;
     }
 
     fn playing(&self, chosen: Option<&OutputDeviceId>) -> Option<&OutputDevice> {
@@ -266,7 +240,7 @@ fn option(index: usize, device: &OutputDevice, current: bool, palette: &Palette,
         palette.muted_text
     };
     let id = device.id.clone();
-    glass_surface(
+    button_press(
         row()
             .key(format!("{OUTPUT_OPTION_PREFIX}-{index}"))
             .h(OPTION_HEIGHT)
@@ -274,16 +248,14 @@ fn option(index: usize, device: &OutputDevice, current: bool, palette: &Palette,
             .px(OPTION_PADDING_X)
             .items_center()
             .gap(OPTION_GAP)
+            .radius(OPTION_RADIUS)
+            .hover_fill(palette.hover_background.into())
+            .motion(Spring::NONE)
             .cursor(Cursor::Pointer)
             .role("button")
             .transition(Transition::none())
-            .hover_group_pointer()
             .on_press(move |shell: &mut Shell, _: &mut Tx| shell.choose_playback_output(id.clone()))
-            .child(
-                icon(kind_icon(device.kind).icon(), OPTION_ICON_SIZE)
-                    .color(tone.into())
-                    .group_opacity(1.0, HOVER_OPACITY),
-            )
+            .child(icon(kind_icon(device.kind).icon(), OPTION_ICON_SIZE).color(tone.into()))
             .child(
                 truncated_text(&device.name)
                     .min_w(0.0)
@@ -292,40 +264,31 @@ fn option(index: usize, device: &OutputDevice, current: bool, palette: &Palette,
                         if current { MEDIUM } else { NORMAL },
                         scale,
                     ))
-                    .color(tone.into())
-                    .group_opacity(1.0, HOVER_OPACITY),
+                    .color(tone.into()),
             )
+            .child(el().grow(1.0))
             .children(connection_tag(device.connection).map(|tag| {
                 text(tag)
                     .font(gpui_text_style(TAG_SIZE, SEMIBOLD, scale))
                     .color(palette.muted_text.into())
-                    .group_opacity(1.0, HOVER_OPACITY)
             }))
             .children(current.then(|| {
-                icon(IconName::Check.icon(), OPTION_ICON_SIZE)
-                    .color(palette.accent.into())
-                    .group_opacity(1.0, HOVER_OPACITY)
+                icon(IconName::Check.icon(), OPTION_ICON_SIZE).color(palette.accent.into())
             })),
-        OPTION_RADIUS,
-        palette,
     )
 }
 
 fn status(label: &'static str, palette: &Palette, scale: f32) -> El {
-    glass_surface(
-        row()
-            .h(OPTION_HEIGHT)
-            .px(OPTION_PADDING_X)
-            .items_center()
-            .transition(Transition::none())
-            .child(
-                text(label)
-                    .font(gpui_text_style(OPTION_TEXT_SIZE, NORMAL, scale))
-                    .color(palette.muted_text.into()),
-            ),
-        OPTION_RADIUS,
-        palette,
-    )
+    row()
+        .h(OPTION_HEIGHT)
+        .px(OPTION_PADDING_X)
+        .items_center()
+        .transition(Transition::none())
+        .child(
+            text(label)
+                .font(gpui_text_style(OPTION_TEXT_SIZE, NORMAL, scale))
+                .color(palette.muted_text.into()),
+        )
 }
 
 fn kind_icon(kind: OutputKind) -> IconName {

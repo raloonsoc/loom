@@ -1,14 +1,20 @@
 use crate::PlaybackControl;
 use loom_audio::{Command, EngineError, OutputError};
 use loom_domain::{OutputConnection, OutputDevice, OutputDeviceId, OutputDevices, OutputKind};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 #[derive(Default)]
 pub struct FakePlayer {
     commands: Mutex<Vec<Command>>,
+    spatial_audio: AtomicBool,
 }
 
 impl FakePlayer {
+    pub fn offer_spatial_audio(&self) {
+        self.spatial_audio.store(true, Ordering::Relaxed);
+    }
+
     pub fn commands(&self) -> Vec<Command> {
         self.commands
             .lock()
@@ -44,6 +50,10 @@ pub fn output_device(index: usize) -> Option<OutputDevice> {
 }
 
 impl PlaybackControl for FakePlayer {
+    fn offers_spatial_audio(&self) -> bool {
+        self.spatial_audio.load(Ordering::Relaxed)
+    }
+
     fn send(&self, command: Command) -> Result<(), EngineError> {
         self.commands
             .lock()

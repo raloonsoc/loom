@@ -1,6 +1,9 @@
 #ifndef AppVersion
   #error Pass the release version with /DAppVersion=<version>
 #endif
+#ifndef NumericVersion
+  #define NumericVersion AppVersion
+#endif
 
 [Setup]
 AppId={{082FE823-CEBE-4C60-995A-18461CFE6069}
@@ -11,7 +14,7 @@ AppPublisher=raloonsoc
 AppPublisherURL=https://github.com/raloonsoc/loom
 AppSupportURL=https://github.com/raloonsoc/loom/issues
 AppUpdatesURL=https://github.com/raloonsoc/loom/releases
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#NumericVersion}
 DefaultDirName={autopf}\Loom
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest

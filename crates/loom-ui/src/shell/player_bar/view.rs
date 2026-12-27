@@ -29,7 +29,12 @@ pub(super) const PREVIOUS_KEY: &str = "player-previous";
 pub(super) const TOGGLE_KEY: &str = "player-toggle";
 pub(super) const NEXT_KEY: &str = "player-next";
 pub(super) const REPEAT_KEY: &str = "player-repeat";
+pub(super) const SHUFFLE_DOT_KEY: &str = "player-shuffle-dot";
+pub(super) const REPEAT_DOT_KEY: &str = "player-repeat-dot";
+pub(super) const REPEAT_ONE_MARK_KEY: &str = "player-repeat-one";
 pub(in crate::shell) const BAR_COVER_KEY: &str = "player-cover";
+pub(super) const BAR_TITLE_KEY: &str = "player-title";
+pub(super) const VOLUME_ICON_KEY: &str = "player-volume-icon";
 pub(in crate::shell) const EXPAND_KEY: &str = "player-expand";
 pub(super) const VOLUME_KEY: &str = "player-volume";
 pub(super) const BAR_INSET: f32 = 16.0;
@@ -72,7 +77,19 @@ const LIVE_LABEL: &str = "LIVE";
 const VOLUME_WIDTH: f32 = 64.0;
 const VOLUME_GAP: f32 = 8.0;
 const HOVER_OPACITY: f32 = 0.6;
+const MODE_DOT_SIZE: f32 = 4.0;
+const MODE_DOT_GAP: f32 = 3.0;
+const REPEAT_ONE_MARK: &str = "1";
+const REPEAT_ONE_MARK_RATIO: f32 = 0.5;
+const REPEAT_ONE_MARK_WEIGHT: f32 = 700.0;
 pub(super) const TABULAR_FEATURES: [([u8; 4], u16); 1] = [(*b"tnum", 1)];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ModeMark {
+    Off,
+    On,
+    One,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct ControlSizes {
@@ -107,10 +124,10 @@ pub(in crate::shell) fn render(
         .gap(BAR_GAP)
         .hit()
         .wheel_passes_below()
-        .on_background_press(|_: &mut Shell, tx: &mut Tx| tx.live_only());
+        .on_background_press(|shell: &mut Shell, tx: &mut Tx| shell.expand_now_playing(tx));
     let bar = glass_surface(bar, BAR_RADIUS, palette)
         .child(render_track(browser, player, track, cx, palette, scale))
-        .child(render_controls(player, palette, BAR_CONTROLS, false))
+        .child(render_controls(player, palette, BAR_CONTROLS, false, scale))
         .child(render_progress(player, palette, scale))
         .children(super::bookmarks::render_resume_offer(
             player, palette, scale,
@@ -151,6 +168,7 @@ fn render_track(
         .size(COVER_SIZE, COVER_SIZE)
         .shrink_by(0.0)
         .radius(COVER_RADIUS)
+        .cursor(Cursor::Pointer)
         .fill(palette.icon_surface.into());
     if let Some(image) = track
         .cover_art
@@ -160,13 +178,20 @@ fn render_track(
         cover = cover.pixels_fit(image.pixels(), SurfaceFit::Fill);
     }
     let cover = flying(cover.key(BAR_COVER_KEY), &now_playing_key(&track.id));
-    let mut info = col().grow(1.0).min_w(0.0).child(player.marquee.render(
+    let title = player.marquee.render(
         &track.title,
         gpui_text_style(TITLE_SIZE, MEDIUM, scale),
         palette.text,
         player.state,
         cx,
-    ));
+    );
+    let mut info = col().grow(1.0).min_w(0.0).child(
+        col()
+            .key(BAR_TITLE_KEY)
+            .w_full()
+            .cursor(Cursor::Pointer)
+            .child(title),
+    );
     if track.artists.display.is_some() {
         info = info.child(artists::render(track, palette, scale));
     }
@@ -184,6 +209,7 @@ pub(super) fn render_controls(
     palette: &Palette,
     sizes: ControlSizes,
     full_width: bool,
+    scale: f32,
 ) -> El {
     let (toggle, toggle_label) = match player.state {
         PlaybackState::Playing | PlaybackState::Loading => (IconName::Pause, PAUSE_LABEL),
@@ -198,34 +224,42 @@ pub(super) fn render_controls(
         RepeatMode::All => REPEAT_ONE_LABEL,
         RepeatMode::One => REPEAT_OFF_LABEL,
     };
-    let mode_color = |active| {
-        if active {
-            palette.text
-        } else {
-            palette.muted_control
-        }
+    let shuffle_mark = match player.shuffle {
+        ShuffleMode::On => ModeMark::On,
+        ShuffleMode::Off => ModeMark::Off,
+    };
+    let repeat_mark = match player.repeat {
+        RepeatMode::Off => ModeMark::Off,
+        RepeatMode::All => ModeMark::On,
+        RepeatMode::One => ModeMark::One,
     };
     let controls = row()
         .shrink_by(0.0)
         .items_center()
         .justify_between()
         .gap(sizes.gap)
-        .child(control(
-            SHUFFLE_KEY,
-            shuffle_label,
-            TOGGLE_SHUFFLE_KEYS,
-            IconName::Shuffle,
-            sizes.icon,
-            mode_color(player.shuffle == ShuffleMode::On),
-            |shell, _| shell.toggle_shuffle(),
-        ))
+        .child(
+            control(
+                SHUFFLE_KEY,
+                shuffle_label,
+                TOGGLE_SHUFFLE_KEYS,
+                mode_glyph(
+                    IconName::Shuffle,
+                    shuffle_mark,
+                    SHUFFLE_DOT_KEY,
+                    sizes.icon,
+                    palette,
+                    scale,
+                ),
+                |shell, _| shell.toggle_shuffle(),
+            )
+            .checked(shuffle_mark != ModeMark::Off),
+        )
         .child(control(
             PREVIOUS_KEY,
             PREVIOUS_LABEL,
             PREVIOUS_TRACK_KEYS,
-            IconName::Previous,
-            sizes.icon,
-            palette.text,
+            control_icon(IconName::Previous, sizes.icon, palette.text),
             |shell, _| {
                 shell.send_playback(Command::Previous);
             },
@@ -243,22 +277,28 @@ pub(super) fn render_controls(
             NEXT_KEY,
             NEXT_LABEL,
             NEXT_TRACK_KEYS,
-            IconName::Next,
-            sizes.icon,
-            palette.text,
+            control_icon(IconName::Next, sizes.icon, palette.text),
             |shell, _| {
                 shell.send_playback(Command::Next);
             },
         ))
-        .child(control(
-            REPEAT_KEY,
-            repeat_label,
-            CYCLE_REPEAT_KEYS,
-            IconName::Repeat,
-            sizes.icon,
-            mode_color(player.repeat != RepeatMode::Off),
-            |shell, _| shell.cycle_repeat(),
-        ));
+        .child(
+            control(
+                REPEAT_KEY,
+                repeat_label,
+                CYCLE_REPEAT_KEYS,
+                mode_glyph(
+                    IconName::Repeat,
+                    repeat_mark,
+                    REPEAT_DOT_KEY,
+                    sizes.icon,
+                    palette,
+                    scale,
+                ),
+                |shell, _| shell.cycle_repeat(),
+            )
+            .checked(repeat_mark != ModeMark::Off),
+        );
     if full_width {
         controls.w_full()
     } else {
@@ -270,9 +310,7 @@ fn control(
     key: &'static str,
     label: &'static str,
     keys: &str,
-    glyph: IconName,
-    size: f32,
-    color: Rgba,
+    glyph: El,
     on_press: impl Fn(&mut Shell, &mut Tx) + 'static,
 ) -> El {
     let button = row()
@@ -289,12 +327,62 @@ fn control(
         .wheel_passes_below()
         .hover_group_pointer()
         .on_press(on_press)
-        .child(
-            icon(glyph.icon(), size)
-                .color(color.into())
-                .group_opacity(1.0, HOVER_OPACITY),
-        );
+        .child(glyph);
     button_press(button)
+}
+
+fn control_icon(glyph: IconName, size: f32, color: Rgba) -> El {
+    icon(glyph.icon(), size)
+        .color(color.into())
+        .group_opacity(1.0, HOVER_OPACITY)
+}
+
+fn mode_glyph(
+    glyph: IconName,
+    mark: ModeMark,
+    dot_key: &'static str,
+    size: f32,
+    palette: &Palette,
+    scale: f32,
+) -> El {
+    let color = match mark {
+        ModeMark::Off => palette.muted_control,
+        ModeMark::On | ModeMark::One => palette.playing_accent,
+    };
+    let dot = (mark != ModeMark::Off).then(|| {
+        row()
+            .pin(Some(0.0), Some(size + MODE_DOT_GAP), Some(0.0), None)
+            .justify_center()
+            .child(
+                el().key(dot_key)
+                    .size(MODE_DOT_SIZE, MODE_DOT_SIZE)
+                    .radius(MODE_DOT_SIZE / 2.0)
+                    .fill(color.into())
+                    .group_opacity(1.0, HOVER_OPACITY),
+            )
+    });
+    let one = (mark == ModeMark::One).then(|| {
+        row()
+            .key(REPEAT_ONE_MARK_KEY)
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .center()
+            .child(
+                text(REPEAT_ONE_MARK)
+                    .font(gpui_text_style(
+                        size * REPEAT_ONE_MARK_RATIO,
+                        REPEAT_ONE_MARK_WEIGHT,
+                        scale,
+                    ))
+                    .color(color.into())
+                    .group_opacity(1.0, HOVER_OPACITY),
+            )
+    });
+    row()
+        .size(size, size)
+        .shrink_by(0.0)
+        .child(control_icon(glyph, size, color))
+        .children(one)
+        .children(dot)
 }
 
 fn toggle_button(
@@ -383,7 +471,7 @@ fn render_progress(player: &Player, palette: &Palette, scale: f32) -> El {
         .items_center()
         .gap(PROGRESS_GAP)
         .child(time(&elapsed).live_text(&player.elapsed))
-        .child(el().grow(1.0).min_w(0.0).children(slider))
+        .child(keeps_press(el().grow(1.0).min_w(0.0)).children(slider))
         .child(time(&total))
 }
 
@@ -404,12 +492,21 @@ fn render_volume(player: &Player, palette: &Palette) -> El {
         )
         .wheel_passes_below()
     });
-    row()
+    keeps_press(row())
         .shrink_by(0.0)
         .items_center()
         .gap(VOLUME_GAP)
-        .child(icon(IconName::Volume.icon(), CONTROL_SIZE).color(palette.text.into()))
+        .child(
+            row()
+                .key(VOLUME_ICON_KEY)
+                .child(icon(IconName::Volume.icon(), CONTROL_SIZE).color(palette.text.into())),
+        )
         .children(slider.map(|slider| el().w(VOLUME_WIDTH).child(slider)))
+}
+
+fn keeps_press(area: El) -> El {
+    area.wheel_passes_below()
+        .on_background_press(|_: &mut Shell, tx: &mut Tx| tx.live_only())
 }
 
 impl Shell {

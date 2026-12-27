@@ -12,6 +12,7 @@ use super::{
     COLLAPSE_KEY, PLAYING_COLUMN_KEY, SHEET_COVER_KEY, SHEET_KEY, TRACK_REVEAL, TRACK_REVEAL_KEY,
 };
 use crate::ActiveTheme;
+use crate::keymap::{CLOSE_NOW_PLAYING_KEYS, shortcut_keycaps};
 use crate::shell::Shell;
 use crate::shell::cover_flight::{flying, now_playing_key};
 use crate::shell::immersive::Immersion;
@@ -186,11 +187,17 @@ fn render_playing_column(
             .children(format)
             .children(stream_status)
     });
-    let controls = el()
-        .pt(CONTROLS_TOP)
-        .px(CONTROLS_PADDING_X)
-        .w_full()
-        .child(view::render_controls(player, palette, SHEET_CONTROLS, true));
+    let controls =
+        el().pt(CONTROLS_TOP)
+            .px(CONTROLS_PADDING_X)
+            .w_full()
+            .child(view::render_controls(
+                player,
+                palette,
+                SHEET_CONTROLS,
+                true,
+                scale,
+            ));
     column.child(
         col()
             .min_h_frac(1.0)
@@ -208,7 +215,7 @@ fn render_playing_column(
                     .children(badges)
                     .child(render_progress(player, palette, scale))
                     .child(controls)
-                    .child(render_volume(shell, player, theme, scale)),
+                    .child(render_volume(shell, player, theme)),
             ),
     )
 }
@@ -245,6 +252,7 @@ fn render_collapse(palette: &Palette) -> El {
                 .role("button")
                 .label(COLLAPSE_LABEL)
                 .help(COLLAPSE_LABEL)
+                .help_keys(shortcut_keycaps(CLOSE_NOW_PLAYING_KEYS))
                 .on_press(|shell: &mut Shell, tx: &mut Tx| shell.collapse_now_playing(tx))
                 .child(
                     icon(IconName::Collapse.icon(), COLLAPSE_ICON_SIZE).color(palette.text.into()),
@@ -321,7 +329,7 @@ fn render_progress(player: &Player, palette: &Palette, scale: f32) -> El {
         )
 }
 
-fn render_volume(shell: &Shell, player: &Player, theme: &ActiveTheme, scale: f32) -> El {
+fn render_volume(shell: &Shell, player: &Player, theme: &ActiveTheme) -> El {
     let palette = &theme.palette;
     let slider = SliderRange::new(
         0.0,
@@ -352,5 +360,5 @@ fn render_volume(shell: &Shell, player: &Player, theme: &ActiveTheme, scale: f32
         .transition(Transition::none())
         .child(icon(IconName::Volume.icon(), VOLUME_ICON_SIZE).color(palette.muted_text.into()))
         .child(el().grow(1.0).min_w(0.0).children(slider))
-        .children(shell.render_playback_output(theme, scale))
+        .children(shell.render_playback_output(theme))
 }

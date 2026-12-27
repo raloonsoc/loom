@@ -6,6 +6,7 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ### Added
 
+- **Dolby Atmos and surround on macOS.** Atmos, Dolby Digital and multichannel songs now play with Apple's player, with spatial audio on the built-in speakers and AirPods and every channel on surround outputs. Now Playing says when a song carries Dolby Atmos. Choose **Automatic**, **Always** or **Off** in Settings, under Playback. It needs the Original streaming quality; if Apple's player can't play a song, you hear it in stereo.
 - **Lyrics that light up letter by letter.** Songs whose lyrics carry word times now fill in as each word is sung. It needs a server that sends those times, such as Navidrome 0.63 or later with TTML or Enhanced LRC lyrics; other synced lyrics keep moving line by line. With reduced motion, each word lights up whole.
 - **Press feedback.** Buttons, cards and covers now shrink slightly while you press them and spring back. With reduced motion, they keep their size.
 - **Trackpad feedback on macOS.** A Force Touch trackpad now taps when you drag the volume to its minimum or maximum, and when you drop a song in a new place in a playlist.
@@ -14,16 +15,27 @@ Everything that changes for people using Loom, release by release. The format fo
 - **Covers that fly.** Opening an album from its cover moves the cover to the album page and back, and Now Playing does the same with the cover in the player bar. With reduced motion, nothing moves.
 - **Sticky disc titles.** On an album with several discs, the title of the disc you are scrolling through now stays at the top until the next one pushes it away.
 - **Reorder what plays next.** Drag a song in Up next to another place in the queue. With shuffle off, the new order stays; turning shuffle off brings back the order from before shuffling. A Force Touch trackpad on macOS taps when you drop it.
+- **Updates in Settings.** A new Updates section shows the version you are running, checks for a newer one when you ask and installs it from there. Copies that can't update themselves just show their version.
+- **Nightly builds, if you want them.** Turn on **Nightly builds** in Settings, under Updates, to also be offered the versions built every night from the latest changes. They may be unstable. It is off by default, and turning it off keeps the version you have until a newer release is out.
 
 ### Changed
 
 - **Frosted panels.** Search, menus and the player bar now blur what is behind them, so titles and covers no longer show through the results.
+- **Clearer settings cards.** A card that is alone in its section no longer starts with a title that looked like one more setting, and where a section has several cards, each title now sits above its card.
+- **A bigger way into Now Playing.** Pressing the cover, the title or any empty space of the player bar now opens Now Playing, not just the arrow.
+- **Escape closes Now Playing.** An open menu, search or text field takes Escape first. It is listed in Settings under Shortcuts.
+- **A smaller output button.** In Now Playing it shows only the icon of the output, leaving more room for the volume. Rest the pointer on it to read the device name.
+- **Shuffle and repeat that show when they are on.** They now use the accent color, green with the default one, with a dot underneath. Repeating one song also shows a small 1, so it no longer looks like repeating all.
 - **Dimmer surrounding lyrics.** The lines around the one being sung are darker, so the current line stands out more.
 - **Liquid Glass icon on macOS.** The Loom icon now has translucent rings and follows the light, dark, clear, and tinted icon styles on macOS 26 and later.
 
 ### Fixed
 
+- **Output menu that moved with the click.** The list of outputs now opens in the same place wherever you press its button.
+- **Cut focus ring in the sidebar.** The ring around the new playlist name field, and around the button that opens it, now shows on all four sides.
 - **Garbled small icon on macOS.** Loom's icon no longer turns into colored stripes at small sizes, such as in the keychain prompt.
+- **Lost voices in surround songs.** On stereo and mono outputs, the center and surround channels are now mixed in instead of dropped, so the voice is no longer missing. The low-frequency channel is left out, and surround songs sound a little quieter so that they never distort.
+- **Dolby songs that did not play.** When Loom can't decode a song, such as one in AC-3 or E-AC-3 (Dolby Digital and most Dolby Atmos music), it now asks your server for an MP3 version and plays it in stereo, without going over your streaming quality limit. It needs a server that can convert the song; on one that can't, you see the same error as before.
 
 ## [0.2.0] - 2026-12-27
 
