@@ -388,7 +388,9 @@ impl Shell {
                 }
                 LineSliderEvent::Release(fraction) => {
                     player.seeking = false;
-                    if let Some(duration) = player.duration() {
+                    if player.state != PlaybackState::Stopped
+                        && let Some(duration) = player.duration()
+                    {
                         let target =
                             Duration::from_secs_f32((duration.as_secs_f32() * fraction).round());
                         player.send(Command::Seek(target));

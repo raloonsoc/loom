@@ -96,6 +96,9 @@ impl Player {
     }
 
     pub(super) fn resume_from_bookmark(&mut self) {
+        if self.is_waiting_for_requested() {
+            return;
+        }
         let Some(bookmark) = self.bookmarks.offer.take() else {
             return;
         };
@@ -149,7 +152,7 @@ impl Shell {
             let Some(player) = self.player_mut() else {
                 return;
             };
-            if player.bookmarks.offer.is_none() {
+            if player.bookmarks.offer.is_none() || player.is_waiting_for_requested() {
                 return;
             }
             player.resume_from_bookmark();
@@ -159,6 +162,9 @@ impl Shell {
 }
 
 pub(super) fn render_resume_offer(player: &Player, palette: &Palette, scale: f32) -> Option<El> {
+    if player.is_waiting_for_requested() {
+        return None;
+    }
     let position = player.bookmarks.offer.as_ref()?.position;
     let label = format!("{RESUME_LABEL} {}", format_duration(position));
     Some(

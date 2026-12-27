@@ -944,8 +944,13 @@ fn leaving_a_bookmarkable_track_saves_now_not_requested() {
                 upcoming: Vec::new(),
             },
             PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering),
-            PlaybackEvent::TrackStarted(next_id),
         ],
+    );
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::TrackStarted(next_id)],
     );
     crate::shell::test_support::pump(&mut runtime, &executor);
     let bookmarks = connector.library.extras.saved_bookmarks();
@@ -955,6 +960,299 @@ fn leaving_a_bookmarkable_track_saves_now_not_requested() {
             .any(|b| b.track == episode_id && b.position == std::time::Duration::from_secs(2_830)),
         "leaving a bookmarkable track must save now's bookmark, got {bookmarks:?}"
     );
+}
+
+#[test]
+fn resume_pill_is_hidden_and_lyric_click_is_ignored_while_waiting() {
+    let mut episode = default_tracks()[0].clone();
+    episode.duration = Some(std::time::Duration::from_secs(3_600));
+    let mut next_ep = default_tracks()[1].clone();
+    next_ep.duration = Some(std::time::Duration::from_secs(3_600));
+    let episode_id = episode.id.clone();
+    let next_id = next_ep.id.clone();
+    let bookmark = loom_domain::Bookmark {
+        track: episode_id.clone(),
+        position: std::time::Duration::from_mins(10),
+    };
+    let library = FakeLibrary::with_bookmark(bookmark);
+    let connector = Arc::new(FakeConnector::with_library(library));
+    let store = Arc::new(MemorySettings::default());
+    let (mut runtime, executor) = runtime_with(&connector, &store, Settings::default(), None);
+    let tracks = vec![episode, next_ep];
+    let started_id = episode_id.clone();
+    runtime.update(move |shell, _| shell.play_tracks(tracks, 0));
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::TrackStarted(started_id),
+            PlaybackEvent::StateChanged(PlaybackState::Playing),
+            PlaybackEvent::Progress {
+                position: std::time::Duration::from_secs(2_830),
+            },
+        ],
+    );
+    assert!(
+        runtime
+            .presented(super::super::bookmarks::RESUME_ID)
+            .is_some(),
+        "resume pill is shown before waiting"
+    );
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(next_id),
+                played: vec![episode_id],
+                upcoming: Vec::new(),
+            },
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering),
+        ],
+    );
+    assert!(
+        runtime
+            .presented(super::super::bookmarks::RESUME_ID)
+            .is_none(),
+        "resume pill is hidden while waiting for a requested track"
+    );
+
+    let before_commands = connector.player.commands().len();
+    runtime.update(|shell, _| shell.seek_to(std::time::Duration::from_mins(10)));
+    assert_eq!(connector.player.commands().len(), before_commands);
+    assert_eq!(
+        player(&runtime).map(|p| p.position),
+        Some(std::time::Duration::from_secs(2_830))
+    );
+}
+
+#[test]
+fn stop_then_seek_does_not_overwrite_requested_position() {
+    let saved_at = std::time::Duration::from_secs(2_830);
+    let tracks = default_tracks();
+    let Some(saved) = loom_domain::SavedQueue::new(tracks, 0, saved_at).ok() else {
+        unreachable!("saved queue is valid");
+    };
+    let connector = Arc::new(FakeConnector::with_library(FakeLibrary::with_server_queue(
+        saved,
+    )));
+    let store = Arc::new(MemorySettings::default());
+    let (mut runtime, executor) = runtime_with(&connector, &store, Settings::default(), None);
+
+    runtime.update(|shell, _| {
+        shell.handle_media_request(loom_domain::MediaControlRequest::SeekTo(
+            std::time::Duration::from_mins(2),
+        ));
+    });
+    assert_eq!(
+        player(&runtime).map(|p| p.requested_position),
+        Some(saved_at),
+        "seek while Stopped must not change requested_position"
+    );
+    runtime.update(|shell, _| shell.save_queue_before_close());
+    crate::shell::test_support::pump(&mut runtime, &executor);
+    assert_eq!(
+        connector.library.queue_saves().pop().map(|q| q.position),
+        Some(saved_at)
+    );
+}
+
+#[test]
+fn previous_restart_resets_requested_position_without_breaking_cue() {
+    let saved_at = std::time::Duration::from_secs(2_830);
+    let tracks = default_tracks();
+    let Some(first) = tracks.first().map(|track| track.id.clone()) else {
+        unreachable!("default album has a track");
+    };
+    let Some(saved) = loom_domain::SavedQueue::new(tracks, 0, saved_at).ok() else {
+        unreachable!("saved queue is valid");
+    };
+    let connector = Arc::new(FakeConnector::with_library(FakeLibrary::with_server_queue(
+        saved,
+    )));
+    let store = Arc::new(MemorySettings::default());
+    let (mut runtime, executor) = runtime_with(&connector, &store, Settings::default(), None);
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::QueueChanged {
+            current: Some(first.clone()),
+            played: Vec::new(),
+            upcoming: Vec::new(),
+        }],
+    );
+    assert_eq!(
+        player(&runtime).map(|p| p.requested_position),
+        Some(saved_at),
+        "initial cue QueueChanged preserves saved position"
+    );
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::QueueChanged {
+            current: Some(first),
+            played: Vec::new(),
+            upcoming: Vec::new(),
+        }],
+    );
+    assert_eq!(
+        player(&runtime).map(|p| p.requested_position),
+        Some(std::time::Duration::ZERO),
+        "restarting the same pending track resets requested_position"
+    );
+}
+
+#[test]
+fn play_and_track_started_reset_requested_position() {
+    let (mut runtime, executor, connector) = started();
+    let tracks = default_tracks();
+    let [first, second, ..] = tracks.as_slice() else {
+        unreachable!("default album has two tracks");
+    };
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(second.id.clone()),
+                played: vec![first.id.clone()],
+                upcoming: Vec::new(),
+            },
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering),
+        ],
+    );
+    runtime.update(|shell, _| {
+        shell.handle_media_request(loom_domain::MediaControlRequest::SeekTo(
+            std::time::Duration::from_mins(1),
+        ));
+    });
+    assert_eq!(
+        player(&runtime).map(|p| p.requested_position),
+        Some(std::time::Duration::from_mins(1))
+    );
+
+    let play_tracks = other_tracks();
+    runtime.update(move |shell, _| shell.play_tracks(play_tracks, 0));
+    assert_eq!(
+        player(&runtime).map(|p| p.requested_position),
+        Some(std::time::Duration::ZERO),
+        "play resets requested_position"
+    );
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(second.id.clone()),
+                played: Vec::new(),
+                upcoming: Vec::new(),
+            },
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering),
+        ],
+    );
+    runtime.update(|shell, _| {
+        shell.handle_media_request(loom_domain::MediaControlRequest::SeekTo(
+            std::time::Duration::from_mins(1),
+        ));
+    });
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::TrackStarted(second.id.clone())],
+    );
+    assert_eq!(
+        player(&runtime).map(|p| p.requested_position),
+        Some(std::time::Duration::ZERO),
+        "TrackStarted resets requested_position"
+    );
+}
+
+#[test]
+fn progress_bar_keyboard_and_system_seek_update_requested_position_while_waiting() {
+    let (mut runtime, executor, connector) = started();
+    let tracks = default_tracks();
+    let [first, second, ..] = tracks.as_slice() else {
+        unreachable!("default album has two tracks");
+    };
+    let original_pos = std::time::Duration::from_secs(60);
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::Progress {
+            position: original_pos,
+        }],
+    );
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(second.id.clone()),
+                played: vec![first.id.clone()],
+                upcoming: Vec::new(),
+            },
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Buffering),
+        ],
+    );
+
+    let Some(([x, y, width, height], _)) = runtime.presented(super::super::view::PROGRESS_KEY)
+    else {
+        unreachable!("progress slider is presented");
+    };
+    let mid_y = y + height * 0.5;
+    runtime.pointer_down(x + width * 0.5, mid_y);
+    runtime.frame(0.0);
+    runtime.pointer_up(x + width * 0.5, mid_y);
+    runtime.frame(0.0);
+    let after_slider = player(&runtime).map(|p| p.requested_position);
+    assert!(
+        after_slider.is_some_and(|p| p > std::time::Duration::ZERO),
+        "slider seek updates requested_position, got {after_slider:?}"
+    );
+    assert_eq!(player(&runtime).map(|p| p.position), Some(original_pos));
+
+    runtime.key(rune::KeyEvent {
+        key: rune::Key::Right,
+        mods: rune::Mods {
+            shift: true,
+            ..rune::Mods::default()
+        },
+    });
+    runtime.frame(0.0);
+    let after_key = player(&runtime).map(|p| p.requested_position);
+    assert!(
+        after_key == after_slider.map(|p| p + std::time::Duration::from_secs(5)),
+        "keyboard seek steps from requested_position: before={after_slider:?} after={after_key:?}"
+    );
+    assert_eq!(player(&runtime).map(|p| p.position), Some(original_pos));
+
+    runtime.update(|shell, _| {
+        shell.handle_media_request(loom_domain::MediaControlRequest::SeekBy(
+            loom_domain::SeekOffset {
+                direction: loom_domain::SeekDirection::Forward,
+                amount: std::time::Duration::from_secs(10),
+            },
+        ));
+    });
+    let after_system = player(&runtime).map(|p| p.requested_position);
+    assert!(
+        after_system == after_key.map(|p| p + std::time::Duration::from_secs(10)),
+        "system seek steps from requested_position: before={after_key:?} after={after_system:?}"
+    );
+    assert_eq!(player(&runtime).map(|p| p.position), Some(original_pos));
 }
 
 fn pill_opacity(runtime: &mut rune::Runtime<crate::shell::Shell>) -> f32 {

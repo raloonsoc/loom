@@ -164,6 +164,10 @@ impl Shell {
         let Some(player) = self.player_mut() else {
             return;
         };
+        if player.is_waiting_for_requested() || player.state == loom_domain::PlaybackState::Stopped
+        {
+            return;
+        }
         player.send(loom_audio::Command::Seek(target));
         player.show_position(target);
         self.media_changed();

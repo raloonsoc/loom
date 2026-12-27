@@ -82,7 +82,8 @@ impl Shell {
             let Some(player) = self.player_mut() else {
                 return false;
             };
-            if player.current().is_none_or(Track::is_live) {
+            if player.state == PlaybackState::Stopped || player.current().is_none_or(Track::is_live)
+            {
                 return false;
             }
             player.send(Command::Seek(target));
