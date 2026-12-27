@@ -50,11 +50,6 @@ impl AppVersion {
     pub const fn is_nightly(&self) -> bool {
         matches!(self.build, Build::Nightly(_))
     }
-
-    #[must_use]
-    pub const fn release(self) -> Self {
-        Self::new(self.major, self.minor, self.patch)
-    }
 }
 
 impl NightlyDate {
@@ -171,7 +166,7 @@ mod tests {
             "0.2.1",
             "0.3.0",
         ]
-        .map(|text| text.parse::<AppVersion>());
+        .map(str::parse::<AppVersion>);
 
         for pair in ascending.windows(2) {
             assert!(
@@ -182,17 +177,10 @@ mod tests {
     }
 
     #[test]
-    fn a_nightly_names_the_release_it_leads_to() {
+    fn only_a_nightly_says_it_is_one() {
         let nightly = "0.2.1-nightly.20261227".parse::<AppVersion>();
 
-        assert_eq!(
-            nightly.as_ref().map(|version| version.is_nightly()),
-            Ok(true)
-        );
-        assert_eq!(
-            nightly.map(AppVersion::release),
-            Ok(AppVersion::new(0, 2, 1))
-        );
+        assert_eq!(nightly.map(|version| version.is_nightly()), Ok(true));
         assert!(!AppVersion::new(0, 2, 1).is_nightly());
     }
 
