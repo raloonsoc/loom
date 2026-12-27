@@ -32,7 +32,7 @@ fn overlay_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .key("overlay-root")
         .w_full()
         .h_full()
-        .children(shell.render_playback_output(&theme, scale))
+        .children(shell.render_playback_output(&theme))
         .children(shell.render_playback_format(&theme, scale, false))
         .children(shell.render_playback_output_menu(&theme, scale))
 }
@@ -99,6 +99,28 @@ fn the_chip_names_the_default_output_device() {
 
     assert!(runtime.presented(OUTPUT_CHIP_KEY).is_some());
     assert_eq!(runtime.state.playback_output_label(), Some("Desk speakers"));
+}
+
+#[test]
+fn the_output_button_shows_only_its_icon_and_names_the_device_for_help_and_accessibility() {
+    let store = Arc::new(MemorySettings::default());
+    let (mut runtime, executor, _) = overlay_runtime(&store, Settings::default(), None);
+    refresh(&mut runtime, &executor);
+
+    let Some(([_, _, width, height], _)) = runtime.presented(OUTPUT_CHIP_KEY) else {
+        unreachable!("the output button is drawn");
+    };
+    assert!((width - height).abs() < f32::EPSILON, "{width}x{height}");
+    assert!(!text_present(&runtime, "Desk speakers"));
+    let button = runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(OUTPUT_CHIP_KEY));
+    let Some(button) = button else {
+        unreachable!("the output button is drawn");
+    };
+    assert_eq!(button.label.as_deref(), Some("Desk speakers"));
+    assert_eq!(button.help.as_deref(), Some("Desk speakers"));
 }
 
 #[test]

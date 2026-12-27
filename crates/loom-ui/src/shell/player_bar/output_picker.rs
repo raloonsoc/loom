@@ -21,12 +21,8 @@ const SYSTEM_DEFAULT_LABEL: &str = "System default";
 const WINDOW_MARGIN: f32 = 8.0;
 const MENU_OFFSET_Y: f32 = 12.0;
 const MENU_GAP: f32 = 8.0;
-const CHIP_HEIGHT: f32 = 26.0;
-const CHIP_MAX_WIDTH: f32 = 180.0;
-const CHIP_PADDING_X: f32 = 10.0;
-const CHIP_GAP: f32 = 6.0;
-const CHIP_TEXT_SIZE: f32 = 12.0;
-const CHIP_ICON_SIZE: f32 = 13.0;
+const CHIP_SIZE: f32 = 32.0;
+const CHIP_ICON_SIZE: f32 = 16.0;
 const OPTION_HEIGHT: f32 = 36.0;
 const OPTION_MAX_WIDTH: f32 = 280.0;
 const OPTION_RADIUS: f32 = 10.0;
@@ -63,7 +59,7 @@ pub(super) struct OutputPicker {
 
 impl Shell {
     #[must_use]
-    pub fn render_playback_output(&self, theme: &ActiveTheme, scale: f32) -> Option<El> {
+    pub fn render_playback_output(&self, theme: &ActiveTheme) -> Option<El> {
         let player = self.player()?;
         let playing = player.output.playing(self.output_device.as_ref());
         let palette = &theme.palette;
@@ -73,27 +69,19 @@ impl Shell {
         Some(button_press(
             row()
                 .key(OUTPUT_CHIP_KEY)
+                .size(CHIP_SIZE, CHIP_SIZE)
                 .shrink_by(0.0)
-                .h(CHIP_HEIGHT)
-                .max_w(CHIP_MAX_WIDTH)
-                .px(CHIP_PADDING_X)
-                .items_center()
-                .gap(CHIP_GAP)
-                .radius(CHIP_HEIGHT / 2.0)
+                .center()
+                .radius(CHIP_SIZE / 2.0)
                 .fill(palette.icon_surface.into())
                 .hover_fill(palette.hover_background.into())
                 .motion(Spring::NONE)
                 .cursor(Cursor::Pointer)
                 .role("button")
                 .label(label)
+                .help(label.to_owned())
                 .on_press(|shell: &mut Self, tx: &mut Tx| shell.toggle_output_picker(tx))
-                .child(icon(glyph.icon(), CHIP_ICON_SIZE).color(palette.muted_text.into()))
-                .child(
-                    truncated_text(label)
-                        .min_w(0.0)
-                        .font(gpui_text_style(CHIP_TEXT_SIZE, NORMAL, scale))
-                        .color(palette.text.into()),
-                ),
+                .child(icon(glyph.icon(), CHIP_ICON_SIZE).color(palette.muted_text.into())),
         ))
     }
 
