@@ -156,6 +156,7 @@ mod tests {
             codec: Some(AudioCodec::Flac),
             sample_rate: Some(Hertz::try_from(96_000)?),
             bit_depth: Some(BitDepth::try_from(24)?),
+            surround: None,
         })
     }
 
@@ -192,6 +193,7 @@ mod tests {
             codec: Some(AudioCodec::Opus),
             sample_rate: Some(Hertz::try_from(48_000)?),
             bit_depth: None,
+            surround: None,
         };
 
         assert_eq!(
@@ -257,6 +259,7 @@ mod tests {
             codec: Some(AudioCodec::Flac),
             sample_rate: Some(Hertz::try_from(44_100)?),
             bit_depth: Some(BitDepth::try_from(16)?),
+            surround: None,
         };
 
         assert_eq!(

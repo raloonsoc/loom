@@ -124,6 +124,7 @@ fn the_sheet_shows_the_format_the_engine_decodes() -> Result<(), Box<dyn std::er
                 codec: Some(AudioCodec::Flac),
                 sample_rate: Some(Hertz::try_from(44_100)?),
                 bit_depth: Some(BitDepth::try_from(16)?),
+                surround: None,
             },
         }],
     );

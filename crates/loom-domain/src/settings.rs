@@ -6,6 +6,7 @@ use thiserror::Error;
 use crate::accent::AccentColor;
 use crate::queue::{RepeatMode, ShuffleMode};
 use crate::replay_gain::{Normalization, NormalizationMode};
+use crate::spatial_audio::SpatialAudio;
 use crate::stream_quality::StreamQuality;
 use crate::volume::Volume;
 
@@ -105,6 +106,7 @@ pub struct Settings {
     pub stream_quality: StreamQuality,
     pub normalization: Normalization,
     pub update_channel: UpdateChannel,
+    pub spatial_audio: SpatialAudio,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -210,6 +212,14 @@ impl StoredName for UpdateChannel {
         &[(Self::Stable, "stable"), (Self::Nightly, "nightly")];
 }
 
+impl StoredName for SpatialAudio {
+    const NAMES: &'static [(Self, &'static str)] = &[
+        (Self::Automatic, "automatic"),
+        (Self::Always, "always"),
+        (Self::Off, "off"),
+    ];
+}
+
 macro_rules! stored_name_conversions {
     ($($kind:ty),+) => {$(
         impl fmt::Display for $kind {
@@ -239,7 +249,8 @@ stored_name_conversions!(
     AlbumSort,
     AlbumLayout,
     NormalizationMode,
-    UpdateChannel
+    UpdateChannel,
+    SpatialAudio
 );
 
 #[cfg(test)]
@@ -271,6 +282,11 @@ mod tests {
         ]);
         round_trips(&[RepeatMode::Off, RepeatMode::All, RepeatMode::One]);
         round_trips(&[UpdateChannel::Stable, UpdateChannel::Nightly]);
+        round_trips(&[
+            SpatialAudio::Automatic,
+            SpatialAudio::Always,
+            SpatialAudio::Off,
+        ]);
         round_trips(&[
             WindowMaterial::Opaque,
             WindowMaterial::Blurred,
@@ -308,5 +324,6 @@ mod tests {
         assert_eq!(settings.stream_quality, StreamQuality::Original);
         assert_eq!(settings.normalization.mode, NormalizationMode::Off);
         assert_eq!(settings.update_channel, UpdateChannel::Stable);
+        assert_eq!(settings.spatial_audio, SpatialAudio::Automatic);
     }
 }

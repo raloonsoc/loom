@@ -6,11 +6,12 @@ use crate::error::{CacheError, InvalidRow};
 
 const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view, \
      window_material, accent, motion, album_sort, album_layout, stream_quality, normalization, \
-     preamp, update_channel FROM settings WHERE id = 1";
+     preamp, update_channel, spatial_audio FROM settings WHERE id = 1";
 const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material, accent, \
-     motion, album_sort, album_layout, stream_quality, normalization, preamp, update_channel) \
-     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) \
+     motion, album_sort, album_layout, stream_quality, normalization, preamp, update_channel, \
+     spatial_audio) \
+     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16) \
      ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume, \
      mode_memory = excluded.mode_memory, shuffle = excluded.shuffle, \
      repeat = excluded.repeat, start_view = excluded.start_view, \
@@ -18,7 +19,7 @@ const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      motion = excluded.motion, album_sort = excluded.album_sort, \
      album_layout = excluded.album_layout, stream_quality = excluded.stream_quality, \
      normalization = excluded.normalization, preamp = excluded.preamp, \
-     update_channel = excluded.update_channel";
+     update_channel = excluded.update_channel, spatial_audio = excluded.spatial_audio";
 
 struct SettingsRow {
     theme: String,
@@ -36,6 +37,7 @@ struct SettingsRow {
     normalization: String,
     preamp: f32,
     update_channel: String,
+    spatial_audio: String,
 }
 
 impl TryFrom<SettingsRow> for Settings {
@@ -60,6 +62,7 @@ impl TryFrom<SettingsRow> for Settings {
                 preamp: Decibels::try_from(row.preamp)?,
             },
             update_channel: row.update_channel.parse()?,
+            spatial_audio: row.spatial_audio.parse()?,
         })
     }
 }
@@ -90,6 +93,7 @@ impl Database {
                     normalization: row.get(12)?,
                     preamp: row.get(13)?,
                     update_channel: row.get(14)?,
+                    spatial_audio: row.get(15)?,
                 })
             })
             .optional()?;
@@ -123,6 +127,7 @@ impl Database {
                 settings.normalization.mode.to_string(),
                 f64::from(settings.normalization.preamp.value()),
                 settings.update_channel.to_string(),
+                settings.spatial_audio.to_string(),
             ],
         )?;
 
@@ -137,7 +142,8 @@ mod tests {
     use loom_domain::{
         AccentColor, AlbumLayout, AlbumSort, Bitrate, Decibels, HexColor, ModeMemory,
         MotionPreference, Normalization, NormalizationMode, RepeatMode, Settings, ShuffleMode,
-        StartView, StreamFormat, StreamQuality, Theme, UpdateChannel, Volume, WindowMaterial,
+        SpatialAudio, StartView, StreamFormat, StreamQuality, Theme, UpdateChannel, Volume,
+        WindowMaterial,
     };
     use rusqlite::Connection;
 
@@ -163,6 +169,7 @@ mod tests {
     const INSERT_ALBUMS_START_VIEW: &str = "INSERT INTO settings          (id, theme, volume, mode_memory, shuffle, repeat, start_view)          VALUES (1, 'system', 100, 'forget', 'off', 'off', 'albums')";
     const MICA_SCHEMA: usize = 12;
     const SCHEMA_BEFORE_CHANNELS: usize = 14;
+    const SCHEMA_BEFORE_SPATIAL_AUDIO: usize = 15;
     const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
@@ -189,7 +196,36 @@ mod tests {
                 preamp: Decibels::try_from(-3.0)?,
             },
             update_channel: UpdateChannel::Nightly,
+            spatial_audio: SpatialAudio::Off,
         })
+    }
+
+    #[test]
+    fn settings_saved_before_spatial_audio_existed_load_as_automatic() -> Result<(), Box<dyn Error>>
+    {
+        let temporary = TemporaryDatabase::new();
+        {
+            let connection = Connection::open(&temporary.path)?;
+            for migration in MIGRATIONS
+                .get(..SCHEMA_BEFORE_SPATIAL_AUDIO)
+                .unwrap_or_default()
+            {
+                connection.execute_batch(migration)?;
+            }
+            connection.pragma_update(
+                None,
+                "user_version",
+                u32::try_from(SCHEMA_BEFORE_SPATIAL_AUDIO)?,
+            )?;
+            connection.execute(INSERT_ALBUMS_START_VIEW, [])?;
+        }
+
+        let upgraded = Database::open(&temporary.path)?;
+
+        assert_eq!(upgraded.settings()?.spatial_audio, SpatialAudio::Automatic);
+        assert_eq!(upgraded.settings()?.start_view, StartView::Albums);
+
+        Ok(())
     }
 
     #[test]
