@@ -7,6 +7,7 @@ use crate::keymap::APP_SHELL_CONTEXT;
 use crate::shell::Shell;
 use crate::shell::cover_thumb::thumbnail;
 use crate::theme::gpui_text_style;
+use crate::visual::{EDGE_FADE, fade_edges};
 use crate::{ActiveTheme, IconName, Palette, glass_surface, menu_entrance};
 
 pub(in crate::shell) const MENU_KEY: &str = "action-menu";
@@ -118,14 +119,17 @@ pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveThem
         .modal_secondary_repost(true)
         .on_key_preview(menu_keys)
         .child(
-            col()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec::default())
-                .child(header(shell, &menu.target, palette, scale))
-                .child(divider(palette))
-                .child(body),
+            fade_edges(
+                col()
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .scroll(ScrollSpec::default())
+                    .child(header(shell, &menu.target, palette, scale))
+                    .child(divider(palette))
+                    .child(body),
+            )
+            .scroll_margin(EDGE_FADE),
         );
     let panel = super::super::shell_keys(panel);
     let panel = col()
@@ -347,49 +351,53 @@ fn playlists_body(
             .items_center()
             .child(label(NO_PLAYLISTS, LABEL_SIZE, REGULAR, scale).color(palette.muted_text.into()))
     } else {
-        col()
-            .h(playlist_list_height(playlists.len()))
-            .shrink_by(0.0)
-            .scroll(ScrollSpec::default())
-            .children(playlists.iter().enumerate().map(|(index, playlist)| {
-                let id = playlist.id.clone();
-                let noun = if playlist.track_count == 1 {
-                    SONG_SINGULAR
-                } else {
-                    SONG_PLURAL
-                };
-                choice_row(index, menu.highlighted, PLAYLIST_HEIGHT, palette)
-                    .key(format!("{PLAYLIST_PREFIX}-{index}"))
-                    .role("menuitem")
-                    .on_press(move |shell: &mut Shell, _: &mut Tx| {
-                        shell.add_to_menu_playlist(id.clone());
-                    })
-                    .focusable(false)
-                    .child(thumbnail(
-                        shell,
-                        playlist.cover_art.as_ref(),
-                        IconName::Playlist,
-                        PLAYLIST_THUMB,
-                        palette,
-                    ))
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .child(
-                                label(playlist.name.clone(), LABEL_SIZE, REGULAR, scale).truncate(),
-                            )
-                            .child(
-                                label(
-                                    format!("{} {noun}", playlist.track_count),
-                                    COUNT_SIZE,
-                                    REGULAR,
-                                    scale,
+        fade_edges(
+            col()
+                .h(playlist_list_height(playlists.len()))
+                .shrink_by(0.0)
+                .scroll(ScrollSpec::default())
+                .children(playlists.iter().enumerate().map(|(index, playlist)| {
+                    let id = playlist.id.clone();
+                    let noun = if playlist.track_count == 1 {
+                        SONG_SINGULAR
+                    } else {
+                        SONG_PLURAL
+                    };
+                    choice_row(index, menu.highlighted, PLAYLIST_HEIGHT, palette)
+                        .key(format!("{PLAYLIST_PREFIX}-{index}"))
+                        .role("menuitem")
+                        .on_press(move |shell: &mut Shell, _: &mut Tx| {
+                            shell.add_to_menu_playlist(id.clone());
+                        })
+                        .focusable(false)
+                        .child(thumbnail(
+                            shell,
+                            playlist.cover_art.as_ref(),
+                            IconName::Playlist,
+                            PLAYLIST_THUMB,
+                            palette,
+                        ))
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .child(
+                                    label(playlist.name.clone(), LABEL_SIZE, REGULAR, scale)
+                                        .truncate(),
                                 )
-                                .color(palette.muted_text.into()),
-                            ),
-                    )
-            }))
+                                .child(
+                                    label(
+                                        format!("{} {noun}", playlist.track_count),
+                                        COUNT_SIZE,
+                                        REGULAR,
+                                        scale,
+                                    )
+                                    .color(palette.muted_text.into()),
+                                ),
+                        )
+                })),
+        )
+        .scroll_margin(EDGE_FADE)
     };
     col()
         .child(back)

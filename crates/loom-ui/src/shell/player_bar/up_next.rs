@@ -9,6 +9,7 @@ use super::super::library::Browser;
 use super::{Player, Shell, format_duration};
 use crate::keymap::{ADD_TO_QUEUE_KEYS, FOCUS_SEARCH_KEYS, shortcut_label};
 use crate::theme::gpui_text_style;
+use crate::visual::fade_edges;
 use crate::visual::playing_mark;
 use crate::visual::truncated_text;
 use crate::{CoverArea, Palette, Rgba};
@@ -114,13 +115,15 @@ pub(super) fn render(
                 browser.covers.hide(COVER_AREA);
             }
         });
-    let viewport = col()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(ScrollSpec::default())
-        .no_scroll_anchor()
-        .child(list);
+    let viewport = fade_edges(
+        col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .no_scroll_anchor()
+            .child(list),
+    );
     content.child(viewport)
 }
 

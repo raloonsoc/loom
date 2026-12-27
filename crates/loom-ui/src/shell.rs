@@ -64,6 +64,8 @@ mod radio_view;
 mod saves;
 mod screen;
 mod scrobble_sync;
+#[cfg(test)]
+mod scroll_fade_tests;
 mod settings;
 mod shares;
 mod sidebar;

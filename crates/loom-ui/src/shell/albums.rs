@@ -16,6 +16,7 @@ use super::library::{AlbumList, AlbumLoad, AlbumSlot, Browser, PageId};
 use super::{PageScroll, Shell};
 use crate::theme::gpui_text_style;
 use crate::visual::button_press;
+use crate::visual::fade_edges;
 use crate::visual::{playing_bars, playing_heights};
 use crate::{
     ActiveTheme, AlbumSubtitle, CoverArea, IconName, MenuTarget, Palette, Tile, TileStyle,
@@ -182,7 +183,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
                 browser.covers.hide(area);
             }
         });
-    let viewport = shown.scroll.attach(
+    let viewport = shown.scroll.attach(fade_edges(
         col()
             .w_full()
             .grow(1.0)
@@ -190,7 +191,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
             .scroll(ScrollSpec::default())
             .mount_whole()
             .child(rows),
-    );
+    ));
 
     col()
         .w_full()

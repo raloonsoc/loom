@@ -7,6 +7,7 @@ use super::settings::SettingsSection;
 use super::{LibraryContent, Screen, Shell};
 use crate::keymap::{FOCUS_SEARCH_KEYS, OpenCommandPalette, shortcut_label};
 use crate::theme::gpui_text_style;
+use crate::visual::fade_edges;
 use crate::{ActiveTheme, IconName};
 
 const LIBRARY_SECTION: &str = "Library";
@@ -230,12 +231,14 @@ pub(super) fn render(
     if matches!(content, LibraryContent::Ready(_)) {
         sidebar = sidebar.child(search_button(theme, scale));
     }
-    let mut playlists = col()
-        .key(PLAYLISTS_SCROLL_ID)
-        .grow(1.0)
-        .min_h(0.0)
-        .w_full()
-        .scroll(rune::ScrollSpec::default());
+    let mut playlists = fade_edges(
+        col()
+            .key(PLAYLISTS_SCROLL_ID)
+            .grow(1.0)
+            .min_h(0.0)
+            .w_full()
+            .scroll(rune::ScrollSpec::default()),
+    );
     if matches!(content, LibraryContent::Ready(_)) {
         playlists = playlists.child(super::playlist_shelf::render(shell, theme, scale));
     }

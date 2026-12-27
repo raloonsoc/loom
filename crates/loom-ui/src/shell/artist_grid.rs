@@ -11,6 +11,7 @@ use super::albums::{HEADER_BOTTOM, heading};
 use super::library::Browser;
 use super::{LibraryView, Shell};
 use crate::background::{Change, Task};
+use crate::visual::fade_edges;
 use crate::{ActiveTheme, CoverArea, status_text};
 
 const ARTISTS_TASK: &str = "loom-artists";
@@ -200,13 +201,15 @@ fn grid_body(browser: &Browser, view: LibraryView, cx: &Cx<Shell>, style: &TileS
                 browser.covers.hide(area);
             }
         });
-    let viewport = col()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(ScrollSpec::default())
-        .mount_whole()
-        .child(rows);
+    let viewport = fade_edges(
+        col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .mount_whole()
+            .child(rows),
+    );
     scroll.attach(viewport)
 }
 

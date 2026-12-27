@@ -25,8 +25,11 @@ use crate::fixtures::{
     FakeConnector, FakeLibrary, MediaProbe, MemorySettings, fake_media, saved_server,
 };
 use crate::shell::media_bridge::MEDIA_POLL_INTERVAL;
-use crate::shell::test_support::{click, pump, reset_view_renders, settle, view_renders};
+use crate::shell::test_support::{
+    click, edge_fades, pump, reset_view_renders, settle, view_renders,
+};
 use crate::shell::{INITIAL_SIZE, MediaSource, Startup, app_with_executor};
+use crate::visual::LYRICS_EDGE_FADE;
 
 const LINE_STARTS: [u64; 3] = [0, 12_500, 30_000];
 const PLAIN_TEXT: &str = "First verse\nSecond verse";
@@ -36,6 +39,7 @@ const MIDDLE_LINE: u64 = 10;
 const LATE_LINE: u64 = 25;
 const SETTLE_TIME: Duration = Duration::from_secs(2);
 const FOCUS_TOLERANCE: f32 = 1.0;
+const MID_SCROLL: f32 = 200.0;
 
 type LyricsRuntime = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
@@ -326,6 +330,18 @@ fn the_current_line_settles_a_third_of_the_way_down_after_scrolling() {
             "the line sits {distance} px away from the focus point"
         );
     }
+}
+
+#[test]
+fn scrolled_lyrics_fade_more_strongly_than_other_lists() {
+    let (mut runtime, _, _) = lyrics_open(Some(long_synced()));
+    settle(&mut runtime);
+    run_for(&mut runtime, SETTLE_TIME);
+    runtime.update(|_, tx| tx.scroll_to_instant(LINES_KEY, 0.0, MID_SCROLL));
+    runtime.frame(0.0);
+
+    let fade = LYRICS_EDGE_FADE * Env::default().scale;
+    assert_eq!(edge_fades(&runtime), [0.0, fade, 0.0, fade]);
 }
 
 #[test]

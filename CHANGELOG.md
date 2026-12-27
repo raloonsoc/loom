@@ -10,6 +10,7 @@ Everything that changes for people using Loom, release by release. The format fo
 - **Press feedback.** Buttons, cards and covers now shrink slightly while you press them and spring back. With reduced motion, they keep their size.
 - **Trackpad feedback on macOS.** A Force Touch trackpad now taps when you drag the volume to its minimum or maximum, and when you drop a song in a new place in a playlist.
 - **Tooltips.** Resting the pointer on a button that only shows an icon now says what it does, with its keyboard shortcut when it has one. Titles that are cut short show their full text the same way.
+- **Soft scroll edges.** Lists, pages, menus and lyrics now fade out where more content is hidden, instead of being cut off.
 
 ### Changed
 

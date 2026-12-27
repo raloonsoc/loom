@@ -17,6 +17,7 @@ use crate::shell::screen::Screen;
 use crate::shell::{Browser, Shell};
 use crate::text_field::text_field_opt;
 use crate::theme::gpui_text_style;
+use crate::visual::{EDGE_FADE, fade_edges};
 use crate::{ActiveTheme, IconName, Palette, glass_surface, menu_entrance};
 
 pub(in crate::shell) const PALETTE_ID: &str = "command-palette";
@@ -246,15 +247,18 @@ fn palette_body(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     cx.foreground(theme.palette.text.into());
     cx.reduced_motion(shell.reduces_motion(cx.system_reduced_motion()));
     let palette_state = &browser.palette;
-    let results = col()
-        .key(RESULTS_ID)
-        .w_full()
-        .max_h(RESULTS_MAX_HEIGHT)
-        .min_h(0.0)
-        .shrink_by(1.0)
-        .scroll(ScrollSpec::default())
-        .no_scroll_anchor()
-        .children(render_results(browser, palette_state, &theme, scale));
+    let results = fade_edges(
+        col()
+            .key(RESULTS_ID)
+            .w_full()
+            .max_h(RESULTS_MAX_HEIGHT)
+            .min_h(0.0)
+            .shrink_by(1.0)
+            .scroll(ScrollSpec::default())
+            .no_scroll_anchor()
+            .children(render_results(browser, palette_state, &theme, scale)),
+    )
+    .scroll_margin(EDGE_FADE);
     col()
         .w_full()
         .min_h(0.0)

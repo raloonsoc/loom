@@ -11,6 +11,7 @@ mod page_transition;
 mod playing_mark;
 mod press;
 mod rating_stars;
+mod scroll_fade;
 mod segmented;
 mod shadow;
 mod spinner;
@@ -28,6 +29,9 @@ pub use page_transition::page_transition;
 pub use playing_mark::playing_mark;
 pub(crate) use press::{button_press, surface_press};
 pub use rating_stars::rating_stars;
+#[cfg(test)]
+pub(crate) use scroll_fade::LYRICS_EDGE_FADE;
+pub(crate) use scroll_fade::{EDGE_FADE, fade_edges, fade_lyrics_edges};
 pub use segmented::{Choice, segmented};
 pub use shadow::{shadow_layer, shadow_md, shadow_sm};
 

@@ -11,6 +11,7 @@ use super::library::PageId;
 use super::{PageScroll, Shell};
 use crate::background::{Change, Task};
 use crate::status_text;
+use crate::visual::fade_edges;
 use crate::{ActiveTheme, CoverArea, MusicLibrary, TableHeight, TrackTable};
 
 pub(super) const PAGE_KEY: &str = "artist-page";
@@ -335,13 +336,15 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, page: &
         .padding(PAGE_PADDING)
         .pb(PAGE_BOTTOM_PADDING)
         .child(body);
-    let viewport = col()
-        .w_full()
-        .h_full()
-        .scroll(ScrollSpec::default())
-        .mount_whole()
-        .fill(palette.surface.into())
-        .child(content);
+    let viewport = fade_edges(
+        col()
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec::default())
+            .mount_whole()
+            .fill(palette.surface.into())
+            .child(content),
+    );
     let owner = page.id;
     page.scroll
         .attach(viewport)

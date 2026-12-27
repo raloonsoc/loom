@@ -9,6 +9,7 @@ use crate::shell::folder_view;
 use crate::shell::podcast_view;
 use crate::shell::radio_view;
 use crate::theme::gpui_text_style;
+use crate::visual::fade_edges;
 
 const PAGE_PADDING: f32 = 40.0;
 const TITLE_SIZE: f32 = 32.0;
@@ -93,12 +94,14 @@ fn titled_page(
             .font(gpui_text_style(size, weight, scale))
             .color(palette.text.into()),
     );
-    let viewport = col()
-        .w_full()
-        .h_full()
-        .scroll(ScrollSpec::default())
-        .mount_whole()
-        .fill(palette.surface.into())
-        .child(content);
+    let viewport = fade_edges(
+        col()
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec::default())
+            .mount_whole()
+            .fill(palette.surface.into())
+            .child(content),
+    );
     scroll.attach(viewport)
 }

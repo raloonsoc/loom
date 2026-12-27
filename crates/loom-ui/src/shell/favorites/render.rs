@@ -8,6 +8,7 @@ use super::{
     FAILED_LABEL, FavoritesState, FavoritesView, LOADING_LABEL, SONGS_HEADING, TITLE, subtitle,
 };
 use crate::theme::gpui_text_style;
+use crate::visual::fade_edges;
 use crate::{
     ActiveTheme, AlbumSubtitle, Palette, Tile, TileStyle, page_section, status_text, tile_width,
 };
@@ -50,13 +51,15 @@ pub(in crate::shell) fn render(
         .child(items(shell, view, cx, theme, &style))
         .on_mount(|shell: &mut Shell, _: &mut Tx| shell.sync_favorites_covers())
         .on_unmount(|shell: &mut Shell, _| shell.hide_favorites_covers());
-    let viewport = col()
-        .w_full()
-        .h_full()
-        .scroll(ScrollSpec::default())
-        .mount_whole()
-        .fill(palette.surface.into())
-        .child(content);
+    let viewport = fade_edges(
+        col()
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec::default())
+            .mount_whole()
+            .fill(palette.surface.into())
+            .child(content),
+    );
     scroll.attach(viewport)
 }
 

@@ -20,6 +20,7 @@ mod tests;
 use super::Shell;
 use super::library::{Browser, PageId};
 use super::page_scroll::PageScroll;
+use crate::visual::fade_edges;
 use crate::{ActiveTheme, CoverArea, status_text};
 
 pub(in crate::shell) const ALBUM_COVER_AREA: &str = "album-page";
@@ -234,13 +235,15 @@ pub(crate) fn render(
             }
         })
         .child(body);
-    let viewport = col()
-        .w_full()
-        .h_full()
-        .scroll(ScrollSpec::default())
-        .mount_whole()
-        .fill(palette.surface.into())
-        .child(content);
+    let viewport = fade_edges(
+        col()
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec::default())
+            .mount_whole()
+            .fill(palette.surface.into())
+            .child(content),
+    );
     page.scroll.attach(viewport)
 }
 
