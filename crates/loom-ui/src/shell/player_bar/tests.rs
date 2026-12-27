@@ -4,6 +4,7 @@ mod bar_press;
 mod bookmarks;
 mod escape;
 mod media;
+mod modes;
 mod output;
 mod playback;
 mod queue;

@@ -187,11 +187,17 @@ fn render_playing_column(
             .children(format)
             .children(stream_status)
     });
-    let controls = el()
-        .pt(CONTROLS_TOP)
-        .px(CONTROLS_PADDING_X)
-        .w_full()
-        .child(view::render_controls(player, palette, SHEET_CONTROLS, true));
+    let controls =
+        el().pt(CONTROLS_TOP)
+            .px(CONTROLS_PADDING_X)
+            .w_full()
+            .child(view::render_controls(
+                player,
+                palette,
+                SHEET_CONTROLS,
+                true,
+                scale,
+            ));
     column.child(
         col()
             .min_h_frac(1.0)
