@@ -50,4 +50,5 @@ define_actions! {
     ToggleMute => "loom.toggle-mute",
     ToggleShuffle => "loom.toggle-shuffle",
     CycleRepeat => "loom.cycle-repeat",
+    CloseNowPlaying => "loom.close-now-playing",
 }

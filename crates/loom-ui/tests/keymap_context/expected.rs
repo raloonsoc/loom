@@ -41,6 +41,7 @@ const SHELL_FIELD_MENU: &[Place] = &[Place::Shell, Place::Field, Place::Menu];
 const PALETTE_PLACES: &[Place] = &[Place::PalettePlain, Place::PaletteField];
 const PALETTE_FIELD_ONLY: &[Place] = &[Place::PaletteField];
 const MENU_ONLY: &[Place] = &[Place::Menu];
+const SHELL_ONLY: &[Place] = &[Place::Shell];
 const PLAYBACK_PLACES: &[Place] = &[Place::Shell, Place::PalettePlain, Place::Menu];
 
 struct ExpectedRow {
@@ -49,7 +50,7 @@ struct ExpectedRow {
     places: &'static [Place],
 }
 
-const EXPECTED: [ExpectedRow; 40] = [
+const EXPECTED: [ExpectedRow; 41] = [
     ExpectedRow {
         key: "mod+1",
         action: "loom.show-albums",
@@ -249,6 +250,11 @@ const EXPECTED: [ExpectedRow; 40] = [
         key: "mod+shift+r",
         action: "loom.cycle-repeat",
         places: PLAYBACK_PLACES,
+    },
+    ExpectedRow {
+        key: "escape",
+        action: "loom.close-now-playing",
+        places: SHELL_ONLY,
     },
 ];
 

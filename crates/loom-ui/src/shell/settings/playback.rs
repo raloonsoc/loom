@@ -9,12 +9,11 @@ use crate::{
     ActiveTheme, Choice, LineSlider, LineSliderEvent, Palette, Shell, SliderRange, segmented,
 };
 
-const CARD_TITLE: &str = "Playback";
-const CARD_SUBTITLE: &str = "Applies to every server";
 const MEMORY_LABEL: &str = "Remember shuffle and repeat";
 const MEMORY_DESCRIPTION: &str = "Restore them the next time Loom opens";
 const QUALITY_LABEL: &str = "Streaming quality";
-const QUALITY_DESCRIPTION: &str = "Bitrate cap in kbps. Lower caps save data on slow connections";
+const QUALITY_DESCRIPTION: &str =
+    "Bitrate cap in kbps for every server. Lower caps save data on slow connections";
 const FORMAT_LABEL: &str = "Transcoding format";
 const FORMAT_DESCRIPTION: &str = "The server converts tracks to this format";
 const NORMALIZATION_LABEL: &str = "Volume normalization";
@@ -163,7 +162,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     if settings.normalization.mode != NormalizationMode::Off {
         rows.push(preamp_row(shell, palette, scale));
     }
-    card(CARD_TITLE, CARD_SUBTITLE, rows, palette, scale)
+    card(rows, palette)
 }
 
 struct SliderSpec {

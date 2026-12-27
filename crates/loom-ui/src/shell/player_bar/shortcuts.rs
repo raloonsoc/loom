@@ -4,12 +4,12 @@ use loom_audio::Command;
 use loom_domain::{
     PlaybackState, RepeatMode, SeekDirection, SeekOffset, ShuffleMode, Track, Volume,
 };
-use rune::El;
+use rune::{El, Tx};
 
-use super::{Shell, random_seed};
+use super::{Sheet, Shell, random_seed};
 use crate::keymap::{
-    CycleRepeat, NextTrack, PreviousTrack, SeekBackward, SeekForward, ToggleMute, TogglePlayback,
-    ToggleShuffle, VolumeDown, VolumeUp,
+    CloseNowPlaying, CycleRepeat, NextTrack, PreviousTrack, SeekBackward, SeekForward, ToggleMute,
+    TogglePlayback, ToggleShuffle, VolumeDown, VolumeUp,
 };
 
 const SEEK_STEP: Duration = Duration::from_secs(5);
@@ -72,6 +72,7 @@ pub(in crate::shell) fn on_playback_keys(element: El) -> El {
             shell.cycle_repeat();
             true
         })
+        .on_action::<Shell, CloseNowPlaying>(Shell::dismiss_now_playing_layer)
 }
 
 impl Shell {
@@ -106,6 +107,21 @@ impl Shell {
             });
         }
         false
+    }
+
+    fn dismiss_now_playing_layer(&mut self, tx: &mut Tx) -> bool {
+        if self.output_picker_is_open() {
+            self.close_output_picker();
+            return true;
+        }
+        if self
+            .player()
+            .is_none_or(|player| player.sheet != Sheet::Open)
+        {
+            return false;
+        }
+        self.collapse_now_playing(tx);
+        true
     }
 
     fn seek_relative(&mut self, direction: SeekDirection) -> bool {

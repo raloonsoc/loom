@@ -17,11 +17,18 @@ Everything that changes for people using Loom, release by release. The format fo
 ### Changed
 
 - **Frosted panels.** Search, menus and the player bar now blur what is behind them, so titles and covers no longer show through the results.
+- **Clearer settings cards.** A card that is alone in its section no longer starts with a title that looked like one more setting, and where a section has several cards, each title now sits above its card.
+- **A bigger way into Now Playing.** Pressing the cover, the title or any empty space of the player bar now opens Now Playing, not just the arrow.
+- **Escape closes Now Playing.** An open menu, search or text field takes Escape first. It is listed in Settings under Shortcuts.
+- **A smaller output button.** In Now Playing it shows only the icon of the output, leaving more room for the volume. Rest the pointer on it to read the device name.
+- **Shuffle and repeat that show when they are on.** They now use the accent color, green with the default one, with a dot underneath. Repeating one song also shows a small 1, so it no longer looks like repeating all.
 - **Dimmer surrounding lyrics.** The lines around the one being sung are darker, so the current line stands out more.
 - **Liquid Glass icon on macOS.** The Loom icon now has translucent rings and follows the light, dark, clear, and tinted icon styles on macOS 26 and later.
 
 ### Fixed
 
+- **Output menu that moved with the click.** The list of outputs now opens in the same place wherever you press its button.
+- **Cut focus ring in the sidebar.** The ring around the new playlist name field, and around the button that opens it, now shows on all four sides.
 - **Garbled small icon on macOS.** Loom's icon no longer turns into colored stripes at small sizes, such as in the keychain prompt.
 
 ## [0.2.0] - 2026-12-27

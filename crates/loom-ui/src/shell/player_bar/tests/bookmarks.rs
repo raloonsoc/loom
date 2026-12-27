@@ -62,6 +62,10 @@ fn play_mix(library: FakeLibrary) -> (Runtime<Shell>, Arc<ManualExecutor>, Arc<F
     (runtime, executor, connector)
 }
 
+pub(super) fn bookmarked_mix() -> (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>) {
+    play_mix(FakeLibrary::with_bookmark(mix_at(STOPPED_AT)))
+}
+
 #[test]
 fn pausing_a_long_mix_bookmarks_the_position() {
     let (mut runtime, executor, connector) = play_mix(FakeLibrary::default());

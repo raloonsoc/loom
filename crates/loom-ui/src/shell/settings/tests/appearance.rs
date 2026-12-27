@@ -39,8 +39,7 @@ fn choosing_dark_repaints_the_shell_and_survives_a_restart() {
     );
     assert_eq!(active_theme(&opened, false).appearance, Appearance::Light);
     opened.open_section(SettingsSection::Appearance);
-    assert!(text_present(&opened.runtime, "Theme"));
-    assert!(text_present(&opened.runtime, "Applies to every window"));
+    assert!(text_present(&opened.runtime, "Appearance"));
     click(&mut opened.runtime, DARK_THEME_ID);
     assert_eq!(active_theme(&opened, false).appearance, Appearance::Dark);
     opened.pump();
