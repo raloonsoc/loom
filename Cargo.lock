@@ -1513,7 +1513,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "loom-app"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -1530,7 +1530,7 @@ dependencies = [
 
 [[package]]
 name = "loom-audio"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "block2",
  "cpal",
@@ -1553,7 +1553,7 @@ dependencies = [
 
 [[package]]
 name = "loom-cache"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "keyring",
@@ -1565,7 +1565,7 @@ dependencies = [
 
 [[package]]
 name = "loom-domain"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "jiff",
  "thiserror 2.0.21",
@@ -1573,7 +1573,7 @@ dependencies = [
 
 [[package]]
 name = "loom-os"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "loom-domain",
  "raw-window-handle",
@@ -1585,7 +1585,7 @@ dependencies = [
 
 [[package]]
 name = "loom-subsonic"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "getrandom 0.4.3",
  "jiff",
@@ -1601,7 +1601,7 @@ dependencies = [
 
 [[package]]
 name = "loom-ui"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "jiff",
  "loom-audio",
@@ -1617,7 +1617,7 @@ dependencies = [
 
 [[package]]
 name = "loom-update"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "flate2",
  "loom-domain",

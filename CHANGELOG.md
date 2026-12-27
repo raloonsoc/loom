@@ -4,6 +4,8 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 ### Added
 
 - **Dolby Atmos and surround on macOS.** Atmos, Dolby Digital and multichannel songs now play with Apple's player, with spatial audio on the built-in speakers and AirPods and every channel on surround outputs. Now Playing says when a song carries Dolby Atmos. Choose **Automatic**, **Always** or **Off** in Settings, under Playback. It needs the Original streaming quality; if Apple's player can't play a song, you hear it in stereo.
@@ -149,7 +151,8 @@ The first public release of Loom: a native desktop client for Subsonic and OpenS
 
 - Release builds for macOS (universal), Windows (x86_64) and Linux (x86_64), with one-line install scripts.
 
-[Unreleased]: https://github.com/raloonsoc/loom/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/raloonsoc/loom/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/raloonsoc/loom/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/raloonsoc/loom/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/raloonsoc/loom/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/raloonsoc/loom/compare/v0.1.0...v0.1.1
