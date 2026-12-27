@@ -80,9 +80,10 @@ impl Shell {
             return;
         }
         let checker = Arc::clone(&updates.updater);
+        let channel = self.settings.update_channel;
         match self.background.run(
             UPDATE_CHECK_TASK,
-            move || checker.check(),
+            move || checker.check(channel),
             |shell, found, _| shell.finish_update_check(found),
         ) {
             Ok(task) => updates.schedule = CheckSchedule::Running { _check: task },

@@ -22,6 +22,10 @@ pub struct PreparedUpdate {
 #[derive(Deserialize)]
 struct GithubRelease {
     tag_name: String,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
     assets: Vec<GithubAsset>,
 }
 
@@ -32,6 +36,44 @@ struct GithubAsset {
     digest: Option<String>,
 }
 
+struct Candidate {
+    version: AppVersion,
+    asset: GithubAsset,
+}
+
+impl Candidate {
+    fn into_update(self) -> Result<AvailableUpdate, UpdateError> {
+        let digest = self
+            .asset
+            .digest
+            .ok_or_else(|| UpdateError::MissingDigest(self.asset.name))?
+            .parse()?;
+        Ok(AvailableUpdate {
+            version: self.version,
+            download_url: self.asset.browser_download_url,
+            digest,
+        })
+    }
+}
+
+impl GithubRelease {
+    fn newer_than(
+        self,
+        current: AppVersion,
+        asset_name: &str,
+        version: AppVersion,
+    ) -> Option<Candidate> {
+        if self.draft || version <= current {
+            return None;
+        }
+        let asset = self
+            .assets
+            .into_iter()
+            .find(|asset| asset.name == asset_name)?;
+        Some(Candidate { version, asset })
+    }
+}
+
 pub(crate) fn newer_release(
     payload: &str,
     current: AppVersion,
@@ -39,30 +81,39 @@ pub(crate) fn newer_release(
 ) -> Result<Option<AvailableUpdate>, UpdateError> {
     let release: GithubRelease = serde_json::from_str(payload)?;
     let version: AppVersion = release.tag_name.parse()?;
-    if version <= current {
+    if release.prerelease || version.is_nightly() {
         return Ok(None);
     }
-    let Some(asset) = release
-        .assets
+    release
+        .newer_than(current, asset_name, version)
+        .map(Candidate::into_update)
+        .transpose()
+}
+
+pub(crate) fn newest_release(
+    payload: &str,
+    current: AppVersion,
+    asset_name: &str,
+) -> Result<Option<AvailableUpdate>, UpdateError> {
+    let releases: Vec<serde_json::Value> = serde_json::from_str(payload)?;
+    releases
         .into_iter()
-        .find(|asset| asset.name == asset_name)
-    else {
-        return Ok(None);
-    };
-    let digest = asset
-        .digest
-        .ok_or_else(|| UpdateError::MissingDigest(asset.name))?
-        .parse()?;
-    Ok(Some(AvailableUpdate {
-        version,
-        download_url: asset.browser_download_url,
-        digest,
-    }))
+        .filter_map(|release| serde_json::from_value::<GithubRelease>(release).ok())
+        .filter_map(|release| {
+            let version: AppVersion = release.tag_name.parse().ok()?;
+            if release.prerelease && !version.is_nightly() {
+                return None;
+            }
+            release.newer_than(current, asset_name, version)
+        })
+        .max_by_key(|candidate| candidate.version)
+        .map(Candidate::into_update)
+        .transpose()
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::{AvailableUpdate, newer_release};
+    use super::{AvailableUpdate, newer_release, newest_release};
     use crate::digest::Sha256Digest;
     use crate::error::UpdateError;
     use crate::version::AppVersion;
@@ -132,6 +183,123 @@ pub(crate) mod tests {
         let update = newer_release(&payload, CURRENT, "Loom-windows-arm64-setup.exe");
 
         assert!(matches!(update, Ok(None)));
+    }
+
+    fn entry(tag: &str, flags: &str) -> String {
+        let digest = Sha256Digest::of(b"loom");
+        format!(
+            r#"{{"tag_name":"{tag}",{flags}"assets":[{{"name":"{ASSET}","digest":"{digest}","browser_download_url":"https://example.com/{tag}"}}]}}"#
+        )
+    }
+
+    fn listing(entries: &[String]) -> String {
+        format!("[{}]", entries.join(","))
+    }
+
+    fn version(text: &str) -> AppVersion {
+        text.parse()
+            .unwrap_or_else(|_| unreachable!("the test version is valid"))
+    }
+
+    fn offered(entries: &[String], current: &str) -> Option<String> {
+        newest_release(&listing(entries), version(current), ASSET)
+            .unwrap_or_else(|_| unreachable!("the listing is readable"))
+            .map(|update| update.version.to_string())
+    }
+
+    const PRERELEASE: &str = r#""prerelease":true,"#;
+    const DRAFT: &str = r#""draft":true,"#;
+
+    #[test]
+    fn stable_never_offers_a_nightly() {
+        for (tag, flags) in [
+            ("v0.2.1-nightly.20261227", PRERELEASE),
+            ("v0.2.1-nightly.20261227", ""),
+            ("v0.2.1", PRERELEASE),
+            ("v0.2.1", DRAFT),
+        ] {
+            let payload = entry(tag, flags);
+
+            let update = newer_release(&payload, CURRENT, ASSET);
+
+            assert!(matches!(update, Ok(None)), "{tag} {flags}");
+        }
+    }
+
+    #[test]
+    fn nightly_chooses_the_highest_version_whatever_the_list_order() {
+        let entries = [
+            entry("v0.2.1-nightly.20261228", PRERELEASE),
+            entry("v0.2.1-nightly.20261230", PRERELEASE),
+            entry("v0.2.0", ""),
+            entry("v0.2.1-nightly.20261229", PRERELEASE),
+        ];
+
+        assert_eq!(
+            offered(&entries, "0.2.0").as_deref(),
+            Some("0.2.1-nightly.20261230")
+        );
+    }
+
+    #[test]
+    fn nightly_offers_a_stable_release_newer_than_the_installed_nightly() {
+        let entries = [
+            entry("v0.2.1-nightly.20261227", PRERELEASE),
+            entry("v0.2.1", ""),
+        ];
+
+        assert_eq!(
+            offered(&entries, "0.2.1-nightly.20261227").as_deref(),
+            Some("0.2.1")
+        );
+    }
+
+    #[test]
+    fn an_installed_nightly_is_never_offered_an_older_or_equal_version() {
+        let entries = [
+            entry("v0.2.0", ""),
+            entry("v0.2.1-nightly.20261226", PRERELEASE),
+            entry("v0.2.1-nightly.20261227", PRERELEASE),
+        ];
+
+        assert_eq!(offered(&entries, "0.2.1-nightly.20261227"), None);
+        assert!(matches!(
+            newer_release(
+                &entry("v0.2.0", ""),
+                version("0.2.1-nightly.20261227"),
+                ASSET
+            ),
+            Ok(None)
+        ));
+    }
+
+    #[test]
+    fn nightly_skips_drafts_malformed_releases_and_other_platforms() {
+        let entries = [
+            entry("v0.9.0", DRAFT),
+            entry("v0.8.0", PRERELEASE),
+            entry("continuous", ""),
+            entry("v0.7.0-rc.1", PRERELEASE),
+            r#"{"tag_name":"v0.6.0"}"#.to_owned(),
+            r#"{"tag_name":null,"assets":[]}"#.to_owned(),
+            r#"{"tag_name":"v0.5.0","assets":[]}"#.to_owned(),
+            "42".to_owned(),
+            entry("v0.2.1-nightly.20261227", PRERELEASE),
+        ];
+
+        assert_eq!(
+            offered(&entries, "0.2.0").as_deref(),
+            Some("0.2.1-nightly.20261227")
+        );
+    }
+
+    #[test]
+    fn nightly_refuses_the_chosen_asset_without_a_digest() {
+        let payload = listing(&[release_payload("v0.2.0", DOWNLOAD_URL, None)]);
+
+        let update = newest_release(&payload, CURRENT, ASSET);
+
+        assert!(matches!(update, Err(UpdateError::MissingDigest(name)) if name == ASSET));
     }
 
     #[test]

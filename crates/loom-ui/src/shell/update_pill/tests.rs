@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use loom_cache::CacheError;
-use loom_domain::{MusicFolderId, OutputDeviceId, ServerId, Settings, Theme};
+use loom_domain::{MusicFolderId, OutputDeviceId, ServerId, Settings, Theme, UpdateChannel};
 use loom_update::{AppVersion, AvailableUpdate, PreparedUpdate, Sha256Digest, UpdateError};
 use rune::{CloseResponse, QuitReason, QuitResponse, Runtime, Shell as RuneShell};
 
@@ -63,7 +63,7 @@ impl FakeUpdater {
 }
 
 impl Updater for FakeUpdater {
-    fn check(&self) -> Result<Option<AvailableUpdate>, UpdateError> {
+    fn check(&self, _: UpdateChannel) -> Result<Option<AvailableUpdate>, UpdateError> {
         self.checks.fetch_add(1, Ordering::Relaxed);
         if self.check_fails.load(Ordering::Relaxed) {
             return Err(UpdateError::MissingDigest("Loom-setup.exe".to_owned()));

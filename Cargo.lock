@@ -1612,6 +1612,7 @@ name = "loom-update"
 version = "0.2.0"
 dependencies = [
  "flate2",
+ "loom-domain",
  "mockito",
  "serde",
  "serde_json",
