@@ -1,3 +1,5 @@
+mod settings_page;
+
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -22,7 +24,7 @@ const NEXT: AppVersion = AppVersion::new(0, 2, 0);
 
 #[derive(Default)]
 struct FakeUpdater {
-    published: Option<AvailableUpdate>,
+    published: AtomicBool,
     check_fails: AtomicBool,
     prepare_fails: AtomicBool,
     checks: AtomicUsize,
@@ -40,7 +42,7 @@ enum Event {
 impl FakeUpdater {
     fn publishing() -> Self {
         Self {
-            published: Some(next_release()),
+            published: AtomicBool::new(true),
             ..Self::default()
         }
     }
@@ -66,7 +68,7 @@ impl Updater for FakeUpdater {
         if self.check_fails.load(Ordering::Relaxed) {
             return Err(UpdateError::MissingDigest("Loom-setup.exe".to_owned()));
         }
-        Ok(self.published.clone())
+        Ok(self.published.load(Ordering::Relaxed).then(next_release))
     }
 
     fn prepare(&self, update: &AvailableUpdate) -> Result<PreparedUpdate, UpdateError> {
@@ -178,7 +180,7 @@ fn a_failed_check_keeps_an_offered_update() {
 
     updater.check_fails.store(true, Ordering::Relaxed);
     executor.advance(UPDATE_CHECK_INTERVAL);
-    runtime.frame(0.0);
+    pump(&mut runtime, &executor);
 
     assert_eq!(updater.checks.load(Ordering::Relaxed), 2);
     assert!(has_label(&runtime, "Update to 0.2.0"));
@@ -201,7 +203,7 @@ fn the_next_check_waits_for_the_previous_check_and_its_interval() {
     runtime.frame(0.0);
     assert_eq!(updater.checks.load(Ordering::Relaxed), 1);
     executor.advance(BEFORE_INTERVAL);
-    runtime.frame(0.0);
+    pump(&mut runtime, &executor);
     assert_eq!(updater.checks.load(Ordering::Relaxed), 2);
 }
 

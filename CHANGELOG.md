@@ -13,6 +13,7 @@ Everything that changes for people using Loom, release by release. The format fo
 - **Soft scroll edges.** Lists, pages, menus and lyrics now fade out where more content is hidden, instead of being cut off.
 - **Covers that fly.** Opening an album from its cover moves the cover to the album page and back, and Now Playing does the same with the cover in the player bar. With reduced motion, nothing moves.
 - **Sticky disc titles.** On an album with several discs, the title of the disc you are scrolling through now stays at the top until the next one pushes it away.
+- **Updates in Settings.** A new Updates section shows the version you are running, checks for a newer one when you ask and installs it from there. Copies that can't update themselves just show their version.
 
 ### Changed
 

@@ -2,6 +2,7 @@ use rune::{Cursor, El, Spring, Tx, col, el, row as h_row, text};
 
 use crate::keymap::shortcut_label;
 use crate::theme::gpui_text_style;
+use crate::visual::button_press;
 use crate::{Palette, Shell};
 
 pub(super) const NORMAL: f32 = 400.0;
@@ -29,6 +30,10 @@ const SWITCH_KNOB: f32 = 16.0;
 const SWITCH_INSET: f32 = 2.0;
 const SWITCH_RADIUS: f32 = SWITCH_HEIGHT / 2.0;
 const SWITCH_KNOB_RADIUS: f32 = SWITCH_KNOB / 2.0;
+const BUTTON_HEIGHT: f32 = 32.0;
+const BUTTON_PADDING_X: f32 = 14.0;
+const BUTTON_RADIUS: f32 = 8.0;
+const BUTTON_TEXT_SIZE: f32 = 13.0;
 const BADGE_PADDING_X: f32 = 6.0;
 const BADGE_HEIGHT: f32 = 20.0;
 const BADGE_RADIUS: f32 = 4.0;
@@ -154,6 +159,52 @@ pub(super) fn switch(
             .radius(SWITCH_KNOB_RADIUS)
             .fill(palette.switch_knob.into()),
     )
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Press {
+    Enabled(fn(&mut Shell, &mut Tx)),
+    Disabled,
+}
+
+pub(super) fn button(
+    key: &'static str,
+    label: impl Into<String>,
+    press: Press,
+    palette: &Palette,
+    scale: f32,
+) -> El {
+    let text_color = match press {
+        Press::Enabled(_) => palette.text,
+        Press::Disabled => palette.muted_text,
+    };
+    let button = h_row()
+        .key(key)
+        .role("button")
+        .h(BUTTON_HEIGHT)
+        .px(BUTTON_PADDING_X)
+        .shrink_by(0.0)
+        .items_center()
+        .radius(BUTTON_RADIUS)
+        .border_layout()
+        .border(BORDER_WIDTH, palette.border.into())
+        .fill(palette.surface.into())
+        .motion(Spring::NONE)
+        .focusable(false)
+        .child(
+            text(label.into())
+                .font(gpui_text_style(BUTTON_TEXT_SIZE, MEDIUM, scale))
+                .color(text_color.into()),
+        );
+    match press {
+        Press::Enabled(on_press) => button_press(
+            button
+                .cursor(Cursor::Pointer)
+                .hover_fill(palette.hover_background.into())
+                .on_press(on_press),
+        ),
+        Press::Disabled => button.aria_disabled(true),
+    }
 }
 
 pub(super) fn badge(label: impl Into<String>, palette: &Palette, scale: f32) -> El {
