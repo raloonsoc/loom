@@ -260,6 +260,7 @@ fn sections_match_spec_order_labels_subtitles_and_icons() {
             SettingsSection::Playback,
             SettingsSection::Shortcuts,
             SettingsSection::Appearance,
+            SettingsSection::Updates,
         ]
     );
     let expected = [
@@ -298,6 +299,12 @@ fn sections_match_spec_order_labels_subtitles_and_icons() {
             "Choose how Loom looks.",
             "settings-appearance",
             IconName::PaintBoard,
+        ),
+        (
+            "Updates",
+            "The version of Loom you run, and newer ones.",
+            "settings-updates",
+            IconName::Refresh,
         ),
     ];
     for (section, (label, subtitle, id, icon)) in SettingsSection::ALL.into_iter().zip(expected) {

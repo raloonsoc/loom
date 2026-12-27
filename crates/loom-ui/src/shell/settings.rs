@@ -6,12 +6,14 @@ mod library;
 mod playback;
 mod servers;
 mod shortcuts;
+mod updates;
 
 use loom_domain::{AccentColor, Server, Settings};
 use rune::{Cx, El, ScrollSpec, TextEdit, Tx, col, row, text};
 
 use super::screen::LibraryContent;
 use super::sidebar::{SidebarEntry, sidebar_entry};
+use super::update_pill::INSTALLED_VERSION;
 use super::{PageScroll, Shell};
 use crate::theme::gpui_text_style;
 use crate::visual::fade_edges;
@@ -26,6 +28,8 @@ const NAV_GAP: f32 = 2.0;
 const NAV_LABEL_SIZE: f32 = 11.0;
 const NAV_LABEL_PADDING_X: f32 = 8.0;
 const NAV_LABEL_PADDING_BOTTOM: f32 = 10.0;
+const NAV_APART_GAP: f32 = 16.0;
+const NAV_VERSION_SIZE: f32 = 12.0;
 const NAV_BORDER_SIDES: [f32; 4] = [0.0, controls::BORDER_WIDTH, 0.0, 0.0];
 const PAGE_PADDING_X: f32 = 40.0;
 const PAGE_PADDING_TOP: f32 = 32.0;
@@ -48,16 +52,18 @@ pub enum SettingsSection {
     Playback,
     Shortcuts,
     Appearance,
+    Updates,
 }
 
 impl SettingsSection {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::General,
         Self::Library,
         Self::Servers,
         Self::Playback,
         Self::Shortcuts,
         Self::Appearance,
+        Self::Updates,
     ];
 
     #[must_use]
@@ -69,6 +75,7 @@ impl SettingsSection {
             Self::Playback => "Playback",
             Self::Shortcuts => "Shortcuts",
             Self::Appearance => "Appearance",
+            Self::Updates => "Updates",
         }
     }
 
@@ -81,6 +88,7 @@ impl SettingsSection {
             Self::Playback => "How Loom plays your music.",
             Self::Shortcuts => "Keyboard shortcuts available anywhere in Loom.",
             Self::Appearance => "Choose how Loom looks.",
+            Self::Updates => "The version of Loom you run, and newer ones.",
         }
     }
 
@@ -93,6 +101,7 @@ impl SettingsSection {
             Self::Playback => IconName::MusicNote,
             Self::Shortcuts => IconName::Keyboard,
             Self::Appearance => IconName::PaintBoard,
+            Self::Updates => IconName::Refresh,
         }
     }
 
@@ -105,6 +114,7 @@ impl SettingsSection {
             Self::Playback => "settings-playback",
             Self::Shortcuts => "settings-shortcuts",
             Self::Appearance => "settings-appearance",
+            Self::Updates => "settings-updates",
         }
     }
 }
@@ -196,7 +206,7 @@ fn settings_nav(active: SettingsSection, theme: &ActiveTheme, scale: f32) -> El 
                 ),
         )
         .children(SettingsSection::ALL.map(|section| {
-            sidebar_entry(
+            let entry = sidebar_entry(
                 SidebarEntry {
                     id: section.entry_id(),
                     icon: section.icon(),
@@ -206,8 +216,25 @@ fn settings_nav(active: SettingsSection, theme: &ActiveTheme, scale: f32) -> El 
                 move |shell: &mut Shell, tx: &mut Tx| shell.open_settings(section, tx),
                 theme,
                 scale,
-            )
+            );
+            match section {
+                SettingsSection::Updates => with_installed_version(entry, theme, scale),
+                SettingsSection::General
+                | SettingsSection::Library
+                | SettingsSection::Servers
+                | SettingsSection::Playback
+                | SettingsSection::Shortcuts
+                | SettingsSection::Appearance => entry,
+            }
         }))
+}
+
+fn with_installed_version(entry: El, theme: &ActiveTheme, scale: f32) -> El {
+    entry.mt(NAV_APART_GAP).child(
+        text(INSTALLED_VERSION)
+            .font(gpui_text_style(NAV_VERSION_SIZE, controls::NORMAL, scale))
+            .color(theme.palette.muted_text.into()),
+    )
 }
 
 fn header(section: SettingsSection, theme: &ActiveTheme, scale: f32) -> El {
@@ -234,7 +261,8 @@ fn header(section: SettingsSection, theme: &ActiveTheme, scale: f32) -> El {
         | SettingsSection::Library
         | SettingsSection::Playback
         | SettingsSection::Shortcuts
-        | SettingsSection::Appearance => None,
+        | SettingsSection::Appearance
+        | SettingsSection::Updates => None,
     };
     row()
         .w_full()
@@ -260,5 +288,6 @@ fn section_body(
         SettingsSection::Playback => playback::render(shell, theme, scale),
         SettingsSection::Shortcuts => shortcuts::render(theme, scale),
         SettingsSection::Appearance => appearance::render(shell, theme, scale),
+        SettingsSection::Updates => updates::render(shell, theme, scale),
     }
 }
