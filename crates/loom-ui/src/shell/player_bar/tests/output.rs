@@ -22,6 +22,7 @@ use crate::shell::{INITIAL_SIZE, Shell, Startup, app_with_view};
 
 const SPEAKERS: usize = 0;
 const HEADPHONES: usize = 1;
+const FULL_NAME_OPTION_WIDTH: f32 = 160.0;
 const OUTSIDE_X: f32 = 1000.0;
 const OUTSIDE_Y: f32 = 700.0;
 
@@ -159,6 +160,7 @@ fn the_output_options_share_one_panel_and_one_width() {
     let [other_left, other_top, other_width, _] = headphones;
     assert!((left - other_left).abs() < f32::EPSILON);
     assert!((width - other_width).abs() < f32::EPSILON);
+    assert!(width > FULL_NAME_OPTION_WIDTH, "names are cut at {width}");
     assert!((top + height - other_top).abs() < f32::EPSILON);
 }
 

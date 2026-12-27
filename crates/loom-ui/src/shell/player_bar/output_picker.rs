@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use loom_audio::Command;
 use loom_domain::{OutputConnection, OutputDevice, OutputDeviceId, OutputDevices, OutputKind};
-use rune::{Align, Cursor, El, Side, Spring, Transition, Tx, col, icon, row, text};
+use rune::{Align, Cursor, El, Side, Spring, Transition, Tx, col, el, icon, row, text};
 
 use super::Shell;
 use crate::theme::gpui_text_style;
@@ -112,8 +112,7 @@ impl Shell {
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .transition(Transition::none())
                 .child(
-                    rune::el()
-                        .w_full()
+                    el().w_full()
                         .h_full()
                         .transition(Transition::none())
                         .on_press(|shell: &mut Self, _: &mut Tx| shell.close_output_picker()),
@@ -259,7 +258,6 @@ fn option(index: usize, device: &OutputDevice, current: bool, palette: &Palette,
             .child(icon(kind_icon(device.kind).icon(), OPTION_ICON_SIZE).color(tone.into()))
             .child(
                 truncated_text(&device.name)
-                    .grow(1.0)
                     .min_w(0.0)
                     .font(gpui_text_style(
                         OPTION_TEXT_SIZE,
@@ -268,6 +266,7 @@ fn option(index: usize, device: &OutputDevice, current: bool, palette: &Palette,
                     ))
                     .color(tone.into()),
             )
+            .child(el().grow(1.0))
             .children(connection_tag(device.connection).map(|tag| {
                 text(tag)
                     .font(gpui_text_style(TAG_SIZE, SEMIBOLD, scale))
