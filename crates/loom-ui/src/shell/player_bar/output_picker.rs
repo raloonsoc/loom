@@ -20,18 +20,18 @@ pub(super) const OUTPUT_TASK: &str = "loom-list-audio-outputs";
 const SYSTEM_DEFAULT_LABEL: &str = "System default";
 const WINDOW_MARGIN: f32 = 8.0;
 const MENU_OFFSET_Y: f32 = 12.0;
-const MENU_GAP: f32 = 8.0;
+const MENU_PADDING: f32 = 4.0;
+const MENU_RADIUS: f32 = 12.0;
 const CHIP_SIZE: f32 = 32.0;
 const CHIP_ICON_SIZE: f32 = 16.0;
 const OPTION_HEIGHT: f32 = 36.0;
 const OPTION_MAX_WIDTH: f32 = 280.0;
-const OPTION_RADIUS: f32 = 10.0;
+const OPTION_RADIUS: f32 = 8.0;
 const OPTION_PADDING_X: f32 = 12.0;
 const OPTION_GAP: f32 = 8.0;
 const OPTION_TEXT_SIZE: f32 = 13.0;
 const OPTION_ICON_SIZE: f32 = 15.0;
 const TAG_SIZE: f32 = 9.0;
-const HOVER_OPACITY: f32 = 0.75;
 const NORMAL: f32 = 400.0;
 const MEDIUM: f32 = 500.0;
 const SEMIBOLD: f32 = 600.0;
@@ -90,11 +90,12 @@ impl Shell {
             .key(OUTPUT_MENU_KEY)
             .anchored(OUTPUT_CHIP_KEY, Side::Top, Align::End, MENU_OFFSET_Y)
             .hit()
-            .gap(MENU_GAP)
-            .items_end()
+            .px(MENU_PADDING)
+            .py(MENU_PADDING)
             .transition(Transition::none())
             .on_background_press(|_: &mut Self, tx: &mut Tx| tx.live_only())
             .anchored_margin(WINDOW_MARGIN);
+        let menu = glass_surface(menu, MENU_RADIUS, palette);
         let menu = match &output.listing {
             Listing::Unknown => menu.child(status(LOADING_LABEL, palette, scale)),
             Listing::Failed => menu.child(status(FAILED_LABEL, palette, scale)),
@@ -240,7 +241,7 @@ fn option(index: usize, device: &OutputDevice, current: bool, palette: &Palette,
         palette.muted_text
     };
     let id = device.id.clone();
-    glass_surface(
+    button_press(
         row()
             .key(format!("{OUTPUT_OPTION_PREFIX}-{index}"))
             .h(OPTION_HEIGHT)
@@ -248,58 +249,47 @@ fn option(index: usize, device: &OutputDevice, current: bool, palette: &Palette,
             .px(OPTION_PADDING_X)
             .items_center()
             .gap(OPTION_GAP)
+            .radius(OPTION_RADIUS)
+            .hover_fill(palette.hover_background.into())
+            .motion(Spring::NONE)
             .cursor(Cursor::Pointer)
             .role("button")
             .transition(Transition::none())
-            .hover_group_pointer()
             .on_press(move |shell: &mut Shell, _: &mut Tx| shell.choose_playback_output(id.clone()))
-            .child(
-                icon(kind_icon(device.kind).icon(), OPTION_ICON_SIZE)
-                    .color(tone.into())
-                    .group_opacity(1.0, HOVER_OPACITY),
-            )
+            .child(icon(kind_icon(device.kind).icon(), OPTION_ICON_SIZE).color(tone.into()))
             .child(
                 truncated_text(&device.name)
+                    .grow(1.0)
                     .min_w(0.0)
                     .font(gpui_text_style(
                         OPTION_TEXT_SIZE,
                         if current { MEDIUM } else { NORMAL },
                         scale,
                     ))
-                    .color(tone.into())
-                    .group_opacity(1.0, HOVER_OPACITY),
+                    .color(tone.into()),
             )
             .children(connection_tag(device.connection).map(|tag| {
                 text(tag)
                     .font(gpui_text_style(TAG_SIZE, SEMIBOLD, scale))
                     .color(palette.muted_text.into())
-                    .group_opacity(1.0, HOVER_OPACITY)
             }))
             .children(current.then(|| {
-                icon(IconName::Check.icon(), OPTION_ICON_SIZE)
-                    .color(palette.accent.into())
-                    .group_opacity(1.0, HOVER_OPACITY)
+                icon(IconName::Check.icon(), OPTION_ICON_SIZE).color(palette.accent.into())
             })),
-        OPTION_RADIUS,
-        palette,
     )
 }
 
 fn status(label: &'static str, palette: &Palette, scale: f32) -> El {
-    glass_surface(
-        row()
-            .h(OPTION_HEIGHT)
-            .px(OPTION_PADDING_X)
-            .items_center()
-            .transition(Transition::none())
-            .child(
-                text(label)
-                    .font(gpui_text_style(OPTION_TEXT_SIZE, NORMAL, scale))
-                    .color(palette.muted_text.into()),
-            ),
-        OPTION_RADIUS,
-        palette,
-    )
+    row()
+        .h(OPTION_HEIGHT)
+        .px(OPTION_PADDING_X)
+        .items_center()
+        .transition(Transition::none())
+        .child(
+            text(label)
+                .font(gpui_text_style(OPTION_TEXT_SIZE, NORMAL, scale))
+                .color(palette.muted_text.into()),
+        )
 }
 
 fn kind_icon(kind: OutputKind) -> IconName {

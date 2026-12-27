@@ -144,6 +144,25 @@ fn the_chip_opens_one_option_per_device() {
 }
 
 #[test]
+fn the_output_options_share_one_panel_and_one_width() {
+    let store = Arc::new(MemorySettings::default());
+    let (mut runtime, executor, _) = overlay_runtime(&store, Settings::default(), None);
+    press(&mut runtime, &executor, OUTPUT_CHIP_KEY);
+
+    let (Some((speakers, _)), Some((headphones, _))) = (
+        runtime.presented(&option_key(SPEAKERS)),
+        runtime.presented(&option_key(HEADPHONES)),
+    ) else {
+        unreachable!("both outputs are listed");
+    };
+    let [left, top, width, height] = speakers;
+    let [other_left, other_top, other_width, _] = headphones;
+    assert!((left - other_left).abs() < f32::EPSILON);
+    assert!((width - other_width).abs() < f32::EPSILON);
+    assert!((top + height - other_top).abs() < f32::EPSILON);
+}
+
+#[test]
 fn choosing_a_device_switches_playback_and_remembers_it() {
     let store = Arc::new(MemorySettings::default());
     let (mut runtime, executor, connector) = overlay_runtime(&store, Settings::default(), None);
