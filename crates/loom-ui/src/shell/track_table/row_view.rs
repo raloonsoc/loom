@@ -66,7 +66,7 @@ impl Rows {
             .motion(Spring::NONE)
             .hover_group()
             .cursor(Cursor::Pointer);
-        if shell.track_drop_hover == Some((self.id, index)) {
+        if shell.row_drop_hover == Some((self.id, index)) {
             line = line.fill(self.palette.selected_background.into());
         } else if playing.is_some() {
             line = line.fill(self.palette.positive_surface.into());

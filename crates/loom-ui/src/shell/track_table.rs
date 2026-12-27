@@ -15,6 +15,7 @@ use loom_domain::{PlaybackState, PlaylistId, Track, TrackId};
 use rune::{Cx, El, GrowthSpec, ScrollSpec, Tx, col};
 
 use super::page_scroll::PageScroll;
+use super::row_drag::is_move;
 use super::{MenuTarget, PlaylistEntry, Shell};
 use crate::ActiveTheme;
 use crate::CoverArea;
@@ -278,7 +279,7 @@ fn menu_target(track: &Track, editing: &RowEditing, index: usize) -> MenuTarget 
 }
 
 fn move_edit(from: usize, to: usize, count: usize) -> Option<TableEdit> {
-    (from != to && from < count && to < count).then_some(TableEdit::Move { from, to })
+    is_move(from, to, count).then_some(TableEdit::Move { from, to })
 }
 
 fn visible_track(tracks: &[Track], rows: &Range<usize>, playing: &TrackId) -> bool {
