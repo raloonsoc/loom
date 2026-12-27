@@ -4,6 +4,14 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+### Changed
+
+- **Liquid Glass icon on macOS.** The Loom icon now has translucent rings and follows the light, dark, clear, and tinted icon styles on macOS 26 and later.
+
+### Fixed
+
+- **Garbled small icon on macOS.** Loom's icon no longer turns into colored stripes at small sizes, such as in the keychain prompt.
+
 ## [0.2.0] - 2026-12-27
 
 Loom now runs on a new UI toolkit. **macOS 12 and earlier are no longer supported**: stay on 0.1.2 there and do not click **Update**.
