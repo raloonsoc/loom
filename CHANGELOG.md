@@ -32,6 +32,7 @@ Everything that changes for people using Loom, release by release. The format fo
 - **Output menu that moved with the click.** The list of outputs now opens in the same place wherever you press its button.
 - **Cut focus ring in the sidebar.** The ring around the new playlist name field, and around the button that opens it, now shows on all four sides.
 - **Garbled small icon on macOS.** Loom's icon no longer turns into colored stripes at small sizes, such as in the keychain prompt.
+- **Lost voices in surround songs.** On stereo and mono outputs, the center and surround channels are now mixed in instead of dropped, so the voice is no longer missing. The low-frequency channel is left out, and surround songs sound a little quieter so that they never distort.
 
 ## [0.2.0] - 2026-12-27
 
