@@ -59,8 +59,8 @@ pub use playback::{PlaybackEvent, PlaybackState, StreamHealth, StreamInterruptio
 pub use playlist::{Playlist, PlaylistDetail, PlaylistVisibility};
 pub use podcast::{PodcastChannel, PodcastEpisode};
 pub use queue::{
-    Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, QueuePlacement,
-    RepeatMode, SavedQueue, ShuffleMode, ShuffleSeed,
+    Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, QueueMove,
+    QueuePlacement, RepeatMode, SavedQueue, ShuffleMode, ShuffleSeed,
 };
 pub use radio::{RadioStation, StationPlaylist, StationUrl, StationUrlError};
 pub use rating::{InvalidRating, Rating};
