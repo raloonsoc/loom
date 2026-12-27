@@ -12,6 +12,7 @@ Everything that changes for people using Loom, release by release. The format fo
 - **Tooltips.** Resting the pointer on a button that only shows an icon now says what it does, with its keyboard shortcut when it has one. Titles that are cut short show their full text the same way.
 - **Soft scroll edges.** Lists, pages, menus and lyrics now fade out where more content is hidden, instead of being cut off.
 - **Covers that fly.** Opening an album from its cover moves the cover to the album page and back, and Now Playing does the same with the cover in the player bar. With reduced motion, nothing moves.
+- **Sticky disc titles.** On an album with several discs, the title of the disc you are scrolling through now stays at the top until the next one pushes it away.
 
 ### Changed
 

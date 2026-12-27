@@ -73,6 +73,8 @@ mod settings;
 mod shares;
 mod sidebar;
 #[cfg(test)]
+mod sticky_disc_tests;
+#[cfg(test)]
 pub(crate) mod test_support;
 mod title_bar;
 mod track_table;
