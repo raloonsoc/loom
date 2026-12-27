@@ -45,12 +45,16 @@ use scrobbling::Listening;
 pub(super) use events::{EVENT_POLL_INTERVAL, EVENTS_TASK};
 pub(in crate::shell) use sheet::NOW_PLAYING_LABEL;
 #[cfg(test)]
+pub(in crate::shell) use sheet::SHEET_COVER_KEY;
+#[cfg(test)]
 pub(in crate::shell) use sheet::{
     COLLAPSE_KEY, SHEET_KEY, SHEET_SLIDE, TRACK_REVEAL, TRACK_REVEAL_KEY,
 };
 pub(super) use shortcuts::on_playback_keys;
 #[cfg(test)]
 pub(in crate::shell) use side_panel::{LYRICS_TAB_ID, PanelTab};
+#[cfg(test)]
+pub(in crate::shell) use view::BAR_COVER_KEY;
 #[cfg(test)]
 pub(in crate::shell) use view::EXPAND_KEY;
 pub(super) use view::render;

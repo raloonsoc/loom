@@ -2,6 +2,7 @@ use loom_domain::{Album, Artist};
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
 
 use super::super::album_tile::{COLUMN_GAP, PAGE_PADDING};
+use super::super::cover_flight::CoverFlight;
 use super::super::{MenuTarget, PageScroll, Shell};
 use super::{
     ALBUM_TILE_PREFIX, ALBUMS_HEADING, ARTIST_TILE_PREFIX, ARTISTS_HEADING, EMPTY_LABEL,
@@ -155,6 +156,7 @@ fn album_tiles(shell: &Shell, albums: &[Album], style: &TileStyle, window_width:
         return row();
     };
     let width = tile_width(window_width);
+    let page = shell.shown_page_id();
     row()
         .w_full()
         .flex_wrap()
@@ -166,13 +168,23 @@ fn album_tiles(shell: &Shell, albums: &[Album], style: &TileStyle, window_width:
                 .and_then(|id| browser.covers.image(id));
             let id = album.id.clone();
             let target = MenuTarget::Album(Box::new(album.clone()));
-            Tile::album(album, AlbumSubtitle::Artist, cover)
-                .render(width, style, move |shell: &mut Shell, _: &mut Tx| {
-                    shell.open_album(id.clone());
-                })
-                .key(format!("{ALBUM_TILE_PREFIX}-{index}"))
-                .on_secondary_press(move |shell: &mut Shell, point, tx| {
-                    shell.open_action_menu(target.clone(), (point.x, point.y), tx);
-                })
+            let flight = page.map(|page| CoverFlight::new(page, ALBUM_TILE_PREFIX, index, album));
+            let flight_key = flight.as_ref().map(|flight| flight.key.clone());
+            Tile {
+                flight: flight_key.as_deref(),
+                ..Tile::album(album, AlbumSubtitle::Artist, cover)
+            }
+            .render(
+                width,
+                style,
+                move |shell: &mut Shell, _: &mut Tx| match &flight {
+                    Some(flight) => shell.open_album_from_cover(id.clone(), flight.clone()),
+                    None => shell.open_album(id.clone()),
+                },
+            )
+            .key(format!("{ALBUM_TILE_PREFIX}-{index}"))
+            .on_secondary_press(move |shell: &mut Shell, point, tx| {
+                shell.open_action_menu(target.clone(), (point.x, point.y), tx);
+            })
         }))
 }

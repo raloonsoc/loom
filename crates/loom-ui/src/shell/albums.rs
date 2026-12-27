@@ -12,6 +12,7 @@ use rune::{
 };
 
 use super::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, album_grid_layout};
+use super::cover_flight::CoverFlight;
 use super::library::{AlbumList, AlbumLoad, AlbumSlot, Browser, PageId};
 use super::{PageScroll, Shell};
 use crate::theme::gpui_text_style;
@@ -323,9 +324,15 @@ fn render_grid_row(
     let Some(browser) = shell.browser() else {
         return el();
     };
+    let area = format!("{GRID_KEY}-{}", range.len());
     let cards = range.filter_map(|index| {
         let album = location.album(shell, index)?;
-        let tile = Tile::album(album, AlbumSubtitle::Artist, cover(browser, album));
+        let flight = CoverFlight::new(location.page, &area, index, album);
+        let flight_key = flight.key.clone();
+        let tile = Tile {
+            flight: Some(&flight_key),
+            ..Tile::album(album, AlbumSubtitle::Artist, cover(browser, album))
+        };
         let subtitle = style.subtitle(&tile.subtitle);
         let artist_line = if let Some(artist) = album.artists.primary_id() {
             let artist = artist.clone();
@@ -354,7 +361,9 @@ fn render_grid_row(
         let card = tile
             .render_album_card(width, style, artist_line, mark, overlay)
             .key(id.as_ref())
-            .on_press(move |shell: &mut Shell| shell.open_album(id.clone()))
+            .on_press(move |shell: &mut Shell| {
+                shell.open_album_from_cover(id.clone(), flight.clone());
+            })
             .focusable(false);
         Some(with_menu(card, album))
     });

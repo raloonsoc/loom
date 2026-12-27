@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use crate::shell::cover_flight::{flying, now_playing_key};
 use loom_audio::Command;
 use loom_domain::{PlaybackState, RepeatMode, ShuffleMode, Track};
 use rune::{Cursor, Cx, El, Spring, SurfaceFit, Transition, Tx, col, el, icon, row, text};
@@ -28,6 +29,7 @@ pub(super) const PREVIOUS_KEY: &str = "player-previous";
 pub(super) const TOGGLE_KEY: &str = "player-toggle";
 pub(super) const NEXT_KEY: &str = "player-next";
 pub(super) const REPEAT_KEY: &str = "player-repeat";
+pub(in crate::shell) const BAR_COVER_KEY: &str = "player-cover";
 pub(in crate::shell) const EXPAND_KEY: &str = "player-expand";
 pub(super) const VOLUME_KEY: &str = "player-volume";
 pub(super) const BAR_INSET: f32 = 16.0;
@@ -157,6 +159,7 @@ fn render_track(
     {
         cover = cover.pixels_fit(image.pixels(), SurfaceFit::Fill);
     }
+    let cover = flying(cover.key(BAR_COVER_KEY), &now_playing_key(&track.id));
     let mut info = col().grow(1.0).min_w(0.0).child(player.marquee.render(
         &track.title,
         gpui_text_style(TITLE_SIZE, MEDIUM, scale),

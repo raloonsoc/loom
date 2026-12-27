@@ -10,6 +10,7 @@ use super::row_arrows::{Direction, RowMetrics, can_page, render_row_arrows};
 use crate::shell::Shell;
 use crate::shell::action_menu::MenuTarget;
 use crate::shell::album_tile::{AlbumSubtitle, COLUMN_GAP, Tile, TileStyle};
+use crate::shell::cover_flight::CoverFlight;
 use crate::shell::library::PageId;
 use crate::theme::gpui_text_style;
 use crate::visual::fade_edges;
@@ -230,6 +231,7 @@ pub(super) fn render_row(args: RowArgs, metrics: RowMetrics, ctx: &RowContext<'_
 }
 
 pub(super) fn render_home_tile(
+    page: PageId,
     prefix: &str,
     position: usize,
     album: &Album,
@@ -239,7 +241,12 @@ pub(super) fn render_home_tile(
 ) -> El {
     let id = album.id.clone();
     let target = MenuTarget::Album(Box::new(album.clone()));
-    let tile = Tile::album(album, AlbumSubtitle::Artist, cover);
+    let flight = CoverFlight::new(page, prefix, position, album);
+    let flight_key = flight.key.clone();
+    let tile = Tile {
+        flight: Some(&flight_key),
+        ..Tile::album(album, AlbumSubtitle::Artist, cover)
+    };
     let tile = match subtitle {
         Some(subtitle) => Tile {
             subtitle: Cow::Borrowed(subtitle),
@@ -248,7 +255,7 @@ pub(super) fn render_home_tile(
         None => tile,
     };
     tile.render(TILE_WIDTH, style, move |shell: &mut Shell, _: &mut Tx| {
-        shell.open_album(id.clone());
+        shell.open_album_from_cover(id.clone(), flight.clone());
     })
     .key(format!("{prefix}-{position}"))
     .on_secondary_press(move |shell: &mut Shell, point, tx| {
@@ -273,7 +280,15 @@ pub(super) fn render_shelf(
         .enumerate()
         .map(|(position, album)| {
             let cover = album.cover_art.as_ref().and_then(|art| covers.image(art));
-            render_home_tile(shelf.tile_prefix(), position, album, None, cover, &style)
+            render_home_tile(
+                ctx.owner,
+                shelf.tile_prefix(),
+                position,
+                album,
+                None,
+                cover,
+                &style,
+            )
         })
         .collect();
     let ids: HashSet<CoverArtId> = albums

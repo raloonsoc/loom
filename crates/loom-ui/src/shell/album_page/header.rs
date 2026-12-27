@@ -3,16 +3,18 @@ use loom_subsonic::StarTarget;
 use rune::{Color, Cursor, El, Spring, SurfaceFit, Tx, col, icon, row, text};
 
 use super::menus::album_more_button;
-use super::{LoadedAlbum, SUMMARY_SEPARATOR};
+use super::{AlbumPage, LoadedAlbum, SUMMARY_SEPARATOR};
 use crate::shell::Shell;
 use crate::shell::annotation_sync::{favorite_label, heart_icon};
 use crate::shell::artist_links;
+use crate::shell::cover_flight::{CoverFlight, flying};
 use crate::shell::library::{Browser, PageId};
 use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
 use crate::visual::button_press;
 use crate::visual::{rating_stars, shadow_layer};
 use crate::{ActiveTheme, IconName, Palette, TileShape, render_cover};
 
+const COVER_KEY: &str = "album-cover";
 pub(in crate::shell) const PLAY_ID: &str = "album-play";
 pub(in crate::shell) const SHUFFLE_ID: &str = "album-shuffle";
 pub(in crate::shell) const ALBUM_HEART_ID: &str = "album-heart";
@@ -26,7 +28,7 @@ const SHUFFLE_LABEL: &str = "Shuffle";
 
 const HEADER_GAP: f32 = 28.0;
 const HEADER_BOTTOM: f32 = 32.0;
-const COVER_SIZE: f32 = 196.0;
+pub(super) const COVER_SIZE: f32 = 196.0;
 const COVER_RADIUS: f32 = 10.0;
 const PLACEHOLDER_ICON_SIZE: f32 = 40.0;
 const EYEBROW_SIZE: f32 = 11.0;
@@ -70,9 +72,31 @@ pub(super) fn album_star_id(star: Rating) -> String {
     format!("{ALBUM_RATING_ID}/rating-{}", u8::from(star))
 }
 
+pub(super) fn render_arriving(
+    browser: &Browser,
+    flight: &CoverFlight,
+    key: Option<&str>,
+    palette: &Palette,
+) -> El {
+    let cover = flight
+        .cover
+        .as_ref()
+        .and_then(|id| browser.covers.image(id));
+    header_row(cover_frame(cover, key, palette))
+}
+
+fn header_row(cover: El) -> El {
+    row()
+        .w_full()
+        .items_end()
+        .gap(HEADER_GAP)
+        .pb(HEADER_BOTTOM)
+        .child(cover)
+}
+
 pub(super) fn render(
     browser: &Browser,
-    page: PageId,
+    page: &AlbumPage,
     album: &LoadedAlbum,
     theme: &ActiveTheme,
     scale: f32,
@@ -81,35 +105,34 @@ pub(super) fn render(
     let cover = album
         .cover_art
         .as_ref()
-        .and_then(|id| browser.covers.image(id));
-    row()
-        .w_full()
-        .items_end()
-        .gap(HEADER_GAP)
-        .pb(HEADER_BOTTOM)
-        .child(cover_frame(cover, palette))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .items_start()
-                .gap(INFO_GAP)
-                .child(eyebrow_row(album, palette, scale))
-                .child(
-                    text(album.title.clone())
-                        .max_w_full()
-                        .truncate()
-                        .font(gpui_text_style(TITLE_SIZE, TITLE_WEIGHT, scale))
-                        .color(palette.text.into()),
-                )
-                .child(render_info(browser, album, palette, scale))
-                .child(render_actions(browser, page, album, theme, scale)),
-        )
+        .and_then(|id| browser.covers.image(id))
+        .or_else(|| {
+            let id = page.flight.as_ref()?.cover.as_ref()?;
+            browser.covers.image(id)
+        });
+    header_row(cover_frame(cover, page.flight_key(), palette)).child(
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .items_start()
+            .gap(INFO_GAP)
+            .child(eyebrow_row(album, palette, scale))
+            .child(
+                text(album.title.clone())
+                    .max_w_full()
+                    .truncate()
+                    .font(gpui_text_style(TITLE_SIZE, TITLE_WEIGHT, scale))
+                    .color(palette.text.into()),
+            )
+            .child(render_info(browser, album, palette, scale))
+            .child(render_actions(browser, page.id, album, theme, scale)),
+    )
 }
 
-fn cover_frame(cover: Option<&rune::Image>, palette: &Palette) -> El {
+fn cover_frame(cover: Option<&rune::Image>, flight: Option<&str>, palette: &Palette) -> El {
     let shadow = Color::BLACK.alpha(SHADOW_INK);
     let frame = row()
+        .key(COVER_KEY)
         .size(COVER_SIZE, COVER_SIZE)
         .shrink_by(0.0)
         .center()
@@ -128,6 +151,10 @@ fn cover_frame(cover: Option<&rune::Image>, palette: &Palette) -> El {
             SHADOW_NEAR_SPREAD,
             shadow,
         ));
+    let frame = match flight {
+        Some(flight) => flying(frame, flight),
+        None => frame,
+    };
     match cover {
         Some(image) => frame.child(
             row()

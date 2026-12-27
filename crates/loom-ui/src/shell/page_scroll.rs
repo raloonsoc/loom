@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use rune::{El, Tx};
+use rune::{El, ScrollPos, Tx};
 
 #[derive(Debug, Clone)]
 pub struct PageScroll {
@@ -31,11 +31,29 @@ impl PageScroll {
     #[must_use]
     pub fn attach(&self, viewport: El) -> El {
         let current = Rc::clone(&self.offset);
+        self.restoring(viewport.on_scroll_offset(move |pos| current.set(pos.offset[1])))
+    }
+
+    #[must_use]
+    pub fn attach_watching<S: 'static>(
+        &self,
+        viewport: El,
+        watch: impl Fn(&mut S, f32, &mut Tx) + 'static,
+    ) -> El {
+        let current = Rc::clone(&self.offset);
+        self.restoring(viewport.on_scroll_offset_state::<S>(
+            move |state: &mut S, pos: ScrollPos, tx: &mut Tx| {
+                current.set(pos.offset[1]);
+                watch(state, pos.offset[1], tx);
+            },
+        ))
+    }
+
+    fn restoring(&self, viewport: El) -> El {
         let restore = Rc::clone(&self.offset);
         let key = self.key.clone();
         viewport
             .key(self.key.clone())
-            .on_scroll_offset(move |pos| current.set(pos.offset[1]))
             .on_mount_any(move |tx: &mut Tx| {
                 let y = restore.get();
                 if y > 0.0 {

@@ -88,6 +88,7 @@ pub(super) fn render_on_this_day(
                 .as_ref()
                 .and_then(|art| covers.image(art));
             render_home_tile(
+                ctx.owner,
                 TILE_PREFIX,
                 position,
                 &item.album,

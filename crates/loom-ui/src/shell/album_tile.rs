@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use loom_domain::{Album, Artist};
 use rune::{Cursor, El, Image, Spring, SurfaceFit, Tx, col, icon, row};
 
+use super::cover_flight::flying;
 use super::sidebar::SIDEBAR_WIDTH;
 use crate::theme::gpui_text_style;
 use crate::visual::truncated_text;
@@ -67,6 +68,7 @@ pub struct Tile<'a> {
     pub cover: Option<&'a Image>,
     pub placeholder: IconName,
     pub shape: TileShape,
+    pub flight: Option<&'a str>,
 }
 
 impl<'a> Tile<'a> {
@@ -85,6 +87,7 @@ impl<'a> Tile<'a> {
             cover,
             placeholder: IconName::Album,
             shape: TileShape::Square,
+            flight: None,
         }
     }
 
@@ -100,6 +103,7 @@ impl<'a> Tile<'a> {
             cover,
             placeholder: IconName::Artist,
             shape: TileShape::Round,
+            flight: None,
         }
     }
 
@@ -156,6 +160,11 @@ impl<'a> Tile<'a> {
             &style.palette,
             cover_overlay,
         );
+        let cover = cover.key("card-cover").mb(COVER_TEXT_GAP);
+        let cover = match self.flight {
+            Some(flight) => flying(cover, flight),
+            None => cover,
+        };
         let card = col()
             .size(width, style.height(width))
             .shrink_by(0.0)
@@ -163,7 +172,7 @@ impl<'a> Tile<'a> {
             .gap(CARD_TEXT_GAP)
             .radius(CARD_RADIUS)
             .cursor(Cursor::Pointer)
-            .child(cover.key("card-cover").mb(COVER_TEXT_GAP))
+            .child(cover)
             .child(title)
             .child(subtitle);
         hover_card_with_motion(
