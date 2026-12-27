@@ -44,16 +44,10 @@ enum Listing {
     Failed,
 }
 
-#[derive(Clone, Copy)]
-enum MenuAnchor {
-    Chip,
-    Point([f32; 2]),
-}
-
 #[derive(Default)]
 pub(super) struct OutputPicker {
     listing: Listing,
-    anchor: Option<MenuAnchor>,
+    open: bool,
     refreshing: Option<Task>,
 }
 
@@ -80,7 +74,7 @@ impl Shell {
                 .role("button")
                 .label(label)
                 .help(label.to_owned())
-                .on_press(|shell: &mut Self, tx: &mut Tx| shell.toggle_output_picker(tx))
+                .on_press(|shell: &mut Self, _: &mut Tx| shell.toggle_output_picker())
                 .child(icon(glyph.icon(), CHIP_ICON_SIZE).color(palette.muted_text.into())),
         ))
     }
@@ -88,28 +82,19 @@ impl Shell {
     #[must_use]
     pub fn render_playback_output_menu(&self, theme: &ActiveTheme, scale: f32) -> Option<El> {
         let output = &self.player()?.output;
-        let anchor = output.anchor?;
-        let palette = &theme.palette;
-        let menu = match anchor {
-            MenuAnchor::Chip => col().key(OUTPUT_MENU_KEY).anchored(
-                OUTPUT_CHIP_KEY,
-                Side::Top,
-                Align::End,
-                MENU_OFFSET_Y,
-            ),
-            MenuAnchor::Point(point) => col().key(OUTPUT_MENU_KEY).anchored_rect(
-                [point[0], point[1], 0.0, 0.0],
-                Side::Top,
-                Align::End,
-                MENU_OFFSET_Y,
-            ),
+        if !output.open {
+            return None;
         }
-        .hit()
-        .gap(MENU_GAP)
-        .items_end()
-        .transition(Transition::none())
-        .on_background_press(|_: &mut Self, tx: &mut Tx| tx.live_only())
-        .anchored_margin(WINDOW_MARGIN);
+        let palette = &theme.palette;
+        let menu = col()
+            .key(OUTPUT_MENU_KEY)
+            .anchored(OUTPUT_CHIP_KEY, Side::Top, Align::End, MENU_OFFSET_Y)
+            .hit()
+            .gap(MENU_GAP)
+            .items_end()
+            .transition(Transition::none())
+            .on_background_press(|_: &mut Self, tx: &mut Tx| tx.live_only())
+            .anchored_margin(WINDOW_MARGIN);
         let menu = match &output.listing {
             Listing::Unknown => menu.child(status(LOADING_LABEL, palette, scale)),
             Listing::Failed => menu.child(status(FAILED_LABEL, palette, scale)),
@@ -137,8 +122,7 @@ impl Shell {
     }
 
     pub(super) fn output_picker_is_open(&self) -> bool {
-        self.player()
-            .is_some_and(|player| player.output.anchor.is_some())
+        self.player().is_some_and(|player| player.output.open)
     }
 
     pub fn close_output_picker(&mut self) {
@@ -174,20 +158,17 @@ impl Shell {
         )
     }
 
-    fn toggle_output_picker(&mut self, tx: &mut Tx) {
-        let anchor = tx.press_point().map_or(MenuAnchor::Chip, |point| {
-            MenuAnchor::Point([point.window_x, point.window_y])
-        });
+    fn toggle_output_picker(&mut self) {
         let Some(browser) = self.browser_mut() else {
             return;
         };
         let Some(player) = browser.player.as_mut() else {
             return;
         };
-        if player.output.anchor.take().is_some() {
+        player.output.open = !player.output.open;
+        if !player.output.open {
             return;
         }
-        player.output.anchor = Some(anchor);
         self.refresh_playback_outputs();
     }
 
@@ -241,7 +222,7 @@ impl Shell {
 
 impl OutputPicker {
     pub(super) fn close(&mut self) {
-        self.anchor = None;
+        self.open = false;
     }
 
     fn playing(&self, chosen: Option<&OutputDeviceId>) -> Option<&OutputDevice> {

@@ -26,6 +26,7 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ### Fixed
 
+- **Output menu that moved with the click.** The list of outputs now opens in the same place wherever you press its button.
 - **Garbled small icon on macOS.** Loom's icon no longer turns into colored stripes at small sizes, such as in the keychain prompt.
 
 ## [0.2.0] - 2026-12-27
