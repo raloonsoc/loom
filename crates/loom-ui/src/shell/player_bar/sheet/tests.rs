@@ -39,6 +39,10 @@ fn playing(library: FakeLibrary, settings: Settings, tracks: Vec<Track>) -> Shee
     (runtime, executor, connector)
 }
 
+const NEAR_LEFT_END: f32 = 0.1;
+const NEAR_RIGHT_END: f32 = 0.9;
+const SMALL_WINDOW: (f32, f32) = (960.0, 600.0);
+
 fn expanded() -> SheetRuntime {
     expanded_with(default_tracks(), Settings::default())
 }
@@ -120,6 +124,7 @@ fn the_sheet_shows_the_format_the_engine_decodes() -> Result<(), Box<dyn std::er
                 codec: Some(AudioCodec::Flac),
                 sample_rate: Some(Hertz::try_from(44_100)?),
                 bit_depth: Some(BitDepth::try_from(16)?),
+                surround: None,
             },
         }],
     );
@@ -142,6 +147,53 @@ fn the_sheet_output_chip_opens_the_floating_output_menu() {
             .presented(&format!("{OUTPUT_OPTION_PREFIX}-0"))
             .is_some()
     );
+}
+
+fn open_output_menu_at(
+    runtime: &mut Runtime<Shell>,
+    executor: &ManualExecutor,
+    across: f32,
+) -> [f32; 4] {
+    let Some(([x, y, width, height], _)) = runtime.presented(OUTPUT_CHIP_KEY) else {
+        unreachable!("the output button is drawn");
+    };
+    let point = (x + width * across, y + height * 0.5);
+    runtime.pointer_down(point.0, point.1);
+    runtime.pointer_up(point.0, point.1);
+    runtime.frame(0.0);
+    pump(runtime, executor);
+    settle(runtime);
+    runtime.frame(0.0);
+    let Some((menu, _)) = runtime.presented(OUTPUT_MENU_KEY) else {
+        unreachable!("the output menu is open");
+    };
+    menu
+}
+
+#[test]
+fn the_output_menu_lands_in_the_same_place_wherever_its_button_is_pressed() {
+    let (mut runtime, executor, _connector) = expanded();
+
+    let left = open_output_menu_at(&mut runtime, &executor, NEAR_LEFT_END);
+    runtime.update(|shell, _| shell.close_output_picker());
+    settle(&mut runtime);
+    let right = open_output_menu_at(&mut runtime, &executor, NEAR_RIGHT_END);
+
+    assert_eq!(left, right);
+}
+
+#[test]
+fn the_output_menu_stays_inside_a_small_window() {
+    let (mut runtime, executor, _connector) = expanded();
+    runtime.set_viewport(SMALL_WINDOW, 1.0);
+    settle(&mut runtime);
+    runtime.update(|_, tx| tx.scroll_into_view(OUTPUT_CHIP_KEY));
+    settle(&mut runtime);
+
+    let [x, y, width, height] = open_output_menu_at(&mut runtime, &executor, NEAR_RIGHT_END);
+
+    assert!(x >= 0.0 && y >= 0.0, "{x},{y}");
+    assert!(x + width <= SMALL_WINDOW.0 && y + height <= SMALL_WINDOW.1);
 }
 
 #[test]

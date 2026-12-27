@@ -1,4 +1,4 @@
-use rune::{El, Shadow, Spring};
+use rune::{BackdropBlur, El, Shadow, Spring};
 
 use crate::Palette;
 
@@ -11,6 +11,8 @@ const SHADOW_NEAR_BLUR: f32 = 6.0;
 const HIGHLIGHT_OFFSET_Y: f32 = 1.0;
 const HIGHLIGHT_SPREAD: f32 = 0.5;
 const CSS_BLUR_PER_SIGMA: f32 = 2.0;
+const BACKDROP_SIGMA: f32 = 24.0;
+const BACKDROP_SATURATION: f32 = 1.6;
 
 #[must_use]
 pub fn glass_surface(element: El, radius: f32, palette: &Palette) -> El {
@@ -19,6 +21,7 @@ pub fn glass_surface(element: El, radius: f32, palette: &Palette) -> El {
         .radius(radius)
         .border(BORDER_WIDTH, palette.glass_edge.into())
         .border_layout()
+        .backdrop_blur(BackdropBlur::new(BACKDROP_SIGMA).saturate(BACKDROP_SATURATION))
         .linear_gradient(
             GLASS_ANGLE.to_radians(),
             [

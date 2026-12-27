@@ -2,6 +2,7 @@ use rune::{Cursor, El, Spring, Tx, col, el, row as h_row, text};
 
 use crate::keymap::shortcut_label;
 use crate::theme::gpui_text_style;
+use crate::visual::button_press;
 use crate::{Palette, Shell};
 
 pub(super) const NORMAL: f32 = 400.0;
@@ -13,9 +14,10 @@ pub(super) const TOP_BORDER_SIDES: [f32; 4] = [BORDER_WIDTH, 0.0, 0.0, 0.0];
 
 const CARD_RADIUS: f32 = 12.0;
 const CARD_PADDING_X: f32 = 16.0;
-const CARD_HEADER_PADDING_Y: f32 = 14.0;
+const NO_SIDES: [f32; 4] = [0.0; 4];
+const SECTION_HEADER_GAP: f32 = 8.0;
 const CARD_TITLE_SIZE: f32 = 15.0;
-const CARD_SUBTITLE_SIZE: f32 = 13.0;
+const CARD_CAPTION_SIZE: f32 = 12.0;
 pub(super) const ROW_MIN_HEIGHT: f32 = 52.0;
 const ROW_PADDING_X: f32 = 16.0;
 const ROW_PADDING_Y: f32 = 10.0;
@@ -28,6 +30,11 @@ const SWITCH_KNOB: f32 = 16.0;
 const SWITCH_INSET: f32 = 2.0;
 const SWITCH_RADIUS: f32 = SWITCH_HEIGHT / 2.0;
 const SWITCH_KNOB_RADIUS: f32 = SWITCH_KNOB / 2.0;
+const SWITCH_DISABLED_OPACITY: f32 = 0.5;
+const BUTTON_HEIGHT: f32 = 32.0;
+const BUTTON_PADDING_X: f32 = 14.0;
+const BUTTON_RADIUS: f32 = 8.0;
+const BUTTON_TEXT_SIZE: f32 = 13.0;
 const BADGE_PADDING_X: f32 = 6.0;
 const BADGE_HEIGHT: f32 = 20.0;
 const BADGE_RADIUS: f32 = 4.0;
@@ -37,13 +44,14 @@ const NOTE_PADDING_X: f32 = 16.0;
 const NOTE_PADDING_Y: f32 = 14.0;
 const NOTE_TEXT_SIZE: f32 = 13.0;
 
-pub(super) fn card(
-    title: &str,
-    subtitle: &str,
-    rows: impl IntoIterator<Item = El>,
-    palette: &Palette,
-    scale: f32,
-) -> El {
+pub(super) fn card(rows: impl IntoIterator<Item = El>, palette: &Palette) -> El {
+    let rows = rows.into_iter().enumerate().map(|(index, row)| {
+        if index == 0 {
+            row.border_sides(NO_SIDES, palette.border.into())
+        } else {
+            row
+        }
+    });
     col()
         .w_full()
         .radius(CARD_RADIUS)
@@ -51,27 +59,38 @@ pub(super) fn card(
         .border(BORDER_WIDTH, palette.border.into())
         .fill(palette.surface.into())
         .clip_rounded(CARD_RADIUS)
-        .child(
-            col()
-                .w_full()
-                .px(CARD_PADDING_X)
-                .py(CARD_HEADER_PADDING_Y)
-                .child(
-                    text(title.to_owned())
-                        .w_full()
-                        .wrap()
-                        .font(gpui_text_style(CARD_TITLE_SIZE, SEMIBOLD, scale))
-                        .color(palette.text.into()),
-                )
-                .child(
-                    text(subtitle.to_owned())
-                        .w_full()
-                        .wrap()
-                        .font(gpui_text_style(CARD_SUBTITLE_SIZE, NORMAL, scale))
-                        .color(palette.muted_text.into()),
-                ),
-        )
         .children(rows)
+}
+
+pub(super) fn titled_card(
+    title: &str,
+    caption: Option<&str>,
+    rows: impl IntoIterator<Item = El>,
+    palette: &Palette,
+    scale: f32,
+) -> El {
+    let header = col()
+        .w_full()
+        .px(CARD_PADDING_X)
+        .child(
+            text(title.to_owned())
+                .w_full()
+                .wrap()
+                .font(gpui_text_style(CARD_TITLE_SIZE, SEMIBOLD, scale))
+                .color(palette.text.into()),
+        )
+        .children(caption.map(|caption| {
+            text(caption.to_owned())
+                .w_full()
+                .wrap()
+                .font(gpui_text_style(CARD_CAPTION_SIZE, NORMAL, scale))
+                .color(palette.muted_text.into())
+        }));
+    col()
+        .w_full()
+        .gap(SECTION_HEADER_GAP)
+        .child(header)
+        .child(card(rows, palette))
 }
 
 pub(super) fn row(
@@ -112,12 +131,7 @@ pub(super) fn row(
         .child(h_row().shrink_by(0.0).child(control))
 }
 
-pub(super) fn switch(
-    key: &str,
-    on: bool,
-    palette: &Palette,
-    on_toggle: fn(&mut Shell, &mut Tx),
-) -> El {
+pub(super) fn switch(key: &str, on: bool, palette: &Palette, press: Press) -> El {
     let track = h_row()
         .key(key.to_owned())
         .w(SWITCH_WIDTH)
@@ -131,16 +145,64 @@ pub(super) fn switch(
         } else {
             palette.switch_off.into()
         })
-        .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .on_press(on_toggle)
         .focusable(false);
+    let track = match press {
+        Press::Enabled(on_toggle) => track.cursor(Cursor::Pointer).on_press(on_toggle),
+        Press::Disabled => track.opacity(SWITCH_DISABLED_OPACITY).aria_disabled(true),
+    };
     let track = if on { track.justify_end() } else { track };
     track.child(
         el().size(SWITCH_KNOB, SWITCH_KNOB)
             .radius(SWITCH_KNOB_RADIUS)
             .fill(palette.switch_knob.into()),
     )
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Press {
+    Enabled(fn(&mut Shell, &mut Tx)),
+    Disabled,
+}
+
+pub(super) fn button(
+    key: &'static str,
+    label: impl Into<String>,
+    press: Press,
+    palette: &Palette,
+    scale: f32,
+) -> El {
+    let text_color = match press {
+        Press::Enabled(_) => palette.text,
+        Press::Disabled => palette.muted_text,
+    };
+    let button = h_row()
+        .key(key)
+        .role("button")
+        .h(BUTTON_HEIGHT)
+        .px(BUTTON_PADDING_X)
+        .shrink_by(0.0)
+        .items_center()
+        .radius(BUTTON_RADIUS)
+        .border_layout()
+        .border(BORDER_WIDTH, palette.border.into())
+        .fill(palette.surface.into())
+        .motion(Spring::NONE)
+        .focusable(false)
+        .child(
+            text(label.into())
+                .font(gpui_text_style(BUTTON_TEXT_SIZE, MEDIUM, scale))
+                .color(text_color.into()),
+        );
+    match press {
+        Press::Enabled(on_press) => button_press(
+            button
+                .cursor(Cursor::Pointer)
+                .hover_fill(palette.hover_background.into())
+                .on_press(on_press),
+        ),
+        Press::Disabled => button.aria_disabled(true),
+    }
 }
 
 pub(super) fn badge(label: impl Into<String>, palette: &Palette, scale: f32) -> El {

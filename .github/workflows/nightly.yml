@@ -1,0 +1,81 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "37 2 * * *"
+  pull_request:
+    paths:
+      - .github/workflows/nightly.yml
+      - packaging/nightly-prune.sh
+      - packaging/nightly-version.sh
+      - packaging/set-version.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        env:
+          NIGHTLY_ALWAYS: ${{ github.event_name == 'pull_request' }}
+        run: packaging/nightly-version.sh >> "${GITHUB_OUTPUT}"
+
+  build:
+    needs: version
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: dist
+          merge-multiple: true
+      - run: |
+          tag="v${VERSION}"
+          previous="$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD)"
+          notes="${RUNNER_TEMP}/nightly-notes.md"
+          {
+            echo "Nightly build of ${GITHUB_SHA}. It may be unstable."
+            echo
+            echo "Changes: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${previous}...${tag}"
+          } > "${notes}"
+          gh release create "${tag}" dist/* --title "Loom ${tag}" --notes-file "${notes}" \
+            --prerelease --latest=false --target "${GITHUB_SHA}"
+      - run: |
+          releases="$(gh release list --limit 100 --json tagName,isPrerelease,isDraft)"
+          packaging/nightly-prune.sh <<< "${releases}" | while read -r tag; do
+            gh release delete "${tag}" --cleanup-tag --yes
+          done

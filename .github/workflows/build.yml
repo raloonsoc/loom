@@ -1,0 +1,106 @@
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: packaging/set-version.sh "${VERSION}"
+      - run: |
+          cargo build --release --locked -p loom-app --target aarch64-apple-darwin
+          cargo build --release --locked -p loom-app --target x86_64-apple-darwin
+      - run: |
+          app="dist/Loom.app/Contents"
+          mkdir -p "${app}/MacOS" "${app}/Resources"
+          lipo -create -output "${app}/MacOS/loom" \
+            target/aarch64-apple-darwin/release/loom \
+            target/x86_64-apple-darwin/release/loom
+          cp packaging/macos/Info.plist "${app}/Info.plist"
+          plutil -replace CFBundleShortVersionString -string "${VERSION%%-*}" "${app}/Info.plist"
+          plutil -replace CFBundleVersion -string "${VERSION%%-*}" "${app}/Info.plist"
+          packaging/macos/compile-icon.sh "${app}/Resources"
+          codesign --force --deep --sign - dist/Loom.app
+          codesign --verify --deep --strict dist/Loom.app
+          tar -czf Loom-macos-universal.tar.gz -C dist Loom.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Loom-macos-universal
+          path: Loom-macos-universal.tar.gz
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: packaging/set-version.sh "${VERSION}"
+      - run: cargo build --release --locked -p loom-app
+      - shell: pwsh
+        run: Compress-Archive -Path target/release/loom.exe -DestinationPath Loom-windows-x86_64.zip
+      - shell: pwsh
+        run: |
+          choco install innosetup --no-progress --yes
+          $numeric = ($env:VERSION -split '-')[0]
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" "/DNumericVersion=$numeric" packaging/windows/loom.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Loom-windows-x86_64
+          path: |
+            Loom-windows-x86_64.zip
+            Loom-windows-x86_64-setup.exe
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-22.04
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: packaging/set-version.sh "${VERSION}"
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev libasound2-dev
+      - run: cargo build --release --locked -p loom-app
+      - run: |
+          mkdir -p dist/loom
+          cp target/release/loom packaging/linux/loom.desktop dist/loom/
+          cp assets/brand/loom.png dist/loom/loom.png
+          tar -czf Loom-linux-x86_64.tar.gz -C dist loom
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Loom-linux-x86_64
+          path: Loom-linux-x86_64.tar.gz
+          if-no-files-found: error

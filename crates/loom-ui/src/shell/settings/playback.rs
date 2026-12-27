@@ -1,25 +1,29 @@
 use loom_domain::{
-    Bitrate, Decibels, ModeMemory, Normalization, NormalizationMode, StreamFormat, StreamQuality,
+    Bitrate, Decibels, ModeMemory, Normalization, NormalizationMode, SpatialAudio, StreamFormat,
+    StreamQuality,
 };
 use rune::{El, Tx, row, text};
 
-use super::controls::{card, row as setting_row, switch};
+use super::super::player_bar::Player;
+use super::controls::{Press, card, row as setting_row, switch};
 use crate::theme::gpui_text_style;
 use crate::{
     ActiveTheme, Choice, LineSlider, LineSliderEvent, Palette, Shell, SliderRange, segmented,
 };
 
-const CARD_TITLE: &str = "Playback";
-const CARD_SUBTITLE: &str = "Applies to every server";
 const MEMORY_LABEL: &str = "Remember shuffle and repeat";
 const MEMORY_DESCRIPTION: &str = "Restore them the next time Loom opens";
 const QUALITY_LABEL: &str = "Streaming quality";
-const QUALITY_DESCRIPTION: &str = "Bitrate cap in kbps. Lower caps save data on slow connections";
+const QUALITY_DESCRIPTION: &str =
+    "Bitrate cap in kbps for every server. Lower caps save data on slow connections";
 const FORMAT_LABEL: &str = "Transcoding format";
 const FORMAT_DESCRIPTION: &str = "The server converts tracks to this format";
 const NORMALIZATION_LABEL: &str = "Volume normalization";
 const NORMALIZATION_DESCRIPTION: &str =
     "Even out loudness with ReplayGain. Auto uses album gain while an album plays in order";
+const SPATIAL_AUDIO_LABEL: &str = "Dolby Atmos";
+const SPATIAL_AUDIO_DESCRIPTION: &str = "Play Atmos and surround with the Apple player at Original \
+     quality. Automatic uses it on built-in speakers, Bluetooth and surround outputs";
 const VOLUME_LABEL: &str = "Volume";
 const VOLUME_DESCRIPTION: &str = "Changes the player volume. Loom opens at the last volume used";
 const PREAMP_LABEL: &str = "Preamp";
@@ -95,6 +99,24 @@ const NORMALIZATIONS: [Choice<NormalizationMode>; 4] = [
     },
 ];
 
+const SPATIAL_AUDIO_CHOICES: [Choice<SpatialAudio>; 3] = [
+    Choice {
+        value: SpatialAudio::Automatic,
+        id: "spatial-audio-automatic",
+        label: "Automatic",
+    },
+    Choice {
+        value: SpatialAudio::Always,
+        id: "spatial-audio-always",
+        label: "Always",
+    },
+    Choice {
+        value: SpatialAudio::Off,
+        id: "spatial-audio-off",
+        label: "Off",
+    },
+];
+
 const VOLUME_MIN: f32 = 0.0;
 const VOLUME_MAX: f32 = 100.0;
 const VOLUME_STEP: f32 = 1.0;
@@ -119,7 +141,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
                 REMEMBER_MODES_ID,
                 settings.mode_memory == ModeMemory::Remember,
                 palette,
-                on_toggle_memory,
+                Press::Enabled(on_toggle_memory),
             ),
             palette,
             scale,
@@ -147,6 +169,21 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
             scale,
         ));
     }
+    if shell.player().is_some_and(Player::offers_spatial_audio) {
+        rows.push(setting_row(
+            SPATIAL_AUDIO_LABEL,
+            Some(SPATIAL_AUDIO_DESCRIPTION),
+            segmented(
+                SPATIAL_AUDIO_CHOICES,
+                settings.spatial_audio,
+                palette,
+                scale,
+                on_select_spatial_audio,
+            ),
+            palette,
+            scale,
+        ));
+    }
     rows.push(setting_row(
         NORMALIZATION_LABEL,
         Some(NORMALIZATION_DESCRIPTION),
@@ -163,7 +200,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     if settings.normalization.mode != NormalizationMode::Off {
         rows.push(preamp_row(shell, palette, scale));
     }
-    card(CARD_TITLE, CARD_SUBTITLE, rows, palette, scale)
+    card(rows, palette)
 }
 
 struct SliderSpec {
@@ -258,10 +295,10 @@ fn slider(spec: &SliderSpec, palette: &Palette) -> El {
     .render(spec.key, spec.title, palette, spec.on_event)
 }
 
-fn on_volume_event(shell: &mut Shell, event: LineSliderEvent, _tx: &mut Tx) {
+fn on_volume_event(shell: &mut Shell, event: LineSliderEvent, tx: &mut Tx) {
     match event {
-        LineSliderEvent::Change(value) => shell.on_settings_volume_slider(value, false),
-        LineSliderEvent::Release(value) => shell.on_settings_volume_slider(value, true),
+        LineSliderEvent::Change(value) => shell.on_settings_volume_slider(value, false, tx),
+        LineSliderEvent::Release(value) => shell.on_settings_volume_slider(value, true, tx),
     }
 }
 
@@ -309,6 +346,10 @@ fn on_select_format(shell: &mut Shell, format: StreamFormat, _tx: &mut Tx) {
         StreamQuality::Capped { bitrate, .. } => StreamQuality::Capped { bitrate, format },
     };
     shell.set_stream_quality(quality);
+}
+
+fn on_select_spatial_audio(shell: &mut Shell, spatial_audio: SpatialAudio, _tx: &mut Tx) {
+    shell.set_spatial_audio(spatial_audio);
 }
 
 fn on_select_normalization(shell: &mut Shell, mode: NormalizationMode, _tx: &mut Tx) {

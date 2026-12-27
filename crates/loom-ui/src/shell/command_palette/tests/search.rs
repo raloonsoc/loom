@@ -220,10 +220,7 @@ fn shows_cover(runtime: &Runtime<Shell>, cover: &CoverArtId) -> bool {
 
 fn cover_lyrics(line: &str) -> Lyrics {
     Lyrics::Synced(SyncedLyrics::new(
-        vec![LyricLine {
-            start: Duration::ZERO,
-            text: line.to_owned(),
-        }],
+        vec![LyricLine::new(Duration::ZERO, line)],
         LyricsOffset::default(),
     ))
 }

@@ -21,6 +21,9 @@ Each crate adds a library from this catalog to `[workspace.dependencies]` and to
 | `symphonia` | `0.6`, feature `all` | `loom-audio` | Pure Rust demuxing and decoding |
 | `symphonia-adapter-libopus` | `0.3`, feature `bundled` | `loom-audio` | Opus decoding through libopus, compiled from source and linked statically |
 | `cpal` | `0.18` | `loom-audio` | Audio output |
+| `objc2-av-foundation`, `objc2-core-media` | `0.3`, minimal features | `loom-audio` (macOS) | Apple's player for Dolby and surround ([0009](0009-macos-spatial-audio.md)) |
+| `objc2`, `objc2-foundation`, `block2`, `dispatch2` | `0.6`, `0.3`, `0.6`, `0.3` | `loom-audio` (macOS) | Objective-C calls and the main queue for that player |
+| `objc2-core-audio` | `0.3` | `loom-audio` (macOS) | Transport type of the output device |
 | `ringbuf` | `0.6` | `loom-audio` | Lock-free SPSC buffer between stream and output |
 | `rubato` | `5.1` | `loom-audio` | Resampling when the track and device rates differ |
 | `rusqlite` | `0.43`, feature `bundled` | `loom-cache` | Metadata, queue, and history persistence |

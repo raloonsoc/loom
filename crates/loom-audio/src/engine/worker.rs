@@ -1,3 +1,8 @@
+mod launch;
+mod native;
+mod recovery;
+mod voice;
+
 use std::{
     sync::{
         Arc,
@@ -7,22 +12,19 @@ use std::{
 };
 
 use loom_domain::{
-    Advance, Normalization, OutputDeviceId, PlayContext, PlaybackEvent, PlaybackQueue,
-    PlaybackState, Previous, StreamHealth, StreamInterruption, StreamQuality, Track, TrackFailure,
-    TrackId, Volume,
+    Advance, DecodedFormat, Normalization, OutputDeviceId, PlayContext, PlaybackEvent,
+    PlaybackQueue, PlaybackState, Previous, SpatialAudio, StreamHealth, StreamQuality, Track,
+    TrackFailure, TrackId, Volume,
 };
 
+use self::voice::{Current, NativeVoice, Voice};
 use super::{
-    Command, Generation, Message, Report, StreamTiming, TrackSource,
-    decoder::DecodeJob,
+    Command, Generation, Message, Rendition, Report, StreamTiming, TrackSource,
     events::Events,
     recovery::{PausedRecovery, Recovery, RecoveryPhase},
     state::{Input, Intent, State},
 };
-use crate::{
-    AudioFormat, AudioOutput, Codecs, OutputError,
-    output::{Transport, sample_ring},
-};
+use crate::{AudioOutput, Codecs, NativePlayer, OutputError};
 
 const RING_DURATION: Duration = Duration::from_millis(500);
 const MAX_CONSECUTIVE_FAILURES: usize = 3;
@@ -32,26 +34,6 @@ const NEUTRAL_AMPLITUDE: f32 = 1.0;
 enum Opening {
     Track,
     Seek,
-}
-
-struct Current {
-    track: TrackId,
-    generation: Generation,
-    opening: Opening,
-    started: bool,
-    base: Duration,
-    format: AudioFormat,
-    transport: Arc<Transport>,
-}
-
-impl Current {
-    fn position(&self) -> Duration {
-        self.base
-            + self
-                .format
-                .sample_rate
-                .duration_of(self.transport.frames_played())
-    }
 }
 
 pub(super) type OpenOutput<O> = Box<dyn FnMut(Option<&OutputDeviceId>) -> Result<O, OutputError>>;
@@ -69,6 +51,10 @@ pub(super) struct Worker<O> {
     state: State,
     health: StreamHealth,
     current: Option<Current>,
+    converted: Option<TrackId>,
+    refused: Option<TrackId>,
+    native: Option<Box<dyn NativePlayer>>,
+    spatial_audio: SpatialAudio,
     recovery: Option<Recovery>,
     paused_recovery: Option<PausedRecovery>,
     loading_since: Option<Instant>,
@@ -104,6 +90,10 @@ impl<O: AudioOutput> Worker<O> {
             state: State::default(),
             health: StreamHealth::default(),
             current: None,
+            converted: None,
+            refused: None,
+            native: None,
+            spatial_audio: SpatialAudio::default(),
             recovery: None,
             paused_recovery: None,
             loading_since: None,
@@ -119,6 +109,11 @@ impl<O: AudioOutput> Worker<O> {
 
     pub(super) fn with_timing(mut self, timing: StreamTiming) -> Self {
         self.timing = timing;
+        self
+    }
+
+    pub(super) fn with_native(mut self, native: Option<Box<dyn NativePlayer>>) -> Self {
+        self.native = native;
         self
     }
 
@@ -138,6 +133,7 @@ impl<O: AudioOutput> Worker<O> {
             }
         }
         self.output.stop();
+        self.silence_native();
         tracing::debug!("playback engine stopped");
     }
 
@@ -189,6 +185,10 @@ impl<O: AudioOutput> Worker<O> {
             }
             Command::SetVolume(volume) => self.set_volume(volume),
             Command::SetStreamQuality(quality) => self.quality = quality,
+            Command::SetSpatialAudio(spatial_audio) => {
+                self.spatial_audio = spatial_audio;
+                self.replan();
+            }
             Command::SetNormalization(normalization) => self.set_normalization(normalization),
             Command::Insert { tracks, placement } => {
                 let was_empty = self.queue.current().is_none();
@@ -200,76 +200,12 @@ impl<O: AudioOutput> Worker<O> {
                 }
             }
             Command::SetOutputDevice(device) => self.switch_output(device.as_ref()),
+            Command::MoveUpcoming(queue_move) => {
+                if self.queue.move_upcoming(&queue_move) {
+                    self.publish_queue();
+                }
+            }
         }
-    }
-
-    fn pause(&mut self) {
-        self.clear_timers();
-        if let Some(recovery) = self.recovery
-            && recovery.phase != RecoveryPhase::Confirming
-        {
-            self.recovery = None;
-            self.paused_recovery = Some(PausedRecovery {
-                resume_at: recovery.resume_at,
-                track_started: recovery.track_started,
-            });
-            self.current = None;
-            self.output.stop();
-        }
-        self.apply(Input::Pause);
-        self.set_health(StreamHealth::Healthy);
-    }
-
-    fn resume(&mut self) {
-        if self.state == State::Interrupted {
-            self.retry();
-            return;
-        }
-        if self.state == State::Paused
-            && let Some(paused) = self.paused_recovery.take()
-        {
-            self.reopen_current(
-                paused.resume_at,
-                paused.track_started,
-                StreamHealth::Healthy,
-            );
-            return;
-        }
-        self.apply(Input::Resume);
-    }
-
-    fn retry(&mut self) {
-        if !matches!(
-            self.state,
-            State::Buffering
-                | State::Reconnecting
-                | State::Interrupted
-                | State::Loading(Intent::Play)
-        ) {
-            return;
-        }
-        let (resume_at, track_started) = self.recovery_target();
-        self.reopen_current(resume_at, track_started, StreamHealth::Buffering);
-    }
-
-    fn reopen_current(
-        &mut self,
-        position: Duration,
-        track_started: bool,
-        initial_health: StreamHealth,
-    ) {
-        self.recovery = None;
-        self.paused_recovery = None;
-        self.clear_timers();
-        self.apply(Input::Load);
-        self.set_health(initial_health);
-        self.loading_since = Some(Instant::now());
-        let opening = if track_started {
-            Opening::Seek
-        } else {
-            Opening::Track
-        };
-        self.spawn_decoder(position, opening, track_started);
     }
 
     fn switch_output(&mut self, device: Option<&OutputDeviceId>) {
@@ -311,17 +247,25 @@ impl<O: AudioOutput> Worker<O> {
 
     fn set_volume(&mut self, volume: Volume) {
         self.volume = volume;
-        if let Some(current) = &self.current {
-            current.transport.set_volume(volume);
-        }
+        self.apply_levels();
     }
 
     fn set_normalization(&mut self, normalization: Normalization) {
         self.normalization = normalization;
-        if let Some(current) = &self.current {
-            current
-                .transport
-                .set_normalization(self.normalized_amplitude());
+        self.apply_levels();
+    }
+
+    fn apply_levels(&mut self) {
+        let normalization = self.normalized_amplitude();
+        let amplitude = self.native_amplitude();
+        let Some(current) = &self.current else {
+            return;
+        };
+        current.set_levels(self.volume, normalization);
+        if current.is_native()
+            && let Some(native) = self.native.as_mut()
+        {
+            native.set_amplitude(amplitude);
         }
     }
 
@@ -352,94 +296,72 @@ impl<O: AudioOutput> Worker<O> {
             return;
         };
         match report {
-            Report::Ready { position, format } => {
-                current.base = position;
-                let track = current.track.clone();
-                let started_now = current.opening == Opening::Track && !current.started;
-                current.started = true;
-                self.failures = 0;
-                if let Some(recovery) = self.recovery.as_mut() {
-                    recovery.phase = RecoveryPhase::Confirming;
-                }
-                self.paused_recovery = None;
-                self.clear_timers();
-                self.set_health(StreamHealth::Healthy);
-                if started_now {
-                    self.events
-                        .publish(PlaybackEvent::TrackStarted(track.clone()));
-                }
-                self.events
-                    .publish(PlaybackEvent::StreamFormat { track, format });
-                self.events.publish(PlaybackEvent::Progress { position });
-                self.apply(Input::Ready);
-            }
+            Report::Ready { position, format } => self.became_ready(position, format),
             Report::Failed(reason) => {
-                let track = current.track.clone();
-                self.fail(track, reason);
+                let (track, rendition) = (current.track.clone(), current.rendition);
+                if reason == TrackFailure::Undecodable && self.can_convert(rendition) {
+                    self.reopen_converted(track);
+                } else {
+                    self.fail(track, reason);
+                }
             }
             Report::Interrupted(reason) => self.on_interrupted(reason),
         }
     }
 
-    fn on_interrupted(&mut self, reason: StreamInterruption) {
-        if self.state == State::Stopped {
+    fn became_ready(&mut self, position: Duration, format: DecodedFormat) {
+        let Some(current) = self.current.as_mut() else {
             return;
+        };
+        current.base = position;
+        let track = current.track.clone();
+        let started_now = current.opening == Opening::Track && !current.started;
+        current.started = true;
+        self.failures = 0;
+        if let Some(recovery) = self.recovery.as_mut() {
+            recovery.phase = RecoveryPhase::Confirming;
         }
-        let (resume_at, track_started) = self.recovery_target();
-        if matches!(self.state, State::Paused | State::Loading(Intent::Hold)) {
-            self.paused_recovery = Some(PausedRecovery {
-                resume_at,
-                track_started,
-            });
-            self.clear_timers();
-            self.current = None;
-            self.output.stop();
-            self.apply(Input::Ready);
-            self.set_health(StreamHealth::Healthy);
-            return;
-        }
-        let next_attempt = self
-            .recovery
-            .map_or(1, |recovery| recovery.attempt.saturating_add(1));
+        self.paused_recovery = None;
         self.clear_timers();
-        self.current = None;
-        self.output.stop();
-        if next_attempt <= self.timing.max_reconnect_attempts {
-            let delay = self.timing.reconnect_delay(next_attempt);
-            tracing::warn!(
-                ?reason,
-                attempt = next_attempt,
-                max_attempts = self.timing.max_reconnect_attempts,
-                "audio stream interrupted, scheduling reconnect"
-            );
-            self.recovery = Some(Recovery {
-                resume_at,
-                track_started,
-                attempt: next_attempt,
-                reason,
-                phase: RecoveryPhase::WaitingUntil(Instant::now() + delay),
-            });
-            self.apply(Input::Reconnect);
-            self.set_health(StreamHealth::Reconnecting {
-                attempt: next_attempt,
-                max_attempts: self.timing.max_reconnect_attempts,
-            });
-            return;
+        self.set_health(StreamHealth::Healthy);
+        if started_now {
+            self.events
+                .publish(PlaybackEvent::TrackStarted(track.clone()));
         }
-        tracing::warn!(?reason, "audio stream reconnect attempts exhausted");
-        self.recovery = Some(Recovery {
-            resume_at,
-            track_started,
-            attempt: self.timing.max_reconnect_attempts,
-            reason,
-            phase: RecoveryPhase::Exhausted,
-        });
-        self.apply(Input::Interrupt);
-        self.set_health(StreamHealth::Interrupted(reason));
+        self.events
+            .publish(PlaybackEvent::StreamFormat { track, format });
+        self.events.publish(PlaybackEvent::Progress { position });
+        self.apply(Input::Ready);
+    }
+
+    fn can_convert(&self, rendition: Rendition) -> bool {
+        rendition == Rendition::Preferred
+            && self
+                .queue
+                .current()
+                .is_some_and(|track| !track.is_live() && !track.format.is_dolby_digital())
+    }
+
+    fn reopen_converted(&mut self, track: TrackId) {
+        let Some((opening, started)) = self
+            .current
+            .as_ref()
+            .map(|current| (current.opening, current.started))
+        else {
+            return;
+        };
+        let position = self.position();
+        tracing::info!(%track, "asking for a converted version of an undecodable track");
+        self.converted = Some(track);
+        self.reopen_in_place(position, opening, started);
     }
 
     fn tick(&mut self) {
         let now = Instant::now();
+        if self.current.as_ref().is_some_and(Current::is_native) {
+            self.tick_native(now);
+            return;
+        }
         match self.state {
             State::Playing => self.tick_playing(now),
             State::Buffering => self.tick_buffering(now),
@@ -453,12 +375,15 @@ impl<O: AudioOutput> Worker<O> {
         let Some(current) = &self.current else {
             return;
         };
-        if current.transport.is_drained() {
+        let Voice::Samples { transport, .. } = &current.voice else {
+            return;
+        };
+        if transport.is_drained() {
             tracing::debug!(track = %current.track, "track reached its end");
             self.advance(Advance::EndOfTrack);
             return;
         }
-        if current.transport.is_starved() {
+        if transport.is_starved() {
             let since = *self.starved_since.get_or_insert(now);
             if now.saturating_duration_since(since) >= self.timing.buffering_delay {
                 tracing::debug!(track = %current.track, "audio buffer starved, entering buffering");
@@ -487,15 +412,16 @@ impl<O: AudioOutput> Worker<O> {
         let Some(current) = &self.current else {
             return;
         };
-        if current.transport.is_drained() {
+        let Voice::Samples { format, transport } = &current.voice else {
+            return;
+        };
+        if transport.is_drained() {
             tracing::debug!(track = %current.track, "track reached its end while buffering");
             self.advance(Advance::EndOfTrack);
             return;
         }
-        let target = self.timing.rebuffer_samples(current.format);
-        if current.transport.buffered_samples() >= target
-            || current.transport.is_producer_finished()
-        {
+        let target = self.timing.rebuffer_samples(*format);
+        if transport.buffered_samples() >= target || transport.is_producer_finished() {
             tracing::debug!(track = %current.track, "audio buffer refilled, resuming playback");
             self.buffering_since = None;
             self.starved_since = None;
@@ -523,26 +449,6 @@ impl<O: AudioOutput> Worker<O> {
         }
     }
 
-    fn tick_reconnecting(&mut self, now: Instant) {
-        let Some(mut recovery) = self.recovery else {
-            return;
-        };
-        let RecoveryPhase::WaitingUntil(deadline) = recovery.phase else {
-            return;
-        };
-        if now < deadline {
-            return;
-        }
-        recovery.phase = RecoveryPhase::Attempting;
-        self.recovery = Some(recovery);
-        let opening = if recovery.track_started {
-            Opening::Seek
-        } else {
-            Opening::Track
-        };
-        self.spawn_decoder(recovery.resume_at, opening, recovery.track_started);
-    }
-
     fn advance(&mut self, advance: Advance) {
         if self.queue.current().is_none() {
             return;
@@ -568,81 +474,13 @@ impl<O: AudioOutput> Worker<O> {
         self.advance(Advance::Skip);
     }
 
-    fn open(&mut self, input: Input, position: Duration) {
-        if self.queue.current().is_none() {
-            self.halt();
-            return;
-        }
-        let had_started = self.current.as_ref().is_some_and(|current| current.started)
-            || self.recovery.is_some_and(|recovery| recovery.track_started)
-            || self
-                .paused_recovery
-                .is_some_and(|paused| paused.track_started);
-        let opening = match input {
-            Input::Seek if had_started => Opening::Seek,
-            _ => Opening::Track,
-        };
-        let track_started = opening == Opening::Seek;
-        self.recovery = None;
-        self.paused_recovery = None;
-        self.clear_timers();
-        self.apply(input);
-        self.set_health(StreamHealth::Healthy);
-        if self.state == State::Loading(Intent::Play) {
-            self.loading_since = Some(Instant::now());
-        }
-        self.spawn_decoder(position, opening, track_started);
-    }
-
-    fn spawn_decoder(&mut self, position: Duration, opening: Opening, started: bool) {
-        let Some(track) = self.queue.current().cloned() else {
-            self.halt();
-            return;
-        };
-        self.generation = self.generation.next();
-        let format = self.output.format();
-        let (producer, consumer, transport) = sample_ring(format, RING_DURATION);
-        transport.set_gate(self.state.gate());
-        transport.set_volume(self.volume);
-        transport.set_normalization(self.normalized_amplitude());
-        self.current = Some(Current {
-            track: track.id.clone(),
-            generation: self.generation,
-            opening,
-            started,
-            base: position,
-            format,
-            transport,
-        });
-        if let Err(error) = self.output.start(consumer) {
-            tracing::error!(%error, "audio output failed to start");
-            self.halt();
-            return;
-        }
-        let failed = track.id.clone();
-        let job = DecodeJob {
-            track,
-            position,
-            quality: self.quality,
-            generation: self.generation,
-            format,
-            source: Arc::clone(&self.source),
-            codecs: Arc::clone(&self.codecs),
-            producer,
-            reports: self.reports.clone(),
-        };
-        if let Err(error) = job.spawn() {
-            tracing::error!(%error, "failed to spawn the audio decoder");
-            self.fail(failed, TrackFailure::Unavailable);
-        }
-    }
-
     fn halt(&mut self) {
         self.recovery = None;
         self.paused_recovery = None;
         self.clear_timers();
         self.apply(Input::Halt);
         self.set_health(StreamHealth::Healthy);
+        self.silence_native();
         self.current = None;
         self.output.stop();
     }
@@ -656,8 +494,15 @@ impl<O: AudioOutput> Worker<O> {
     fn apply(&mut self, input: Input) {
         let before = self.state;
         self.state = before.on(input);
+        let playing = self.wants_native_playing();
         if let Some(current) = &self.current {
-            current.transport.set_gate(self.state.gate());
+            current.set_gate(self.state.gate());
+            if current.is_native()
+                && self.state != before
+                && let Some(native) = self.native.as_mut()
+            {
+                native.set_playing(playing);
+            }
         }
         let after = PlaybackState::from(self.state);
         if PlaybackState::from(before) != after {
@@ -672,23 +517,6 @@ impl<O: AudioOutput> Worker<O> {
         self.health = health;
         self.events
             .publish(PlaybackEvent::StreamHealthChanged(health));
-    }
-
-    fn recovery_target(&self) -> (Duration, bool) {
-        if let Some(recovery) = self.recovery
-            && recovery.phase != RecoveryPhase::Confirming
-        {
-            return (recovery.resume_at, recovery.track_started);
-        }
-        let is_live = self.queue.current().is_some_and(Track::is_live);
-        let resume_at = if is_live {
-            Duration::ZERO
-        } else {
-            self.position()
-        };
-        let track_started = self.current.as_ref().is_some_and(|current| current.started)
-            || self.recovery.is_some_and(|recovery| recovery.track_started);
-        (resume_at, track_started)
     }
 
     fn position(&self) -> Duration {

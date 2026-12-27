@@ -10,8 +10,10 @@ use super::row_arrows::{Direction, RowMetrics, can_page, render_row_arrows};
 use crate::shell::Shell;
 use crate::shell::action_menu::MenuTarget;
 use crate::shell::album_tile::{AlbumSubtitle, COLUMN_GAP, Tile, TileStyle};
+use crate::shell::cover_flight::CoverFlight;
 use crate::shell::library::PageId;
 use crate::theme::gpui_text_style;
+use crate::visual::fade_edges;
 use crate::{ActiveTheme, CoverCache};
 
 pub(super) const SEE_ALL_LABEL: &str = "See all";
@@ -183,39 +185,43 @@ pub(super) fn render_row(args: RowArgs, metrics: RowMetrics, ctx: &RowContext<'_
     let index = args.row.index();
     let owner = ctx.owner;
     let saved_x = metrics.offset;
-    let viewport = row()
-        .key(row_id)
-        .w_full()
-        .min_w(ZERO)
-        .scroll_x()
-        .on_scroll_offset_state::<Shell>(move |shell: &mut Shell, pos: ScrollPos, tx: &mut Tx| {
-            let next = RowMetrics {
-                offset: pos.offset[0],
-                max: pos.max[0],
-                width: pos.viewport[0],
-            };
-            let arrows_changed = [Direction::Previous, Direction::Next]
-                .into_iter()
-                .any(|direction| can_page(direction, metrics) != can_page(direction, next));
-            if let Some(browser) = shell.browser_owned_mut(owner) {
-                browser.home.row_metrics[index] = next;
-            }
-            if !arrows_changed {
-                tx.live_only();
-            }
-        })
-        .on_mount_any(move |tx: &mut Tx| {
-            if saved_x > ZERO {
-                tx.scroll_to_instant(row_id, saved_x, ZERO);
-            }
-        })
-        .child(cover_scope(
-            args.covers,
-            args.revision,
-            owner,
-            args.ids,
-            args.body,
-        ));
+    let viewport = fade_edges(
+        row()
+            .key(row_id)
+            .w_full()
+            .min_w(ZERO)
+            .scroll_x()
+            .on_scroll_offset_state::<Shell>(
+                move |shell: &mut Shell, pos: ScrollPos, tx: &mut Tx| {
+                    let next = RowMetrics {
+                        offset: pos.offset[0],
+                        max: pos.max[0],
+                        width: pos.viewport[0],
+                    };
+                    let arrows_changed = [Direction::Previous, Direction::Next]
+                        .into_iter()
+                        .any(|direction| can_page(direction, metrics) != can_page(direction, next));
+                    if let Some(browser) = shell.browser_owned_mut(owner) {
+                        browser.home.row_metrics[index] = next;
+                    }
+                    if !arrows_changed {
+                        tx.live_only();
+                    }
+                },
+            )
+            .on_mount_any(move |tx: &mut Tx| {
+                if saved_x > ZERO {
+                    tx.scroll_to_instant(row_id, saved_x, ZERO);
+                }
+            })
+            .child(cover_scope(
+                args.covers,
+                args.revision,
+                owner,
+                args.ids,
+                args.body,
+            )),
+    );
 
     col()
         .w_full()
@@ -225,6 +231,7 @@ pub(super) fn render_row(args: RowArgs, metrics: RowMetrics, ctx: &RowContext<'_
 }
 
 pub(super) fn render_home_tile(
+    page: PageId,
     prefix: &str,
     position: usize,
     album: &Album,
@@ -234,7 +241,12 @@ pub(super) fn render_home_tile(
 ) -> El {
     let id = album.id.clone();
     let target = MenuTarget::Album(Box::new(album.clone()));
-    let tile = Tile::album(album, AlbumSubtitle::Artist, cover);
+    let flight = CoverFlight::new(page, prefix, position, album);
+    let flight_key = flight.key.clone();
+    let tile = Tile {
+        flight: Some(&flight_key),
+        ..Tile::album(album, AlbumSubtitle::Artist, cover)
+    };
     let tile = match subtitle {
         Some(subtitle) => Tile {
             subtitle: Cow::Borrowed(subtitle),
@@ -243,7 +255,7 @@ pub(super) fn render_home_tile(
         None => tile,
     };
     tile.render(TILE_WIDTH, style, move |shell: &mut Shell, _: &mut Tx| {
-        shell.open_album(id.clone());
+        shell.open_album_from_cover(id.clone(), flight.clone());
     })
     .key(format!("{prefix}-{position}"))
     .on_secondary_press(move |shell: &mut Shell, point, tx| {
@@ -268,7 +280,15 @@ pub(super) fn render_shelf(
         .enumerate()
         .map(|(position, album)| {
             let cover = album.cover_art.as_ref().and_then(|art| covers.image(art));
-            render_home_tile(shelf.tile_prefix(), position, album, None, cover, &style)
+            render_home_tile(
+                ctx.owner,
+                shelf.tile_prefix(),
+                position,
+                album,
+                None,
+                cover,
+                &style,
+            )
         })
         .collect();
     let ids: HashSet<CoverArtId> = albums

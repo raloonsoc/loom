@@ -6,6 +6,7 @@ pub const FOCUS_SEARCH_KEYS: &str = "mod+k";
 pub const REFRESH_LIBRARY_KEYS: &str = "f5";
 pub const REFRESH_LIBRARY_ALTERNATE_KEYS: &str = "mod+r";
 pub const CLOSE_PALETTE_KEYS: &str = "escape";
+pub const CLOSE_NOW_PLAYING_KEYS: &str = "escape";
 pub const NEXT_FILTER_KEYS: &str = "tab";
 pub const PREVIOUS_FILTER_KEYS: &str = "shift+tab";
 pub const NEXT_RESULT_KEYS: &str = "down";
@@ -82,7 +83,7 @@ pub struct Shortcut {
     pub keys: &'static str,
 }
 
-pub const SHORTCUTS: [Shortcut; 5] = [
+pub const SHORTCUTS: [Shortcut; 6] = [
     Shortcut {
         label: "Search music",
         keys: FOCUS_SEARCH_KEYS,
@@ -102,6 +103,10 @@ pub const SHORTCUTS: [Shortcut; 5] = [
     Shortcut {
         label: "Open settings",
         keys: OPEN_SETTINGS_KEYS,
+    },
+    Shortcut {
+        label: "Close now playing",
+        keys: CLOSE_NOW_PLAYING_KEYS,
     },
 ];
 
@@ -214,6 +219,15 @@ fn generic_key_label(key: &str) -> String {
 }
 
 fn shortcut_label_on(keys: &str, platform: ShortcutPlatform) -> String {
+    let separator = if platform == ShortcutPlatform::Mac {
+        ""
+    } else {
+        "+"
+    };
+    shortcut_keycaps_on(keys, platform).join(separator)
+}
+
+fn shortcut_keycaps_on(keys: &str, platform: ShortcutPlatform) -> Vec<String> {
     let mut source = keys.split('+').peekable();
     let mut modifiers = 0u8;
     let mut key = None;
@@ -225,14 +239,14 @@ fn shortcut_label_on(keys: &str, platform: ShortcutPlatform) -> String {
                 "shift" => modifiers |= SHIFT_MODIFIER,
                 "mod" => modifiers |= PRIMARY_MODIFIER,
                 "cmd" | "win" => modifiers |= WIN_MODIFIER,
-                _ => return keys.to_owned(),
+                _ => return vec![keys.to_owned()],
             }
         } else {
             key = Some(part);
         }
     }
     let Some(key) = key else {
-        return keys.to_owned();
+        return vec![keys.to_owned()];
     };
     let mac = platform == ShortcutPlatform::Mac;
     let key = key_label(key, platform);
@@ -265,7 +279,12 @@ fn shortcut_label_on(keys: &str, platform: ShortcutPlatform) -> String {
         }
     }
     rendered.push(&key);
-    rendered.join(if mac { "" } else { "+" })
+    rendered.into_iter().map(str::to_owned).collect()
+}
+
+#[must_use]
+pub fn shortcut_keycaps(keys: &str) -> Vec<String> {
+    shortcut_keycaps_on(keys, current_shortcut_platform())
 }
 
 #[must_use]
@@ -282,7 +301,8 @@ mod tests {
         PREVIOUS_RESULT_KEYS, PREVIOUS_TRACK_KEYS, REFRESH_LIBRARY_KEYS, SEEK_BACKWARD_KEYS,
         SEEK_FORWARD_KEYS, SHORTCUTS, SHOW_ALBUMS_KEYS, SHOW_ARTISTS_KEYS, ShortcutPlatform,
         TOGGLE_MUTE_KEYS, TOGGLE_PLAYBACK_KEYS, TOGGLE_SHUFFLE_KEYS, VOLUME_DOWN_KEYS,
-        VOLUME_UP_KEYS, current_shortcut_platform, shortcut_label, shortcut_label_on,
+        VOLUME_UP_KEYS, current_shortcut_platform, shortcut_keycaps_on, shortcut_label,
+        shortcut_label_on,
     };
 
     const MAC: ShortcutPlatform = ShortcutPlatform::Mac;
@@ -323,6 +343,15 @@ mod tests {
     }
 
     #[test]
+    fn keycaps_give_one_cap_per_key() {
+        assert_eq!(shortcut_keycaps_on(NEXT_TRACK_KEYS, MAC), ["⌘", "→"]);
+        assert_eq!(
+            shortcut_keycaps_on(NEXT_TRACK_KEYS, OTHER),
+            ["Ctrl", "Right"]
+        );
+    }
+
+    #[test]
     fn shortcut_sections_keep_the_gpui_entries_and_order() {
         let entries = |shortcuts: &[super::Shortcut]| -> Vec<_> {
             shortcuts
@@ -338,6 +367,7 @@ mod tests {
                 ("Show artists", "mod+2"),
                 ("Refresh library", "f5"),
                 ("Open settings", "mod+comma"),
+                ("Close now playing", "escape"),
             ]
         );
         assert_eq!(

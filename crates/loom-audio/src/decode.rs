@@ -11,6 +11,7 @@ pub use codecs::Codecs;
 pub use error::DecodeError;
 use source::UnseekableSource;
 use symphonia::core::{
+    audio::Position,
     codecs::{
         CodecParameters,
         audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions},
@@ -23,7 +24,7 @@ use symphonia::core::{
 
 use loom_domain::{BitDepth, DecodedFormat, Hertz};
 
-use crate::{AudioFormat, ChannelCount, SampleRate};
+use crate::{AudioFormat, ChannelCount, SampleRate, remix::source_layout};
 
 pub struct Decoder {
     reader: Box<dyn FormatReader>,
@@ -31,6 +32,7 @@ pub struct Decoder {
     track_id: u32,
     format: AudioFormat,
     decoded: DecodedFormat,
+    layout: Position,
     samples: Vec<f32>,
 }
 
@@ -62,6 +64,12 @@ impl Decoder {
             .and_then(CodecParameters::audio)
             .ok_or(DecodeError::NoAudioTrack)?;
         let format = track_format(parameters)?;
+        let layout = parameters
+            .channels
+            .as_ref()
+            .map_or_else(Position::empty, |channels| {
+                source_layout(channels, usize::from(format.channels))
+            });
         let decoded = DecodedFormat {
             codec: codecs::audio_codec(parameters.codec),
             sample_rate: parameters
@@ -71,6 +79,7 @@ impl Decoder {
                 .bits_per_sample
                 .and_then(|bits| u8::try_from(bits).ok())
                 .and_then(|bits| BitDepth::try_from(bits).ok()),
+            surround: None,
         };
         let codec = codecs
             .registry
@@ -86,6 +95,7 @@ impl Decoder {
             track_id,
             format,
             decoded,
+            layout,
             samples: Vec::new(),
         })
     }
@@ -93,6 +103,10 @@ impl Decoder {
     #[must_use]
     pub fn format(&self) -> AudioFormat {
         self.format
+    }
+
+    pub(crate) fn layout(&self) -> Position {
+        self.layout
     }
 
     #[must_use]

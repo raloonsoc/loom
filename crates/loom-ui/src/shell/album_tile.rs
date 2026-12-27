@@ -1,11 +1,13 @@
 use std::borrow::Cow;
 
 use loom_domain::{Album, Artist};
-use rune::{Cursor, El, Image, Spring, SurfaceFit, Tx, col, icon, row, text};
+use rune::{Cursor, El, Image, Spring, SurfaceFit, Tx, col, icon, row};
 
+use super::cover_flight::flying;
 use super::sidebar::SIDEBAR_WIDTH;
 use crate::theme::gpui_text_style;
-use crate::visual::hover_card_with_motion;
+use crate::visual::truncated_text;
+use crate::visual::{hover_card_with_motion, surface_press};
 use crate::{IconName, Palette};
 
 pub(super) const PAGE_PADDING: f32 = 40.0;
@@ -66,6 +68,7 @@ pub struct Tile<'a> {
     pub cover: Option<&'a Image>,
     pub placeholder: IconName,
     pub shape: TileShape,
+    pub flight: Option<&'a str>,
 }
 
 impl<'a> Tile<'a> {
@@ -84,6 +87,7 @@ impl<'a> Tile<'a> {
             cover,
             placeholder: IconName::Album,
             shape: TileShape::Square,
+            flight: None,
         }
     }
 
@@ -99,6 +103,7 @@ impl<'a> Tile<'a> {
             cover,
             placeholder: IconName::Artist,
             shape: TileShape::Round,
+            flight: None,
         }
     }
 
@@ -155,6 +160,11 @@ impl<'a> Tile<'a> {
             &style.palette,
             cover_overlay,
         );
+        let cover = cover.key("card-cover").mb(COVER_TEXT_GAP);
+        let cover = match self.flight {
+            Some(flight) => flying(cover, flight),
+            None => cover,
+        };
         let card = col()
             .size(width, style.height(width))
             .shrink_by(0.0)
@@ -162,11 +172,11 @@ impl<'a> Tile<'a> {
             .gap(CARD_TEXT_GAP)
             .radius(CARD_RADIUS)
             .cursor(Cursor::Pointer)
-            .child(cover.key("card-cover").mb(COVER_TEXT_GAP))
+            .child(cover)
             .child(title)
             .child(subtitle);
         hover_card_with_motion(
-            card,
+            surface_press(card),
             CARD_BORDER,
             style.palette.text,
             style.palette.glass_edge,
@@ -192,16 +202,14 @@ impl TileStyle {
     }
 
     pub(super) fn name(&self, name: &str) -> El {
-        text(name.to_owned())
-            .truncate()
+        truncated_text(name)
             .motion(Spring::NONE)
             .font(gpui_text_style(NAME_SIZE, TEXT_WEIGHT, self.scale))
             .color(self.palette.text.into())
     }
 
     pub(super) fn subtitle(&self, subtitle: &str) -> El {
-        text(subtitle.to_owned())
-            .truncate()
+        truncated_text(subtitle)
             .motion(Spring::NONE)
             .font(gpui_text_style(SUBTITLE_SIZE, TEXT_WEIGHT, self.scale))
             .color(self.palette.muted_text.into())

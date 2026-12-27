@@ -34,6 +34,7 @@ pub enum Screen {
     SettingsPlayback,
     SettingsServers,
     SettingsShortcuts,
+    SettingsUpdates,
     Favorites,
     Folders,
     Radio,
@@ -65,6 +66,8 @@ pub const SETTINGS_PLAYBACK: Scene = Scene::new("settings-playback", Screen::Set
 pub const SETTINGS_SERVERS: Scene = Scene::new("settings-servers", Screen::SettingsServers);
 pub const SETTINGS_SHORTCUTS: Scene = Scene::new("settings-shortcuts", Screen::SettingsShortcuts);
 
+pub const SETTINGS_UPDATES: Scene = Scene::new("settings-updates", Screen::SettingsUpdates);
+
 pub const SCENES: &[Scene] = &[
     CONNECT,
     PLAYER_BAR,
@@ -84,6 +87,7 @@ pub const SCENES: &[Scene] = &[
     SETTINGS_PLAYBACK,
     SETTINGS_SERVERS,
     SETTINGS_SHORTCUTS,
+    SETTINGS_UPDATES,
     FAVORITES,
     FOLDERS,
     RADIO,

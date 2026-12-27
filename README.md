@@ -57,12 +57,14 @@ It is written in Rust and drawn with [Rune](https://github.com/anomalyco/rune), 
 - **Persistent player bar** with artwork, shuffle, previous, play/pause, next, repeat, seek and volume.
 - **Now playing sheet** that slides up over the library, with large artwork and an **Up next** queue.
 - **Native audio engine**: HTTP streams read into a bounded buffer, decoded with Symphonia (and `libopus` for Opus), resampled and played through `cpal`, driven by a playback state machine.
+- **Dolby Atmos and surround on macOS**: Atmos, Dolby Digital and multichannel files play untouched through Apple's player, with spatial audio on supported outputs. Elsewhere they are mixed down to stereo.
 - **System media controls**: Now Playing and remote commands on macOS, System Media Transport Controls on Windows and MPRIS on Linux, with cover art served from the disk cache.
 
 ### Synced lyrics
 
 - Lyrics fetched from your server through the OpenSubsonic `getLyricsBySongId` extension, with the classic `getLyrics` endpoint as a fallback.
 - **Synced LRC lyrics** follow the song line by line; unsynced lyrics are shown as plain text.
+- **Word-timed lyrics** light up letter by letter as they are sung, when the server sends word times (OpenSubsonic `songLyrics` version 2, such as Navidrome 0.63 or later) or the lyrics are Enhanced LRC.
 
 <p align="center">
   <img src="docs/screenshots/lyrics.png" width="100%" alt="Synced lyrics following the playing song beside the Now playing artwork">
@@ -108,7 +110,7 @@ irm https://raw.githubusercontent.com/raloonsoc/loom/main/install.ps1 | iex
 
 This downloads the Loom installer and runs it silently: Loom goes to `%LOCALAPPDATA%\Programs\Loom`, gets a Start menu and desktop shortcut, and appears in **Settings > Apps**, where you can also uninstall it. No administrator rights are needed.
 
-Loom checks for new releases while it runs and shows **Update to X.Y.Z** in the title bar when one is out: click it and Loom installs the new version and reopens. You can also run the same command again to update. To uninstall:
+Loom checks for new releases while it runs and shows **Update to X.Y.Z** in the title bar when one is out: click it and Loom installs the new version and reopens. You can also run the same command again to update. To try changes before they are released, turn on **Nightly builds** in **Settings > Updates**; those builds may be unstable, and turning it off keeps your version until a newer release. To uninstall:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/raloonsoc/loom/main/install.sh | sh -s -- --uninstall

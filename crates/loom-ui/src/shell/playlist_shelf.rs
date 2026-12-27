@@ -10,6 +10,7 @@ use super::cover_thumb::{cover_image, cover_key, thumbnail};
 use super::playlist_button::{Look, Variant, button};
 use crate::text_field::text_field_opt;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
+use crate::visual::truncated_text;
 use crate::{ActiveTheme, CoverArea, IconName};
 
 const SECTION_LABEL: &str = "Playlists";
@@ -18,6 +19,7 @@ const COVER_ID_PREFIX: &str = "sidebar-playlist-cover";
 const SHELF_COVERS_KEY: &str = "sidebar-playlist-covers";
 pub(super) const COVER_AREA: &str = "sidebar-playlist";
 pub(super) const NEW_PLAYLIST_ID: &str = "sidebar-new-playlist";
+const NEW_PLAYLIST_LABEL: &str = "New playlist";
 pub(super) const NEW_PLAYLIST_NAME_ID: &str = "sidebar-new-playlist-name";
 const NEW_PLAYLIST_PLACEHOLDER: &str = "Playlist name";
 const SONG_SINGULAR: &str = "song";
@@ -40,7 +42,7 @@ const INPUT_RADIUS: f32 = 6.0;
 const INPUT_BORDER: f32 = 1.0;
 const INPUT_FONT_SIZE: f32 = 14.0;
 const INPUT_LINE_HEIGHT: f32 = 20.0;
-const INPUT_FOCUS_OFFSET: f32 = 1.0;
+pub(super) const INPUT_FOCUS_OFFSET: f32 = 1.0;
 const INPUT_FONT: TextStyle = TextStyle::new(INPUT_FONT_SIZE, 400.0).lh(INPUT_LINE_HEIGHT);
 
 pub(super) struct PlaylistShelf {
@@ -118,18 +120,22 @@ fn header(theme: &ActiveTheme, scale: f32) -> El {
                 .font(gpui_text_style(SECTION_LABEL_SIZE, 400.0, scale))
                 .color(palette.muted_text.into()),
         )
-        .child(button(
-            Look {
-                key: NEW_PLAYLIST_ID,
-                label: None,
-                icon: Some(IconName::Add),
-                variant: Variant::Ghost,
-                small: true,
-            },
-            theme,
-            scale,
-            |shell: &mut Shell, tx: &mut Tx| shell.start_playlist_naming(tx),
-        ))
+        .child(
+            button(
+                Look {
+                    key: NEW_PLAYLIST_ID,
+                    label: None,
+                    icon: Some(IconName::Add),
+                    variant: Variant::Ghost,
+                    small: true,
+                },
+                theme,
+                scale,
+                |shell: &mut Shell, tx: &mut Tx| shell.start_playlist_naming(tx),
+            )
+            .label(NEW_PLAYLIST_LABEL)
+            .help(NEW_PLAYLIST_LABEL),
+        )
 }
 
 fn name_field(browser: &super::library::Browser, theme: &ActiveTheme) -> El {
@@ -214,9 +220,7 @@ fn entry(
                 .grow(1.0)
                 .min_w(0.0)
                 .child(
-                    text(playlist.name.clone())
-                        .truncate()
-                        .font(gpui_text_style(NAME_SIZE, 400.0, scale)),
+                    truncated_text(&playlist.name).font(gpui_text_style(NAME_SIZE, 400.0, scale)),
                 )
                 .child(
                     text(count)

@@ -1,9 +1,9 @@
 use rune::{Key, Mods};
 
-use super::super::view::PALETTE_ID;
+use super::super::view::{PALETTE_FRAME_ID, PALETTE_ID};
 use super::{open, press};
 use crate::shell::Shell;
-use crate::shell::test_support::settle;
+use crate::shell::test_support::{backdrop_blur, settle};
 
 fn top_of(runtime: &rune::Runtime<Shell>) -> Option<f32> {
     runtime.presented(PALETTE_ID).map(|(rect, _)| rect[1])
@@ -40,4 +40,18 @@ fn with_reduced_motion_the_palette_appears_in_place() {
 
     assert!(first_frame.is_some());
     assert_eq!(first_frame, top_of(&opened.0));
+}
+
+#[test]
+fn the_palette_blurs_the_page_from_its_first_frame() {
+    let mut opened = open();
+
+    press(&mut opened.0, Key::Command('k'), Mods::CMD);
+
+    let frame_opacity = opened
+        .0
+        .presented(PALETTE_FRAME_ID)
+        .map(|(_, opacity)| opacity);
+    assert!(backdrop_blur(&opened.0, PALETTE_ID) > 0.0);
+    assert_eq!(frame_opacity, Some(1.0), "a fading parent hides the blur");
 }

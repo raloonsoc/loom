@@ -1,9 +1,12 @@
+mod channel;
+mod settings_page;
+
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use loom_cache::CacheError;
-use loom_domain::{MusicFolderId, OutputDeviceId, ServerId, Settings, Theme};
+use loom_domain::{MusicFolderId, OutputDeviceId, ServerId, Settings, Theme, UpdateChannel};
 use loom_update::{AppVersion, AvailableUpdate, PreparedUpdate, Sha256Digest, UpdateError};
 use rune::{CloseResponse, QuitReason, QuitResponse, Runtime, Shell as RuneShell};
 
@@ -19,13 +22,16 @@ use crate::{SettingsStore, Updater};
 
 const BEFORE_INTERVAL: Duration = Duration::from_secs(1);
 const NEXT: AppVersion = AppVersion::new(0, 2, 0);
+const NIGHTLY: &str = "0.2.1-nightly.20261227";
 
 #[derive(Default)]
 struct FakeUpdater {
-    published: Option<AvailableUpdate>,
+    published: AtomicBool,
     check_fails: AtomicBool,
     prepare_fails: AtomicBool,
+    nightly_published: AtomicBool,
     checks: AtomicUsize,
+    channels: Mutex<Vec<UpdateChannel>>,
     preparations: AtomicUsize,
     events: Mutex<Vec<Event>>,
 }
@@ -40,9 +46,16 @@ enum Event {
 impl FakeUpdater {
     fn publishing() -> Self {
         Self {
-            published: Some(next_release()),
+            published: AtomicBool::new(true),
             ..Self::default()
         }
+    }
+
+    fn checked_channels(&self) -> Vec<UpdateChannel> {
+        self.channels
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     fn record(&self, event: Event) {
@@ -61,12 +74,19 @@ impl FakeUpdater {
 }
 
 impl Updater for FakeUpdater {
-    fn check(&self) -> Result<Option<AvailableUpdate>, UpdateError> {
+    fn check(&self, channel: UpdateChannel) -> Result<Option<AvailableUpdate>, UpdateError> {
         self.checks.fetch_add(1, Ordering::Relaxed);
+        self.channels
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(channel);
         if self.check_fails.load(Ordering::Relaxed) {
             return Err(UpdateError::MissingDigest("Loom-setup.exe".to_owned()));
         }
-        Ok(self.published.clone())
+        if channel == UpdateChannel::Nightly && self.nightly_published.load(Ordering::Relaxed) {
+            return Ok(Some(nightly_release()));
+        }
+        Ok(self.published.load(Ordering::Relaxed).then(next_release))
     }
 
     fn prepare(&self, update: &AvailableUpdate) -> Result<PreparedUpdate, UpdateError> {
@@ -106,6 +126,15 @@ fn next_release() -> AvailableUpdate {
         version: NEXT,
         download_url: "https://example.com/Loom-setup.exe".to_owned(),
         digest: Sha256Digest::of(b"loom"),
+    }
+}
+
+fn nightly_release() -> AvailableUpdate {
+    AvailableUpdate {
+        version: NIGHTLY
+            .parse()
+            .unwrap_or_else(|_| unreachable!("the nightly version is valid")),
+        ..next_release()
     }
 }
 
@@ -178,7 +207,7 @@ fn a_failed_check_keeps_an_offered_update() {
 
     updater.check_fails.store(true, Ordering::Relaxed);
     executor.advance(UPDATE_CHECK_INTERVAL);
-    runtime.frame(0.0);
+    pump(&mut runtime, &executor);
 
     assert_eq!(updater.checks.load(Ordering::Relaxed), 2);
     assert!(has_label(&runtime, "Update to 0.2.0"));
@@ -201,7 +230,7 @@ fn the_next_check_waits_for_the_previous_check_and_its_interval() {
     runtime.frame(0.0);
     assert_eq!(updater.checks.load(Ordering::Relaxed), 1);
     executor.advance(BEFORE_INTERVAL);
-    runtime.frame(0.0);
+    pump(&mut runtime, &executor);
     assert_eq!(updater.checks.load(Ordering::Relaxed), 2);
 }
 

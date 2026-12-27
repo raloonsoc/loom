@@ -1,6 +1,6 @@
 use thiserror::Error;
 
-use crate::{AudioFormat, DecodeError, Decoder, ResampleError, remix::remix, resample::Resampler};
+use crate::{AudioFormat, DecodeError, Decoder, ResampleError, remix::Remix, resample::Resampler};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PipelineError {
@@ -19,7 +19,7 @@ enum Progress {
 pub struct Pipeline {
     decoder: Decoder,
     resampler: Resampler,
-    output: AudioFormat,
+    remix: Remix,
     resampled: Vec<f32>,
     remixed: Vec<f32>,
     progress: Progress,
@@ -33,10 +33,15 @@ impl Pipeline {
     pub fn new(decoder: Decoder, output: AudioFormat) -> Result<Self, PipelineError> {
         let source = decoder.format();
         let resampler = Resampler::new(source.sample_rate, output.sample_rate, source.channels)?;
+        let remix = Remix::new(
+            decoder.layout(),
+            usize::from(source.channels),
+            usize::from(output.channels),
+        );
         Ok(Self {
             decoder,
             resampler,
-            output,
+            remix,
             resampled: Vec::new(),
             remixed: Vec::new(),
             progress: Progress::Decoding,
@@ -57,12 +62,7 @@ impl Pipeline {
             }
             if !self.resampled.is_empty() {
                 self.remixed.clear();
-                remix(
-                    &self.resampled,
-                    self.decoder.format().channels,
-                    self.output.channels,
-                    &mut self.remixed,
-                );
+                self.remix.apply(&self.resampled, &mut self.remixed);
                 return Ok(Some(&self.remixed));
             }
         }

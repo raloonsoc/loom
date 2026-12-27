@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use loom_domain::{Settings, StartView, Theme, WindowMaterial};
+use rune::render::unpack_fade;
 use rune::{App, Cx, El, Env, Runtime, col};
 
 use super::title_bar::{self, window_frame::WindowFrame};
@@ -178,6 +179,14 @@ pub(crate) fn click(runtime: &mut Runtime<Shell>, key: &str) {
     runtime.frame(0.0);
 }
 
+pub(crate) fn backdrop_blur(runtime: &Runtime<Shell>, key: &str) -> f32 {
+    runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(key))
+        .map_or(0.0, |element| element.backdrop_blur)
+}
+
 pub(crate) fn settle(runtime: &mut Runtime<Shell>) {
     runtime.settle_all();
     runtime.frame(0.0);
@@ -222,4 +231,14 @@ pub(crate) fn require_fixture<T>(value: Option<T>) -> T {
         unreachable!("the test setup is available");
     };
     value
+}
+
+pub(crate) fn edge_fades<S: 'static>(runtime: &Runtime<S>) -> [f32; 4] {
+    runtime
+        .instances
+        .iter()
+        .map(|instance| unpack_fade(instance.fade).0)
+        .fold([0.0; 4], |widest, widths| {
+            std::array::from_fn(|edge| f32::max(widest[edge], widths[edge]))
+        })
 }

@@ -6,11 +6,12 @@ use super::super::library::LibraryContent;
 use super::super::screen::{Page, Screen};
 use crate::text_field::text_field_opt;
 use crate::theme::FOCUS_RING_WIDTH;
+use crate::visual::button_press;
 use crate::{ActiveTheme, IconName, Rgba};
 
 pub(in crate::shell) const FILTER_CLEAR_ID: &str = "album-filter-clear";
 const FILTER_LABEL: &str = "Filter songs";
-const CLEAR_LABEL: &str = "Clear";
+const CLEAR_LABEL: &str = "Clear filter";
 const FILTER_WIDTH: f32 = 220.0;
 const FILTER_HEIGHT: f32 = 32.0;
 const FILTER_MARGIN_RIGHT: f32 = 16.0;
@@ -97,7 +98,7 @@ fn clear_button(foreground: Rgba) -> El {
         a: foreground.a * CLEAR_OPACITY,
         ..foreground
     };
-    row()
+    let button = row()
         .key(FILTER_CLEAR_ID)
         .cursor(Cursor::Default)
         .motion(Spring::NONE)
@@ -110,5 +111,7 @@ fn clear_button(foreground: Rgba) -> El {
         .focusable(false)
         .role("button")
         .label(CLEAR_LABEL)
-        .child(icon(&CLEAR_ICON, CLEAR_ICON_SIZE).color(ink.into()))
+        .help(CLEAR_LABEL)
+        .child(icon(&CLEAR_ICON, CLEAR_ICON_SIZE).color(ink.into()));
+    button_press(button)
 }

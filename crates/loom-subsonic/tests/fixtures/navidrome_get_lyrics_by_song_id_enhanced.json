@@ -1,0 +1,54 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.63.0",
+    "openSubsonic": true,
+    "lyricsList": {
+      "structuredLyrics": [
+        {
+          "kind": "translation",
+          "lang": "spa",
+          "synced": true,
+          "line": [{ "start": 1000, "value": "Las dos caras" }]
+        },
+        {
+          "kind": "main",
+          "lang": "eng",
+          "synced": true,
+          "offset": 100,
+          "line": [
+            { "start": 1000, "end": 2000, "value": "Ñu sides (ooh)" },
+            { "start": 3000, "value": "No word times" }
+          ],
+          "agents": [
+            { "id": "bg", "role": "bg" },
+            { "id": "lead", "role": "main" }
+          ],
+          "cueLine": [
+            {
+              "index": 0,
+              "agentId": "lead",
+              "start": 1000,
+              "end": 1800,
+              "value": "Ñu sides",
+              "cue": [
+                { "start": 1000, "end": 1300, "value": "Ñu ", "byteStart": 0, "byteEnd": 3 },
+                { "start": 1300, "end": 1800, "value": "sides", "byteStart": 4, "byteEnd": 8 }
+              ]
+            },
+            {
+              "index": 0,
+              "agentId": "bg",
+              "start": 1500,
+              "end": 2000,
+              "value": "ooh",
+              "cue": [{ "start": 1500, "end": 2000, "value": "ooh", "byteStart": 0, "byteEnd": 2 }]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -16,16 +16,16 @@ use std::{
 
 use events::Events;
 use loom_domain::{
-    DecodedFormat, Normalization, OutputDeviceId, PlaybackEvent, PlaybackQueue, QueuePlacement,
-    RepeatMode, ShuffleSeed, StreamInterruption, StreamQuality, Track, TrackFailure, TrackId,
-    Volume,
+    DecodedFormat, Normalization, OutputDeviceId, PlaybackEvent, PlaybackQueue, QueueMove,
+    QueuePlacement, RepeatMode, ShuffleSeed, SpatialAudio, StreamInterruption, StreamQuality,
+    Track, TrackFailure, TrackId, Volume,
 };
 pub use recovery::StreamTiming;
-pub use source::{OpenedTrack, TrackSource};
+pub use source::{OpenedTrack, Rendition, TrackSource};
 use thiserror::Error;
 use worker::Worker;
 
-use crate::{AudioOutput, Codecs, OutputError};
+use crate::{AudioOutput, Codecs, NativePlayer, OutputError};
 
 const ENGINE_THREAD_NAME: &str = "loom-audio-engine";
 const EVENT_CAPACITY: usize = 64;
@@ -51,11 +51,13 @@ pub enum Command {
     SetVolume(Volume),
     SetStreamQuality(StreamQuality),
     SetNormalization(Normalization),
+    SetSpatialAudio(SpatialAudio),
     Insert {
         tracks: Vec<Track>,
         placement: QueuePlacement,
     },
     SetOutputDevice(Option<OutputDeviceId>),
+    MoveUpcoming(QueueMove),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -96,7 +98,14 @@ enum Message {
     Shutdown,
 }
 
+#[derive(Default)]
+pub struct EngineOptions {
+    pub timing: StreamTiming,
+    pub native: Option<Box<dyn NativePlayer>>,
+}
+
 pub struct Engine {
+    offers_spatial_audio: bool,
     inbox: Sender<Message>,
     thread: Option<JoinHandle<()>>,
 }
@@ -117,7 +126,7 @@ impl Engine {
         O: AudioOutput + 'static,
         S: TrackSource + 'static,
     {
-        Self::spawn_with_timing(open_output, source, codecs, StreamTiming::default())
+        Self::spawn_with(open_output, source, codecs, EngineOptions::default())
     }
 
     /// # Errors
@@ -125,11 +134,11 @@ impl Engine {
     /// Returns [`EngineError`] when the engine thread cannot be spawned or the
     /// audio output cannot be opened on it.
     #[tracing::instrument(skip_all)]
-    pub fn spawn_with_timing<F, O, S>(
+    pub fn spawn_with<F, O, S>(
         open_output: F,
         source: S,
         codecs: Arc<Codecs>,
-        timing: StreamTiming,
+        options: EngineOptions,
     ) -> Result<(Self, Receiver<PlaybackEvent>), EngineError>
     where
         F: FnMut(Option<&OutputDeviceId>) -> Result<O, OutputError> + Send + 'static,
@@ -142,6 +151,7 @@ impl Engine {
         let reports = inbox.clone();
         let source: Arc<dyn TrackSource> = Arc::new(source);
         let span = tracing::Span::current();
+        let offers_spatial_audio = options.native.is_some();
         let thread = thread::Builder::new()
             .name(ENGINE_THREAD_NAME.into())
             .spawn(move || {
@@ -160,7 +170,8 @@ impl Engine {
                         reports,
                         Events::new(event_sender),
                     )
-                    .with_timing(timing)
+                    .with_timing(options.timing)
+                    .with_native(options.native)
                     .run();
                 });
             })
@@ -169,6 +180,7 @@ impl Engine {
                 EngineError::Thread
             })?;
         let engine = Self {
+            offers_spatial_audio,
             inbox,
             thread: Some(thread),
         };
@@ -180,6 +192,11 @@ impl Engine {
             Ok(Err(error)) => Err(error.into()),
             Err(_) => Err(EngineError::Thread),
         }
+    }
+
+    #[must_use]
+    pub fn offers_spatial_audio(&self) -> bool {
+        self.offers_spatial_audio
     }
 
     /// # Errors

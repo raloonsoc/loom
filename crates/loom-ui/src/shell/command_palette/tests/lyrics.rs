@@ -26,10 +26,7 @@ fn synced() -> Lyrics {
     Lyrics::Synced(SyncedLyrics::new(
         LINES
             .iter()
-            .map(|(text, start)| LyricLine {
-                start: *start,
-                text: (*text).to_owned(),
-            })
+            .map(|(text, start)| LyricLine::new(*start, *text))
             .collect(),
         LyricsOffset::default(),
     ))

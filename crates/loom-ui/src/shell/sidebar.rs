@@ -2,11 +2,14 @@ use loom_domain::StartView;
 use rune::{Color, Cursor, El, Spring, Tx, col, icon, row, text};
 
 use super::immersive::Immersion;
+use super::playlist_shelf;
 use super::screen::Page;
 use super::settings::SettingsSection;
 use super::{LibraryContent, Screen, Shell};
 use crate::keymap::{FOCUS_SEARCH_KEYS, OpenCommandPalette, shortcut_label};
+use crate::theme::FOCUS_RING_WIDTH;
 use crate::theme::gpui_text_style;
+use crate::visual::fade_edges;
 use crate::{ActiveTheme, IconName};
 
 const LIBRARY_SECTION: &str = "Library";
@@ -33,6 +36,7 @@ const SECTION_LABEL_SIZE: f32 = 12.0;
 const SECTION_LABEL_WEIGHT: f32 = 400.0;
 const SECTION_LABEL_GAP: f32 = 6.0;
 const SEARCH_ICON_SIZE: f32 = 14.0;
+const FOCUS_RING_ROOM: f32 = FOCUS_RING_WIDTH + playlist_shelf::INPUT_FOCUS_OFFSET;
 const SEARCH_HEIGHT: f32 = 32.0;
 const SEARCH_PADDING_X: f32 = 10.0;
 const SEARCH_GAP: f32 = 8.0;
@@ -230,12 +234,17 @@ pub(super) fn render(
     if matches!(content, LibraryContent::Ready(_)) {
         sidebar = sidebar.child(search_button(theme, scale));
     }
-    let mut playlists = col()
-        .key(PLAYLISTS_SCROLL_ID)
-        .grow(1.0)
-        .min_h(0.0)
-        .w_full()
-        .scroll(rune::ScrollSpec::default());
+    let mut playlists = fade_edges(
+        col()
+            .key(PLAYLISTS_SCROLL_ID)
+            .grow(1.0)
+            .min_h(0.0)
+            .mx(-FOCUS_RING_ROOM)
+            .mt(-FOCUS_RING_ROOM)
+            .px(FOCUS_RING_ROOM)
+            .pt(FOCUS_RING_ROOM)
+            .scroll(rune::ScrollSpec::default()),
+    );
     if matches!(content, LibraryContent::Ready(_)) {
         playlists = playlists.child(super::playlist_shelf::render(shell, theme, scale));
     }

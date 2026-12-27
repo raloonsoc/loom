@@ -3,6 +3,7 @@ use rune::{Cursor, El, Spring, Tx, col, el, icon, row, text};
 
 use super::controls::{BORDER_WIDTH, MEDIUM, NORMAL, TOP_BORDER_SIDES, badge};
 use crate::theme::gpui_text_style;
+use crate::visual::button_press;
 use crate::{ActiveTheme, IconName, LibraryContent, Palette, Shell};
 
 const SIGN_OUT_ID: &str = "sign-out";
@@ -197,7 +198,7 @@ fn status_pill(status: ServerStatus, palette: &Palette, scale: f32) -> El {
 
 pub(super) fn sign_out_button(theme: &ActiveTheme, scale: f32) -> El {
     let palette = &theme.palette;
-    row()
+    let button = row()
         .key(SIGN_OUT_ID)
         .h(SIGN_OUT_HEIGHT)
         .px(SIGN_OUT_PADDING_X)
@@ -215,5 +216,6 @@ pub(super) fn sign_out_button(theme: &ActiveTheme, scale: f32) -> El {
             text(SIGN_OUT_LABEL)
                 .font(gpui_text_style(SIGN_OUT_TEXT_SIZE, MEDIUM, scale))
                 .color(palette.text.into()),
-        )
+        );
+    button_press(button)
 }

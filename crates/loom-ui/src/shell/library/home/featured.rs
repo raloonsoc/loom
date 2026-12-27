@@ -11,6 +11,8 @@ use super::render::cover_scope;
 use crate::shell::Shell;
 use crate::shell::library::PageId;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
+use crate::visual::truncated_text;
+use crate::visual::{button_press, surface_press};
 use crate::{ActiveTheme, CoverCache, IconName};
 
 pub(super) const FEATURED_ID: &str = "home-featured";
@@ -155,17 +157,15 @@ pub(super) fn render_featured(
                 .color(palette.muted_text.into()),
         )
         .child(
-            text(album.name.clone())
+            truncated_text(&album.name)
                 .w_full()
-                .truncate()
                 .motion(Spring::NONE)
                 .font(gpui_text_style(TITLE_SIZE, BOLD, scale))
                 .color(palette.text.into()),
         )
         .child(
-            text(subtitle)
+            truncated_text(&subtitle)
                 .w_full()
-                .truncate()
                 .motion(Spring::NONE)
                 .font(gpui_text_style(SUBTITLE_SIZE, REGULAR, scale))
                 .color(palette.muted_text.into()),
@@ -181,7 +181,7 @@ pub(super) fn render_featured(
         .w_full()
         .items_end()
         .gap(HERO_GAP)
-        .child(cover_button)
+        .child(surface_press(cover_button))
         .child(details);
     let ids: HashSet<_> = album.cover_art.iter().cloned().collect();
     Some(cover_scope(
@@ -246,7 +246,7 @@ fn action_button(primary: bool, theme: &ActiveTheme, scale: f32) -> El {
     } else {
         theme.input_colors().foreground
     };
-    button
+    button_press(button)
         .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(tint.into()))
         .child(
             text(label)

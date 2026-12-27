@@ -16,13 +16,16 @@ pub(crate) const fn rise(duration: Duration, distance: f32) -> [Beat; 2] {
 }
 
 #[must_use]
-pub fn menu_entrance(key: impl Into<String>, frame: El) -> El {
-    entrance(key, frame, &MENU_BEATS)
+pub fn menu_entrance(panel: El) -> El {
+    play(panel, &MENU_BEATS)
 }
 
 pub(crate) fn entrance(key: impl Into<String>, frame: El, beats: &'static [Beat; 2]) -> El {
+    play(frame.key(key.into()), beats)
+}
+
+fn play(frame: El, beats: &'static [Beat; 2]) -> El {
     frame
-        .key(key.into())
         .motion(Spring::NONE)
         .transition(Transition::none())
         .transition_motion(Anim::INSTANT, Anim::INSTANT)

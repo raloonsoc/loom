@@ -12,6 +12,7 @@ pub enum OpenSubsonicExtension {
     SongLyrics,
     TranscodeOffset,
     Transcoding,
+    WordTimedLyrics,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]

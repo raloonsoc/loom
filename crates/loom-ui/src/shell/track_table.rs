@@ -15,9 +15,11 @@ use loom_domain::{PlaybackState, PlaylistId, Track, TrackId};
 use rune::{Cx, El, GrowthSpec, ScrollSpec, Tx, col};
 
 use super::page_scroll::PageScroll;
+use super::row_drag::is_move;
 use super::{MenuTarget, PlaylistEntry, Shell};
 use crate::ActiveTheme;
 use crate::CoverArea;
+use crate::visual::fade_edges;
 use crate::visual::playing_heights;
 
 use row_view::Rows;
@@ -208,13 +210,15 @@ impl TrackTable {
             .child(list);
         match self.height {
             TableHeight::Fill => {
-                let viewport = col()
-                    .w_full()
-                    .grow(1.0)
-                    .min_h(0.0)
-                    .scroll(ScrollSpec::default())
-                    .no_scroll_anchor()
-                    .child(table);
+                let viewport = fade_edges(
+                    col()
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .scroll(ScrollSpec::default())
+                        .no_scroll_anchor()
+                        .child(table),
+                );
                 let viewport = if editable {
                     viewport.scroll_drag_auto_scroll(rune::DragAutoScroll::default())
                 } else {
@@ -275,7 +279,7 @@ fn menu_target(track: &Track, editing: &RowEditing, index: usize) -> MenuTarget 
 }
 
 fn move_edit(from: usize, to: usize, count: usize) -> Option<TableEdit> {
-    (from != to && from < count && to < count).then_some(TableEdit::Move { from, to })
+    is_move(from, to, count).then_some(TableEdit::Move { from, to })
 }
 
 fn visible_track(tracks: &[Track], rows: &Range<usize>, playing: &TrackId) -> bool {

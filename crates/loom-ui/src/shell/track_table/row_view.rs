@@ -6,10 +6,12 @@ use rune::{Cursor, El, Spring, Tx, col, el, icon, row, text};
 
 use super::{Edit, ROW_HEIGHT, RowEditing, menu_target};
 use crate::shell::Shell;
+use crate::shell::album_page::MORE_TRACK_LABEL;
 use crate::shell::artist_links;
 use crate::shell::cover_thumb::thumbnail;
 use crate::theme::gpui_text_style;
 use crate::visual::playing_bars;
+use crate::visual::truncated_text;
 use crate::{IconName, Palette};
 
 const PADDING_X: f32 = 16.0;
@@ -64,7 +66,7 @@ impl Rows {
             .motion(Spring::NONE)
             .hover_group()
             .cursor(Cursor::Pointer);
-        if shell.track_drop_hover == Some((self.id, index)) {
+        if shell.row_drop_hover == Some((self.id, index)) {
             line = line.fill(self.palette.selected_background.into());
         } else if playing.is_some() {
             line = line.fill(self.palette.positive_surface.into());
@@ -132,7 +134,8 @@ impl Rows {
             })
             .focusable(false)
             .role("button")
-            .label("More track actions")
+            .label(MORE_TRACK_LABEL)
+            .help(MORE_TRACK_LABEL)
             .child(icon(IconName::More.icon(), CONTROL_ICON).color(self.palette.muted_text.into()))
     }
 
@@ -141,7 +144,8 @@ impl Rows {
     }
 
     fn title(&self, shell: &Shell, track: &Track, index: usize, playing: bool) -> El {
-        let mut title = self.label(track.title.clone(), ROW_TEXT_SIZE).truncate();
+        let mut title =
+            truncated_text(&track.title).font(gpui_text_style(ROW_TEXT_SIZE, REGULAR, self.scale));
         if playing {
             title = title.color(self.palette.playing_accent.into());
         }
@@ -172,10 +176,10 @@ impl Rows {
 
     fn album(&self, track: &Track) -> El {
         row().w_frac(ALBUM_FRACTION).min_w(0.0).child(
-            self.label(track.album.as_deref().unwrap_or_default(), ROW_TEXT_SIZE)
+            truncated_text(track.album.as_deref().unwrap_or_default())
+                .font(gpui_text_style(ROW_TEXT_SIZE, REGULAR, self.scale))
                 .w_full()
                 .min_w(0.0)
-                .truncate()
                 .color(self.palette.muted_text.into()),
         )
     }

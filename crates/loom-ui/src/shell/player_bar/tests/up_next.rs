@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use loom_audio::Command;
-use loom_domain::{PlaybackEvent, PlaybackState, Settings, TrackId};
-use rune::{Cx, El, Env, KeyPlatform, Runtime, row};
+use loom_domain::{PlaybackEvent, PlaybackState, QueueMove, Settings, TrackId};
+use rune::{Cx, El, Env, Haptic, ImpactStrength, KeyPlatform, Runtime, row};
 
 use super::super::side_panel::{LYRICS_TAB_ID, UP_NEXT_TAB_ID};
 use super::super::up_next::COVER_AREA;
@@ -22,6 +22,12 @@ const NEXT_UP_HEADING: &str = "NEXT UP";
 const NEXT_FROM_HEADING: &str = "NEXT FROM ALBUM ZERO";
 const EMPTY_LABEL: &str = "Nothing else is queued";
 const DURATION_LABEL: &str = "3:00";
+const WITH_A_REPEAT: [&str; 3] = ["album-0-track-1", "album-0-track-3", "album-0-track-1"];
+const DRAG_THRESHOLD: f32 = 10.0;
+const LONG_QUEUE: usize = 60;
+const ROW_NEAR_THE_BOTTOM_EDGE: &str = "up-next-row-11";
+const SCROLL_FRAMES: u32 = 30;
+const FRAME_SECONDS: f64 = 0.016;
 
 fn panel_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     let theme = shell.active_theme(cx.system_dark());
@@ -261,4 +267,179 @@ fn the_tabs_switch_between_up_next_and_lyrics() {
     click(&mut runtime, UP_NEXT_TAB_ID);
     settle(&mut runtime);
     assert!(runtime.presented("up-next-row-0").is_some());
+}
+
+fn center(runtime: &Runtime<Shell>, key: &str) -> (f32, f32) {
+    let Some(([x, y, w, h], _)) = runtime.presented(key) else {
+        unreachable!("{key} is on screen");
+    };
+    (x + w * 0.5, y + h * 0.5)
+}
+
+fn start_drag(runtime: &mut Runtime<Shell>, from: usize) {
+    let (x, y) = center(runtime, &format!("up-next-row-{from}"));
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_move(x, y + DRAG_THRESHOLD);
+    assert!(
+        runtime.active_app_drag().is_some(),
+        "the row started a payload drag"
+    );
+}
+
+fn drop_on(runtime: &mut Runtime<Shell>, to: usize) {
+    let (x, y) = center(runtime, &format!("up-next-row-{to}"));
+    runtime.pointer_move(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+fn moves(connector: &FakeConnector) -> Vec<QueueMove> {
+    connector
+        .player
+        .commands()
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::MoveUpcoming(queue_move) => Some(queue_move),
+            _ => None,
+        })
+        .collect()
+}
+
+fn queued_panel(upcoming: &[&str]) -> (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>) {
+    let (mut runtime, executor, connector) = started_panel();
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::QueueChanged {
+            current: Some(track_id("album-0-track-0")),
+            played: vec![track_id("album-0-track-4")],
+            upcoming: upcoming.iter().map(|id| track_id(id)).collect(),
+        }],
+    );
+    runtime.take_haptics();
+    (runtime, executor, connector)
+}
+
+#[test]
+fn dragging_a_row_asks_to_move_that_entry() {
+    let (mut runtime, _executor, connector) = queued_panel(&SHUFFLED);
+
+    start_drag(&mut runtime, 2);
+    drop_on(&mut runtime, 0);
+
+    assert_eq!(
+        moves(&connector),
+        [QueueMove {
+            track: track_id(SHUFFLED[2]),
+            played: 1,
+            from: 2,
+            to: 0,
+        }]
+    );
+    assert_eq!(
+        runtime.take_haptics(),
+        [Haptic::Impact(ImpactStrength::Light)]
+    );
+}
+
+#[test]
+fn a_repeated_song_is_moved_by_its_place_in_the_queue() {
+    let (mut runtime, _executor, connector) = queued_panel(&WITH_A_REPEAT);
+
+    start_drag(&mut runtime, 2);
+    drop_on(&mut runtime, 1);
+
+    assert_eq!(
+        moves(&connector),
+        [QueueMove {
+            track: track_id(WITH_A_REPEAT[2]),
+            played: 1,
+            from: 2,
+            to: 1,
+        }]
+    );
+}
+
+#[test]
+fn a_drop_after_the_queue_changed_under_the_drag_does_nothing() {
+    let (mut runtime, executor, connector) = queued_panel(&SHUFFLED);
+
+    start_drag(&mut runtime, 2);
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![queue_changed(&AFTER_THE_JUMP)],
+    );
+    drop_on(&mut runtime, 0);
+
+    assert_eq!(moves(&connector), []);
+    assert_eq!(runtime.take_haptics(), []);
+}
+
+#[test]
+fn a_row_dropped_in_its_own_place_neither_moves_nor_jumps() {
+    let (mut runtime, _executor, connector) = queued_panel(&SHUFFLED);
+    let before = connector.player.commands();
+
+    start_drag(&mut runtime, 1);
+    drop_on(&mut runtime, 1);
+
+    assert_eq!(connector.player.commands(), before);
+    assert_eq!(runtime.take_haptics(), []);
+}
+
+#[test]
+fn the_server_gets_the_queue_in_its_new_order() {
+    let (mut runtime, executor, connector) = queued_panel(&SHUFFLED);
+    let reordered = [SHUFFLED[2], SHUFFLED[0], SHUFFLED[1]];
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::QueueChanged {
+            current: Some(track_id("album-0-track-0")),
+            played: vec![track_id("album-0-track-4")],
+            upcoming: reordered.iter().map(|id| track_id(id)).collect(),
+        }],
+    );
+
+    let saved = connector.library.queue_saves().pop();
+    let upcoming: Vec<TrackId> = saved
+        .iter()
+        .flat_map(|saved| saved.tracks().iter().skip(saved.current() + 1))
+        .map(|track| track.id.clone())
+        .collect();
+    assert_eq!(upcoming, reordered.map(track_id));
+}
+
+#[test]
+fn holding_a_dragged_row_at_the_edge_scrolls_the_queue() {
+    let upcoming: Vec<&str> = WITH_A_REPEAT
+        .iter()
+        .copied()
+        .cycle()
+        .take(LONG_QUEUE)
+        .collect();
+    let (mut runtime, _executor, _connector) = queued_panel(&upcoming);
+    let (x, before) = center(&runtime, "up-next-row-3");
+
+    let Some(([_, edge, _, _], _)) = runtime.presented(ROW_NEAR_THE_BOTTOM_EDGE) else {
+        unreachable!("{ROW_NEAR_THE_BOTTOM_EDGE} is on screen");
+    };
+
+    start_drag(&mut runtime, 0);
+    runtime.pointer_move(x, edge);
+    for _ in 0..SCROLL_FRAMES {
+        runtime.frame(FRAME_SECONDS);
+    }
+
+    let scrolled = runtime
+        .presented("up-next-row-3")
+        .is_none_or(|([_, y, _, height], _)| y + height * 0.5 < before);
+    assert!(scrolled, "the list scrolled under the pointer");
 }

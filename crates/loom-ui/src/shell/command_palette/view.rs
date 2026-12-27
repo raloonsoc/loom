@@ -1,5 +1,5 @@
 use loom_domain::ResultKind;
-use rune::{Cx, El, ScrollSpec, Spring, TextEdit, TextStyle, Tx, col, icon, row, text};
+use rune::{Cx, El, ScrollSpec, Spring, TextEdit, TextStyle, Transition, Tx, col, icon, row, text};
 
 use super::actions::{self, PaletteAction};
 use super::chips;
@@ -17,6 +17,7 @@ use crate::shell::screen::Screen;
 use crate::shell::{Browser, Shell};
 use crate::text_field::text_field_opt;
 use crate::theme::gpui_text_style;
+use crate::visual::{EDGE_FADE, fade_edges};
 use crate::{ActiveTheme, IconName, Palette, glass_surface, menu_entrance};
 
 pub(in crate::shell) const PALETTE_ID: &str = "command-palette";
@@ -25,7 +26,7 @@ const RESULTS_ID: &str = "command-palette-results";
 const PALETTE_BODY_ID: &str = "command-palette-body";
 const STATUS_ID: &str = "palette-status";
 const INPUT_ROW_ID: &str = "palette-input";
-const PALETTE_ENTRANCE_ID: &str = "command-palette-entrance";
+pub(super) const PALETTE_FRAME_ID: &str = "command-palette-frame";
 const INPUT_LABEL: &str = "Search music";
 const PLACEHOLDER: &str = "Search songs, albums, and artists";
 
@@ -246,15 +247,18 @@ fn palette_body(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     cx.foreground(theme.palette.text.into());
     cx.reduced_motion(shell.reduces_motion(cx.system_reduced_motion()));
     let palette_state = &browser.palette;
-    let results = col()
-        .key(RESULTS_ID)
-        .w_full()
-        .max_h(RESULTS_MAX_HEIGHT)
-        .min_h(0.0)
-        .shrink_by(1.0)
-        .scroll(ScrollSpec::default())
-        .no_scroll_anchor()
-        .children(render_results(browser, palette_state, &theme, scale));
+    let results = fade_edges(
+        col()
+            .key(RESULTS_ID)
+            .w_full()
+            .max_h(RESULTS_MAX_HEIGHT)
+            .min_h(0.0)
+            .shrink_by(1.0)
+            .scroll(ScrollSpec::default())
+            .no_scroll_anchor()
+            .children(render_results(browser, palette_state, &theme, scale)),
+    )
+    .scroll_margin(EDGE_FADE);
     col()
         .w_full()
         .min_h(0.0)
@@ -299,8 +303,9 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> El {
         .on_action::<Shell, PaletteAddToQueue>(add_to_queue_handler)
         .child(body);
     let panel = glass_surface(panel, PALETTE_RADIUS, palette);
-    let panel = super::super::shell_keys(panel);
-    let frame = row()
+    let panel = menu_entrance(super::super::shell_keys(panel));
+    row()
+        .key(PALETTE_FRAME_ID)
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -310,6 +315,6 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> El {
         .px(PALETTE_MARGIN)
         .pb(PALETTE_MARGIN)
         .motion(Spring::NONE)
-        .child(panel);
-    menu_entrance(PALETTE_ENTRANCE_ID, frame)
+        .transition(Transition::none())
+        .child(panel)
 }

@@ -54,13 +54,14 @@ pub(crate) fn render(
         .opacity_motion(Anim::INSTANT)
         .transition(Transition::none())
         .children(shown.map(|(key, body)| page_transition(key, body)));
-    let player = shell.browser().and_then(|browser| {
-        if browser.sheet() == player_bar::Sheet::Closed {
-            player_bar::render(browser, cx, theme, scale)
-        } else {
-            player_bar::render_sheet(shell, browser, cx, theme, scale, immersion)
-        }
-    });
+    let bar = shell
+        .browser()
+        .filter(|browser| browser.sheet() != player_bar::Sheet::Open)
+        .and_then(|browser| player_bar::render(browser, cx, theme, scale));
+    let sheet = shell
+        .browser()
+        .filter(|browser| browser.sheet() != player_bar::Sheet::Closed)
+        .and_then(|browser| player_bar::render_sheet(shell, browser, cx, theme, scale, immersion));
     let page_area = col()
         .key(PAGE_AREA_KEY)
         .grow(1.0)
@@ -70,7 +71,8 @@ pub(crate) fn render(
         .border_sides(PAGE_AREA_BORDER_SIDES, palette.border.into())
         .clip_corners([0.0; 4])
         .child(main)
-        .children(player);
+        .children(bar)
+        .children(sheet);
     row()
         .w_full()
         .h_full()

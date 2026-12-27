@@ -1,5 +1,5 @@
 use loom_audio::Command;
-use loom_domain::{PlaybackState, QueuePlacement, Track, TrackId};
+use loom_domain::{PlaybackState, QueueMove, QueuePlacement, Track, TrackId};
 
 use super::{Player, Shell};
 
@@ -25,6 +25,18 @@ impl Player {
         self.send(Command::Insert { tracks, placement });
     }
 
+    fn move_upcoming(&self, from: usize, to: usize) {
+        let Some(track) = self.upcoming.get(from).cloned() else {
+            return;
+        };
+        self.send(Command::MoveUpcoming(QueueMove {
+            track,
+            played: self.played.len(),
+            from,
+            to,
+        }));
+    }
+
     pub(super) fn jump_to(&mut self, track: TrackId) {
         self.clear_stream_status();
         self.send(Command::JumpTo(track));
@@ -47,6 +59,12 @@ impl Shell {
     pub(super) fn jump_to(&mut self, track: TrackId) {
         if let Some(player) = self.player_mut() {
             player.jump_to(track);
+        }
+    }
+
+    pub(super) fn move_upcoming(&mut self, from: usize, to: usize) {
+        if let Some(player) = self.player_mut() {
+            player.move_upcoming(from, to);
         }
     }
 }

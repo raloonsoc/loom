@@ -11,7 +11,8 @@ use std::{
 };
 
 use loom_audio::{
-    Codecs, Command, Engine, OpenedTrack, OutputError, StreamError, StreamTiming, TrackSource,
+    Codecs, Command, Engine, EngineOptions, OpenedTrack, OutputError, Rendition, StreamError,
+    StreamTiming, TrackSource,
 };
 use loom_domain::{
     PlaybackEvent, PlaybackQueue, PlaybackState, StreamHealth, StreamInterruption, StreamQuality,
@@ -32,6 +33,7 @@ const FAST_TIMING: StreamTiming = StreamTiming {
     rebuffer_duration: Duration::from_millis(40),
     reconnect_base_delay: Duration::from_millis(30),
     stable_playback_duration: Duration::from_millis(500),
+    native_open_timeout: Duration::from_secs(5),
     max_reconnect_attempts: 2,
 };
 const WAV_HEADER_LENGTH: usize = 44;
@@ -47,11 +49,14 @@ fn fast_engine<S: TrackSource + 'static>(
 ) -> Result<(Engine, Receiver<PlaybackEvent>), Box<dyn Error>> {
     let (output, _device) = FakeOutput::ramp(Pace::Fast)?;
     let mut output = Some(output);
-    Ok(Engine::spawn_with_timing(
+    Ok(Engine::spawn_with(
         move |_| output.take().ok_or(OutputError::NoDevice),
         source,
         Arc::new(Codecs::default()),
-        FAST_TIMING,
+        EngineOptions {
+            timing: FAST_TIMING,
+            native: None,
+        },
     )?)
 }
 
@@ -137,6 +142,7 @@ type OpenFn = Box<dyn FnMut(usize, Duration) -> Result<OpenedTrack, StreamError>
 struct ScriptedSource {
     opens: AtomicUsize,
     positions: Mutex<Vec<Duration>>,
+    renditions: Mutex<Vec<Rendition>>,
     open_fn: Mutex<OpenFn>,
 }
 
@@ -148,8 +154,16 @@ impl ScriptedSource {
         Arc::new(Self {
             opens: AtomicUsize::new(0),
             positions: Mutex::default(),
+            renditions: Mutex::default(),
             open_fn: Mutex::new(Box::new(open_fn)),
         })
+    }
+
+    fn renditions(&self) -> Vec<Rendition> {
+        self.renditions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     fn positions(&self) -> Vec<Duration> {
@@ -168,7 +182,13 @@ impl TrackSource for SharedSource {
         _track: &Track,
         position: Duration,
         _quality: StreamQuality,
+        rendition: Rendition,
     ) -> Result<OpenedTrack, StreamError> {
+        self.0
+            .renditions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(rendition);
         let attempt = self.0.opens.fetch_add(1, Ordering::SeqCst);
         self.0
             .positions
@@ -312,6 +332,57 @@ fn mid_stream_drop_reconnects_automatically_and_preserves_the_track() -> TestRes
         source.positions()[1] > Duration::ZERO,
         "expected reconnect to resume past 0, got {:?}",
         source.positions()
+    );
+    Ok(())
+}
+
+#[test]
+fn reconnecting_after_falling_back_keeps_the_converted_version() -> TestResult {
+    let song = track("underpass")?;
+    let (head, _) = split_wav(Duration::from_secs(4), Duration::from_millis(600));
+    let full = pcm_wav(Duration::from_secs(4));
+    let source = ScriptedSource::new(move |attempt, position| match attempt {
+        0 => Ok(OpenedTrack {
+            reader: Box::new(Cursor::new(Vec::new())),
+            starts_at: Duration::ZERO,
+        }),
+        1 => Ok(OpenedTrack {
+            reader: Box::new(GatedReader {
+                head: Cursor::new(head.clone()),
+                tail: Cursor::new(Vec::new()),
+                gate: None,
+                drop_after_head: Some(StreamError::Connection),
+                in_tail: false,
+            }),
+            starts_at: Duration::ZERO,
+        }),
+        _ => Ok(OpenedTrack {
+            reader: Box::new(Cursor::new(full.clone())),
+            starts_at: position,
+        }),
+    });
+    let (engine, events) = fast_engine(SharedSource(Arc::clone(&source)))?;
+
+    engine.send(Command::Play(single_track_queue(&song)?))?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StreamHealthChanged(StreamHealth::Reconnecting {
+            attempt: 1,
+            max_attempts: FAST_TIMING.max_reconnect_attempts,
+        }),
+    )?;
+    wait_for(
+        &events,
+        &PlaybackEvent::StateChanged(PlaybackState::Playing),
+    )?;
+
+    assert_eq!(
+        source.renditions(),
+        [
+            Rendition::Preferred,
+            Rendition::Compatible,
+            Rendition::Compatible,
+        ]
     );
     Ok(())
 }

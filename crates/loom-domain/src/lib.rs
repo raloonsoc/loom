@@ -26,6 +26,7 @@ mod server;
 mod server_url;
 mod settings;
 mod share;
+mod spatial_audio;
 mod stream_quality;
 mod track_format;
 mod volume;
@@ -50,15 +51,17 @@ pub use library::{
     Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Folder, FolderContents, Genre,
     LibraryItems, MusicFolder, Track, TrackCount, TrackOrigin,
 };
-pub use lyrics::{EmptyLyrics, LyricLine, Lyrics, LyricsOffset, SyncedLyrics};
+pub use lyrics::{
+    EmptyLyrics, LyricLine, LyricWord, Lyrics, LyricsOffset, SungText, SyncedLyrics, WordCue,
+};
 pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffset};
 pub use output_device::{OutputConnection, OutputDevice, OutputDevices, OutputKind};
 pub use playback::{PlaybackEvent, PlaybackState, StreamHealth, StreamInterruption, TrackFailure};
 pub use playlist::{Playlist, PlaylistDetail, PlaylistVisibility};
 pub use podcast::{PodcastChannel, PodcastEpisode};
 pub use queue::{
-    Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, QueuePlacement,
-    RepeatMode, SavedQueue, ShuffleMode, ShuffleSeed,
+    Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, QueueMove,
+    QueuePlacement, RepeatMode, SavedQueue, ShuffleMode, ShuffleSeed,
 };
 pub use radio::{RadioStation, StationPlaylist, StationUrl, StationUrlError};
 pub use rating::{InvalidRating, Rating};
@@ -72,9 +75,12 @@ pub use server::{CredentialKind, Server, UnknownCredentialKind};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::{
     AlbumLayout, AlbumSort, ModeMemory, MotionPreference, Settings, StartView, Theme,
-    UnknownSetting, WindowMaterial,
+    UnknownSetting, UpdateChannel, WindowMaterial,
 };
 pub use share::{Share, ShareTarget};
+pub use spatial_audio::{
+    OutputRoute, RouteEndpoint, SpatialAudio, SpatialContainer, Surround, SurroundKind,
+};
 pub use stream_quality::{Bitrate, InvalidBitrate, StreamFormat, StreamQuality};
 pub use track_format::{
     BitDepth, ChannelCount, DecodedFormat, Hertz, InvalidTrackFormat, TrackFormat,

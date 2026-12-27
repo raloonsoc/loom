@@ -8,6 +8,7 @@ use super::library::PageId;
 use super::{PageScroll, Shell};
 use crate::background::{Change, Task};
 use crate::theme::gpui_text_style;
+use crate::visual::fade_edges;
 use crate::{ActiveTheme, IconName, Palette, status_text};
 
 const RADIO_PAGE_ID: &str = "radio-page";
@@ -221,13 +222,15 @@ pub(super) fn render(shell: &Shell, scroll: &PageScroll, theme: &ActiveTheme, sc
         .gap(SECTION_GAP)
         .child(header)
         .child(render_stations(view, palette, scale));
-    let viewport = col()
-        .w_full()
-        .h_full()
-        .scroll(ScrollSpec::default())
-        .mount_whole()
-        .fill(palette.surface.into())
-        .child(content);
+    let viewport = fade_edges(
+        col()
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec::default())
+            .mount_whole()
+            .fill(palette.surface.into())
+            .child(content),
+    );
     scroll.attach(viewport)
 }
 

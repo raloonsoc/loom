@@ -56,4 +56,5 @@ pub fn keymap() -> Keymap {
         .bind_action_when::<ToggleMute>(TOGGLE_MUTE_KEYS, PLAYBACK_CONTEXT)
         .bind_action_when::<ToggleShuffle>(TOGGLE_SHUFFLE_KEYS, PLAYBACK_CONTEXT)
         .bind_action_when::<CycleRepeat>(CYCLE_REPEAT_KEYS, PLAYBACK_CONTEXT)
+        .bind_action_when::<CloseNowPlaying>(CLOSE_NOW_PLAYING_KEYS, PLAYBACK_CONTEXT)
 }

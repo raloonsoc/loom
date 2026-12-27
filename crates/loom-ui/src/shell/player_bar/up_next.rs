@@ -6,10 +6,13 @@ use loom_domain::Track;
 use rune::{Cursor, Cx, El, GrowthSpec, ScrollSpec, Spring, SurfaceFit, Tx, col, el, row, text};
 
 use super::super::library::Browser;
+use super::super::row_drag::{ReorderableRows, RowsShown};
 use super::{Player, Shell, format_duration};
 use crate::keymap::{ADD_TO_QUEUE_KEYS, FOCUS_SEARCH_KEYS, shortcut_label};
 use crate::theme::gpui_text_style;
+use crate::visual::fade_edges;
 use crate::visual::playing_mark;
+use crate::visual::truncated_text;
 use crate::{CoverArea, Palette, Rgba};
 
 pub(super) const ROW_ID_PREFIX: &str = "up-next-row";
@@ -113,13 +116,15 @@ pub(super) fn render(
                 browser.covers.hide(COVER_AREA);
             }
         });
-    let viewport = col()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(ScrollSpec::default())
-        .no_scroll_anchor()
-        .child(list);
+    let viewport = fade_edges(
+        col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .no_scroll_anchor()
+            .child(list),
+    );
     content.child(viewport)
 }
 
@@ -213,27 +218,41 @@ fn render_row(shell: &Shell, index: usize, palette: &Palette, scale: f32) -> El 
         );
     }
     let jump = id.clone();
-    let clickable = line
+    let line = if shell.row_drop_hover == Some((LIST_ID, index)) {
+        line.fill(palette.selected_background.into())
+    } else {
+        line.hover_fill(palette.hover_background.into())
+    };
+    let draggable = ReorderableRows {
+        list: LIST_ID,
+        shown: RowsShown::Queue {
+            revision: player.queue_revision,
+        },
+        count: player.upcoming.len(),
+        palette: *palette,
+        scale,
+    }
+    .attach(line, index, track.title.clone(), |shell, from, to, _| {
+        shell.move_upcoming(from, to);
+    });
+    let clickable = draggable
         .key(row_key(index))
         .radius(ROW_RADIUS)
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .hover_fill(palette.hover_background.into())
         .focusable(false)
         .on_press(move |shell: &mut Shell, _: &mut Tx| shell.jump_to(jump.clone()));
     row().w_full().child(clickable)
 }
 
 fn track_row(browser: &Browser, track: &Track, palette: &Palette, scale: f32) -> El {
-    let mut info = col().grow(1.0).min_w(0.0).child(
-        text(track.title.clone())
-            .truncate()
-            .font(gpui_text_style(TITLE_SIZE, MEDIUM, scale)),
-    );
-    if let Some(artist) = track.artists.display.clone() {
+    let mut info = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(truncated_text(&track.title).font(gpui_text_style(TITLE_SIZE, MEDIUM, scale)));
+    if let Some(artist) = track.artists.display.as_deref() {
         info = info.child(
-            text(artist)
-                .truncate()
+            truncated_text(artist)
                 .font(gpui_text_style(ARTIST_SIZE, NORMAL, scale))
                 .color(palette.muted_text.into()),
         );

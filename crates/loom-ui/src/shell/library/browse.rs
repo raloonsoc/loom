@@ -11,6 +11,8 @@ use crate::shell::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, grid_layout};
 use crate::shell::albums::{HEADER_BOTTOM, heading};
 use crate::shell::{LibraryView, PageScroll, Shell};
 use crate::theme::gpui_text_style;
+use crate::visual::fade_edges;
+use crate::visual::surface_press;
 use crate::{ActiveTheme, status_text};
 
 const GENRES_TASK: &str = "loom-genres";
@@ -236,7 +238,7 @@ impl BrowseTile {
                     .font(gpui_text_style(DETAIL_SIZE, DETAIL_WEIGHT, scale))
                     .color(Color::srgba(TILE_DETAIL_TEXT)),
             );
-        col()
+        let card = col()
             .key(self.title.as_str())
             .shrink_by(0.0)
             .motion(Spring::NONE)
@@ -244,7 +246,8 @@ impl BrowseTile {
             .hover_group_pointer()
             .on_press(move |shell: &mut Shell| shell.open_album_filter(filter.clone()))
             .focusable(false)
-            .child(body)
+            .child(body);
+        surface_press(card)
     }
 }
 
@@ -309,39 +312,41 @@ fn grid(tiles: Arc<[BrowseTile]>, scroll: &PageScroll, width: f32, scale: f32) -
     let columns = usize::from(columns);
     let rows = tiles.len().div_ceil(columns);
     let height = width * TILE_ASPECT + ROW_GAP;
-    let viewport = col()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(ScrollSpec::default())
-        .mount_whole()
-        .child(
-            col()
-                .w_full()
-                .growth(GrowthSpec::default())
-                .no_scroll_anchor()
-                .virtual_rows(
-                    rows,
-                    height,
-                    |_: &Shell, index| Cow::Owned(format!("filter-row-{index}")),
-                    move |_: &Shell, index| {
-                        let start = index * columns;
-                        let end = (start + columns).min(tiles.len());
-                        row()
-                            .w_full()
-                            .h(height)
-                            .gap(COLUMN_GAP)
-                            .pb(ROW_GAP)
-                            .items_start()
-                            .children(
-                                tiles[start..end]
-                                    .iter()
-                                    .map(|tile| tile.render(width, scale)),
-                            )
-                    },
-                )
-                .virtual_row_heights(move |_: &Shell, _| height),
-        );
+    let viewport = fade_edges(
+        col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .mount_whole()
+            .child(
+                col()
+                    .w_full()
+                    .growth(GrowthSpec::default())
+                    .no_scroll_anchor()
+                    .virtual_rows(
+                        rows,
+                        height,
+                        |_: &Shell, index| Cow::Owned(format!("filter-row-{index}")),
+                        move |_: &Shell, index| {
+                            let start = index * columns;
+                            let end = (start + columns).min(tiles.len());
+                            row()
+                                .w_full()
+                                .h(height)
+                                .gap(COLUMN_GAP)
+                                .pb(ROW_GAP)
+                                .items_start()
+                                .children(
+                                    tiles[start..end]
+                                        .iter()
+                                        .map(|tile| tile.render(width, scale)),
+                                )
+                        },
+                    )
+                    .virtual_row_heights(move |_: &Shell, _| height),
+            ),
+    );
     scroll.attach(viewport)
 }
 

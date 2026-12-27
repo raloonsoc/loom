@@ -39,8 +39,7 @@ fn choosing_dark_repaints_the_shell_and_survives_a_restart() {
     );
     assert_eq!(active_theme(&opened, false).appearance, Appearance::Light);
     opened.open_section(SettingsSection::Appearance);
-    assert!(text_present(&opened.runtime, "Theme"));
-    assert!(text_present(&opened.runtime, "Applies to every window"));
+    assert!(text_present(&opened.runtime, "Appearance"));
     click(&mut opened.runtime, DARK_THEME_ID);
     assert_eq!(active_theme(&opened, false).appearance, Appearance::Dark);
     opened.pump();
@@ -261,6 +260,7 @@ fn sections_match_spec_order_labels_subtitles_and_icons() {
             SettingsSection::Playback,
             SettingsSection::Shortcuts,
             SettingsSection::Appearance,
+            SettingsSection::Updates,
         ]
     );
     let expected = [
@@ -299,6 +299,12 @@ fn sections_match_spec_order_labels_subtitles_and_icons() {
             "Choose how Loom looks.",
             "settings-appearance",
             IconName::PaintBoard,
+        ),
+        (
+            "Updates",
+            "The version of Loom you run, and newer ones.",
+            "settings-updates",
+            IconName::Refresh,
         ),
     ];
     for (section, (label, subtitle, id, icon)) in SettingsSection::ALL.into_iter().zip(expected) {
