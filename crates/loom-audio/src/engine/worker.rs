@@ -200,6 +200,11 @@ impl<O: AudioOutput> Worker<O> {
                 }
             }
             Command::SetOutputDevice(device) => self.switch_output(device.as_ref()),
+            Command::MoveUpcoming(queue_move) => {
+                if self.queue.move_upcoming(&queue_move) {
+                    self.publish_queue();
+                }
+            }
         }
     }
 

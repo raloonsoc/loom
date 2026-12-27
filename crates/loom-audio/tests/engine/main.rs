@@ -1,6 +1,7 @@
 mod fakes;
 mod output_switch;
 mod queue_insert;
+mod queue_move;
 mod stream_health;
 
 use std::{

@@ -16,9 +16,9 @@ use std::{
 
 use events::Events;
 use loom_domain::{
-    DecodedFormat, Normalization, OutputDeviceId, PlaybackEvent, PlaybackQueue, QueuePlacement,
-    RepeatMode, ShuffleSeed, StreamInterruption, StreamQuality, Track, TrackFailure, TrackId,
-    Volume,
+    DecodedFormat, Normalization, OutputDeviceId, PlaybackEvent, PlaybackQueue, QueueMove,
+    QueuePlacement, RepeatMode, ShuffleSeed, StreamInterruption, StreamQuality, Track,
+    TrackFailure, TrackId, Volume,
 };
 pub use recovery::StreamTiming;
 pub use source::{OpenedTrack, TrackSource};
@@ -56,6 +56,7 @@ pub enum Command {
         placement: QueuePlacement,
     },
     SetOutputDevice(Option<OutputDeviceId>),
+    MoveUpcoming(QueueMove),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
