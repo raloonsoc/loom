@@ -1064,10 +1064,10 @@ fn stop_then_seek_does_not_overwrite_requested_position() {
 fn previous_restart_resets_requested_position_without_breaking_cue() {
     let saved_at = std::time::Duration::from_secs(2_830);
     let tracks = default_tracks();
-    let Some(first) = tracks.first().map(|track| track.id.clone()) else {
-        unreachable!("default album has a track");
+    let [first, second, third, ..] = tracks.as_slice() else {
+        unreachable!("default album has three tracks");
     };
-    let Some(saved) = loom_domain::SavedQueue::new(tracks, 0, saved_at).ok() else {
+    let Some(saved) = loom_domain::SavedQueue::new(tracks.clone(), 0, saved_at).ok() else {
         unreachable!("saved queue is valid");
     };
     let connector = Arc::new(FakeConnector::with_library(FakeLibrary::with_server_queue(
@@ -1081,9 +1081,9 @@ fn previous_restart_resets_requested_position_without_breaking_cue() {
         &executor,
         &connector,
         vec![PlaybackEvent::QueueChanged {
-            current: Some(first.clone()),
+            current: Some(first.id.clone()),
             played: Vec::new(),
-            upcoming: Vec::new(),
+            upcoming: vec![second.id.clone()],
         }],
     );
     assert_eq!(
@@ -1097,15 +1097,71 @@ fn previous_restart_resets_requested_position_without_breaking_cue() {
         &executor,
         &connector,
         vec![PlaybackEvent::QueueChanged {
-            current: Some(first),
+            current: Some(first.id.clone()),
             played: Vec::new(),
-            upcoming: Vec::new(),
+            upcoming: vec![third.id.clone(), second.id.clone()],
+        }],
+    );
+    assert_eq!(
+        player(&runtime).map(|p| p.requested_position),
+        Some(saved_at),
+        "queue edits with the same current preserve restored position"
+    );
+    runtime.update(|shell, _| shell.save_queue_before_close());
+    crate::shell::test_support::pump(&mut runtime, &executor);
+    assert_eq!(
+        connector.library.queue_saves().pop().map(|q| q.position),
+        Some(saved_at),
+        "saved snapshot keeps restored position after queue edit"
+    );
+
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::StateChanged(PlaybackState::Paused),
+            PlaybackEvent::StreamHealthChanged(StreamHealth::Interrupted(
+                StreamInterruption::ConnectionLost,
+            )),
+        ],
+    );
+    runtime.update(|shell, _| {
+        shell.handle_media_request(loom_domain::MediaControlRequest::SeekTo(
+            std::time::Duration::from_mins(1),
+        ));
+    });
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::QueueChanged {
+            current: Some(first.id.clone()),
+            played: Vec::new(),
+            upcoming: vec![second.id.clone(), third.id.clone()],
+        }],
+    );
+    assert_eq!(
+        player(&runtime).map(|p| p.requested_position),
+        Some(std::time::Duration::from_mins(1)),
+        "queue edits keep a seek made while waiting"
+    );
+
+    click(&mut runtime, super::super::view::PREVIOUS_KEY);
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![PlaybackEvent::QueueChanged {
+            current: Some(first.id.clone()),
+            played: Vec::new(),
+            upcoming: vec![second.id.clone(), third.id.clone()],
         }],
     );
     assert_eq!(
         player(&runtime).map(|p| p.requested_position),
         Some(std::time::Duration::ZERO),
-        "restarting the same pending track resets requested_position"
+        "restarting the same pending track with Previous resets requested_position"
     );
 }
 

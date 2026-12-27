@@ -128,7 +128,6 @@ pub(super) struct Player {
     now: Option<TrackId>,
     requested: Option<TrackId>,
     requested_position: Duration,
-    cue_pending: bool,
     state: PlaybackState,
     stream_status: stream_status::StreamStatus,
     position: Duration,
@@ -199,7 +198,6 @@ impl Player {
             now: None,
             requested: None,
             requested_position: Duration::ZERO,
-            cue_pending: false,
             state: PlaybackState::Stopped,
             stream_status: stream_status::StreamStatus::default(),
             position: Duration::ZERO,
@@ -400,7 +398,6 @@ impl Player {
             .collect();
         self.requested = queue.current().map(|track| track.id.clone());
         self.requested_position = Duration::ZERO;
-        self.cue_pending = false;
         self.stream_status.clear();
         self.restore_task = None;
         queue.set_repeat(self.repeat);

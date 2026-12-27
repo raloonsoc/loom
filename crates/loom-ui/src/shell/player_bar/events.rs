@@ -208,7 +208,6 @@ impl Player {
                 self.now = Some(track);
                 self.requested = None;
                 self.requested_position = Duration::ZERO;
-                self.cue_pending = false;
                 let moved_line = self.show_position(Duration::ZERO);
                 self.remaining.set(self.remaining_label());
                 self.offer_resume();
@@ -250,10 +249,9 @@ impl Player {
             } => {
                 let changed =
                     self.requested != current || self.played != played || self.upcoming != upcoming;
-                if self.requested != current || !self.cue_pending {
+                if self.requested != current {
                     self.requested_position = Duration::ZERO;
                 }
-                self.cue_pending = false;
                 self.requested = current;
                 self.queue_changed();
                 self.played = played;
@@ -268,7 +266,6 @@ impl Player {
                     || !self.upcoming.is_empty();
                 self.requested = None;
                 self.requested_position = Duration::ZERO;
-                self.cue_pending = false;
                 self.stream_status.clear();
                 self.played.clear();
                 self.upcoming.clear();

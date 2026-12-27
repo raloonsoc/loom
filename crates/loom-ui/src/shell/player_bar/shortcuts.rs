@@ -78,6 +78,10 @@ impl Shell {
     pub(super) fn send_playback(&mut self, command: Command) -> bool {
         let mut cleared = false;
         if let Some(player) = self.player_mut() {
+            if matches!(command, Command::Previous) && player.is_waiting_for_requested() {
+                player.requested_position = Duration::ZERO;
+                player.sync_display();
+            }
             if matches!(
                 command,
                 Command::Next | Command::Previous | Command::JumpTo(_) | Command::Stop

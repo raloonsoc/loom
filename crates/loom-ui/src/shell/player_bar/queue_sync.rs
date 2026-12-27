@@ -57,7 +57,6 @@ impl Player {
         queue.set_repeat(self.repeat);
         self.requested = queue.current().map(|track| track.id.clone());
         self.requested_position = position;
-        self.cue_pending = true;
         self.send(Command::Cue { queue, position });
     }
 
