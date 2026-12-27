@@ -8,7 +8,7 @@ mod resample;
 mod stream;
 
 pub use decode::{Codecs, DecodeError, Decoder};
-pub use engine::{Command, Engine, EngineError, OpenedTrack, StreamTiming, TrackSource};
+pub use engine::{Command, Engine, EngineError, OpenedTrack, Rendition, StreamTiming, TrackSource};
 pub use format::{AudioFormat, ChannelCount, SampleRate};
 pub use output::{AudioOutput, DeviceOutput, OutputError, SampleConsumer, output_devices};
 pub use pipeline::{Pipeline, PipelineError};

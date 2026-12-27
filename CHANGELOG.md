@@ -33,6 +33,7 @@ Everything that changes for people using Loom, release by release. The format fo
 - **Cut focus ring in the sidebar.** The ring around the new playlist name field, and around the button that opens it, now shows on all four sides.
 - **Garbled small icon on macOS.** Loom's icon no longer turns into colored stripes at small sizes, such as in the keychain prompt.
 - **Lost voices in surround songs.** On stereo and mono outputs, the center and surround channels are now mixed in instead of dropped, so the voice is no longer missing. The low-frequency channel is left out, and surround songs sound a little quieter so that they never distort.
+- **Dolby songs that did not play.** When Loom can't decode a song, such as one in AC-3 or E-AC-3 (Dolby Digital and most Dolby Atmos music), it now asks your server for an MP3 version and plays it in stereo, without going over your streaming quality limit. It needs a server that can convert the song; on one that can't, you see the same error as before.
 
 ## [0.2.0] - 2026-12-27
 

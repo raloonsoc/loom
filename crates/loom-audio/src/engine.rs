@@ -21,7 +21,7 @@ use loom_domain::{
     Volume,
 };
 pub use recovery::StreamTiming;
-pub use source::{OpenedTrack, TrackSource};
+pub use source::{OpenedTrack, Rendition, TrackSource};
 use thiserror::Error;
 use worker::Worker;
 

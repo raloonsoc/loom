@@ -13,7 +13,7 @@ use loom_domain::{
 };
 
 use super::{
-    Command, Generation, Message, Report, StreamTiming, TrackSource,
+    Command, Generation, Message, Rendition, Report, StreamTiming, TrackSource,
     decoder::DecodeJob,
     events::Events,
     recovery::{PausedRecovery, Recovery, RecoveryPhase},
@@ -38,6 +38,7 @@ struct Current {
     track: TrackId,
     generation: Generation,
     opening: Opening,
+    rendition: Rendition,
     started: bool,
     base: Duration,
     format: AudioFormat,
@@ -69,6 +70,7 @@ pub(super) struct Worker<O> {
     state: State,
     health: StreamHealth,
     current: Option<Current>,
+    converted: Option<TrackId>,
     recovery: Option<Recovery>,
     paused_recovery: Option<PausedRecovery>,
     loading_since: Option<Instant>,
@@ -104,6 +106,7 @@ impl<O: AudioOutput> Worker<O> {
             state: State::default(),
             health: StreamHealth::default(),
             current: None,
+            converted: None,
             recovery: None,
             paused_recovery: None,
             loading_since: None,
@@ -374,11 +377,42 @@ impl<O: AudioOutput> Worker<O> {
                 self.apply(Input::Ready);
             }
             Report::Failed(reason) => {
-                let track = current.track.clone();
-                self.fail(track, reason);
+                let (track, rendition) = (current.track.clone(), current.rendition);
+                if reason == TrackFailure::Undecodable && self.can_convert(rendition) {
+                    self.reopen_converted(track);
+                } else {
+                    self.fail(track, reason);
+                }
             }
             Report::Interrupted(reason) => self.on_interrupted(reason),
         }
+    }
+
+    fn can_convert(&self, rendition: Rendition) -> bool {
+        rendition == Rendition::Preferred
+            && self
+                .queue
+                .current()
+                .is_some_and(|track| !track.is_live() && !track.format.is_dolby_digital())
+    }
+
+    fn reopen_converted(&mut self, track: TrackId) {
+        let Some((opening, started)) = self
+            .current
+            .as_ref()
+            .map(|current| (current.opening, current.started))
+        else {
+            return;
+        };
+        let position = self.position();
+        tracing::info!(%track, "asking for a converted version of an undecodable track");
+        self.converted = Some(track);
+        self.clear_timers();
+        self.apply(Input::Seek);
+        if self.state == State::Loading(Intent::Play) {
+            self.loading_since = Some(Instant::now());
+        }
+        self.spawn_decoder(position, opening, started);
     }
 
     fn on_interrupted(&mut self, reason: StreamInterruption) {
@@ -600,6 +634,11 @@ impl<O: AudioOutput> Worker<O> {
             return;
         };
         self.generation = self.generation.next();
+        let rendition = if self.converted.as_ref() == Some(&track.id) {
+            Rendition::Compatible
+        } else {
+            Rendition::Preferred
+        };
         let format = self.output.format();
         let (producer, consumer, transport) = sample_ring(format, RING_DURATION);
         transport.set_gate(self.state.gate());
@@ -609,6 +648,7 @@ impl<O: AudioOutput> Worker<O> {
             track: track.id.clone(),
             generation: self.generation,
             opening,
+            rendition,
             started,
             base: position,
             format,
@@ -624,6 +664,7 @@ impl<O: AudioOutput> Worker<O> {
             track,
             position,
             quality: self.quality,
+            rendition,
             generation: self.generation,
             format,
             source: Arc::clone(&self.source),
