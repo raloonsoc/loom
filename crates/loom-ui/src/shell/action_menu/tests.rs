@@ -205,6 +205,7 @@ fn the_menu_rises_into_position_on_open() {
     });
     runtime.frame(0.0);
     let initial = require_fixture(runtime.presented(MENU_KEY)).0;
+    assert!(crate::shell::test_support::backdrop_blur(&runtime, MENU_KEY) > 0.0);
     settle(&mut runtime);
     let rest = require_fixture(runtime.presented(MENU_KEY)).0;
     assert!(initial[1] > rest[1]);

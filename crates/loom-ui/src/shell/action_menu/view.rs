@@ -1,5 +1,5 @@
 use loom_domain::{Favorite, Playlist};
-use rune::{Cursor, Cx, El, ScrollSpec, Spring, Tx, col, el, icon, row, text};
+use rune::{Cursor, Cx, El, ScrollSpec, Spring, Transition, Tx, col, el, icon, row, text};
 
 use super::keys::menu_keys;
 use super::{MenuCommand, MenuPage, MenuTarget, OpenMenu};
@@ -10,7 +10,7 @@ use crate::theme::gpui_text_style;
 use crate::{ActiveTheme, IconName, Palette, glass_surface, menu_entrance};
 
 pub(in crate::shell) const MENU_KEY: &str = "action-menu";
-const ENTRANCE_KEY: &str = "action-menu-entrance";
+const FRAME_KEY: &str = "action-menu-frame";
 const BACK_KEY: &str = "action-menu-back";
 pub(super) const COMMAND_PREFIX: &str = "action-menu-command";
 pub(super) const PLAYLIST_PREFIX: &str = "action-menu-playlist";
@@ -128,16 +128,14 @@ pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveThem
                 .child(body),
         );
     let panel = super::super::shell_keys(panel);
-    let panel = menu_entrance(
-        ENTRANCE_KEY,
-        col()
-            .w_full()
-            .h_full()
-            .child(glass_surface(panel, RADIUS, palette)),
-    )
-    .absolute(left, top)
-    .w(w)
-    .h(h);
+    let panel = col()
+        .key(FRAME_KEY)
+        .motion(Spring::NONE)
+        .transition(Transition::none())
+        .child(menu_entrance(glass_surface(panel, RADIUS, palette)))
+        .absolute(left, top)
+        .w(w)
+        .h(h);
     Some(panel)
 }
 

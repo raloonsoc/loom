@@ -1,5 +1,5 @@
 use loom_domain::ResultKind;
-use rune::{Cx, El, ScrollSpec, Spring, TextEdit, TextStyle, Tx, col, icon, row, text};
+use rune::{Cx, El, ScrollSpec, Spring, TextEdit, TextStyle, Transition, Tx, col, icon, row, text};
 
 use super::actions::{self, PaletteAction};
 use super::chips;
@@ -25,7 +25,7 @@ const RESULTS_ID: &str = "command-palette-results";
 const PALETTE_BODY_ID: &str = "command-palette-body";
 const STATUS_ID: &str = "palette-status";
 const INPUT_ROW_ID: &str = "palette-input";
-const PALETTE_ENTRANCE_ID: &str = "command-palette-entrance";
+pub(super) const PALETTE_FRAME_ID: &str = "command-palette-frame";
 const INPUT_LABEL: &str = "Search music";
 const PLACEHOLDER: &str = "Search songs, albums, and artists";
 
@@ -299,8 +299,9 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> El {
         .on_action::<Shell, PaletteAddToQueue>(add_to_queue_handler)
         .child(body);
     let panel = glass_surface(panel, PALETTE_RADIUS, palette);
-    let panel = super::super::shell_keys(panel);
-    let frame = row()
+    let panel = menu_entrance(super::super::shell_keys(panel));
+    row()
+        .key(PALETTE_FRAME_ID)
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -310,6 +311,6 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> El {
         .px(PALETTE_MARGIN)
         .pb(PALETTE_MARGIN)
         .motion(Spring::NONE)
-        .child(panel);
-    menu_entrance(PALETTE_ENTRANCE_ID, frame)
+        .transition(Transition::none())
+        .child(panel)
 }
