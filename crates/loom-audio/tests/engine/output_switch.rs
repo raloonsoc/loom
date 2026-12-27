@@ -10,8 +10,8 @@ use loom_domain::{OutputDeviceId, PlaybackEvent};
 use super::fakes::{Clip, FakeDevice, FakeOutput, FakeSource, Offsets, Pace, track};
 use super::{
     EVENT_TIMEOUT, LOADING, LONG_CLIP, PAUSED, PLAYING, SAMPLE_TOLERANCE, SEEK_TARGET, SETTLE,
-    TestResult, assert_near, assert_output_idle, lifecycle, patient_timing, progress_after_loading,
-    queue, ramp_sample_at, wait_for, wait_until,
+    TestResult, assert_near, assert_output_idle, lifecycle, patient_options,
+    progress_after_loading, queue, ramp_sample_at, wait_for, wait_until,
 };
 
 const HEADPHONES: &str = "fake:headphones";
@@ -36,7 +36,7 @@ fn spawn_switchable(second_opens: bool) -> Result<Switchable, Box<dyn std::error
     });
     let (request, requested) = mpsc::channel();
     let (source, _) = FakeSource::new(&[(&song, Clip::Ramp(LONG_CLIP))], Offsets::Ignored);
-    let (engine, events) = Engine::spawn_with_timing(
+    let (engine, events) = Engine::spawn_with(
         move |device: Option<&OutputDeviceId>| {
             request
                 .send(device.cloned())
@@ -45,7 +45,7 @@ fn spawn_switchable(second_opens: bool) -> Result<Switchable, Box<dyn std::error
         },
         source,
         Arc::new(Codecs::default()),
-        patient_timing(),
+        patient_options(),
     )?;
     requested.recv_timeout(EVENT_TIMEOUT)?;
     engine.send(Command::Play(queue(&[&song])?))?;
