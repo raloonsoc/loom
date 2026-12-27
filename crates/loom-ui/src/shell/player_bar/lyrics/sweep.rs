@@ -5,7 +5,7 @@ use std::time::Duration;
 use loom_domain::{LyricLine, PlaybackState, SungText};
 use rune::{Color, ColorSpan, El, Tx, el};
 
-use super::{CURRENT_OPACITY, LineStyle, NEAR_OPACITY, Player, line_text};
+use super::{CURRENT_OPACITY, LineStyle, Player, UNSUNG_OPACITY, line_text};
 use crate::shell::Shell;
 
 const RESYNC_DRIFT: f64 = 0.3;
@@ -178,7 +178,7 @@ fn span(range: Range<usize>, lit: f32, color: Color) -> Option<ColorSpan> {
     if range.is_empty() || lit >= WHOLE_WORD {
         return None;
     }
-    let opacity = NEAR_OPACITY + (CURRENT_OPACITY - NEAR_OPACITY) * lit;
+    let opacity = UNSUNG_OPACITY + (CURRENT_OPACITY - UNSUNG_OPACITY) * lit;
     Some(ColorSpan::new(
         u32::try_from(range.start).ok()?,
         u32::try_from(range.end).ok()?,
@@ -217,13 +217,13 @@ mod tests {
             share: 0.5,
         };
 
-        let half = NEAR_OPACITY + (CURRENT_OPACITY - NEAR_OPACITY) / 2.0;
+        let half = UNSUNG_OPACITY + (CURRENT_OPACITY - UNSUNG_OPACITY) / 2.0;
         assert_eq!(
             painted("Ñand ú", &sung),
             [
-                (3, 4, NEAR_OPACITY),
-                (4, 5, NEAR_OPACITY),
-                (5, 8, NEAR_OPACITY)
+                (3, 4, UNSUNG_OPACITY),
+                (4, 5, UNSUNG_OPACITY),
+                (5, 8, UNSUNG_OPACITY)
             ]
         );
         let sung = SungText::During {
@@ -232,14 +232,21 @@ mod tests {
         };
         assert_eq!(
             painted("Both sides", &sung),
-            [(2, 3, half), (3, 4, NEAR_OPACITY), (4, 10, NEAR_OPACITY)]
+            [
+                (2, 3, half),
+                (3, 4, UNSUNG_OPACITY),
+                (4, 10, UNSUNG_OPACITY)
+            ]
         );
     }
 
     #[test]
     fn a_finished_line_needs_no_spans() {
         assert_eq!(painted("Both", &SungText::UpTo(4)), []);
-        assert_eq!(painted("Both", &SungText::UpTo(0)), [(0, 4, NEAR_OPACITY)]);
+        assert_eq!(
+            painted("Both", &SungText::UpTo(0)),
+            [(0, 4, UNSUNG_OPACITY)]
+        );
     }
 
     #[test]

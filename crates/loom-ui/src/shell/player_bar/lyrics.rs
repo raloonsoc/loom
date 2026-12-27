@@ -41,9 +41,10 @@ const STATUS_SIZE: f32 = 13.0;
 
 const FOCUS_FRACTION: f32 = 1.0 / 3.0;
 const CURRENT_OPACITY: f32 = 1.0;
-const NEAR_OPACITY: f32 = 0.45;
-const FAR_OPACITY: f32 = 0.3;
-const DISTANT_OPACITY: f32 = 0.2;
+const UNSUNG_OPACITY: f32 = 0.45;
+const NEAR_OPACITY: f32 = 0.28;
+const FAR_OPACITY: f32 = 0.2;
+const DISTANT_OPACITY: f32 = 0.14;
 const LINE_FADE: Duration = Duration::from_millis(250);
 const SCROLL_SPRING: Spring = Spring::new(0.25, 0.0);
 
@@ -90,6 +91,10 @@ impl LyricsView {
 impl Player {
     pub(super) fn lyrics_shown(&self) -> bool {
         self.sheet == super::Sheet::Open && self.panel == PanelTab::Lyrics
+    }
+
+    pub(super) fn shown_lyric_line(&self) -> Option<usize> {
+        self.lyrics_view.line.filter(|_| self.lyrics_shown())
     }
 
     pub(super) fn follow_lyrics(&mut self) -> bool {
@@ -214,7 +219,7 @@ fn keep(index: &dyn crate::LyricsIndex, track: &Track, lyrics: &Lyrics) {
 
 fn line_opacity(index: usize, current: Option<usize>) -> f32 {
     let Some(current) = current else {
-        return NEAR_OPACITY;
+        return UNSUNG_OPACITY;
     };
     match index.abs_diff(current) {
         0 => CURRENT_OPACITY,
@@ -266,14 +271,24 @@ fn render_synced(
     };
     let lines = synced.lines().iter().enumerate().map(|(index, line)| {
         let start = line.start;
-        let word_timed = view.line == Some(index) && !line.words.is_empty();
-        let opacity = line_opacity(index, view.line);
-        let curve: Anim = if animate && !word_timed {
+        let is_current = view.line == Some(index);
+        let word_timed = is_current && !line.words.is_empty();
+        let text_opacity = if is_current {
+            CURRENT_OPACITY
+        } else {
+            UNSUNG_OPACITY
+        };
+        let dimming = line_opacity(index, view.line) / text_opacity;
+        let curve: Anim = if animate {
             Curve::tween(LINE_FADE.as_secs_f32(), EASE_OUT_QUINT).into()
         } else {
             Anim::INSTANT
         };
-        let words = col().key(WORDS_KEY).w_full();
+        let words = col()
+            .key(WORDS_KEY)
+            .w_full()
+            .opacity(dimming)
+            .opacity_motion(curve);
         let words = if word_timed {
             words.retained(&view.region, move |shell: &Shell, _| {
                 shell.sung_line(index, &style)
@@ -281,7 +296,7 @@ fn render_synced(
         } else {
             words.child(
                 line_text(line, &style)
-                    .opacity(opacity)
+                    .opacity(text_opacity)
                     .opacity_motion(curve),
             )
         };

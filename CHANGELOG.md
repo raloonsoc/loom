@@ -10,6 +10,7 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ### Changed
 
+- **Dimmer surrounding lyrics.** The lines around the one being sung are darker, so the current line stands out more.
 - **Liquid Glass icon on macOS.** The Loom icon now has translucent rings and follows the light, dark, clear, and tinted icon styles on macOS 26 and later.
 
 ### Fixed

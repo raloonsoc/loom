@@ -6,6 +6,7 @@ use loom_domain::{
     LyricLine, Lyrics, LyricsOffset, MediaControlRequest, PlaybackEvent, PlaybackState, Settings,
     SungText, SyncedLyrics, TrackId, WordCue,
 };
+use rune::render::Kind;
 use rune::{Env, Key, KeyPlatform, Mods, Runtime};
 
 use super::super::SHEET_SLIDE;
@@ -465,6 +466,7 @@ const WORD_LINE_START: u64 = 10_000;
 const NEXT_WORD_LINE_START: u64 = 14_000;
 const SWEEP_FRAME: f64 = 0.05;
 const SHARE_TOLERANCE: f32 = 0.02;
+const FADE_TOLERANCE: f32 = 0.01;
 
 fn word_timed() -> Lyrics {
     let at = Duration::from_millis;
@@ -622,4 +624,49 @@ fn frames_are_requested_only_while_words_fill() {
 
     assert_eq!(while_filling, Some(Duration::ZERO));
     assert_ne!(after_the_last_word, Some(Duration::ZERO));
+}
+
+#[test]
+fn other_lines_are_dimmer_than_the_words_still_to_be_sung() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(word_timed()));
+    progress(&mut runtime, &executor, &connector, WORD_LINE_START + 1_500);
+    run_for(&mut runtime, SETTLE_TIME);
+
+    let next = line_text_opacity(&runtime, "Then never");
+
+    assert!(
+        next.is_some_and(|opacity| opacity <= UNSUNG_OPACITY * 0.7),
+        "the next line shows at {next:?}"
+    );
+}
+
+fn fading_layers(runtime: &Runtime<Shell>) -> Vec<f32> {
+    let settled = NEAR_OPACITY / UNSUNG_OPACITY;
+    runtime
+        .instances
+        .iter()
+        .filter(|instance| instance.kind().is_some_and(|kind| kind == Kind::Layer))
+        .map(|layer| layer.fill[3])
+        .filter(|&alpha| alpha > settled + FADE_TOLERANCE && alpha < 1.0 - FADE_TOLERANCE)
+        .collect()
+}
+
+#[test]
+fn lines_fade_when_the_song_moves_on() {
+    let (mut runtime, executor, connector) = lyrics_open(Some(word_timed()));
+    progress(&mut runtime, &executor, &connector, WORD_LINE_START + 1_500);
+    run_for(&mut runtime, SETTLE_TIME);
+    assert_eq!(fading_layers(&runtime), Vec::<f32>::new());
+
+    connector.emit(PlaybackEvent::Progress {
+        position: Duration::from_millis(NEXT_WORD_LINE_START),
+    });
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(&mut runtime, &executor);
+    runtime.frame(SWEEP_FRAME);
+
+    assert_eq!(highlighted(&runtime), Some(1));
+    assert_ne!(fading_layers(&runtime), Vec::<f32>::new());
+    run_for(&mut runtime, SETTLE_TIME);
+    assert_eq!(fading_layers(&runtime), Vec::<f32>::new());
 }

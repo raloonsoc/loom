@@ -77,6 +77,7 @@ impl Shell {
             return Change::Silent;
         };
         let previous = PlayerSnapshot::from_browser(browser);
+        let previous_line = browser.player.as_ref().and_then(Player::shown_lyric_line);
         let (mut visible, transitions) = drain_into_player(browser, events);
         for transition in transitions {
             visible |= match transition {
@@ -101,6 +102,10 @@ impl Shell {
             .as_ref()
             .and_then(|player| player.now.clone())
             != previous.now;
+        let line = browser.player.as_ref().and_then(Player::shown_lyric_line);
+        if line != previous_line && !track_changed {
+            tx.animated();
+        }
         let now_playing_changed = previous.now_playing != after;
         let media_changed = browser.player.as_ref().map(Player::media_key) != previous.media;
         let cover = browser
