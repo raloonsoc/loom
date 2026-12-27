@@ -20,7 +20,8 @@ use fakes::{
     Clip, FakeDevice, FakeOutput, FakeSource, Offsets, Pace, level_sample, ramp_sample_at, track,
 };
 use loom_audio::{
-    AudioOutput, Codecs, Command, DeviceOutput, Engine, EngineError, OutputError, TrackSource,
+    AudioOutput, Codecs, Command, DeviceOutput, Engine, EngineError, EngineOptions, OutputError,
+    StreamTiming, TrackSource,
 };
 use loom_domain::{
     Advance, AudioCodec, BitDepth, Bitrate, Decibels, DecodedFormat, Hertz, Normalization,
@@ -62,11 +63,23 @@ where
     S: TrackSource + 'static,
 {
     let mut output = Some(output);
-    Engine::spawn(
+    Engine::spawn_with(
         move |_| output.take().ok_or(OutputError::NoDevice),
         source,
         Arc::new(Codecs::default()),
+        patient_options(),
     )
+}
+
+fn patient_options() -> EngineOptions {
+    EngineOptions {
+        timing: StreamTiming {
+            buffering_delay: EVENT_TIMEOUT,
+            loading_buffering_delay: EVENT_TIMEOUT,
+            ..StreamTiming::default()
+        },
+        ..EngineOptions::default()
+    }
 }
 
 fn queue(tracks: &[&Track]) -> Result<PlaybackQueue, Box<dyn Error>> {
