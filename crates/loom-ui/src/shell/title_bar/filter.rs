@@ -11,7 +11,7 @@ use crate::{ActiveTheme, IconName, Rgba};
 
 pub(in crate::shell) const FILTER_CLEAR_ID: &str = "album-filter-clear";
 const FILTER_LABEL: &str = "Filter songs";
-const CLEAR_LABEL: &str = "Clear";
+const CLEAR_LABEL: &str = "Clear filter";
 const FILTER_WIDTH: f32 = 220.0;
 const FILTER_HEIGHT: f32 = 32.0;
 const FILTER_MARGIN_RIGHT: f32 = 16.0;
@@ -111,6 +111,7 @@ fn clear_button(foreground: Rgba) -> El {
         .focusable(false)
         .role("button")
         .label(CLEAR_LABEL)
+        .help(CLEAR_LABEL)
         .child(icon(&CLEAR_ICON, CLEAR_ICON_SIZE).color(ink.into()));
     button_press(button)
 }

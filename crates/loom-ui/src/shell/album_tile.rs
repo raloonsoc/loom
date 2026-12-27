@@ -1,10 +1,11 @@
 use std::borrow::Cow;
 
 use loom_domain::{Album, Artist};
-use rune::{Cursor, El, Image, Spring, SurfaceFit, Tx, col, icon, row, text};
+use rune::{Cursor, El, Image, Spring, SurfaceFit, Tx, col, icon, row};
 
 use super::sidebar::SIDEBAR_WIDTH;
 use crate::theme::gpui_text_style;
+use crate::visual::truncated_text;
 use crate::visual::{hover_card_with_motion, surface_press};
 use crate::{IconName, Palette};
 
@@ -192,16 +193,14 @@ impl TileStyle {
     }
 
     pub(super) fn name(&self, name: &str) -> El {
-        text(name.to_owned())
-            .truncate()
+        truncated_text(name)
             .motion(Spring::NONE)
             .font(gpui_text_style(NAME_SIZE, TEXT_WEIGHT, self.scale))
             .color(self.palette.text.into())
     }
 
     pub(super) fn subtitle(&self, subtitle: &str) -> El {
-        text(subtitle.to_owned())
-            .truncate()
+        truncated_text(subtitle)
             .motion(Spring::NONE)
             .font(gpui_text_style(SUBTITLE_SIZE, TEXT_WEIGHT, self.scale))
             .color(self.palette.muted_text.into())

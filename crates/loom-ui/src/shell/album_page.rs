@@ -12,6 +12,8 @@ mod release;
 mod title;
 mod tracks;
 
+pub(in crate::shell) use menus::MORE_TRACK_LABEL;
+
 #[cfg(test)]
 mod tests;
 

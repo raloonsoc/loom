@@ -9,10 +9,11 @@ use super::{
     START_MIX_LABEL,
 };
 use crate::shell::Shell;
-use crate::shell::action_menu::{FAVORITE_LABEL, MenuTarget, UNFAVORITE_LABEL};
+use crate::shell::action_menu::MenuTarget;
 use crate::shell::album_tile::{
     AlbumSubtitle, COLUMN_GAP, Tile, TileShape, TileStyle, album_grid_layout, render_cover,
 };
+use crate::shell::annotation_sync::favorite_label;
 use crate::shell::library::PageId;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
 use crate::visual::button_press;
@@ -236,10 +237,8 @@ fn heart_button(theme: &ActiveTheme, favorite: Favorite, artist: ArtistId) -> El
         .press_on_return()
         .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
         .role("button")
-        .label(match favorite {
-            Favorite::Starred => UNFAVORITE_LABEL,
-            Favorite::Unstarred => FAVORITE_LABEL,
-        })
+        .label(favorite_label(favorite))
+        .help(favorite_label(favorite))
         .on_press(move |shell: &mut Shell, _: &mut Tx| {
             shell.toggle_artist_favorite(artist.clone());
         })

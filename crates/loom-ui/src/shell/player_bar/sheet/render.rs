@@ -17,6 +17,7 @@ use crate::visual::entrance::{entrance, rise};
 use crate::visual::{LineSlider, SliderRange, shadow_layer};
 use crate::{IconName, Palette};
 
+const COLLAPSE_LABEL: &str = "Close now playing";
 const TRACK_RISE: f32 = 12.0;
 const TRACK_RISE_BEATS: [Beat; 2] = rise(TRACK_REVEAL, TRACK_RISE);
 const ARTIST_SEPARATOR: &str = " · ";
@@ -220,6 +221,9 @@ fn render_collapse(palette: &Palette) -> El {
                 .wheel_passes_below()
                 .cursor(Cursor::Pointer)
                 .hover_fill(palette.hover_background.into())
+                .role("button")
+                .label(COLLAPSE_LABEL)
+                .help(COLLAPSE_LABEL)
                 .on_press(|shell: &mut Shell, tx: &mut Tx| shell.collapse_now_playing(tx))
                 .child(
                     icon(IconName::Collapse.icon(), COLLAPSE_ICON_SIZE).color(palette.text.into()),

@@ -12,6 +12,7 @@ use crate::shell::album_tile::{TileShape, render_cover};
 use crate::shell::library::PageId;
 use crate::theme::gpui_text_style;
 use crate::visual::page_section;
+use crate::visual::truncated_text;
 use crate::{ActiveTheme, CoverCache, IconName};
 
 pub(super) const HEADING: &str = "Jump back in";
@@ -145,19 +146,17 @@ fn render_row(
             palette,
         ))
         .child(
-            text(album.name.clone())
+            truncated_text(&album.name)
                 .grow(GROW)
                 .min_w(ZERO_MIN_WIDTH)
-                .truncate()
                 .motion(Spring::NONE)
                 .font(gpui_text_style(TITLE_SIZE, TEXT_WEIGHT, scale))
                 .color(palette.text.into()),
         )
         .child(
-            text(album.artists.display.clone().unwrap_or_default())
+            truncated_text(album.artists.display.as_deref().unwrap_or_default())
                 .w(ARTIST_WIDTH)
                 .shrink_by(ZERO_MIN_WIDTH)
-                .truncate()
                 .motion(Spring::NONE)
                 .font(gpui_text_style(ARTIST_SIZE, TEXT_WEIGHT, scale))
                 .color(palette.muted_text.into()),

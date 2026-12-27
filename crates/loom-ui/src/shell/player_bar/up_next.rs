@@ -10,6 +10,7 @@ use super::{Player, Shell, format_duration};
 use crate::keymap::{ADD_TO_QUEUE_KEYS, FOCUS_SEARCH_KEYS, shortcut_label};
 use crate::theme::gpui_text_style;
 use crate::visual::playing_mark;
+use crate::visual::truncated_text;
 use crate::{CoverArea, Palette, Rgba};
 
 pub(super) const ROW_ID_PREFIX: &str = "up-next-row";
@@ -225,15 +226,13 @@ fn render_row(shell: &Shell, index: usize, palette: &Palette, scale: f32) -> El 
 }
 
 fn track_row(browser: &Browser, track: &Track, palette: &Palette, scale: f32) -> El {
-    let mut info = col().grow(1.0).min_w(0.0).child(
-        text(track.title.clone())
-            .truncate()
-            .font(gpui_text_style(TITLE_SIZE, MEDIUM, scale)),
-    );
-    if let Some(artist) = track.artists.display.clone() {
+    let mut info = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(truncated_text(&track.title).font(gpui_text_style(TITLE_SIZE, MEDIUM, scale)));
+    if let Some(artist) = track.artists.display.as_deref() {
         info = info.child(
-            text(artist)
-                .truncate()
+            truncated_text(artist)
                 .font(gpui_text_style(ARTIST_SIZE, NORMAL, scale))
                 .color(palette.muted_text.into()),
         );

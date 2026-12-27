@@ -6,6 +6,7 @@ use loom_subsonic::StarTarget;
 
 use super::Shell;
 use super::action_menu::MenuTarget;
+use super::action_menu::{FAVORITE_LABEL, UNFAVORITE_LABEL};
 use super::library::PageId;
 use crate::IconName;
 use crate::background::{Change, Task};
@@ -25,6 +26,13 @@ struct SyncEntry<T> {
 pub(in crate::shell) struct AnnotationSync {
     favorites: HashMap<StarTarget, SyncEntry<Favorite>>,
     ratings: HashMap<StarTarget, SyncEntry<Rating>>,
+}
+
+pub(super) fn favorite_label(favorite: Favorite) -> &'static str {
+    match favorite {
+        Favorite::Starred => UNFAVORITE_LABEL,
+        Favorite::Unstarred => FAVORITE_LABEL,
+    }
 }
 
 #[must_use]

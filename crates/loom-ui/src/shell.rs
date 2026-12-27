@@ -39,6 +39,8 @@ mod connect;
 mod cover_thumb;
 mod favorites;
 mod folder_view;
+#[cfg(test)]
+mod help_tests;
 mod immersive;
 mod instant_mix;
 mod library;

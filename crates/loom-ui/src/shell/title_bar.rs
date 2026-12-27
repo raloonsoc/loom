@@ -6,6 +6,7 @@ use super::screen::{Page, Screen};
 use super::settings::SettingsSection;
 use super::sidebar::{LibraryView, SIDEBAR_WIDTH};
 use super::{LibraryContent, Shell};
+use crate::keymap::{REFRESH_LIBRARY_KEYS, shortcut_keycaps};
 use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
 use crate::visual::button_press;
 use crate::{ActiveTheme, IconName, LOGO};
@@ -366,6 +367,8 @@ fn render_refresh_button(theme: &ActiveTheme) -> El {
                 .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
                 .role("button")
                 .label(REFRESH_LABEL)
+                .help(REFRESH_LABEL)
+                .help_keys(shortcut_keycaps(REFRESH_LIBRARY_KEYS))
                 .on_press(|shell: &mut Shell, tx: &mut Tx| shell.refresh_library_at(tx.wall_time()))
                 .child(
                     icon(IconName::Refresh.icon(), REFRESH_ICON_SIZE)

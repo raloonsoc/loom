@@ -4,6 +4,7 @@ use rune::{El, Link, LinkPaint, row, text};
 use super::Shell;
 use crate::Rgba;
 use crate::theme::gpui_text_style;
+use crate::visual::truncated_text;
 
 pub(super) fn render(
     credits: &ArtistCredits,
@@ -20,9 +21,10 @@ pub(super) fn render(
             let index = artist_index;
             artist_index += 1;
             let link_id = format!("{link_prefix}-{index}");
-            let label = label(text, size, weight, color, scale)
+            let label = truncated_text(text)
+                .font(gpui_text_style(size, weight, scale))
+                .color(color.into())
                 .min_w(0.0)
-                .truncate()
                 .key(link_id.clone());
             match artist.id.clone() {
                 Some(id) => label

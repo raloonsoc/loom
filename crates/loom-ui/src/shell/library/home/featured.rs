@@ -11,6 +11,7 @@ use super::render::cover_scope;
 use crate::shell::Shell;
 use crate::shell::library::PageId;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
+use crate::visual::truncated_text;
 use crate::visual::{button_press, surface_press};
 use crate::{ActiveTheme, CoverCache, IconName};
 
@@ -156,17 +157,15 @@ pub(super) fn render_featured(
                 .color(palette.muted_text.into()),
         )
         .child(
-            text(album.name.clone())
+            truncated_text(&album.name)
                 .w_full()
-                .truncate()
                 .motion(Spring::NONE)
                 .font(gpui_text_style(TITLE_SIZE, BOLD, scale))
                 .color(palette.text.into()),
         )
         .child(
-            text(subtitle)
+            truncated_text(&subtitle)
                 .w_full()
-                .truncate()
                 .motion(Spring::NONE)
                 .font(gpui_text_style(SUBTITLE_SIZE, REGULAR, scale))
                 .color(palette.muted_text.into()),

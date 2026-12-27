@@ -8,6 +8,10 @@ use super::super::library::Browser;
 use super::stream_status::{self, STREAM_STATUS_KEY, StatusPlacement};
 use super::volume::MAX_VOLUME_PERCENT;
 use super::{Player, Shell, format_duration};
+use crate::keymap::{
+    CYCLE_REPEAT_KEYS, NEXT_TRACK_KEYS, PREVIOUS_TRACK_KEYS, TOGGLE_PLAYBACK_KEYS,
+    TOGGLE_SHUFFLE_KEYS, shortcut_keycaps,
+};
 use crate::theme::gpui_text_style;
 use crate::visual::button_press;
 use crate::{
@@ -47,7 +51,16 @@ const CONTROL_GAP: f32 = 15.0;
 const TOGGLE_SIZE: f32 = 34.0;
 const TOGGLE_ICON_SIZE: f32 = 13.0;
 const EXPAND_SIZE: f32 = 28.0;
-const EXPAND_LABEL: &str = "Now playing";
+const EXPAND_LABEL: &str = "Show now playing";
+const PLAY_LABEL: &str = "Play";
+const PAUSE_LABEL: &str = "Pause";
+const PREVIOUS_LABEL: &str = "Previous track";
+const NEXT_LABEL: &str = "Next track";
+const SHUFFLE_ON_LABEL: &str = "Turn on shuffle";
+const SHUFFLE_OFF_LABEL: &str = "Turn off shuffle";
+const REPEAT_ALL_LABEL: &str = "Repeat all";
+const REPEAT_ONE_LABEL: &str = "Repeat one";
+const REPEAT_OFF_LABEL: &str = "Turn off repeat";
 const TIME_SIZE: f32 = 11.0;
 const TIME_WIDTH: f32 = 34.0;
 const PROGRESS_GAP: f32 = 8.0;
@@ -170,8 +183,17 @@ pub(super) fn render_controls(
     full_width: bool,
 ) -> El {
     let (toggle, toggle_label) = match player.state {
-        PlaybackState::Playing | PlaybackState::Loading => (IconName::Pause, "Pause"),
-        PlaybackState::Paused | PlaybackState::Stopped => (IconName::Play, "Play"),
+        PlaybackState::Playing | PlaybackState::Loading => (IconName::Pause, PAUSE_LABEL),
+        PlaybackState::Paused | PlaybackState::Stopped => (IconName::Play, PLAY_LABEL),
+    };
+    let shuffle_label = match player.shuffle {
+        ShuffleMode::On => SHUFFLE_OFF_LABEL,
+        ShuffleMode::Off => SHUFFLE_ON_LABEL,
+    };
+    let repeat_label = match player.repeat {
+        RepeatMode::Off => REPEAT_ALL_LABEL,
+        RepeatMode::All => REPEAT_ONE_LABEL,
+        RepeatMode::One => REPEAT_OFF_LABEL,
     };
     let mode_color = |active| {
         if active {
@@ -187,7 +209,8 @@ pub(super) fn render_controls(
         .gap(sizes.gap)
         .child(control(
             SHUFFLE_KEY,
-            "Shuffle",
+            shuffle_label,
+            TOGGLE_SHUFFLE_KEYS,
             IconName::Shuffle,
             sizes.icon,
             mode_color(player.shuffle == ShuffleMode::On),
@@ -195,7 +218,8 @@ pub(super) fn render_controls(
         ))
         .child(control(
             PREVIOUS_KEY,
-            "Previous track",
+            PREVIOUS_LABEL,
+            PREVIOUS_TRACK_KEYS,
             IconName::Previous,
             sizes.icon,
             palette.text,
@@ -214,7 +238,8 @@ pub(super) fn render_controls(
         ))
         .child(control(
             NEXT_KEY,
-            "Next track",
+            NEXT_LABEL,
+            NEXT_TRACK_KEYS,
             IconName::Next,
             sizes.icon,
             palette.text,
@@ -224,7 +249,8 @@ pub(super) fn render_controls(
         ))
         .child(control(
             REPEAT_KEY,
-            "Repeat",
+            repeat_label,
+            CYCLE_REPEAT_KEYS,
             IconName::Repeat,
             sizes.icon,
             mode_color(player.repeat != RepeatMode::Off),
@@ -240,6 +266,7 @@ pub(super) fn render_controls(
 fn control(
     key: &'static str,
     label: &'static str,
+    keys: &str,
     glyph: IconName,
     size: f32,
     color: Rgba,
@@ -252,6 +279,8 @@ fn control(
         .justify_center()
         .role("button")
         .label(label)
+        .help(label)
+        .help_keys(shortcut_keycaps(keys))
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
         .wheel_passes_below()
@@ -282,6 +311,8 @@ fn toggle_button(
         .fill(palette.accent.into())
         .role("button")
         .label(label)
+        .help(label)
+        .help_keys(shortcut_keycaps(TOGGLE_PLAYBACK_KEYS))
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
         .wheel_passes_below()
@@ -301,6 +332,7 @@ fn render_expand(palette: &Palette) -> El {
         .hover_fill(palette.hover_background.into())
         .role("button")
         .label(EXPAND_LABEL)
+        .help(EXPAND_LABEL)
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
         .wheel_passes_below()

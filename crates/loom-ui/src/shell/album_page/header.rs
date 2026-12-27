@@ -5,7 +5,7 @@ use rune::{Color, Cursor, El, Spring, SurfaceFit, Tx, col, icon, row, text};
 use super::menus::album_more_button;
 use super::{LoadedAlbum, SUMMARY_SEPARATOR};
 use crate::shell::Shell;
-use crate::shell::annotation_sync::heart_icon;
+use crate::shell::annotation_sync::{favorite_label, heart_icon};
 use crate::shell::artist_links;
 use crate::shell::library::{Browser, PageId};
 use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
@@ -257,7 +257,9 @@ fn render_actions(
         move |shell: &mut Shell, _: &mut Tx| {
             shell.toggle_album_favorite(owner, heart_id.clone(), fallback_favorite);
         },
-    );
+    )
+    .label(favorite_label(favorite))
+    .help(favorite_label(favorite));
     let stars = rating_stars::<Shell>(
         ALBUM_RATING_ID,
         rating,

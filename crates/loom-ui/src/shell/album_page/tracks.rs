@@ -6,10 +6,10 @@ use super::menus::{MORE_SIZE, with_track_menu};
 use super::release::disc_title;
 use super::{AlbumPage, LoadedAlbum, TrackRow};
 use crate::shell::Shell;
-use crate::shell::annotation_sync::heart_icon;
+use crate::shell::annotation_sync::{favorite_label, heart_icon};
 use crate::shell::library::{Browser, PageId};
 use crate::theme::gpui_text_style;
-use crate::visual::{playing_mark, rating_stars};
+use crate::visual::{playing_mark, rating_stars, truncated_text};
 use crate::{ActiveTheme, IconName, Palette};
 
 const TRACK_ID_PREFIX: &str = "album-track";
@@ -279,18 +279,16 @@ fn title_cell(row_data: &TrackRow, playing: bool, palette: &Palette, scale: f32)
         .items_center()
         .gap(FEATURING_GAP)
         .child(
-            text(row_data.title.clone())
+            truncated_text(&row_data.title)
                 .shrink_by(0.0)
                 .max_w_full()
-                .truncate()
                 .font(style)
                 .color(title_color.into()),
         );
     if let Some(featuring) = &row_data.featuring {
         cell = cell.child(
-            text(featuring.clone())
+            truncated_text(featuring)
                 .min_w(0.0)
-                .truncate()
                 .font(style)
                 .color(palette.muted_text.into()),
         );
@@ -336,6 +334,9 @@ fn heart_cell(
         .key(heart_id(position))
         .shrink_by(0.0)
         .mr(HEART_GAP)
+        .role("button")
+        .label(favorite_label(favorite))
+        .help(favorite_label(favorite))
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
         .on_press(move |shell: &mut Shell, _: &mut Tx| {

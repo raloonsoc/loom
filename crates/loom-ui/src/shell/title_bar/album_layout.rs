@@ -66,6 +66,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> Option<El> {
             .cursor(Cursor::Pointer)
             .motion(Spring::NONE)
             .label(label)
+            .help(label)
             .on_press(move |shell: &mut Shell, tx: &mut Tx| shell.set_album_layout(layout, tx))
             .focusable(false)
             .child(icon(glyph.icon(), ICON_SIZE).color(tint.into()));
