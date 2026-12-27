@@ -42,9 +42,9 @@ const STATUS_SIZE: f32 = 13.0;
 const FOCUS_FRACTION: f32 = 1.0 / 3.0;
 const CURRENT_OPACITY: f32 = 1.0;
 const UNSUNG_OPACITY: f32 = 0.45;
-const NEAR_OPACITY: f32 = 0.28;
-const FAR_OPACITY: f32 = 0.2;
-const DISTANT_OPACITY: f32 = 0.14;
+const NEAR_OPACITY: f32 = 0.2;
+const FAR_OPACITY: f32 = 0.14;
+const DISTANT_OPACITY: f32 = 0.1;
 const LINE_FADE: Duration = Duration::from_millis(250);
 const SCROLL_SPRING: Spring = Spring::new(0.25, 0.0);
 
