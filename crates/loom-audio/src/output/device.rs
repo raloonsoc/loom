@@ -8,10 +8,12 @@ use cpal::{
     SampleFormat, SizedSample, Stream, SupportedStreamConfig, U24,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
-use loom_domain::{OutputConnection, OutputDevice, OutputDeviceId, OutputDevices, OutputKind};
+use loom_domain::{
+    OutputConnection, OutputDevice, OutputDeviceId, OutputDevices, OutputKind, OutputRoute,
+};
 
 use super::{AudioOutput, OutputError, SampleConsumer};
-use crate::{AudioFormat, ChannelCount, SampleRate};
+use crate::{AudioFormat, ChannelCount, SampleRate, native::output_route};
 
 const STREAM_ERROR_CAPACITY: usize = 16;
 
@@ -19,6 +21,7 @@ pub struct DeviceOutput {
     device: Device,
     config: SupportedStreamConfig,
     format: AudioFormat,
+    chosen: Option<OutputDeviceId>,
     stream: Option<Stream>,
     error_sender: SyncSender<OutputError>,
     errors: Receiver<OutputError>,
@@ -33,8 +36,9 @@ impl DeviceOutput {
     #[tracing::instrument(skip_all)]
     pub fn open(choice: Option<&OutputDeviceId>) -> Result<Self, OutputError> {
         let host = cpal::default_host();
-        let device = choice
-            .and_then(|id| chosen_device(&host, id))
+        let chosen = choice.and_then(|id| Some((id.clone(), chosen_device(&host, id)?)));
+        let (chosen, device) = chosen.map_or((None, None), |(id, device)| (Some(id), Some(device)));
+        let device = device
             .or_else(|| host.default_output_device())
             .ok_or(OutputError::NoDevice)?;
         let config = device
@@ -59,6 +63,7 @@ impl DeviceOutput {
             device,
             config,
             format,
+            chosen,
             stream: None,
             error_sender,
             errors,
@@ -118,6 +123,29 @@ impl AudioOutput for DeviceOutput {
 
     fn stop(&mut self) {
         self.stream = None;
+    }
+
+    fn route(&self) -> OutputRoute {
+        let host = cpal::default_host();
+        let chosen = self
+            .chosen
+            .as_ref()
+            .and_then(|id| Some((id.clone(), chosen_device(&host, id)?)));
+        let (device, opened) = match chosen {
+            Some((id, device)) => (Some(id), Some(device)),
+            None => (None, host.default_output_device()),
+        };
+        let channels = opened
+            .and_then(|device| device.default_output_config().ok())
+            .map_or(0, |config| config.channels());
+        let uid = device
+            .as_ref()
+            .and_then(|id| id.as_ref().parse::<DeviceId>().ok());
+        OutputRoute {
+            endpoint: output_route(uid.as_ref().map(DeviceId::id)),
+            channels,
+            device,
+        }
     }
 }
 

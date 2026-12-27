@@ -6,7 +6,7 @@ use std::{
     num::{NonZeroU16, NonZeroU32},
     path::Path,
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicU32, AtomicUsize, Ordering},
         mpsc::{self, Receiver, Sender, TryRecvError},
     },
@@ -19,8 +19,8 @@ use loom_audio::{
     SampleRate, StreamError, TrackSource,
 };
 use loom_domain::{
-    ArtistCredits, Favorite, IdError, Rating, ReplayGain, StreamQuality, Track, TrackFormat,
-    TrackId, TrackOrigin,
+    ArtistCredits, AuthenticatedUrl, Favorite, IdError, OutputRoute, Rating, ReplayGain,
+    RouteEndpoint, StreamQuality, Track, TrackFormat, TrackId, TrackOrigin,
 };
 
 pub const RAMP_SAMPLE_RATE: u32 = 8_000;
@@ -72,6 +72,18 @@ enum FirstSample {
 pub struct FakeOutput {
     format: AudioFormat,
     control: Sender<Control>,
+    endpoint: Arc<Mutex<RouteEndpoint>>,
+}
+
+impl FakeOutput {
+    pub fn routed(self, endpoint: RouteEndpoint) -> Self {
+        *self.endpoint.lock().unwrap_or_else(PoisonError::into_inner) = endpoint;
+        self
+    }
+
+    pub fn endpoint(&self) -> Arc<Mutex<RouteEndpoint>> {
+        Arc::clone(&self.endpoint)
+    }
 }
 
 #[derive(Default)]
@@ -144,7 +156,11 @@ impl FakeOutput {
                 );
             })?;
         Ok((
-            Self { format, control },
+            Self {
+                format,
+                control,
+                endpoint: Arc::new(Mutex::new(RouteEndpoint::Other)),
+            },
             FakeDevice {
                 consumed,
                 levels,
@@ -157,6 +173,14 @@ impl FakeOutput {
 impl AudioOutput for FakeOutput {
     fn format(&self) -> AudioFormat {
         self.format
+    }
+
+    fn route(&self) -> OutputRoute {
+        OutputRoute {
+            endpoint: *self.endpoint.lock().unwrap_or_else(PoisonError::into_inner),
+            channels: STEREO,
+            device: None,
+        }
     }
 
     fn start(&mut self, samples: SampleConsumer) -> Result<(), OutputError> {
@@ -220,6 +244,7 @@ pub enum Offsets {
 }
 
 pub struct FakeSource {
+    originals: bool,
     clips: HashMap<TrackId, Clip>,
     offsets: Offsets,
     opened: Sender<Opened>,
@@ -241,6 +266,7 @@ impl FakeSource {
             .collect();
         (
             Self {
+                originals: false,
                 clips,
                 offsets,
                 opened,
@@ -248,9 +274,19 @@ impl FakeSource {
             opens,
         )
     }
+
+    pub fn with_originals(mut self) -> Self {
+        self.originals = true;
+        self
+    }
 }
 
 impl TrackSource for FakeSource {
+    fn original(&self, track: &Track) -> Option<AuthenticatedUrl> {
+        self.originals
+            .then(|| AuthenticatedUrl::new(format!("http://original/{}", track.id)))
+    }
+
     fn open(
         &self,
         track: &Track,

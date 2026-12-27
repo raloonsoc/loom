@@ -11,8 +11,8 @@ use std::{
 };
 
 use loom_audio::{
-    Codecs, Command, Engine, OpenedTrack, OutputError, Rendition, StreamError, StreamTiming,
-    TrackSource,
+    Codecs, Command, Engine, EngineOptions, OpenedTrack, OutputError, Rendition, StreamError,
+    StreamTiming, TrackSource,
 };
 use loom_domain::{
     PlaybackEvent, PlaybackQueue, PlaybackState, StreamHealth, StreamInterruption, StreamQuality,
@@ -33,6 +33,7 @@ const FAST_TIMING: StreamTiming = StreamTiming {
     rebuffer_duration: Duration::from_millis(40),
     reconnect_base_delay: Duration::from_millis(30),
     stable_playback_duration: Duration::from_millis(500),
+    native_open_timeout: Duration::from_secs(5),
     max_reconnect_attempts: 2,
 };
 const WAV_HEADER_LENGTH: usize = 44;
@@ -48,11 +49,14 @@ fn fast_engine<S: TrackSource + 'static>(
 ) -> Result<(Engine, Receiver<PlaybackEvent>), Box<dyn Error>> {
     let (output, _device) = FakeOutput::ramp(Pace::Fast)?;
     let mut output = Some(output);
-    Ok(Engine::spawn_with_timing(
+    Ok(Engine::spawn_with(
         move |_| output.take().ok_or(OutputError::NoDevice),
         source,
         Arc::new(Codecs::default()),
-        FAST_TIMING,
+        EngineOptions {
+            timing: FAST_TIMING,
+            native: None,
+        },
     )?)
 }
 
