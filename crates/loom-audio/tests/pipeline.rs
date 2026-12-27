@@ -13,6 +13,8 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 const FIXTURE: &str = "tests/fixtures/sine_44100_stereo.flac";
 const OPUS_FIXTURE: &str = "tests/fixtures/sine_48000_stereo.opus";
+const CENTER_FIXTURE: &str = "tests/fixtures/center_8000_5_1.flac";
+const CENTER_SAMPLE_RATE: u32 = 8_000;
 const OPUS_SAMPLE_RATE: u32 = 48_000;
 const FIXTURE_DURATION: Duration = Duration::from_secs(2);
 const FIXTURE_SAMPLE_RATE: u32 = 44_100;
@@ -92,6 +94,19 @@ fn decodes_an_ogg_opus_fixture_to_pcm_matching_its_duration() -> TestResult {
 
     let expected = FIXTURE_DURATION.as_secs() * u64::from(OPUS_SAMPLE_RATE);
     assert_eq!(u64::try_from(frame_count(&samples))?, expected);
+    Ok(())
+}
+
+#[test]
+fn a_sound_only_in_the_center_of_a_5_1_file_is_heard_equally_on_both_sides() -> TestResult {
+    let samples = render_fixture(CENTER_FIXTURE, stereo_format(CENTER_SAMPLE_RATE)?)?;
+
+    assert!(samples.iter().any(|sample| *sample != 0.0));
+    assert!(
+        samples
+            .chunks_exact(usize::from(STEREO.get()))
+            .all(|frame| frame.first() == frame.last())
+    );
     Ok(())
 }
 

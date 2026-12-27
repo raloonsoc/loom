@@ -9,6 +9,13 @@ pub struct OpenedTrack {
     pub starts_at: Duration,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Rendition {
+    #[default]
+    Preferred,
+    Compatible,
+}
+
 pub trait TrackSource: Send + Sync {
     /// # Errors
     ///
@@ -18,5 +25,6 @@ pub trait TrackSource: Send + Sync {
         track: &Track,
         position: Duration,
         quality: StreamQuality,
+        rendition: Rendition,
     ) -> Result<OpenedTrack, StreamError>;
 }
