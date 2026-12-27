@@ -4,6 +4,10 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
+Loom now runs on a new UI toolkit. **macOS 12 and earlier are no longer supported**: stay on 0.1.2 there and do not click **Update**.
+
 ### Added
 
 - **Stream stall and connection drop indicators.** The player bar and Now Playing sheet now show when playback is buffering, stalled, reconnecting, or interrupted (connection lost, timed out, or server unreachable), with one-click retry and a brief **Stream resumed** confirmation when playback recovers.
@@ -111,7 +115,8 @@ The first public release of Loom: a native desktop client for Subsonic and OpenS
 
 - Release builds for macOS (universal), Windows (x86_64) and Linux (x86_64), with one-line install scripts.
 
-[Unreleased]: https://github.com/raloonsoc/loom/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/raloonsoc/loom/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/raloonsoc/loom/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/raloonsoc/loom/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/raloonsoc/loom/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/raloonsoc/loom/releases/tag/v0.1.0
