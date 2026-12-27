@@ -1,4 +1,5 @@
 mod insert;
+mod reorder;
 mod saved;
 mod shuffle;
 
@@ -11,6 +12,7 @@ use crate::id::TrackId;
 use crate::library::Track;
 
 pub use insert::QueuePlacement;
+pub use reorder::QueueMove;
 pub use saved::SavedQueue;
 pub use shuffle::ShuffleSeed;
 
@@ -158,11 +160,18 @@ impl PlaybackQueue {
     }
 
     pub fn jump_to(&mut self, track: &TrackId) -> Option<&Track> {
-        let target = self.order.iter().position(|&index| {
+        let matches = |&index: &usize| {
             self.tracks
                 .get(index)
                 .is_some_and(|queued| &queued.id == track)
-        })?;
+        };
+        let target = self
+            .order
+            .iter()
+            .skip(self.cursor + 1)
+            .position(matches)
+            .map(|offset| self.cursor + 1 + offset)
+            .or_else(|| self.order.iter().position(matches))?;
         if target < self.cursor {
             self.move_back_to(target);
         } else {
@@ -524,6 +533,20 @@ pub(crate) mod tests {
         queue.jump_to(&TrackId::try_from("track-0")?);
         assert_eq!(current_title(&queue), Some("track-0"));
 
+        Ok(())
+    }
+
+    #[test]
+    fn jumping_to_a_repeated_track_prefers_the_copy_still_to_play()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let names = ["a", "b", "c", "a", "d"];
+        let tracks = names.into_iter().map(track).collect::<Result<_, _>>()?;
+        let mut queue = PlaybackQueue::new(tracks, 1)?;
+
+        queue.jump_to(&TrackId::try_from("a")?);
+
+        assert_eq!(current_title(&queue), Some("a"));
+        assert_eq!(upcoming_titles(&queue), ["d"]);
         Ok(())
     }
 

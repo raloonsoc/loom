@@ -6,6 +6,7 @@ use loom_domain::Track;
 use rune::{Cursor, Cx, El, GrowthSpec, ScrollSpec, Spring, SurfaceFit, Tx, col, el, row, text};
 
 use super::super::library::Browser;
+use super::super::row_drag::{ReorderableRows, RowsShown};
 use super::{Player, Shell, format_duration};
 use crate::keymap::{ADD_TO_QUEUE_KEYS, FOCUS_SEARCH_KEYS, shortcut_label};
 use crate::theme::gpui_text_style;
@@ -217,12 +218,28 @@ fn render_row(shell: &Shell, index: usize, palette: &Palette, scale: f32) -> El 
         );
     }
     let jump = id.clone();
-    let clickable = line
+    let line = if shell.row_drop_hover == Some((LIST_ID, index)) {
+        line.fill(palette.selected_background.into())
+    } else {
+        line.hover_fill(palette.hover_background.into())
+    };
+    let draggable = ReorderableRows {
+        list: LIST_ID,
+        shown: RowsShown::Queue {
+            revision: player.queue_revision,
+        },
+        count: player.upcoming.len(),
+        palette: *palette,
+        scale,
+    }
+    .attach(line, index, track.title.clone(), |shell, from, to, _| {
+        shell.move_upcoming(from, to);
+    });
+    let clickable = draggable
         .key(row_key(index))
         .radius(ROW_RADIUS)
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .hover_fill(palette.hover_background.into())
         .focusable(false)
         .on_press(move |shell: &mut Shell, _: &mut Tx| shell.jump_to(jump.clone()));
     row().w_full().child(clickable)

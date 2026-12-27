@@ -63,6 +63,7 @@ mod podcast_view;
 #[cfg(test)]
 mod press_tests;
 mod radio_view;
+mod row_drag;
 mod saves;
 mod screen;
 mod scrobble_sync;
@@ -139,7 +140,7 @@ pub struct Shell {
     self_updates: Option<update_pill::SelfUpdates>,
     window: Option<WindowHandle>,
     action_menu: Option<action_menu::OpenMenu>,
-    track_drop_hover: Option<(&'static str, usize)>,
+    row_drop_hover: Option<(&'static str, usize)>,
     custom_covers: Option<crate::CustomCovers<Shell>>,
     motion_reduced: Cell<bool>,
     media: Option<MediaBridge>,
@@ -229,7 +230,7 @@ fn app_with_view(
             self_updates: updater.map(update_pill::SelfUpdates::new),
             window: None,
             action_menu: None,
-            track_drop_hover: None,
+            row_drop_hover: None,
             custom_covers: None,
             motion_reduced: Cell::new(false),
             media: None,

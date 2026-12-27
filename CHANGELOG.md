@@ -14,6 +14,7 @@ Everything that changes for people using Loom, release by release. The format fo
 - **Soft scroll edges.** Lists, pages, menus and lyrics now fade out where more content is hidden, instead of being cut off.
 - **Covers that fly.** Opening an album from its cover moves the cover to the album page and back, and Now Playing does the same with the cover in the player bar. With reduced motion, nothing moves.
 - **Sticky disc titles.** On an album with several discs, the title of the disc you are scrolling through now stays at the top until the next one pushes it away.
+- **Reorder what plays next.** Drag a song in Up next to another place in the queue. With shuffle off, the new order stays; turning shuffle off brings back the order from before shuffling. A Force Touch trackpad on macOS taps when you drop it.
 - **Updates in Settings.** A new Updates section shows the version you are running, checks for a newer one when you ask and installs it from there. Copies that can't update themselves just show their version.
 - **Nightly builds, if you want them.** Turn on **Nightly builds** in Settings, under Updates, to also be offered the versions built every night from the latest changes. They may be unstable. It is off by default, and turning it off keeps the version you have until a newer release is out.
 
@@ -35,6 +36,7 @@ Everything that changes for people using Loom, release by release. The format fo
 - **Garbled small icon on macOS.** Loom's icon no longer turns into colored stripes at small sizes, such as in the keychain prompt.
 - **Lost voices in surround songs.** On stereo and mono outputs, the center and surround channels are now mixed in instead of dropped, so the voice is no longer missing. The low-frequency channel is left out, and surround songs sound a little quieter so that they never distort.
 - **Dolby songs that did not play.** When Loom can't decode a song, such as one in AC-3 or E-AC-3 (Dolby Digital and most Dolby Atmos music), it now asks your server for an MP3 version and plays it in stereo, without going over your streaming quality limit. It needs a server that can convert the song; on one that can't, you see the same error as before.
+- **No more keychain prompt after every update on macOS.** Loom now saves and reads your password through the `security` tool that ships with macOS, so a new version can read it without asking. A password saved by an earlier version is moved over the first time, with one last prompt at most. Other programs running as you can read it through the same tool without a prompt.
 
 ## [0.2.0] - 2026-12-27
 
