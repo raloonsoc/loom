@@ -6,9 +6,9 @@ use crate::error::CacheError;
 
 mod file_backend;
 mod keyring_backend;
+mod platform;
 
 use file_backend::FileBackend;
-use keyring_backend::KeyringBackend;
 
 pub(crate) trait SecretBackend: Send + Sync {
     fn set(&self, account: &str, secret: &str) -> Result<(), CredentialStoreError>;
@@ -24,6 +24,12 @@ pub enum CredentialStoreError {
     Io(#[source] std::io::Error),
     #[error("credential storage operation failed")]
     Keyring,
+    #[error("credential account name is not supported")]
+    InvalidAccount,
+    #[error("credential is too long for the keychain")]
+    SecretTooLong,
+    #[error("credential could not be verified after writing it")]
+    Unverified,
 }
 
 pub struct PasswordStore {
@@ -34,7 +40,7 @@ pub struct PasswordStore {
 impl PasswordStore {
     #[must_use]
     pub fn new(fallback_directory: PathBuf) -> Self {
-        Self::with_backends(KeyringBackend, FileBackend::new(fallback_directory))
+        Self::with_backends(platform::backend(), FileBackend::new(fallback_directory))
     }
 
     #[must_use]

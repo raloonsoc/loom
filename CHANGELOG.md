@@ -4,6 +4,10 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+### Fixed
+
+- **No more keychain prompt after every update on macOS.** Loom now saves and reads your password through the `security` tool that ships with macOS, so a new version can read it without asking. A password saved by an earlier version is moved over the first time, with one last prompt at most. Other programs running as you can read it through the same tool without a prompt.
+
 ## [0.2.0] - 2026-12-27
 
 Loom now runs on a new UI toolkit. **macOS 12 and earlier are no longer supported**: stay on 0.1.2 there and do not click **Update**.

@@ -167,7 +167,7 @@ Play/pause, next and previous also work from your keyboard's media keys and the 
 | What | Where |
 |---|---|
 | Servers, settings and metadata cache | `loom.sqlite3` in the `loom` folder of your OS config directory |
-| Passwords | The OS keyring |
+| Passwords | The OS keyring (on macOS, the keychain through the system `security` tool) |
 | Logs | `logs/` in the same folder, rotated daily; set `LOOM_LOG=debug` for more detail |
 
 ## How it works
