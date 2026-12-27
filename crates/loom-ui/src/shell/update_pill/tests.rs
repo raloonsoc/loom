@@ -1,3 +1,4 @@
+mod channel;
 mod settings_page;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -21,13 +22,16 @@ use crate::{SettingsStore, Updater};
 
 const BEFORE_INTERVAL: Duration = Duration::from_secs(1);
 const NEXT: AppVersion = AppVersion::new(0, 2, 0);
+const NIGHTLY: &str = "0.2.1-nightly.20261227";
 
 #[derive(Default)]
 struct FakeUpdater {
     published: AtomicBool,
     check_fails: AtomicBool,
     prepare_fails: AtomicBool,
+    nightly_published: AtomicBool,
     checks: AtomicUsize,
+    channels: Mutex<Vec<UpdateChannel>>,
     preparations: AtomicUsize,
     events: Mutex<Vec<Event>>,
 }
@@ -47,6 +51,13 @@ impl FakeUpdater {
         }
     }
 
+    fn checked_channels(&self) -> Vec<UpdateChannel> {
+        self.channels
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     fn record(&self, event: Event) {
         self.events
             .lock()
@@ -63,10 +74,17 @@ impl FakeUpdater {
 }
 
 impl Updater for FakeUpdater {
-    fn check(&self, _: UpdateChannel) -> Result<Option<AvailableUpdate>, UpdateError> {
+    fn check(&self, channel: UpdateChannel) -> Result<Option<AvailableUpdate>, UpdateError> {
         self.checks.fetch_add(1, Ordering::Relaxed);
+        self.channels
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(channel);
         if self.check_fails.load(Ordering::Relaxed) {
             return Err(UpdateError::MissingDigest("Loom-setup.exe".to_owned()));
+        }
+        if channel == UpdateChannel::Nightly && self.nightly_published.load(Ordering::Relaxed) {
+            return Ok(Some(nightly_release()));
         }
         Ok(self.published.load(Ordering::Relaxed).then(next_release))
     }
@@ -108,6 +126,15 @@ fn next_release() -> AvailableUpdate {
         version: NEXT,
         download_url: "https://example.com/Loom-setup.exe".to_owned(),
         digest: Sha256Digest::of(b"loom"),
+    }
+}
+
+fn nightly_release() -> AvailableUpdate {
+    AvailableUpdate {
+        version: NIGHTLY
+            .parse()
+            .unwrap_or_else(|_| unreachable!("the nightly version is valid")),
+        ..next_release()
     }
 }
 

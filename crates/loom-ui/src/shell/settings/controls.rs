@@ -30,6 +30,7 @@ const SWITCH_KNOB: f32 = 16.0;
 const SWITCH_INSET: f32 = 2.0;
 const SWITCH_RADIUS: f32 = SWITCH_HEIGHT / 2.0;
 const SWITCH_KNOB_RADIUS: f32 = SWITCH_KNOB / 2.0;
+const SWITCH_DISABLED_OPACITY: f32 = 0.5;
 const BUTTON_HEIGHT: f32 = 32.0;
 const BUTTON_PADDING_X: f32 = 14.0;
 const BUTTON_RADIUS: f32 = 8.0;
@@ -130,12 +131,7 @@ pub(super) fn row(
         .child(h_row().shrink_by(0.0).child(control))
 }
 
-pub(super) fn switch(
-    key: &str,
-    on: bool,
-    palette: &Palette,
-    on_toggle: fn(&mut Shell, &mut Tx),
-) -> El {
+pub(super) fn switch(key: &str, on: bool, palette: &Palette, press: Press) -> El {
     let track = h_row()
         .key(key.to_owned())
         .w(SWITCH_WIDTH)
@@ -149,10 +145,12 @@ pub(super) fn switch(
         } else {
             palette.switch_off.into()
         })
-        .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .on_press(on_toggle)
         .focusable(false);
+    let track = match press {
+        Press::Enabled(on_toggle) => track.cursor(Cursor::Pointer).on_press(on_toggle),
+        Press::Disabled => track.opacity(SWITCH_DISABLED_OPACITY).aria_disabled(true),
+    };
     let track = if on { track.justify_end() } else { track };
     track.child(
         el().size(SWITCH_KNOB, SWITCH_KNOB)

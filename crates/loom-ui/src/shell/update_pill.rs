@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use loom_update::{AvailableUpdate, PreparedUpdate, UpdateError};
+use loom_domain::UpdateChannel;
+use loom_update::{AppVersion, AvailableUpdate, PreparedUpdate, UpdateError};
 use rune::{CloseResponse, Tx};
 
 use super::Shell;
@@ -16,6 +17,7 @@ mod view;
 #[cfg(test)]
 mod tests;
 
+const NIGHTLY_SHORT_VERSION: &str = "nightly";
 const UPDATE_CHECK_INTERVAL: Duration = Duration::from_mins(15);
 const UPDATE_CHECK_TASK: &str = "loom-update-check";
 const UPDATE_TIMER_TASK: &str = "loom-update-timer";
@@ -62,13 +64,40 @@ impl SelfUpdates {
         }
     }
 
+    fn forget_check(&mut self) {
+        self.schedule = CheckSchedule::Idle;
+        self.stage = UpdateStage::Hidden;
+        self.last_check = LastCheck::Never;
+    }
+
     fn fail_preparing(&mut self, update: AvailableUpdate) {
         let message = format!("Update to {} failed · Retry", update.version);
         self.stage = UpdateStage::Failed(update, message);
     }
 }
 
+pub(super) fn short_version(installed: &str) -> String {
+    match installed.parse::<AppVersion>() {
+        Ok(version) if version.is_nightly() => NIGHTLY_SHORT_VERSION.to_owned(),
+        Ok(_) | Err(_) => format!("v{installed}"),
+    }
+}
+
 impl Shell {
+    pub(super) fn switch_update_channel(&mut self, channel: UpdateChannel) {
+        let Some(updates) = self.self_updates.as_mut() else {
+            return;
+        };
+        if channel == self.settings.update_channel
+            || matches!(updates.stage, UpdateStage::Preparing(_))
+        {
+            return;
+        }
+        updates.forget_check();
+        self.change_settings(|settings| settings.update_channel = channel);
+        self.check_for_updates();
+    }
+
     pub(super) fn check_for_updates(&mut self) {
         if self.closing == Closing::Closed {
             return;

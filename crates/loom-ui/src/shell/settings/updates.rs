@@ -1,6 +1,7 @@
+use loom_domain::UpdateChannel;
 use rune::{El, Tx, col, row as h_row, text};
 
-use super::controls::{NORMAL, Press, button, card, note, row};
+use super::controls::{NORMAL, Press, button, card, note, row, switch};
 use crate::shell::update_pill::{
     CheckSchedule, INSTALLED_VERSION, LastCheck, SelfUpdates, UpdateStage,
 };
@@ -9,8 +10,12 @@ use crate::{ActiveTheme, Palette, Shell};
 
 const CHECK_ID: &str = "settings-check-updates";
 const INSTALL_ID: &str = "settings-install-update";
+const NIGHTLY_ID: &str = "settings-nightly-builds";
+const NIGHTLY_LABEL: &str = "Nightly builds";
+const NIGHTLY_DESCRIPTION: &str = "Early versions built every night from the latest changes, which may be unstable. Turning this off keeps your version until a newer release.";
 const VERSION_LABEL: &str = "Installed version";
 const CHECK_LABEL: &str = "Check now";
+const UPDATE_TO_NIGHTLY_LABEL: &str = "Update to nightly";
 const RETRY_LABEL: &str = "Retry update";
 const NEVER_CHECKED: &str = "Not checked for updates yet";
 const CHECKING: &str = "Checking for updates…";
@@ -28,13 +33,40 @@ struct Summary {
 
 pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     let palette = &theme.palette;
-    let status = shell.self_updates.as_ref().map_or_else(
-        || note(SELF_UPDATE_UNAVAILABLE, palette, scale),
-        |updates| status_row(updates, palette, scale),
+    let mut rows = vec![version_row(palette, scale)];
+    match shell.self_updates.as_ref() {
+        Some(updates) => rows.extend([
+            status_row(updates, palette, scale),
+            nightly_row(shell.settings.update_channel, updates, palette, scale),
+        ]),
+        None => rows.push(note(SELF_UPDATE_UNAVAILABLE, palette, scale)),
+    }
+    col().w_full().child(card(rows, palette))
+}
+
+fn nightly_row(channel: UpdateChannel, updates: &SelfUpdates, palette: &Palette, scale: f32) -> El {
+    let press = match (&updates.stage, channel) {
+        (UpdateStage::Preparing(_), _) => Press::Disabled,
+        (_, UpdateChannel::Stable) => Press::Enabled(|shell: &mut Shell, _: &mut Tx| {
+            shell.switch_update_channel(UpdateChannel::Nightly);
+        }),
+        (_, UpdateChannel::Nightly) => Press::Enabled(|shell: &mut Shell, _: &mut Tx| {
+            shell.switch_update_channel(UpdateChannel::Stable);
+        }),
+    };
+    let control = switch(
+        NIGHTLY_ID,
+        channel == UpdateChannel::Nightly,
+        palette,
+        press,
     );
-    col()
-        .w_full()
-        .child(card([version_row(palette, scale), status], palette))
+    row(
+        NIGHTLY_LABEL,
+        Some(NIGHTLY_DESCRIPTION),
+        control,
+        palette,
+        scale,
+    )
 }
 
 fn version_row(palette: &Palette, scale: f32) -> El {
@@ -103,6 +135,9 @@ fn check_button(updates: &SelfUpdates, palette: &Palette, scale: f32) -> El {
 
 fn install_button(stage: &UpdateStage, palette: &Palette, scale: f32) -> Option<El> {
     let label = match stage {
+        UpdateStage::Available(update, _) if update.version.is_nightly() => {
+            UPDATE_TO_NIGHTLY_LABEL.to_owned()
+        }
         UpdateStage::Available(update, _) => format!("Update to {}", update.version),
         UpdateStage::Failed(..) => RETRY_LABEL.to_owned(),
         UpdateStage::Hidden | UpdateStage::Preparing(_) => return None,
