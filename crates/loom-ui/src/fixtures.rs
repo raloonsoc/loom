@@ -20,11 +20,11 @@ pub use library::{
     FEATURING_TRACK, FIRST_ALBUM_TITLE, FakeLibrary, FavoriteReplies, LIBRARY_TRACKS,
     LONG_PLAYLIST, LONG_PLAYLIST_TRACKS, LONG_TRACK_TITLE, MIX_ARTIST_PREFIX, MIX_SONGS,
     REISSUE_DISC_TITLES, REISSUE_LABEL, REISSUE_ORIGINAL_YEAR, SIMILAR_ARTIST, STARRED_ALBUM,
-    STARRED_TRACK, TRACKS_PER_ALBUM,
+    STARRED_TRACK, SongAnswer, TRACKS_PER_ALBUM,
 };
 pub use media::{MediaProbe, PublishedMedia, fake_media};
 pub use player::{FakePlayer, OUTPUT_DEVICES, output_device};
 pub use settings::{MemorySettings, saved_server};
-pub use stores::{MemoryBacklog, MemoryLyricsIndex, MemoryPlaylistCovers};
+pub use stores::{MemoryBacklog, MemoryHistory, MemoryLyricsIndex, MemoryPlaylistCovers};
 
 pub mod captures;

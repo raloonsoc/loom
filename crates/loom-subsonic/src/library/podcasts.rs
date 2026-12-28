@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use loom_domain::{
     CoverArtId, PodcastChannel, PodcastChannelId, PodcastEpisode, PodcastEpisodeId, Track, TrackId,
+    TrackOrigin,
 };
 use serde::Deserialize;
 
@@ -139,6 +140,7 @@ impl TryFrom<EpisodePayload> for PodcastEpisode {
         let track = match (downloaded, stream_id) {
             (true, Some(stream_id)) => Some(Track {
                 id: TrackId::try_from(stream_id)?,
+                origin: TrackOrigin::Podcast,
                 ..Track::try_from(song)?
             }),
             _ => None,
@@ -156,7 +158,7 @@ impl TryFrom<EpisodePayload> for PodcastEpisode {
 
 #[cfg(test)]
 mod tests {
-    use loom_domain::{PodcastChannel, PodcastEpisode};
+    use loom_domain::{PodcastChannel, PodcastEpisode, TrackOrigin};
 
     use super::{NewestPodcastsPayload, PodcastEpisodePayload, PodcastsPayload};
     use crate::{SubsonicError, parse_response};
@@ -227,6 +229,18 @@ mod tests {
         assert_eq!(
             summary(&episodes),
             [("ep-new", None), ("ep-old", Some("so-ep-old"))]
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn marks_the_track_of_an_episode_as_a_podcast() -> Result<(), SubsonicError> {
+        let episode = parse_response::<PodcastEpisodePayload>(EPISODE)?.into_episode()?;
+
+        assert_eq!(
+            episode.track.map(|track| track.origin),
+            Some(TrackOrigin::Podcast)
         );
 
         Ok(())

@@ -213,6 +213,7 @@ impl Player {
                 let had_offer = self.bookmarks.offer.is_some();
                 self.leave_bookmarked_track();
                 self.begin_listening(&track, scrobbles);
+                self.start_hearing(&track);
                 self.now = Some(track);
                 self.requested = None;
                 self.requested_position = Duration::ZERO;
@@ -226,6 +227,9 @@ impl Player {
                 self.state = state;
                 if matches!(state, PlaybackState::Paused | PlaybackState::Stopped) {
                     self.bookmark_position();
+                }
+                if state == PlaybackState::Stopped {
+                    self.stop_hearing();
                 }
                 self.queue_changed();
                 self.announce(scrobbles);
@@ -244,10 +248,12 @@ impl Player {
             PlaybackEvent::StreamHealthChanged(_) => false,
             PlaybackEvent::Progress { position } => {
                 self.count_listened(position, scrobbles);
+                self.hear(position);
                 self.show_position(position)
             }
             PlaybackEvent::TrackFailed { track, reason } => {
                 tracing::warn!(%track, ?reason, "a track could not be played");
+                self.note_failure(&track);
                 false
             }
             PlaybackEvent::QueueChanged {
@@ -257,6 +263,7 @@ impl Player {
             } => {
                 let changed =
                     self.requested != current || self.played != played || self.upcoming != upcoming;
+                self.follow_queue(current.as_ref());
                 if self.requested != current {
                     self.requested_position = Duration::ZERO;
                 }
@@ -269,6 +276,7 @@ impl Player {
             }
             PlaybackEvent::QueueFinished => {
                 self.leave_bookmarked_track();
+                self.stop_hearing();
                 let changed = self.now.take().is_some()
                     || !self.played.is_empty()
                     || !self.upcoming.is_empty();

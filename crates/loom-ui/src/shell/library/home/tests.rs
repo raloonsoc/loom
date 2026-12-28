@@ -1,4 +1,5 @@
 mod behavior;
+mod made_for_you;
 mod sections;
 
 use std::collections::HashSet;

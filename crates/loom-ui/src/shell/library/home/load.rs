@@ -50,6 +50,7 @@ impl Shell {
         browser.home.reload_state(now);
         browser.home_caption = Some(browser.home.today.caption.clone());
         self.start_on_this_day(owner);
+        self.start_local_mixes(owner);
         let mut tasks = Vec::new();
         for kind in HomeShelf::ALL {
             if let Some(task) = self.start_shelf_load(owner, kind, list_page) {
@@ -67,12 +68,12 @@ impl Shell {
             HOME_SHELF_TASK,
             move || library.albums(&kind.into(), page),
             move |shell: &mut Shell, result, _tx| {
-                let mixes = match shell.browser_owned_mut(owner) {
+                match shell.browser_owned_mut(owner) {
                     Some(browser) => browser.home.finish_shelf(kind, result),
                     None => return Change::Silent,
-                };
-                if let Some(sources) = mixes {
-                    shell.start_mix_loads(owner, sources);
+                }
+                if kind == HomeShelf::MostPlayed {
+                    shell.start_fallback_mixes(owner);
                 }
                 Change::Visible
             },
@@ -118,6 +119,17 @@ impl Shell {
                     None
                 }
             };
+        }
+    }
+
+    pub(super) fn start_fallback_mixes(&mut self, owner: PageId) {
+        let sources = self
+            .browser_owned(owner)
+            .filter(|browser| browser.home.local.needs_fallback())
+            .map(|browser| browser.home.fallback_sources.clone())
+            .filter(|sources| !sources.is_empty());
+        if let Some(sources) = sources {
+            self.start_mix_loads(owner, sources);
         }
     }
 
@@ -202,9 +214,9 @@ impl Shell {
             browser.player.as_ref()?;
             browser
                 .home
-                .mixes
-                .get(position)
-                .map(|mix| mix.tracks.clone())
+                .cards()
+                .nth(position)
+                .map(|card| card.tracks.clone())
         });
         if let Some(tracks) = tracks {
             self.play_tracks(tracks, ZERO_START);

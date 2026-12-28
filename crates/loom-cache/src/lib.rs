@@ -1,6 +1,7 @@
 mod cover_art_store;
 mod database;
 mod error;
+mod listens;
 mod lyrics_cache;
 mod migration;
 mod output_device;

@@ -7,6 +7,7 @@ use loom_subsonic::SubsonicClient;
 
 use super::track_source::SubsonicTrackSource;
 use super::{ConnectError, ServerConnector, Session};
+use crate::listening_history::ServerHistory;
 use crate::lyrics_index::ServerLyricsIndex;
 use crate::playback::Playback;
 use crate::playlist_covers::ServerPlaylistCovers;
@@ -52,10 +53,11 @@ impl SubsonicConnector {
     fn session(&self, server: Server, client: SubsonicClient) -> Session {
         client.set_music_folder(server.music_folder.clone());
         let backlog = ServerBacklog::new(Arc::clone(&self.database), server.id.clone());
+        let history = ServerHistory::new(Arc::clone(&self.database), server.id.clone());
         let lyrics = ServerLyricsIndex::new(Arc::clone(&self.database), server.id.clone());
         let covers =
             ServerPlaylistCovers::new(Arc::clone(&self.playlist_covers), server.id.clone());
-        session(server, client, (backlog, lyrics), covers)
+        session(server, client, (backlog, history, lyrics), covers)
     }
 }
 
@@ -115,7 +117,7 @@ fn open_client(url: ServerUrl, credentials: Credentials) -> Result<SubsonicClien
 fn session(
     server: Server,
     client: SubsonicClient,
-    (backlog, lyrics): (ServerBacklog, ServerLyricsIndex),
+    (backlog, history, lyrics): (ServerBacklog, ServerHistory, ServerLyricsIndex),
     playlist_covers: ServerPlaylistCovers,
 ) -> Session {
     let client = Arc::new(client);
@@ -142,6 +144,7 @@ fn session(
         library: client,
         playback,
         backlog: Arc::new(backlog),
+        history: Arc::new(history),
         lyrics: Arc::new(lyrics),
         playlist_covers: Arc::new(playlist_covers),
     }

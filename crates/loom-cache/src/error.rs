@@ -1,7 +1,8 @@
 use std::num::TryFromIntError;
 
 use loom_domain::{
-    IdError, InvalidLoudness, ServerUrlError, UnknownCredentialKind, UnknownSetting, VolumeError,
+    IdError, InvalidLoudness, ServerUrlError, UnknownCredentialKind, UnknownListenEnd,
+    UnknownSetting, VolumeError,
 };
 use thiserror::Error;
 
@@ -37,6 +38,8 @@ pub enum InvalidRow {
     Loudness(#[from] InvalidLoudness),
     #[error("stored timestamp is invalid")]
     Timestamp(#[from] TryFromIntError),
+    #[error("stored listen ending is invalid")]
+    ListenEnd(#[from] UnknownListenEnd),
 }
 
 #[cfg(test)]

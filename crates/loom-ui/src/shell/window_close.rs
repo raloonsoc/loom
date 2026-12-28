@@ -82,6 +82,7 @@ impl Shell {
     fn prepare_close(&mut self) -> io::Result<()> {
         self.flush_playback_volume();
         self.save_queue_before_close();
+        self.record_listen_before_close();
         let worker = self.saves.ensure_worker();
         if let Err(error) = &worker {
             tracing::warn!(%error, "could not start saving queued changes before closing");

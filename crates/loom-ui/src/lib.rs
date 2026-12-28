@@ -7,6 +7,7 @@ mod cover_cache;
 mod custom_covers;
 mod icons;
 mod keymap;
+mod listening_history;
 mod lyrics_index;
 mod music_library;
 mod playback;
@@ -29,6 +30,7 @@ pub use cover_cache::{CoverArea, CoverCache, CoverColors, CoverTint, MOST_COLORS
 pub use custom_covers::{CoverRejected, CustomCovers};
 pub use icons::{IconName, LOGO};
 pub use keymap::*;
+pub use listening_history::{ListeningHistory, ServerHistory};
 pub use lyrics_index::{LyricsIndex, ServerLyricsIndex};
 pub use music_library::MusicLibrary;
 pub use playback::{Playback, PlaybackControl};

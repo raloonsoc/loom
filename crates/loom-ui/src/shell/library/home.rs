@@ -1,6 +1,8 @@
+mod catalog;
 mod featured;
 mod greeting;
 mod load;
+mod local_mixes;
 mod made_for_you;
 mod on_this_day;
 mod recent;
@@ -21,7 +23,8 @@ use loom_subsonic::SubsonicError;
 
 use self::featured::{FeaturedDay, featured_album, forgotten_favorites};
 use self::greeting::Today;
-use self::made_for_you::{Mix, MixSource, mix_sources};
+use self::local_mixes::LocalMixes;
+use self::made_for_you::{Card, Mix, MixSource, mix_sources};
 use self::on_this_day::{Anniversary, anniversaries};
 use self::row_arrows::RowMetrics;
 use self::shelves::{DiscoveryShelf, HomeRow};
@@ -44,6 +47,8 @@ pub struct Home {
     on_this_day: Vec<Anniversary>,
     mix_sources: Vec<MixSource>,
     mixes: Vec<Mix>,
+    fallback_sources: Vec<MixSource>,
+    local: LocalMixes,
     played_labels: Vec<Option<String>>,
     row_metrics: [RowMetrics; HomeRow::COUNT],
     cover_revisions: HashMap<&'static str, u64>,
@@ -66,6 +71,8 @@ impl Home {
             on_this_day: Vec::new(),
             mix_sources: Vec::new(),
             mixes: Vec::new(),
+            fallback_sources: Vec::new(),
+            local: LocalMixes::default(),
             played_labels: Vec::new(),
             row_metrics: [RowMetrics::default(); HomeRow::COUNT],
             cover_revisions: HashMap::new(),
@@ -81,6 +88,15 @@ impl Home {
         self.settled.clear();
     }
 
+    fn cards(&self) -> impl Iterator<Item = &Card> {
+        let similar = self.mixes.iter().map(|mix| &mix.card);
+        self.local
+            .mixes
+            .iter()
+            .chain(similar)
+            .chain(&self.local.on_repeat)
+    }
+
     fn cover_revision(&self, area: &'static str) -> u64 {
         self.cover_revisions.get(area).copied().unwrap_or_default()
     }
@@ -90,23 +106,18 @@ impl Home {
         *entry += 1;
     }
 
-    fn finish_shelf(
-        &mut self,
-        kind: HomeShelf,
-        result: Result<Vec<Album>, SubsonicError>,
-    ) -> Option<Vec<MixSource>> {
-        let mut sources = None;
+    fn finish_shelf(&mut self, kind: HomeShelf, result: Result<Vec<Album>, SubsonicError>) {
         match result {
             Ok(mut albums) => {
                 if kind == HomeShelf::HighestRated {
                     albums.retain(|album| album.rating != Rating::Unrated);
                 }
+                if kind == HomeShelf::MostPlayed {
+                    self.fallback_sources = mix_sources(&albums);
+                }
                 if albums.is_empty() {
                     self.shelves.remove(&kind);
                 } else {
-                    if kind == HomeShelf::MostPlayed {
-                        sources = Some(mix_sources(&albums));
-                    }
                     if kind == HomeShelf::RecentlyPlayed {
                         recent::most_recent_first(&mut albums);
                         self.played_labels = recent::played_labels(&self.today.now, &albums);
@@ -132,7 +143,6 @@ impl Home {
         {
             self.choose_featured();
         }
-        sources
     }
 
     fn choose_featured(&mut self) {
@@ -209,7 +219,7 @@ impl Home {
                 return;
             }
         };
-        if !self.mix_sources.contains(&mix.source) {
+        if self.local.is_ready() || !self.mix_sources.contains(&mix.source) {
             return;
         }
         self.mixes.push(mix);

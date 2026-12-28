@@ -4,6 +4,7 @@ use std::str::FromStr;
 use thiserror::Error;
 
 use crate::accent::AccentColor;
+use crate::listening::HistoryRecording;
 use crate::queue::{RepeatMode, ShuffleMode};
 use crate::replay_gain::{Normalization, NormalizationMode};
 use crate::spatial_audio::SpatialAudio;
@@ -107,6 +108,7 @@ pub struct Settings {
     pub normalization: Normalization,
     pub update_channel: UpdateChannel,
     pub spatial_audio: SpatialAudio,
+    pub history_recording: HistoryRecording,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -220,6 +222,10 @@ impl StoredName for SpatialAudio {
     ];
 }
 
+impl StoredName for HistoryRecording {
+    const NAMES: &'static [(Self, &'static str)] = &[(Self::On, "on"), (Self::Off, "off")];
+}
+
 macro_rules! stored_name_conversions {
     ($($kind:ty),+) => {$(
         impl fmt::Display for $kind {
@@ -250,7 +256,8 @@ stored_name_conversions!(
     AlbumLayout,
     NormalizationMode,
     UpdateChannel,
-    SpatialAudio
+    SpatialAudio,
+    HistoryRecording
 );
 
 #[cfg(test)]
@@ -282,6 +289,7 @@ mod tests {
         ]);
         round_trips(&[RepeatMode::Off, RepeatMode::All, RepeatMode::One]);
         round_trips(&[UpdateChannel::Stable, UpdateChannel::Nightly]);
+        round_trips(&[HistoryRecording::On, HistoryRecording::Off]);
         round_trips(&[
             SpatialAudio::Automatic,
             SpatialAudio::Always,
@@ -325,5 +333,6 @@ mod tests {
         assert_eq!(settings.normalization.mode, NormalizationMode::Off);
         assert_eq!(settings.update_channel, UpdateChannel::Stable);
         assert_eq!(settings.spatial_audio, SpatialAudio::Automatic);
+        assert_eq!(settings.history_recording, HistoryRecording::On);
     }
 }

@@ -17,7 +17,7 @@ pub enum Change {
 }
 
 impl Change {
-    fn redraws(self) -> bool {
+    pub(crate) fn redraws(self) -> bool {
         self == Self::Visible
     }
 }

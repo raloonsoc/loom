@@ -2,6 +2,7 @@ pub(in crate::shell) mod backdrop;
 mod bookmarks;
 mod events;
 mod format_badge;
+mod history;
 mod lyrics;
 mod media_requests;
 mod output_picker;
@@ -28,9 +29,9 @@ use std::time::{Duration, SystemTime};
 
 use loom_audio::Command;
 use loom_domain::{
-    AlbumId, DecodedFormat, ModeMemory, Normalization, PlaybackEvent, PlaybackQueue, PlaybackState,
-    RepeatMode, Settings, ShuffleMode, ShuffleSeed, SpatialAudio, StreamQuality, Track, TrackId,
-    Volume,
+    AlbumId, DecodedFormat, HistoryRecording, ModeMemory, Normalization, PlaybackEvent,
+    PlaybackQueue, PlaybackState, RepeatMode, Settings, ShuffleMode, ShuffleSeed, SpatialAudio,
+    StreamQuality, Track, TrackId, Volume,
 };
 use rune::{Cx, El, Live, LiveText};
 
@@ -39,7 +40,8 @@ use super::immersive::Immersion;
 use super::library::PageId;
 use super::saves::Saves;
 use crate::background::Background;
-use crate::{CoverArea, Marquee, MusicLibrary, Playback, PlaybackControl, Task};
+use crate::{CoverArea, ListeningHistory, Marquee, MusicLibrary, Playback, PlaybackControl, Task};
+use history::Hearing;
 use scrobbling::Listening;
 
 #[cfg(test)]
@@ -97,6 +99,7 @@ struct PlayerPreferences {
     stream_quality: StreamQuality,
     normalization: Normalization,
     spatial_audio: SpatialAudio,
+    recording: HistoryRecording,
 }
 
 impl From<Settings> for PlayerPreferences {
@@ -112,6 +115,7 @@ impl From<Settings> for PlayerPreferences {
             stream_quality: settings.stream_quality,
             normalization: settings.normalization,
             spatial_audio: settings.spatial_audio,
+            recording: settings.history_recording,
         }
     }
 }
@@ -168,6 +172,9 @@ pub(super) struct Player {
     sheet_title_marquee: Marquee,
     sheet_subtitle_marquee: Marquee,
     listening: Option<Listening>,
+    hearing: Option<Hearing>,
+    history: Arc<dyn ListeningHistory>,
+    recording: HistoryRecording,
     bookmarks: bookmarks::Bookmarks,
     queue_sync: queue_sync::QueueSync,
     restore_task: Option<Task>,
@@ -183,6 +190,7 @@ impl Player {
         background: Background<Shell>,
         saves: Saves,
         owner: PageId,
+        history: Arc<dyn ListeningHistory>,
     ) -> Self {
         let Playback { control, events } = playback;
         let PlayerPreferences {
@@ -192,6 +200,7 @@ impl Player {
             stream_quality,
             normalization,
             spatial_audio,
+            recording,
         } = settings.into();
         let backdrop = backdrop::Backdrop::new(owner, background.clone());
         let player = Self {
@@ -241,6 +250,9 @@ impl Player {
             sheet_title_marquee: Marquee::new(SHEET_TITLE_MARQUEE_KEY),
             sheet_subtitle_marquee: Marquee::new(SHEET_SUBTITLE_MARQUEE_KEY),
             listening: None,
+            hearing: None,
+            history,
+            recording,
             bookmarks: bookmarks::Bookmarks::default(),
             queue_sync: queue_sync::QueueSync::default(),
             restore_task: None,
@@ -263,6 +275,7 @@ impl Player {
     }
 
     fn send(&self, command: Command) {
+        self.note_departure(&command);
         if let Err(error) = self.control.send(command) {
             tracing::error!(%error, "the playback engine is not running");
         }

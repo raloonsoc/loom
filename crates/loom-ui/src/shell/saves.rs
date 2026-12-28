@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use rune::AppHandle;
 
 use super::Shell;
-use crate::background::{Executor, Job};
+use crate::background::{Change, Executor, Job};
 
 pub(super) const SAVE_WORKER_TASK: &str = "loom-saves";
 
@@ -55,15 +55,24 @@ impl Saves {
         job: impl FnOnce() + Send + 'static,
         done: impl FnOnce(&mut Shell) + Send + 'static,
     ) {
+        self.push_with(job, move |shell, ()| {
+            done(shell);
+            Change::Silent
+        });
+    }
+
+    pub(super) fn push_with<T: Send + 'static>(
+        &self,
+        job: impl FnOnce() -> T + Send + 'static,
+        done: impl FnOnce(&mut Shell, T) -> Change + Send + 'static,
+    ) {
         let handle = self.handle.clone();
         self.push(move || {
-            job();
-            let mut done = Some(done);
+            let mut finished = Some((done, job()));
             handle.update_if(move |shell, _| {
-                if let Some(done) = done.take() {
-                    done(shell);
-                }
-                false
+                finished
+                    .take()
+                    .is_some_and(|(done, value)| done(shell, value).redraws())
             });
         });
     }

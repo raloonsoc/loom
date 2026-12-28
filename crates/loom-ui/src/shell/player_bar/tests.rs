@@ -3,6 +3,7 @@ mod bar;
 mod bar_press;
 mod bookmarks;
 mod escape;
+mod history;
 mod media;
 mod modes;
 mod output;

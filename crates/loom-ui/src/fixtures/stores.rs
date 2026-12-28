@@ -1,10 +1,11 @@
+use crate::ListeningHistory;
 use crate::LyricsIndex;
 use crate::PlaylistCovers;
 use crate::ScrobbleBacklog;
 use loom_cache::{CacheError, LyricsMatch, PendingScrobble, PendingScrobbleId};
-use loom_domain::{Lyrics, PlaylistId, SearchQuery, Track, TrackId};
+use loom_domain::{Listen, Lyrics, PlaylistId, SearchQuery, Track, TrackId};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
 
@@ -96,6 +97,63 @@ impl ScrobbleBacklog for MemoryBacklog {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .retain(|play| play.id != id);
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct MemoryHistory {
+    listens: Mutex<Vec<Listen>>,
+    broken: AtomicBool,
+}
+
+impl MemoryHistory {
+    pub fn listens(&self) -> Vec<Listen> {
+        self.listens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn break_down(&self) {
+        self.broken.store(true, Ordering::SeqCst);
+    }
+
+    fn check(&self) -> Result<(), CacheError> {
+        if self.broken.load(Ordering::SeqCst) {
+            return Err(CacheError::CoverArt(std::io::Error::other(
+                "the fixture history is broken",
+            )));
+        }
+        Ok(())
+    }
+}
+
+impl ListeningHistory for MemoryHistory {
+    fn keep(&self, listen: &Listen) -> Result<(), CacheError> {
+        self.check()?;
+        self.listens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(listen.clone());
+        Ok(())
+    }
+
+    fn since(&self, earliest: SystemTime) -> Result<Vec<Listen>, CacheError> {
+        self.check()?;
+        Ok(self
+            .listens()
+            .into_iter()
+            .filter(|listen| listen.started_at >= earliest)
+            .collect())
+    }
+
+    fn clear(&self) -> Result<(), CacheError> {
+        self.check()?;
+        self.listens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
         Ok(())
     }
 }

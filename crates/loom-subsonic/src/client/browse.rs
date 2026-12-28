@@ -1,17 +1,20 @@
-use loom_domain::{Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, Genre, TrackCount};
+use loom_domain::{
+    Album, AlbumDetail, AlbumId, Artist, ArtistDetail, ArtistId, Genre, Track, TrackCount, TrackId,
+};
 
 use super::SubsonicClient;
 use crate::SubsonicError;
 use crate::album_query::{AlbumListType, Page};
 use crate::library::{
     AlbumDetailPayload, AlbumListPayload, ArtistDetailPayload, ArtistsPayload, GenresPayload,
-    ScanStatusPayload,
+    ScanStatusPayload, SongDetailPayload,
 };
 
 const ARTISTS_ENDPOINT: &str = "getArtists";
 const ARTIST_ENDPOINT: &str = "getArtist";
 const ALBUM_LIST_ENDPOINT: &str = "getAlbumList2";
 const ALBUM_ENDPOINT: &str = "getAlbum";
+const SONG_ENDPOINT: &str = "getSong";
 const GENRES_ENDPOINT: &str = "getGenres";
 const SCAN_STATUS_ENDPOINT: &str = "getScanStatus";
 const LIST_TYPE_PARAM: &str = "type";
@@ -80,6 +83,17 @@ impl SubsonicClient {
 
         self.call::<AlbumDetailPayload>(ALBUM_ENDPOINT, &parameters)?
             .into_detail()
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the request fails, the song is missing,
+    /// or the server sends an invalid identifier.
+    pub fn song(&self, id: &TrackId) -> Result<Track, SubsonicError> {
+        let parameters = [(ID_PARAM, id.as_ref())];
+
+        self.call::<SongDetailPayload>(SONG_ENDPOINT, &parameters)?
+            .into_track()
     }
 
     /// # Errors

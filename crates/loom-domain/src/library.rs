@@ -138,6 +138,7 @@ pub enum TrackOrigin {
     #[default]
     Library,
     Radio(StationUrl),
+    Podcast,
 }
 
 impl Track {

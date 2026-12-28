@@ -41,6 +41,7 @@ impl Shell {
             self.settings_scroll = section_scroll(section);
         }
         *page = Page::Settings(section);
+        self.set_confirming_history_deletion(false);
         self.collapse_now_playing(tx);
     }
 

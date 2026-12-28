@@ -19,7 +19,7 @@ mod shares;
 mod song_lists;
 mod starred;
 
-pub(crate) use album::{AlbumDetailPayload, SongPayload};
+pub(crate) use album::{AlbumDetailPayload, SongDetailPayload, SongPayload};
 pub(crate) use album_list::{AlbumHeader, AlbumListPayload};
 pub(crate) use artist_info::ArtistInfoPayload;
 pub(crate) use artists::{ArtistDetailPayload, ArtistPayload, ArtistsPayload};
