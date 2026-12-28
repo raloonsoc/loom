@@ -1,9 +1,11 @@
 use super::library::FakeLibrary;
 use super::player::FakePlayer;
 use super::stores::MemoryBacklog;
+use super::stores::MemoryHistory;
 use super::stores::MemoryLyricsIndex;
 use super::stores::MemoryPlaylistCovers;
 use crate::ConnectError;
+use crate::ListeningHistory;
 use crate::LyricsIndex;
 use crate::MusicLibrary;
 use crate::Playback;
@@ -32,6 +34,7 @@ pub struct FakeConnector {
     pub library: Arc<FakeLibrary>,
     pub player: Arc<FakePlayer>,
     pub backlog: Arc<MemoryBacklog>,
+    pub history: Arc<MemoryHistory>,
     pub lyrics: Arc<MemoryLyricsIndex>,
     pub playlist_covers: Arc<MemoryPlaylistCovers>,
     engine_events: Mutex<Option<Sender<PlaybackEvent>>>,
@@ -45,6 +48,7 @@ impl FakeConnector {
             library: Arc::new(library),
             player: Arc::default(),
             backlog: Arc::default(),
+            history: Arc::default(),
             lyrics: Arc::default(),
             playlist_covers: Arc::default(),
             engine_events: Mutex::default(),
@@ -87,6 +91,7 @@ impl FakeConnector {
                 events,
             }),
             backlog: Arc::clone(&self.backlog) as Arc<dyn ScrobbleBacklog>,
+            history: Arc::clone(&self.history) as Arc<dyn ListeningHistory>,
             lyrics: Arc::clone(&self.lyrics) as Arc<dyn LyricsIndex>,
             playlist_covers: Arc::clone(&self.playlist_covers) as Arc<dyn PlaylistCovers>,
         }

@@ -13,8 +13,8 @@ use crate::Session;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{
-    FakeConnector, FakeLibrary, MemoryBacklog, MemoryLyricsIndex, MemoryPlaylistCovers,
-    MemorySettings, saved_server,
+    FakeConnector, FakeLibrary, MemoryBacklog, MemoryHistory, MemoryLyricsIndex,
+    MemoryPlaylistCovers, MemorySettings, saved_server,
 };
 use crate::shell::library::open_session;
 use crate::shell::player_bar::tests::{deliver, play_first, runtime_with, tick};
@@ -196,6 +196,7 @@ fn a_flush_requested_while_sending_runs_after_the_first_finishes() {
         library: Arc::clone(&library) as Arc<dyn MusicLibrary>,
         playback: None,
         backlog: Arc::clone(&backlog) as Arc<dyn ScrobbleBacklog>,
+        history: Arc::default() as Arc<MemoryHistory>,
         lyrics: Arc::new(MemoryLyricsIndex::default()),
         playlist_covers: Arc::new(MemoryPlaylistCovers::default()),
     };

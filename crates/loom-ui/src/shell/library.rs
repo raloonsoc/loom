@@ -194,6 +194,7 @@ impl Browser {
             library,
             playback,
             backlog,
+            history,
             lyrics,
             playlist_covers: _,
         } = session;
@@ -210,6 +211,7 @@ impl Browser {
                 background.clone(),
                 saves.clone(),
                 id,
+                history,
             )
         });
         let covers = CoverCache::new(

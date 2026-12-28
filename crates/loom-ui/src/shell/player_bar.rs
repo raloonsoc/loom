@@ -2,6 +2,7 @@ pub(in crate::shell) mod backdrop;
 mod bookmarks;
 mod events;
 mod format_badge;
+mod history;
 mod lyrics;
 mod media_requests;
 mod output_picker;
@@ -39,7 +40,8 @@ use super::immersive::Immersion;
 use super::library::PageId;
 use super::saves::Saves;
 use crate::background::Background;
-use crate::{CoverArea, Marquee, MusicLibrary, Playback, PlaybackControl, Task};
+use crate::{CoverArea, ListeningHistory, Marquee, MusicLibrary, Playback, PlaybackControl, Task};
+use history::Hearing;
 use scrobbling::Listening;
 
 #[cfg(test)]
@@ -168,6 +170,8 @@ pub(super) struct Player {
     sheet_title_marquee: Marquee,
     sheet_subtitle_marquee: Marquee,
     listening: Option<Listening>,
+    hearing: Option<Hearing>,
+    history: Arc<dyn ListeningHistory>,
     bookmarks: bookmarks::Bookmarks,
     queue_sync: queue_sync::QueueSync,
     restore_task: Option<Task>,
@@ -183,6 +187,7 @@ impl Player {
         background: Background<Shell>,
         saves: Saves,
         owner: PageId,
+        history: Arc<dyn ListeningHistory>,
     ) -> Self {
         let Playback { control, events } = playback;
         let PlayerPreferences {
@@ -241,6 +246,8 @@ impl Player {
             sheet_title_marquee: Marquee::new(SHEET_TITLE_MARQUEE_KEY),
             sheet_subtitle_marquee: Marquee::new(SHEET_SUBTITLE_MARQUEE_KEY),
             listening: None,
+            hearing: None,
+            history,
             bookmarks: bookmarks::Bookmarks::default(),
             queue_sync: queue_sync::QueueSync::default(),
             restore_task: None,
@@ -263,6 +270,7 @@ impl Player {
     }
 
     fn send(&self, command: Command) {
+        self.note_departure(&command);
         if let Err(error) = self.control.send(command) {
             tracing::error!(%error, "the playback engine is not running");
         }
