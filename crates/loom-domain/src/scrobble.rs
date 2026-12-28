@@ -1,8 +1,9 @@
 use std::time::{Duration, SystemTime};
 
+use crate::listening::HeardTime;
+
 const MIN_SCROBBLE_DURATION: Duration = Duration::from_secs(30);
 const MAX_SCROBBLE_THRESHOLD: Duration = Duration::from_mins(4);
-const MAX_PROGRESS_STEP: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Submission {
@@ -19,8 +20,7 @@ pub enum Scrobble {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct ScrobbleTracker {
     threshold: Option<Duration>,
-    listened: Duration,
-    last_position: Option<Duration>,
+    heard: HeardTime,
     reported: bool,
 }
 
@@ -35,17 +35,11 @@ impl ScrobbleTracker {
 
     #[must_use]
     pub fn observe(&mut self, position: Duration) -> Scrobble {
-        let step = self
-            .last_position
-            .replace(position)
-            .and_then(|last| position.checked_sub(last))
-            .filter(|step| *step <= MAX_PROGRESS_STEP)
-            .unwrap_or_default();
-        self.listened += step;
+        self.heard.observe(position);
         let Some(threshold) = self.threshold else {
             return Scrobble::NotDue;
         };
-        if self.reported || self.listened < threshold {
+        if self.reported || self.heard.total() < threshold {
             return Scrobble::NotDue;
         }
         self.reported = true;

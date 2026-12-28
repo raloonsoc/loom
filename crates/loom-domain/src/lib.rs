@@ -9,6 +9,7 @@ mod credits;
 mod home_shelf;
 mod id;
 mod library;
+mod listening;
 mod lyrics;
 mod media_session;
 mod output_device;
@@ -27,7 +28,9 @@ mod server_url;
 mod settings;
 mod share;
 mod spatial_audio;
+mod split_mix;
 mod stream_quality;
+mod taste;
 mod track_format;
 mod volume;
 mod year_range;
@@ -51,6 +54,7 @@ pub use library::{
     Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Folder, FolderContents, Genre,
     LibraryItems, MusicFolder, Track, TrackCount, TrackOrigin,
 };
+pub use listening::{HeardTime, LISTEN_RETENTION, Listen, ListenEnd, UnknownListenEnd};
 pub use lyrics::{
     EmptyLyrics, LyricLine, LyricWord, Lyrics, LyricsOffset, SungText, SyncedLyrics, WordCue,
 };
@@ -82,6 +86,7 @@ pub use spatial_audio::{
     OutputRoute, RouteEndpoint, SpatialAudio, SpatialContainer, Surround, SurroundKind,
 };
 pub use stream_quality::{Bitrate, InvalidBitrate, StreamFormat, StreamQuality};
+pub use taste::{DailyMix, DailySeed, Taste};
 pub use track_format::{
     BitDepth, ChannelCount, DecodedFormat, Hertz, InvalidTrackFormat, TrackFormat,
 };
