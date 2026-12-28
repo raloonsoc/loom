@@ -1,8 +1,8 @@
-use loom_domain::{LibraryItems, SearchQuery};
+use loom_domain::{LibraryItems, SearchQuery, Track};
 
 use super::SubsonicClient;
 use crate::SubsonicError;
-use crate::album_query::SearchPages;
+use crate::album_query::{Page, SearchPages};
 use crate::library::SearchPayload;
 
 const SEARCH_ENDPOINT: &str = "search3";
@@ -13,6 +13,8 @@ const ALBUM_COUNT_PARAM: &str = "albumCount";
 const ALBUM_OFFSET_PARAM: &str = "albumOffset";
 const SONG_COUNT_PARAM: &str = "songCount";
 const SONG_OFFSET_PARAM: &str = "songOffset";
+const EVERY_SONG_QUERY: &str = "";
+const NO_RESULTS: &str = "0";
 
 impl SubsonicClient {
     /// # Errors
@@ -49,5 +51,28 @@ impl SubsonicClient {
 
         self.call::<SearchPayload>(SEARCH_ENDPOINT, &parameters)?
             .into_items()
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`SubsonicError`] when the request fails or the server sends an
+    /// invalid identifier.
+    pub fn songs(&self, page: Page) -> Result<Vec<Track>, SubsonicError> {
+        let size = page.size.to_string();
+        let offset = page.offset.to_string();
+        let folder = self.folder_scope();
+        let mut parameters = vec![
+            (QUERY_PARAM, EVERY_SONG_QUERY),
+            (ARTIST_COUNT_PARAM, NO_RESULTS),
+            (ALBUM_COUNT_PARAM, NO_RESULTS),
+            (SONG_COUNT_PARAM, size.as_str()),
+            (SONG_OFFSET_PARAM, offset.as_str()),
+        ];
+        Self::with_folder_scope(&mut parameters, folder.as_ref());
+
+        Ok(self
+            .call::<SearchPayload>(SEARCH_ENDPOINT, &parameters)?
+            .into_items()?
+            .tracks)
     }
 }

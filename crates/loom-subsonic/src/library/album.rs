@@ -13,6 +13,8 @@ use super::credits::{
 use super::{AlbumHeader, ReplayGainPayload, favorite, last_played, rating};
 use crate::SubsonicError;
 
+const PODCAST_MEDIA_TYPE: &str = "podcast";
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct AlbumDetailPayload {
     album: AlbumDetailAlbum,
@@ -60,6 +62,8 @@ pub(crate) struct SongPayload {
     sampling_rate: Option<u32>,
     channel_count: Option<u32>,
     played: Option<String>,
+    #[serde(rename = "type")]
+    media_type: Option<String>,
 }
 
 impl SongPayload {
@@ -73,6 +77,13 @@ impl SongPayload {
                 .and_then(|hertz| Hertz::try_from(hertz).ok()),
             channels: known(self.channel_count, ChannelCount::try_from),
         }
+    }
+}
+
+fn origin(media_type: Option<&str>) -> TrackOrigin {
+    match media_type {
+        Some(PODCAST_MEDIA_TYPE) => TrackOrigin::Podcast,
+        _ => TrackOrigin::Library,
     }
 }
 
@@ -133,7 +144,7 @@ impl TryFrom<SongPayload> for Track {
             replay_gain: payload.replay_gain.unwrap_or_default().into(),
             format,
             last_played: last_played(payload.played.as_deref()),
-            origin: TrackOrigin::Library,
+            origin: origin(payload.media_type.as_deref()),
         })
     }
 }
@@ -163,8 +174,23 @@ mod tests {
 
     const ZERO_FORMAT: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"One","song":[{"id":"tr-1","title":"Loud","suffix":"mp3","bitRate":0,"bitDepth":0,"samplingRate":0,"channelCount":0}]}}}"#;
 
+    const PODCAST_AND_MUSIC: &str = r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"One","song":[{"id":"tr-1","title":"Episode","type":"podcast"},{"id":"tr-2","title":"Song","type":"music"}]}}}"#;
+
     fn parse(fixture: &str) -> Result<AlbumDetail, SubsonicError> {
         parse_response::<AlbumDetailPayload>(fixture)?.into_detail()
+    }
+
+    #[test]
+    fn a_song_the_server_calls_a_podcast_is_not_library_music() -> Result<(), SubsonicError> {
+        let origins: Vec<TrackOrigin> = parse(PODCAST_AND_MUSIC)?
+            .tracks
+            .into_iter()
+            .map(|track| track.origin)
+            .collect();
+
+        assert_eq!(origins, [TrackOrigin::Podcast, TrackOrigin::Library]);
+
+        Ok(())
     }
 
     #[test]
