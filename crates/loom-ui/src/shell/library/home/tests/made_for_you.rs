@@ -27,6 +27,10 @@ const REPEATED_SONGS: usize = 6;
 const FEW_SONGS: usize = 2;
 const ON_REPEAT: &str = "On repeat";
 const MIX_SUFFIX: &str = " Mix";
+const LOCAL_MIXES_TASK: &str = "loom-home-local-mixes";
+const LOCAL_MIXES_GRACE: Duration = Duration::from_secs(3);
+const CATALOG_PAGES: usize = 40;
+const MOST_LOOKUPS: usize = 100;
 
 fn songs(artists: usize) -> Vec<Track> {
     let Some(template) = AlbumId::try_from("album-0")
@@ -324,4 +328,155 @@ fn the_mixes_stay_the_same_all_day_and_change_the_next() {
 
     visit(&mut runtime, &executor, noon() + DAY);
     assert_ne!(card_songs(&runtime), morning);
+}
+
+#[test]
+fn a_slow_listing_shows_the_similar_song_mixes_until_the_daily_ones_are_ready() {
+    let connection: Arc<dyn ServerConnector> = Arc::new(FakeConnector::with_library(library()));
+    let (mut runtime, executor) = require_fixture(library_runtime(connection, Settings::default()));
+    executor.hold(LOCAL_MIXES_TASK);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(titles(&runtime), Vec::<String>::new());
+
+    executor.advance(LOCAL_MIXES_GRACE);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!(shows_similar_song_mixes(&runtime));
+
+    executor.release();
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!(shows_daily_mixes(&runtime));
+}
+
+#[test]
+fn daily_mixes_that_are_ready_in_time_stay_after_the_wait() {
+    let (mut runtime, executor, _) = opened(library());
+    let daily = card_songs(&runtime);
+
+    executor.advance(LOCAL_MIXES_GRACE);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+
+    assert_eq!(card_songs(&runtime), daily);
+}
+
+fn cut_short_after(songs_listed: usize) -> FakeLibrary {
+    library().with_song_page_limit(songs_listed / CATALOG_PAGES)
+}
+
+fn next_day_lookups((runtime, executor, connector): &mut Opened) -> Vec<TrackId> {
+    let before = connector.library.song_lookups().len();
+    visit(runtime, executor, noon() + DAY);
+    connector.library.song_lookups().split_off(before)
+}
+
+fn replays(songs: &[Track], times: u32) -> Vec<Listen> {
+    songs
+        .iter()
+        .flat_map(|song| {
+            (1..=times).map(|days| heard(song, noon() - DAY * days, ListenEnd::Finished))
+        })
+        .collect()
+}
+
+#[test]
+fn songs_beyond_the_listed_ones_still_reach_on_repeat() {
+    let beyond = songs(ARTISTS).split_off(200);
+    let played = &beyond[..REPEATED_SONGS];
+    let mut opened = opened_with(cut_short_after(200), &replays(played, 2), false);
+    let lookups = next_day_lookups(&mut opened);
+    let (runtime, ..) = opened;
+
+    assert_eq!(titles(&runtime).last().map(String::as_str), Some(ON_REPEAT));
+    let mut on_repeat = card_songs(&runtime).pop().unwrap_or_default();
+    on_repeat.sort();
+    let mut expected: Vec<TrackId> = played.iter().map(|song| song.id.clone()).collect();
+    expected.sort();
+    assert_eq!(on_repeat, expected);
+    assert_eq!(lookups.len(), REPEATED_SONGS);
+}
+
+#[test]
+fn the_most_played_songs_are_looked_up_first_and_only_so_many() {
+    let beyond = songs(ARTISTS).split_off(40);
+    let mut listens = replays(&beyond, 1);
+    let Some(favorite) = beyond.last() else {
+        unreachable!("the library goes beyond the listed songs");
+    };
+    listens.extend(replays(std::slice::from_ref(favorite), 3));
+    let mut opened = opened_with(cut_short_after(40), &listens, false);
+
+    let lookups = next_day_lookups(&mut opened);
+    assert_eq!(lookups.first(), Some(&favorite.id));
+    assert_eq!(lookups.len(), MOST_LOOKUPS);
+}
+
+#[test]
+fn a_song_the_server_no_longer_has_does_not_stop_the_others() {
+    let beyond = songs(ARTISTS).split_off(200);
+    let Ok(gone) = TrackId::try_from("song-gone") else {
+        unreachable!("the song id is valid");
+    };
+    let mut listens = replays(&beyond[..REPEATED_SONGS], 2);
+    listens.extend(replays(
+        &[Track {
+            id: gone.clone(),
+            ..beyond[0].clone()
+        }],
+        5,
+    ));
+    let (runtime, _, connector) = opened_with(cut_short_after(200), &listens, false);
+
+    assert_eq!(connector.library.song_lookups().first(), Some(&gone));
+    assert_eq!(titles(&runtime).last().map(String::as_str), Some(ON_REPEAT));
+}
+
+#[test]
+fn a_library_listed_in_full_looks_up_no_songs() {
+    let Ok(gone) = TrackId::try_from("song-gone") else {
+        unreachable!("the song id is valid");
+    };
+    let mut song = songs(1);
+    song[0].id = gone;
+    let (_, _, connector) = opened_with(library(), &replays(&song[..1], 2), false);
+
+    assert_eq!(connector.library.song_lookups(), []);
+}
+
+#[test]
+fn skipped_songs_beyond_the_listed_ones_are_not_looked_up() {
+    let beyond = songs(ARTISTS).split_off(200);
+    let skips: Vec<Listen> = beyond
+        .iter()
+        .map(|song| heard(song, noon() - DAY, ListenEnd::Skipped))
+        .collect();
+    let (_, _, connector) = opened_with(cut_short_after(200), &skips, false);
+
+    assert_eq!(connector.library.song_lookups(), []);
+}
+
+#[test]
+fn a_music_folder_never_gets_songs_from_outside_it() {
+    let library = FakeLibrary::with_music_folders()
+        .with_song_catalog(songs(ARTISTS))
+        .with_song_page_limit(200 / CATALOG_PAGES);
+    let beyond = songs(ARTISTS).split_off(200);
+    let (mut runtime, executor, connector) =
+        opened_with(library, &replays(&beyond[..REPEATED_SONGS], 2), false);
+    let before = connector.library.song_lookups().len();
+    let folder = require_fixture(
+        home_browser(&runtime)
+            .folders
+            .choices()
+            .first()
+            .map(|folder| folder.id.clone()),
+    );
+
+    runtime.update(|shell, _| shell.choose_music_folder(Some(folder)));
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+
+    assert_eq!(connector.library.song_lookups().len(), before);
 }

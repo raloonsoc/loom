@@ -1,6 +1,6 @@
 use std::sync::PoisonError;
 
-use loom_domain::Track;
+use loom_domain::{Track, TrackId};
 use loom_subsonic::{ErrorCode, Page, RequestError, SubsonicError};
 
 use super::FakeLibrary;
@@ -36,6 +36,28 @@ impl FakeLibrary {
             .song_answer
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = answer;
+    }
+
+    pub fn song_lookups(&self) -> Vec<TrackId> {
+        self.song_lookups
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn found_song(&self, id: &TrackId) -> Result<Track, SubsonicError> {
+        self.song_lookups
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(id.clone());
+        self.song_catalog
+            .iter()
+            .find(|song| song.id == *id)
+            .cloned()
+            .ok_or(SubsonicError::Server {
+                code: ErrorCode::NotFound,
+                message: None,
+            })
     }
 
     pub(super) fn listed_songs(&self, page: Page) -> Result<Vec<Track>, SubsonicError> {

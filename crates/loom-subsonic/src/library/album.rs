@@ -21,6 +21,11 @@ pub(crate) struct AlbumDetailPayload {
 }
 
 #[derive(Debug, Deserialize)]
+pub(crate) struct SongDetailPayload {
+    song: SongPayload,
+}
+
+#[derive(Debug, Deserialize)]
 struct AlbumDetailAlbum {
     #[serde(flatten)]
     header: AlbumHeader,
@@ -103,6 +108,12 @@ impl AlbumDetailPayload {
             .collect::<Result<Vec<_>, _>>()?;
 
         Ok(AlbumDetail { album, tracks })
+    }
+}
+
+impl SongDetailPayload {
+    pub(crate) fn into_track(self) -> Result<Track, SubsonicError> {
+        Track::try_from(self.song)
     }
 }
 

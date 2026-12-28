@@ -125,7 +125,7 @@ impl Shell {
     pub(super) fn start_fallback_mixes(&mut self, owner: PageId) {
         let sources = self
             .browser_owned(owner)
-            .filter(|browser| browser.home.local.is_unavailable())
+            .filter(|browser| browser.home.local.needs_fallback())
             .map(|browser| browser.home.fallback_sources.clone())
             .filter(|sources| !sources.is_empty());
         if let Some(sources) = sources {

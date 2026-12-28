@@ -1,3 +1,4 @@
+mod catalog;
 mod featured;
 mod greeting;
 mod load;

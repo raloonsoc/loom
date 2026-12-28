@@ -1,4 +1,4 @@
-use loom_domain::{AlbumId, ArtistId, CoverArtId, HomeShelf, YearRange};
+use loom_domain::{AlbumId, ArtistId, CoverArtId, HomeShelf, TrackId, YearRange};
 use loom_subsonic::{AlbumListType, Page, SubsonicClient};
 use mockito::{Matcher, ServerGuard};
 
@@ -21,6 +21,8 @@ const NAVIDROME_GENRES: &str = include_str!("../fixtures/navidrome_get_genres.js
 const SCAN_STATUS_PATH: &str = "/rest/getScanStatus";
 const NAVIDROME_SCAN_STATUS: &str = include_str!("../fixtures/navidrome_get_scan_status.json");
 const HTTP_NOT_FOUND: usize = 404;
+const SONG_PATH: &str = "/rest/getSong";
+const NAVIDROME_SONG: &str = include_str!("../fixtures/navidrome_get_song.json");
 const LIBRARY_TRACKS: u64 = 12_482;
 
 fn connect(server: &mut ServerGuard) -> Result<SubsonicClient, Box<dyn std::error::Error>> {
@@ -348,5 +350,27 @@ fn track_count_fails_on_a_server_without_scan_status() -> Result<(), Box<dyn std
 
     assert!(client.track_count().is_err());
 
+    Ok(())
+}
+
+#[test]
+fn a_song_is_fetched_by_its_id() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = mockito::Server::new();
+    let client = connect(&mut server)?;
+    let request = server
+        .mock("GET", SONG_PATH)
+        .match_query(Matcher::AllOf(vec![
+            common_query_matchers(),
+            Matcher::UrlEncoded("id".into(), "tr-1".into()),
+        ]))
+        .with_body(NAVIDROME_SONG)
+        .expect(1)
+        .create();
+
+    let song = client.song(&TrackId::try_from("tr-1")?)?;
+
+    request.assert();
+    assert_eq!(song.id, TrackId::try_from("tr-1")?);
+    assert_eq!(song.title, "Blue in Green");
     Ok(())
 }

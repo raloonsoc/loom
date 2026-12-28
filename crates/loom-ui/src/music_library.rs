@@ -167,6 +167,11 @@ pub trait MusicLibrary: Send + Sync {
 
     /// # Errors
     ///
+    /// Returns [`SubsonicError`] when the song cannot be loaded.
+    fn song(&self, id: &TrackId) -> Result<Track, SubsonicError>;
+
+    /// # Errors
+    ///
     /// Returns [`SubsonicError`] when the search cannot be run.
     fn search(
         &self,
@@ -387,6 +392,10 @@ impl MusicLibrary for SubsonicClient {
 
     fn songs(&self, page: Page) -> Result<Vec<Track>, SubsonicError> {
         SubsonicClient::songs(self, page)
+    }
+
+    fn song(&self, id: &TrackId) -> Result<Track, SubsonicError> {
+        SubsonicClient::song(self, id)
     }
 
     fn search(

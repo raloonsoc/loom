@@ -237,6 +237,10 @@ impl MusicLibrary for FakeLibrary {
         self.listed_songs(page)
     }
 
+    fn song(&self, id: &TrackId) -> Result<Track, SubsonicError> {
+        self.found_song(id)
+    }
+
     fn search(
         &self,
         query: &SearchQuery,
