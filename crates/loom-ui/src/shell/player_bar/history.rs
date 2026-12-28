@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use loom_audio::Command;
-use loom_domain::{HeardTime, Listen, ListenEnd, Track, TrackId, TrackOrigin};
+use loom_domain::{HeardTime, HistoryRecording, Listen, ListenEnd, Track, TrackId, TrackOrigin};
 
 use super::{Player, Shell};
 
@@ -46,7 +46,16 @@ impl Hearing {
 impl Player {
     pub(super) fn start_hearing(&mut self, track: &TrackId) {
         self.stop_hearing();
-        self.hearing = self.tracks.get(track).and_then(Hearing::of);
+        if self.recording == HistoryRecording::On {
+            self.hearing = self.tracks.get(track).and_then(Hearing::of);
+        }
+    }
+
+    pub(in crate::shell) fn set_recording(&mut self, recording: HistoryRecording) {
+        self.recording = recording;
+        if recording == HistoryRecording::Off {
+            self.hearing = None;
+        }
     }
 
     pub(super) fn hear(&mut self, position: Duration) {

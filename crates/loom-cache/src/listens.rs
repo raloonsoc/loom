@@ -10,6 +10,7 @@ const INSERT_LISTEN: &str = "INSERT INTO listens \
      VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
 const SELECT_LISTENS: &str = "SELECT track_id, started_at_ms, heard_ms, length_ms, ending \
      FROM listens WHERE server_id = ?1 AND started_at_ms >= ?2 ORDER BY started_at_ms, id";
+const DELETE_LISTENS: &str = "DELETE FROM listens WHERE server_id = ?1";
 const DELETE_OLD_LISTENS: &str = "DELETE FROM listens WHERE server_id = ?1 AND started_at_ms < ?2";
 
 struct ListenRow {
@@ -103,6 +104,16 @@ impl Database {
             DELETE_OLD_LISTENS,
             rusqlite::params![server.as_ref(), since_epoch(earliest)?],
         )?;
+
+        Ok(())
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`CacheError`] when the delete fails.
+    #[tracing::instrument(skip_all, fields(server_id = %server))]
+    pub fn clear_listens(&self, server: &ServerId) -> Result<(), CacheError> {
+        self.connection.execute(DELETE_LISTENS, [server.as_ref()])?;
 
         Ok(())
     }
@@ -222,6 +233,22 @@ mod tests {
         database.prune_listens(&first.id, start() + HOUR * 2)?;
 
         assert_eq!(database.listens_since(&first.id, UNIX_EPOCH)?, kept[2..]);
+        assert_eq!(database.listens_since(&second.id, UNIX_EPOCH)?, kept);
+        Ok(())
+    }
+
+    #[test]
+    fn clearing_drops_every_listen_of_that_server_only() -> Result<(), Box<dyn Error>> {
+        let database = Database::open_in_memory()?;
+        let first = server(&database, URL)?;
+        let second = server(&database, OTHER_URL)?;
+        let kept = history()?;
+        keep_all(&database, &first, &kept)?;
+        keep_all(&database, &second, &kept)?;
+
+        database.clear_listens(&first.id)?;
+
+        assert_eq!(database.listens_since(&first.id, UNIX_EPOCH)?, []);
         assert_eq!(database.listens_since(&second.id, UNIX_EPOCH)?, kept);
         Ok(())
     }

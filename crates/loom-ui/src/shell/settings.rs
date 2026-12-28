@@ -2,6 +2,7 @@ mod actions;
 mod appearance;
 mod controls;
 mod general;
+mod history;
 mod library;
 mod playback;
 mod servers;
@@ -283,7 +284,7 @@ fn section_body(
 ) -> El {
     match section {
         SettingsSection::General => general::render(shell, theme, scale),
-        SettingsSection::Library => library::render(content, cx, theme, scale),
+        SettingsSection::Library => library::render(shell, content, cx, theme, scale),
         SettingsSection::Servers => servers::render(server, content, theme, scale),
         SettingsSection::Playback => playback::render(shell, theme, scale),
         SettingsSection::Shortcuts => shortcuts::render(theme, scale),

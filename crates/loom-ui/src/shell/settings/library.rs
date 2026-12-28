@@ -2,6 +2,7 @@ use loom_domain::{MusicFolderId, ScanStatus, Share};
 use rune::{Cursor, Cx, El, Spring, Tx, col, icon, row, text};
 
 use super::controls::{NORMAL, ROW_MIN_HEIGHT, TOP_BORDER_SIDES, note, titled_card};
+use super::history;
 use crate::theme::gpui_text_style;
 use crate::{ActiveTheme, IconName, LibraryContent, Palette, Shell, header_button};
 
@@ -39,6 +40,7 @@ const VISIT_ONE: u32 = 1;
 const MIDDLE_DOT: &str = " · ";
 
 pub(super) fn render(
+    shell: &Shell,
     content: &LibraryContent,
     cx: &Cx<Shell>,
     theme: &ActiveTheme,
@@ -54,6 +56,12 @@ pub(super) fn render(
     cards.push(folders_card(
         browser.folders.choices(),
         browser.folders.chosen.as_ref(),
+        theme,
+        scale,
+    ));
+    cards.push(history::card(
+        shell.settings.history_recording,
+        browser.confirming_history_deletion,
         theme,
         scale,
     ));

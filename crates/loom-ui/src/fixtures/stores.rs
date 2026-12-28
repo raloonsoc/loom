@@ -147,6 +147,15 @@ impl ListeningHistory for MemoryHistory {
             .filter(|listen| listen.started_at >= earliest)
             .collect())
     }
+
+    fn clear(&self) -> Result<(), CacheError> {
+        self.check()?;
+        self.listens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+        Ok(())
+    }
 }
 
 #[derive(Default)]

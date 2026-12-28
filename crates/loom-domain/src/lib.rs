@@ -54,7 +54,9 @@ pub use library::{
     Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Folder, FolderContents, Genre,
     LibraryItems, MusicFolder, Track, TrackCount, TrackOrigin,
 };
-pub use listening::{HeardTime, LISTEN_RETENTION, Listen, ListenEnd, UnknownListenEnd};
+pub use listening::{
+    HeardTime, HistoryRecording, LISTEN_RETENTION, Listen, ListenEnd, UnknownListenEnd,
+};
 pub use lyrics::{
     EmptyLyrics, LyricLine, LyricWord, Lyrics, LyricsOffset, SungText, SyncedLyrics, WordCue,
 };

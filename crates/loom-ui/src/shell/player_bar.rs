@@ -29,9 +29,9 @@ use std::time::{Duration, SystemTime};
 
 use loom_audio::Command;
 use loom_domain::{
-    AlbumId, DecodedFormat, ModeMemory, Normalization, PlaybackEvent, PlaybackQueue, PlaybackState,
-    RepeatMode, Settings, ShuffleMode, ShuffleSeed, SpatialAudio, StreamQuality, Track, TrackId,
-    Volume,
+    AlbumId, DecodedFormat, HistoryRecording, ModeMemory, Normalization, PlaybackEvent,
+    PlaybackQueue, PlaybackState, RepeatMode, Settings, ShuffleMode, ShuffleSeed, SpatialAudio,
+    StreamQuality, Track, TrackId, Volume,
 };
 use rune::{Cx, El, Live, LiveText};
 
@@ -99,6 +99,7 @@ struct PlayerPreferences {
     stream_quality: StreamQuality,
     normalization: Normalization,
     spatial_audio: SpatialAudio,
+    recording: HistoryRecording,
 }
 
 impl From<Settings> for PlayerPreferences {
@@ -114,6 +115,7 @@ impl From<Settings> for PlayerPreferences {
             stream_quality: settings.stream_quality,
             normalization: settings.normalization,
             spatial_audio: settings.spatial_audio,
+            recording: settings.history_recording,
         }
     }
 }
@@ -172,6 +174,7 @@ pub(super) struct Player {
     listening: Option<Listening>,
     hearing: Option<Hearing>,
     history: Arc<dyn ListeningHistory>,
+    recording: HistoryRecording,
     bookmarks: bookmarks::Bookmarks,
     queue_sync: queue_sync::QueueSync,
     restore_task: Option<Task>,
@@ -197,6 +200,7 @@ impl Player {
             stream_quality,
             normalization,
             spatial_audio,
+            recording,
         } = settings.into();
         let backdrop = backdrop::Backdrop::new(owner, background.clone());
         let player = Self {
@@ -248,6 +252,7 @@ impl Player {
             listening: None,
             hearing: None,
             history,
+            recording,
             bookmarks: bookmarks::Bookmarks::default(),
             queue_sync: queue_sync::QueueSync::default(),
             restore_task: None,

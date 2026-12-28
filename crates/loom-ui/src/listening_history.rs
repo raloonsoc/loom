@@ -14,6 +14,11 @@ pub trait ListeningHistory: Send + Sync {
     ///
     /// Returns [`CacheError`] when the stored listens cannot be read.
     fn since(&self, earliest: SystemTime) -> Result<Vec<Listen>, CacheError>;
+
+    /// # Errors
+    ///
+    /// Returns [`CacheError`] when the stored listens cannot be deleted.
+    fn clear(&self) -> Result<(), CacheError>;
 }
 
 pub struct ServerHistory {
@@ -44,6 +49,13 @@ impl ListeningHistory for ServerHistory {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .listens_since(&self.server, earliest)
+    }
+
+    fn clear(&self) -> Result<(), CacheError> {
+        self.database
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear_listens(&self.server)
     }
 }
 
