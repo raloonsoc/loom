@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use loom_domain::{Album, ArtistId, CoverArtId, Track};
+use loom_domain::{Album, ArtistId, CoverArtId, DailyMix, Track};
 use loom_subsonic::{SongCount, SubsonicError};
 use rune::{Cursor, El, Spring, Tx, col, row};
 
@@ -20,6 +20,8 @@ pub(super) const HEADING: &str = "Made for you";
 const MAX_MIXES: usize = 4;
 const MIX_SUFFIX: &str = " Mix";
 const WITH_PREFIX: &str = "With ";
+const ON_REPEAT_TITLE: &str = "On repeat";
+const ON_REPEAT_SUBTITLE: &str = "Your most played lately";
 const NAME_SEPARATOR: &str = ", ";
 const MAX_FEATURING: usize = 3;
 
@@ -42,12 +44,19 @@ pub(super) struct MixSource {
     cover: Option<CoverArtId>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Card {
+    pub(super) title: String,
+    pub(super) subtitle: String,
+    cover: Option<CoverArtId>,
+    icon: IconName,
+    pub(super) tracks: Vec<Track>,
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct Mix {
     pub(super) source: MixSource,
-    title: String,
-    subtitle: String,
-    pub(super) tracks: Vec<Track>,
+    pub(super) card: Card,
 }
 
 pub(super) fn mix_sources(most_played: &[Album]) -> Vec<MixSource> {
@@ -71,6 +80,36 @@ pub(super) fn mix_sources(most_played: &[Album]) -> Vec<MixSource> {
         .collect()
 }
 
+pub(super) fn daily_card(mix: DailyMix) -> Card {
+    let by_artist = mix.tracks.iter().filter(|track| {
+        track
+            .artists
+            .artists
+            .iter()
+            .any(|artist| artist.name == mix.artist)
+    });
+    let cover = by_artist
+        .chain(&mix.tracks)
+        .find_map(|track| track.cover_art.clone());
+    Card {
+        title: mix_title(&mix.artist),
+        subtitle: with_names(mix.featuring.iter().map(String::as_str)),
+        cover,
+        icon: IconName::Artist,
+        tracks: mix.tracks,
+    }
+}
+
+pub(super) fn on_repeat_card(tracks: Vec<Track>) -> Option<Card> {
+    (!tracks.is_empty()).then(|| Card {
+        title: ON_REPEAT_TITLE.to_owned(),
+        subtitle: ON_REPEAT_SUBTITLE.to_owned(),
+        cover: tracks.iter().find_map(|track| track.cover_art.clone()),
+        icon: IconName::Repeat,
+        tracks,
+    })
+}
+
 pub(super) fn fetch_mix(
     library: &dyn MusicLibrary,
     source: MixSource,
@@ -81,22 +120,33 @@ pub(super) fn fetch_mix(
     let seed = MixSeed::Artist(source.artist.clone());
     let songs = seed.fetch(library, count)?;
     Ok(seed.queue(songs).map(|tracks| Mix {
-        title: format!("{}{MIX_SUFFIX}", source.name),
-        subtitle: featuring(&source, &tracks),
+        card: Card {
+            title: mix_title(&source.name),
+            subtitle: featuring(&source, &tracks),
+            cover: source.cover.clone(),
+            icon: IconName::Artist,
+            tracks,
+        },
         source,
-        tracks,
     }))
 }
 
 fn featuring(source: &MixSource, tracks: &[Track]) -> String {
     let mut seen = HashSet::new();
-    let names: Vec<&str> = tracks
+    let names = tracks
         .iter()
         .filter_map(|track| track.artists.display.as_deref())
         .filter(|name| *name != source.name)
-        .filter(|name| seen.insert(*name))
-        .take(MAX_FEATURING)
-        .collect();
+        .filter(|name| seen.insert(*name));
+    with_names(names)
+}
+
+fn mix_title(artist: &str) -> String {
+    format!("{artist}{MIX_SUFFIX}")
+}
+
+fn with_names<'a>(names: impl Iterator<Item = &'a str>) -> String {
+    let names: Vec<&str> = names.take(MAX_FEATURING).collect();
     if names.is_empty() {
         String::new()
     } else {
@@ -109,13 +159,10 @@ pub(super) fn render_made_for_you(
     covers: &CoverCache<crate::shell::Shell>,
     ctx: &RowContext<'_>,
 ) -> Option<El> {
-    if home.mixes.is_empty() {
-        return None;
-    }
+    home.cards().next()?;
     let palette = &ctx.theme.palette;
     let cards: Vec<El> = home
-        .mixes
-        .iter()
+        .cards()
         .enumerate()
         .map(|(position, mix)| {
             let card = row()
@@ -133,8 +180,8 @@ pub(super) fn render_made_for_you(
                 .on_press(move |shell: &mut Shell, _: &mut Tx| shell.play_mix(position))
                 .focusable(false)
                 .child(render_cover(
-                    mix.source.cover.as_ref().and_then(|art| covers.image(art)),
-                    IconName::Artist,
+                    mix.cover.as_ref().and_then(|art| covers.image(art)),
+                    mix.icon,
                     COVER_SIZE,
                     TileShape::Round,
                     palette,
@@ -161,11 +208,7 @@ pub(super) fn render_made_for_you(
             surface_press(card)
         })
         .collect();
-    let ids: HashSet<CoverArtId> = home
-        .mixes
-        .iter()
-        .filter_map(|mix| mix.source.cover.clone())
-        .collect();
+    let ids: HashSet<CoverArtId> = home.cards().filter_map(|mix| mix.cover.clone()).collect();
     Some(render_row(
         RowArgs {
             row: HomeRow::MadeForYou,

@@ -42,7 +42,7 @@ use super::sidebar::LibraryView;
 use super::{Screen, Shell};
 use crate::CoverCache;
 use crate::background::{Background, Task};
-use crate::{LyricsIndex, MusicLibrary, SettingsStore};
+use crate::{ListeningHistory, LyricsIndex, MusicLibrary, SettingsStore};
 
 pub use album_filter::AlbumFilter;
 pub(crate) use album_list::AlbumSlot;
@@ -157,6 +157,7 @@ pub struct Browser {
     pub(crate) menu_playback_task: Option<Task>,
     pub(super) annotations: AnnotationSync,
     pub(super) scrobbles: ScrobbleSync,
+    pub(super) history: Arc<dyn ListeningHistory>,
     pub lyrics: Arc<dyn LyricsIndex>,
     pub(super) playlists: Playlists,
     pub(super) playlist_shelf: PlaylistShelf,
@@ -211,7 +212,7 @@ impl Browser {
                 background.clone(),
                 saves.clone(),
                 id,
-                history,
+                Arc::clone(&history),
             )
         });
         let covers = CoverCache::new(
@@ -227,6 +228,7 @@ impl Browser {
             menu_playback_task: None,
             annotations: AnnotationSync::default(),
             scrobbles,
+            history,
             lyrics,
             playlists: Playlists::new(),
             playlist_shelf: PlaylistShelf::new(),

@@ -162,6 +162,11 @@ pub trait MusicLibrary: Send + Sync {
 
     /// # Errors
     ///
+    /// Returns [`SubsonicError`] when the server does not list its songs.
+    fn songs(&self, page: Page) -> Result<Vec<Track>, SubsonicError>;
+
+    /// # Errors
+    ///
     /// Returns [`SubsonicError`] when the search cannot be run.
     fn search(
         &self,
@@ -378,6 +383,10 @@ impl MusicLibrary for SubsonicClient {
         count: SongCount,
     ) -> Result<Vec<Track>, SubsonicError> {
         SubsonicClient::random_songs(self, filter, count)
+    }
+
+    fn songs(&self, page: Page) -> Result<Vec<Track>, SubsonicError> {
+        SubsonicClient::songs(self, page)
     }
 
     fn search(

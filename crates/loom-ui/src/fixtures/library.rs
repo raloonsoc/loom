@@ -1,18 +1,21 @@
 mod catalog;
 mod playlists;
 mod service;
+mod songs;
 
 use super::extras::FakeExtras;
 use super::extras::Refused;
 use loom_domain::{
     Bookmark, CoverArtId, CreditedArtist, Favorite, Lyrics, PlaylistDetail, Rating, ReleaseDate,
-    SavedQueue, ScanPermission, SearchQuery, Submission, TrackCount, TrackId,
+    SavedQueue, ScanPermission, SearchQuery, Submission, Track, TrackCount, TrackId,
 };
-use loom_subsonic::{AlbumListType, StarTarget};
+use loom_subsonic::{AlbumListType, Page, StarTarget};
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
+
+pub use songs::SongAnswer;
 
 const DEFAULT_ALBUM_COUNT: usize = 3;
 pub const LIBRARY_TRACKS: u64 = 12_482;
@@ -111,6 +114,10 @@ pub struct FakeLibrary {
     playlists: Mutex<Vec<PlaylistDetail>>,
     rejecting_playlist_edits: AtomicBool,
     scrobbles: Mutex<Vec<(TrackId, Submission)>>,
+    song_catalog: Vec<Track>,
+    song_requests: Mutex<Vec<Page>>,
+    song_answer: Mutex<SongAnswer>,
+    song_page_limit: Option<usize>,
     offline: AtomicBool,
     server_queue: Mutex<Option<SavedQueue>>,
     queue_saves: Mutex<Vec<SavedQueue>>,
@@ -156,6 +163,10 @@ impl FakeLibrary {
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
             rejecting_playlist_edits: AtomicBool::new(false),
             scrobbles: Mutex::default(),
+            song_catalog: Vec::new(),
+            song_requests: Mutex::default(),
+            song_answer: Mutex::default(),
+            song_page_limit: None,
             offline: AtomicBool::new(false),
             server_queue: Mutex::default(),
             queue_saves: Mutex::default(),

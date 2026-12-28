@@ -4,6 +4,12 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+### Added
+
+- **Daily mixes from what you listen to.** **Made for you** on the home page now builds up to four mixes from the songs in your library, using your favorites, what you finish or skip, and which artists you play together. Songs you often skip come up less. The mixes stay the same all day and change the next one. If Loom can't build them, for example because your server doesn't list all its songs, you get the same mixes as before.
+- **On repeat.** One more card in **Made for you** with the songs you played the most in the last 30 days. It appears once you have replayed a few of them.
+- **Listening history that stays on your computer.** To build these, Loom now remembers for up to six months when each song was played, how long you heard it and whether you finished or skipped it. It is kept per server and is not sent anywhere. Radio and podcasts are not recorded.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

@@ -233,6 +233,10 @@ impl MusicLibrary for FakeLibrary {
         self.album_detail(id)
     }
 
+    fn songs(&self, page: Page) -> Result<Vec<Track>, SubsonicError> {
+        self.listed_songs(page)
+    }
+
     fn search(
         &self,
         query: &SearchQuery,
