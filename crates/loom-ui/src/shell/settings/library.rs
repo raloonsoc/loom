@@ -1,9 +1,10 @@
 use loom_domain::{MusicFolderId, ScanStatus, Share};
 use rune::{Cursor, Cx, El, Spring, Tx, col, icon, row, text};
 
-use super::controls::{NORMAL, ROW_MIN_HEIGHT, TOP_BORDER_SIDES, note, titled_card};
+use super::controls::{BORDER_WIDTH, NORMAL, ROW_MIN_HEIGHT, TOP_BORDER_SIDES, note, titled_card};
 use super::history;
 use crate::theme::gpui_text_style;
+use crate::visual::hoverable;
 use crate::{ActiveTheme, IconName, LibraryContent, Palette, Shell, header_button};
 
 const FOLDERS_TITLE: &str = "Music folders";
@@ -38,6 +39,14 @@ const LINK_NAME_SIZE: f32 = 14.0;
 const LINK_DETAIL_SIZE: f32 = 12.0;
 const VISIT_ONE: u32 = 1;
 const MIDDLE_DOT: &str = " · ";
+
+fn separated_row(palette: &Palette) -> El {
+    let element = hoverable(row(), palette).border_layout();
+    match palette.contrast.theme() {
+        Some(_) => element.border(BORDER_WIDTH, palette.border.into()),
+        None => element.border_sides(TOP_BORDER_SIDES, palette.border.into()),
+    }
+}
 
 pub(super) fn render(
     shell: &Shell,
@@ -183,17 +192,14 @@ fn folder_row(
     scale: f32,
 ) -> El {
     let palette = &theme.palette;
-    let mut row_el = row()
+    let mut row_el = separated_row(palette)
         .key(key)
         .h(FOLDER_ROW_HEIGHT)
         .px(FOLDER_ROW_PADDING_X)
         .items_center()
         .gap(FOLDER_ROW_GAP)
-        .border_layout()
-        .border_sides(TOP_BORDER_SIDES, palette.border.into())
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .hover_fill(palette.hover_background.into())
         .on_press(move |shell: &mut Shell, _tx: &mut Tx| {
             shell.choose_music_folder(folder.clone());
         })
@@ -248,17 +254,14 @@ fn link_row(index: usize, share: &Share, palette: &Palette, scale: f32) -> El {
         .clone()
         .unwrap_or_else(|| share.url.clone());
     let detail = share_detail(share);
-    row()
+    separated_row(palette)
         .key(format!("{LINK_KEY_PREFIX}-{index}"))
         .h(LINK_ROW_HEIGHT)
         .px(FOLDER_ROW_PADDING_X)
         .items_center()
         .gap(LINK_ROW_GAP)
-        .border_layout()
-        .border_sides(TOP_BORDER_SIDES, palette.border.into())
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .hover_fill(palette.hover_background.into())
         .on_press(move |shell: &mut Shell, tx: &mut Tx| shell.copy_share(index, tx))
         .focusable(false)
         .child(icon(IconName::Share.icon(), FOLDER_ICON_SIZE).color(palette.muted_text.into()))

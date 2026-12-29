@@ -7,6 +7,7 @@ use rune::{Cursor, El, Spring, Tx, col, icon, row as flex_row, text};
 use super::{EpisodeList, channel_row_id};
 use crate::shell::Shell;
 use crate::theme::gpui_text_style;
+use crate::visual::hoverable;
 use crate::{IconName, Palette};
 
 pub(super) const UNAVAILABLE_LABEL: &str = "Not downloaded";
@@ -41,7 +42,7 @@ pub(super) fn icon_box(glyph: IconName, palette: &Palette) -> El {
 }
 
 fn row(key: String, palette: &Palette) -> El {
-    flex_row()
+    hoverable(flex_row(), palette)
         .key(key)
         .w_full()
         .h(ROW_HEIGHT)
@@ -52,7 +53,6 @@ fn row(key: String, palette: &Palette) -> El {
         .radius(ROW_RADIUS)
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .hover_fill(palette.hover_background.into())
 }
 
 fn labels(name: String, detail: String, palette: &Palette, scale: f32) -> El {
@@ -103,6 +103,11 @@ pub(super) fn render_episode(
     scale: f32,
 ) -> El {
     let downloaded = episode.is_downloaded();
+    let label_palette = if downloaded {
+        *palette
+    } else {
+        palette.unavailable(UNAVAILABLE_OPACITY).0
+    };
     let mut line = row(list.row_id(index), palette)
         .on_press(move |shell: &mut Shell, _: &mut Tx| {
             shell.play_podcast_episode(list, index);
@@ -111,7 +116,7 @@ pub(super) fn render_episode(
         .child(labels(
             episode.title.clone(),
             episode_detail(episode),
-            palette,
+            &label_palette,
             scale,
         ));
     if !downloaded {

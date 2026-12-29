@@ -1,40 +1,13 @@
-use loom_domain::ContrastPreference;
-
 use super::active::Appearance;
 use super::color::Rgba;
 use super::contrast::{BLACK, WHITE, contrast_between, luminance, mix, readable_on};
+use super::contrast_level::ContrastLevel;
 use super::palette::Palette;
 
 const TEXT_CONTRAST: f32 = 7.0;
 const SHAPE_CONTRAST: f32 = 3.0;
 const STEPS: u8 = 20;
 const STEP: f32 = 1.0 / STEPS as f32;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ContrastLevel {
-    #[default]
-    Standard,
-    Increased,
-}
-
-impl ContrastLevel {
-    #[must_use]
-    pub const fn resolve(preference: ContrastPreference, system_increased: bool) -> Self {
-        match (preference, system_increased) {
-            (ContrastPreference::Increased, _) | (ContrastPreference::System, true) => {
-                Self::Increased
-            }
-            (ContrastPreference::Standard, _) | (ContrastPreference::System, false) => {
-                Self::Standard
-            }
-        }
-    }
-
-    #[must_use]
-    pub const fn is_increased(self) -> bool {
-        matches!(self, Self::Increased)
-    }
-}
 
 struct Ground<const SURFACES: usize> {
     toward: Rgba,
@@ -382,23 +355,5 @@ mod tests {
 
         assert!(contrast(WHITE, readable_under_white(bright)) >= TEXT);
         assert_eq!(readable_under_white(deep), deep);
-    }
-
-    #[test]
-    fn the_preference_decides_and_system_follows_the_operating_system() {
-        let cases = [
-            (ContrastPreference::System, false, ContrastLevel::Standard),
-            (ContrastPreference::System, true, ContrastLevel::Increased),
-            (ContrastPreference::Standard, true, ContrastLevel::Standard),
-            (
-                ContrastPreference::Increased,
-                false,
-                ContrastLevel::Increased,
-            ),
-        ];
-
-        for (preference, system, expected) in cases {
-            assert_eq!(ContrastLevel::resolve(preference, system), expected);
-        }
     }
 }

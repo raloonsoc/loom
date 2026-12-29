@@ -114,6 +114,7 @@ pub(in crate::shell::library) fn home_page(
         .gap(SECTION_GAP)
         .children(sections);
     let viewport = fade_edges(
+        &theme.palette,
         col()
             .w_full()
             .h_full()

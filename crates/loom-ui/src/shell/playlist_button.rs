@@ -1,8 +1,10 @@
 use rune::{Cursor, El, Spring, Tx, icon, row, text};
 
 use super::Shell;
+use crate::ButtonColors;
 use crate::theme::{FOCUS_RING_WIDTH, TRANSPARENT, gpui_scaled_text_style, hex};
 use crate::visual::button_press;
+use crate::visual::hoverable_button;
 use crate::{ActiveTheme, IconName, Rgba};
 
 const HEIGHT_MEDIUM: f32 = 32.0;
@@ -47,52 +49,47 @@ pub(super) struct Look<'a> {
 }
 
 struct Colors {
-    base: Rgba,
-    hover: Rgba,
-    active: Rgba,
-    foreground: Rgba,
+    button: ButtonColors,
     border: Option<Rgba>,
 }
 
 fn colors(variant: Variant, theme: &ActiveTheme) -> Colors {
     match variant {
-        Variant::Primary => {
-            let colors = theme.button_colors();
-            Colors {
-                base: colors.base,
-                hover: colors.hover,
-                active: colors.active,
-                foreground: colors.label,
-                border: None,
-            }
-        }
-        Variant::Outline => {
-            let colors = theme.outline_button_colors();
-            Colors {
-                base: colors.base,
-                hover: colors.hover,
-                active: colors.active,
-                foreground: colors.label,
-                border: Some(theme.input_colors().border),
-            }
-        }
+        Variant::Primary => Colors {
+            button: theme.button_colors(),
+            border: None,
+        },
+        Variant::Outline => Colors {
+            button: theme.outline_button_colors(),
+            border: Some(theme.input_colors().border),
+        },
         Variant::Danger if theme.palette.contrast.is_increased() => Colors {
-            base: theme.palette.surface,
-            hover: theme.palette.danger_surface,
-            active: theme.palette.danger_surface,
-            foreground: theme.palette.danger_text,
+            button: ButtonColors {
+                base: theme.palette.surface,
+                hover: theme.palette.danger_surface,
+                active: theme.palette.danger_surface,
+                label: theme.palette.danger_text,
+                hover_edge: theme.outline_button_colors().hover_edge,
+            },
             border: Some(theme.palette.danger_border),
         },
         Variant::Danger => {
             let danger = theme.palette.danger;
             Colors {
-                base: see_through(danger, DANGER_REST),
-                hover: see_through(danger, DANGER_HOVER),
-                active: see_through(danger, DANGER_ACTIVE),
-                foreground: danger,
+                button: ButtonColors {
+                    base: see_through(danger, DANGER_REST),
+                    hover: see_through(danger, DANGER_HOVER),
+                    active: see_through(danger, DANGER_ACTIVE),
+                    label: danger,
+                    hover_edge: None,
+                },
                 border: None,
             }
         }
+        Variant::Ghost if theme.palette.contrast.theme().is_some() => Colors {
+            button: theme.outline_button_colors(),
+            border: None,
+        },
         Variant::Ghost => {
             let dark = theme.appearance.is_dark();
             let (foreground, hover, active) = if dark {
@@ -105,10 +102,13 @@ fn colors(variant: Variant, theme: &ActiveTheme) -> Colors {
                 )
             };
             Colors {
-                base: TRANSPARENT,
-                hover,
-                active,
-                foreground,
+                button: ButtonColors {
+                    base: TRANSPARENT,
+                    hover,
+                    active,
+                    label: foreground,
+                    hover_edge: None,
+                },
                 border: None,
             }
         }
@@ -144,15 +144,12 @@ pub(super) fn button(
         )
     };
     let icon_only = look.icon.is_some() && look.label.is_none();
-    let mut element = row()
+    let mut element = hoverable_button(row(), &colors.button)
         .key(look.key)
         .h(height)
         .items_center()
         .justify_center()
         .radius(RADIUS)
-        .fill(colors.base.into())
-        .hover_fill(colors.hover.into())
-        .press_fill(colors.active.into())
         .cursor(Cursor::Default)
         .motion(Spring::NONE)
         .focusable(true)
@@ -176,7 +173,8 @@ pub(super) fn button(
         element = element.px(padding).gap(gap);
     }
     if let Some(icon_name) = look.icon {
-        element = element.child(icon(icon_name.icon(), icon_size).color(colors.foreground.into()));
+        element =
+            element.child(icon(icon_name.icon(), icon_size).color(colors.button.label.into()));
     }
     if let Some(label) = look.label {
         element = element.child(
@@ -188,7 +186,7 @@ pub(super) fn button(
                     LINE_HEIGHT_FACTOR,
                     scale,
                 ))
-                .color(colors.foreground.into()),
+                .color(colors.button.label.into()),
         );
     }
     element
@@ -223,8 +221,13 @@ mod tests {
                 Variant::Ghost,
             ] {
                 let colors = colors(variant, &theme);
-                for fill in [colors.base, colors.hover, colors.active] {
-                    let reached = contrast(colors.foreground, painted(fill, theme.palette.surface));
+                for fill in [
+                    colors.button.base,
+                    colors.button.hover,
+                    colors.button.active,
+                ] {
+                    let reached =
+                        contrast(colors.button.label, painted(fill, theme.palette.surface));
                     assert!(
                         reached >= READABLE,
                         "{variant:?} in {appearance:?} only reaches {reached}"

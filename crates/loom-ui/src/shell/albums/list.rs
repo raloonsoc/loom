@@ -6,6 +6,7 @@ use super::super::album_tile::PLAYING_MARK_GAP;
 use super::PlayingAlbum;
 use super::{Location, Shell, TileStyle, cover, with_menu};
 use crate::theme::gpui_text_style;
+use crate::visual::hoverable;
 use crate::visual::playing_bars;
 use crate::{IconName, TileShape, render_cover};
 
@@ -46,7 +47,7 @@ pub(super) fn render_row(
         .map(|(_, _, heights)| *heights);
     let mark = playing.map(|heights| playing_bars(PLAYING_MARK_KEY, &style.palette, heights));
     let id = album.id.clone();
-    let content = with_menu(row(), album)
+    let content = with_menu(hoverable(row(), &style.palette), album)
         .key(id.as_ref())
         .h(ROW_HEIGHT)
         .px(ROW_PADDING_X)
@@ -55,7 +56,6 @@ pub(super) fn render_row(
         .radius(ROW_RADIUS)
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .hover_fill(style.palette.hover_background.into())
         .on_press(move |shell: &mut Shell| shell.open_album(id.clone()))
         .focusable(false)
         .child(render_cover(

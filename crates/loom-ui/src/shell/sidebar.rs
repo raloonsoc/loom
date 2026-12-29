@@ -10,6 +10,7 @@ use crate::keymap::{FOCUS_SEARCH_KEYS, OpenCommandPalette, shortcut_keycaps, sho
 use crate::theme::FOCUS_RING_WIDTH;
 use crate::theme::gpui_text_style;
 use crate::visual::fade_edges;
+use crate::visual::hoverable;
 use crate::visual::outline_selected;
 use crate::{ActiveTheme, IconName};
 
@@ -246,6 +247,7 @@ pub(super) fn render(
         sidebar = sidebar.child(search_button(mode, theme, scale));
     }
     let mut playlists = fade_edges(
+        palette,
         col()
             .key(PLAYLISTS_SCROLL_ID)
             .grow(1.0)
@@ -277,7 +279,7 @@ pub(super) fn render(
 
 fn search_button(mode: SidebarMode, theme: &ActiveTheme, scale: f32) -> El {
     let palette = &theme.palette;
-    let button = row()
+    let button = hoverable(row(), palette)
         .key(SEARCH_BUTTON_ID)
         .h(SEARCH_HEIGHT)
         .px(SEARCH_PADDING_X)
@@ -289,7 +291,6 @@ fn search_button(mode: SidebarMode, theme: &ActiveTheme, scale: f32) -> El {
         .fill(palette.surface.into())
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .hover_fill(palette.hover_background.into())
         .on_press(|_: &mut Shell, tx: &mut Tx| tx.dispatch_typed_action::<OpenCommandPalette>())
         .child(rail::icon_slot(
             SEARCH_BUTTON_ID,
@@ -355,7 +356,7 @@ pub(super) fn sidebar_entry(
     if entry.selected {
         outline_selected(entry_el, palette)
     } else {
-        entry_el.hover_fill(palette.hover_background.into())
+        hoverable(entry_el, palette)
     }
 }
 

@@ -7,6 +7,7 @@ use crate::shell::action_menu::MenuCommand;
 use crate::shell::instant_mix::MixSeed;
 use crate::shell::{MenuTarget, Shell};
 use crate::theme::gpui_text_style;
+use crate::visual::hoverable;
 use crate::{ActiveTheme, Palette};
 
 const ACTIONS_ID: &str = "palette-actions";
@@ -141,7 +142,7 @@ impl Shell {
 }
 
 fn action_row(action: PaletteAction, palette: &Palette, scale: f32) -> El {
-    row()
+    hoverable(row(), palette)
         .key(action.row_id())
         .h(ACTION_HEIGHT)
         .shrink_by(0.0)
@@ -153,7 +154,6 @@ fn action_row(action: PaletteAction, palette: &Palette, scale: f32) -> El {
         .cursor(Cursor::Pointer)
         .focusable(false)
         .preserve_focus_on_press(true)
-        .hover_fill(palette.hover_background.into())
         .on_press(move |shell: &mut Shell| shell.run_palette_action(action))
         .child(
             text(action.label())

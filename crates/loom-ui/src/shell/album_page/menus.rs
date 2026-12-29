@@ -4,6 +4,7 @@ use rune::{Cursor, El, Spring, Tx, icon, row};
 use super::tracks::track_more_id;
 use crate::shell::{MenuTarget, Shell};
 use crate::visual::button_press;
+use crate::visual::hoverable;
 use crate::{IconName, Palette};
 
 pub(in crate::shell) const ALBUM_MORE_ID: &str = "album-more";
@@ -30,7 +31,7 @@ pub(super) fn with_track_menu(
     let right_target = target.clone();
     element
         .child(
-            row()
+            hoverable(row(), palette)
                 .key(track_more_id(position))
                 .size(MORE_SIZE, MORE_SIZE)
                 .shrink_by(0.0)
@@ -39,7 +40,6 @@ pub(super) fn with_track_menu(
                 .group_opacity(HIDDEN, SHOWN)
                 .motion(Spring::NONE)
                 .cursor(Cursor::Pointer)
-                .hover_fill(palette.hover_background.into())
                 .on_press(move |shell: &mut Shell, tx: &mut Tx| {
                     let at = tx
                         .press_point()
@@ -61,7 +61,7 @@ pub(super) fn with_track_menu(
 
 pub(super) fn album_more_button(album: &Album, palette: &Palette) -> El {
     let target = MenuTarget::Album(Box::new(album.clone()));
-    let button = row()
+    let button = hoverable(row(), palette)
         .key(ALBUM_MORE_ID)
         .size(HEADER_MORE_SIZE, HEADER_MORE_SIZE)
         .shrink_by(0.0)
@@ -71,7 +71,6 @@ pub(super) fn album_more_button(album: &Album, palette: &Palette) -> El {
         .border(HEADER_MORE_BORDER, palette.border.into())
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .hover_fill(palette.hover_background.into())
         .on_press(move |shell: &mut Shell, tx: &mut Tx| {
             let at = tx
                 .press_point()

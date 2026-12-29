@@ -1,5 +1,5 @@
 use super::color::Rgba;
-use super::increased_contrast::ContrastLevel;
+use super::contrast_level::ContrastLevel;
 
 const CHANNEL_MAX: f32 = 255.0;
 

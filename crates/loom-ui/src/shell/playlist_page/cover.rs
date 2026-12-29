@@ -2,10 +2,11 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use loom_domain::{CoverArtId, PlaylistId, Track};
-use rune::{Color, Cursor, El, FileDialogOptions, Spring, SurfaceFit, Tx, col, row, text};
+use rune::{Cursor, El, FileDialogOptions, Spring, SurfaceFit, Tx, col, row, text};
 
 use super::{LoadedPlaylist, PlaylistPage};
 use crate::ActiveTheme;
+use crate::ContrastLevel;
 use crate::CoverArea;
 use crate::IconName;
 use crate::PageId;
@@ -13,7 +14,7 @@ use crate::Palette;
 use crate::shell::Shell;
 use crate::shell::cover_thumb::{cover_image, cover_key, thumbnail};
 use crate::shell::playlist_button::{Look, Variant, button};
-use crate::theme::gpui_text_style;
+use crate::theme::{WHITE, gpui_text_style, hex};
 use crate::visual::surface_press;
 
 pub(super) const COVER_ID: &str = "playlist-cover";
@@ -97,10 +98,10 @@ pub(super) fn cover_art(
     }
     let art = picture.child(art);
     let request = page.playlist.clone();
-    let overlay_background = if palette.contrast.is_increased() {
-        OVERLAY_BACKGROUND_INCREASED
-    } else {
-        OVERLAY_BACKGROUND
+    let (overlay_background, overlay_text) = match palette.contrast {
+        ContrastLevel::Standard => (hex(OVERLAY_BACKGROUND), WHITE),
+        ContrastLevel::Increased => (hex(OVERLAY_BACKGROUND_INCREASED), WHITE),
+        ContrastLevel::Theme(theme) => (theme.window, theme.text),
     };
     let playlist = page.playlist.clone();
     let overlay = col()
@@ -108,7 +109,7 @@ pub(super) fn cover_art(
         .items_center()
         .justify_center()
         .radius(COVER_RADIUS)
-        .fill(Color::srgba(overlay_background))
+        .fill(overlay_background.into())
         .group_opacity(0.0, 1.0)
         .motion(Spring::NONE)
         .child(
@@ -118,7 +119,7 @@ pub(super) fn cover_art(
                     OVERLAY_TEXT_WEIGHT,
                     scale,
                 ))
-                .color(Color::WHITE),
+                .color(overlay_text.into()),
         );
     let mut cover = col()
         .key(COVER_ID)

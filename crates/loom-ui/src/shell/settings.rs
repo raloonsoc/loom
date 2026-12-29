@@ -163,6 +163,7 @@ pub(super) fn render(
         .child(header)
         .child(body);
     let viewport = fade_edges(
+        palette,
         col()
             .w_full()
             .h_full()

@@ -30,6 +30,14 @@ pub(super) fn linear(channel: f32) -> f32 {
     }
 }
 
+pub(super) fn encoded(channel: f32) -> f32 {
+    if channel <= LINEAR_THRESHOLD / LINEAR_SLOPE {
+        channel * LINEAR_SLOPE
+    } else {
+        GAMMA_SCALE.mul_add(channel.powf(GAMMA.recip()), -GAMMA_OFFSET)
+    }
+}
+
 #[must_use]
 pub fn luminance(color: Rgba) -> f32 {
     RED_WEIGHT * linear(color.r) + GREEN_WEIGHT * linear(color.g) + BLUE_WEIGHT * linear(color.b)

@@ -120,7 +120,7 @@ pub(crate) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
         .h_full()
         .center()
         .on_key_preview(|_: &mut Shell, event, _| event.key == Key::Escape)
-        .child(shadow_sm(card))
+        .child(shadow_sm(card, palette))
 }
 
 fn header(palette: &Palette, styles: &Styles) -> El {

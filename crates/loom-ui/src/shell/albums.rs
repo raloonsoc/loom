@@ -100,6 +100,19 @@ pub(super) struct Listing<'a> {
     pub list: &'a AlbumList,
 }
 
+fn viewport(rows: El, palette: &Palette) -> El {
+    fade_edges(
+        palette,
+        col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .mount_whole()
+            .child(rows),
+    )
+}
+
 pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: Listing<'_>) -> El {
     let palette = theme.palette;
     let scale = cx.env().scale;
@@ -184,15 +197,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
                 browser.covers.hide(area);
             }
         });
-    let viewport = shown.scroll.attach(fade_edges(
-        col()
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .scroll(ScrollSpec::default())
-            .mount_whole()
-            .child(rows),
-    ));
+    let viewport = shown.scroll.attach(viewport(rows, &style.palette));
 
     col()
         .w_full()
@@ -390,7 +395,7 @@ fn now_playing_toggle(state: PlaybackState, palette: &Palette) -> El {
         PlaybackState::Playing | PlaybackState::Loading => IconName::Pause,
         PlaybackState::Paused | PlaybackState::Stopped => IconName::Play,
     };
-    shadow_sm(button_press(
+    let button = button_press(
         row()
             .key(NOW_PLAYING_TOGGLE_KEY)
             .size(TOGGLE_SIZE, TOGGLE_SIZE)
@@ -408,7 +413,8 @@ fn now_playing_toggle(state: PlaybackState, palette: &Palette) -> El {
                 tx.live_only();
             })
             .child(icon(icon_name.icon(), TOGGLE_ICON_SIZE).color(palette.on_accent.into())),
-    ))
+    );
+    shadow_sm(button, palette)
 }
 
 fn with_menu(card: El, album: &Album) -> El {

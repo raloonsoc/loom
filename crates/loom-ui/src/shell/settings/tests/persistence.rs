@@ -101,11 +101,18 @@ fn settings_written_by_gpui_store_are_read_identically_by_rune() -> TestResult {
         ))
     );
     assert_eq!(
-        runtime.state.active_theme(false, false).appearance,
+        runtime
+            .state
+            .active_theme(false, crate::ContrastLevel::Standard)
+            .appearance,
         crate::Appearance::Dark
     );
     assert_eq!(
-        runtime.state.active_theme(false, false).palette.accent,
+        runtime
+            .state
+            .active_theme(false, crate::ContrastLevel::Standard)
+            .palette
+            .accent,
         crate::accent_color(written.accent).unwrap_or_else(|| unreachable!("custom color"))
     );
     let commands = connector.player.commands();
@@ -218,7 +225,11 @@ fn live_changes_apply_without_restart_or_save_delay() {
     opened.open_section(SettingsSection::Appearance);
     opened.click(DARK_THEME_ID);
     assert_eq!(
-        opened.runtime.state.active_theme(false, false).appearance,
+        opened
+            .runtime
+            .state
+            .active_theme(false, crate::ContrastLevel::Standard)
+            .appearance,
         crate::Appearance::Dark
     );
 }

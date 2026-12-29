@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use loom_domain::{Album, Decade, Genre};
-use rune::{Color, Cursor, Cx, El, GrowthSpec, ScrollSpec, Spring, col, row, text};
+use rune::{Cursor, Cx, El, GrowthSpec, ScrollSpec, Spring, col, row, text};
 
 use super::{AlbumFilter, AlbumList, AlbumLoad, Browser};
 use crate::background::{Change, Task};
@@ -13,7 +13,7 @@ use crate::shell::{LibraryView, PageScroll, Shell};
 use crate::theme::{WHITE, gpui_text_style, hex, readable_under_white};
 use crate::visual::fade_edges;
 use crate::visual::surface_press;
-use crate::{ActiveTheme, ContrastLevel, Rgba, status_text};
+use crate::{ActiveTheme, ContrastLevel, Palette, Rgba, status_text};
 
 const GENRES_TASK: &str = "loom-genres";
 const GENRES_TITLE: &str = "Genres";
@@ -29,6 +29,7 @@ const DECADE_NOUNS: (&str, &str) = ("decade", "decades");
 const ALBUM_NOUNS: (&str, &str) = ("album", "albums");
 const MIN_TILE_WIDTH: f32 = 200.0;
 const TILE_ASPECT: f32 = 0.56;
+const TILE_BORDER: f32 = 1.0;
 const TILE_RADIUS: f32 = 10.0;
 const TILE_PADDING: f32 = 16.0;
 const TITLE_SIZE: f32 = 20.0;
@@ -226,20 +227,26 @@ impl BrowseTile {
                 GRADIENT_ANGLE.to_radians(),
                 [(0.0, look.start.into()), (1.0, look.end.into())],
             )
-            .group_opacity(1.0, look.hover_opacity)
-            .child(
-                text(self.title.clone())
-                    .w_full()
-                    .wrap()
-                    .max_lines(TITLE_LINES)
-                    .font(gpui_text_style(TITLE_SIZE, TITLE_WEIGHT, scale))
-                    .color(Color::WHITE),
-            )
-            .child(
-                text(self.detail.clone())
-                    .font(gpui_text_style(DETAIL_SIZE, DETAIL_WEIGHT, scale))
-                    .color(look.detail.into()),
-            );
+            .group_opacity(1.0, look.hover_opacity);
+        let body = match look.border {
+            Some((resting, hovered)) => body
+                .border(TILE_BORDER, resting.into())
+                .group_border(hovered.into()),
+            None => body,
+        }
+        .child(
+            text(self.title.clone())
+                .w_full()
+                .wrap()
+                .max_lines(TITLE_LINES)
+                .font(gpui_text_style(TITLE_SIZE, TITLE_WEIGHT, scale))
+                .color(look.title.into()),
+        )
+        .child(
+            text(self.detail.clone())
+                .font(gpui_text_style(DETAIL_SIZE, DETAIL_WEIGHT, scale))
+                .color(look.detail.into()),
+        );
         let card = col()
             .key(self.title.as_str())
             .shrink_by(0.0)
@@ -256,25 +263,44 @@ impl BrowseTile {
 struct TileLook {
     start: Rgba,
     end: Rgba,
+    title: Rgba,
     detail: Rgba,
     hover_opacity: f32,
+    border: Option<(Rgba, Rgba)>,
 }
 
 impl TileLook {
     fn new((start, end): (u32, u32), contrast: ContrastLevel) -> Self {
         let [start, end] = [start, end].map(|color| hex((color << TILE_ALPHA_BITS) | TILE_OPAQUE));
-        if contrast.is_increased() {
-            return Self {
-                start: readable_under_white(start),
-                end: readable_under_white(end),
-                detail: WHITE,
-                hover_opacity: 1.0,
-            };
+        match contrast {
+            ContrastLevel::Standard => {}
+            ContrastLevel::Increased => {
+                return Self {
+                    start: readable_under_white(start),
+                    end: readable_under_white(end),
+                    title: WHITE,
+                    detail: WHITE,
+                    hover_opacity: 1.0,
+                    border: None,
+                };
+            }
+            ContrastLevel::Theme(theme) => {
+                return Self {
+                    start: theme.window,
+                    end: theme.window,
+                    title: theme.text,
+                    detail: theme.text,
+                    hover_opacity: 1.0,
+                    border: Some((theme.text, theme.highlight)),
+                };
+            }
         }
         Self {
             start,
             end,
+            title: WHITE,
             detail: TILE_DETAIL_TEXT,
+            border: None,
             hover_opacity: HOVER_OPACITY,
         }
     }
@@ -323,7 +349,7 @@ pub(super) fn render(
     let (summary, body) = match result {
         Ok(tiles) => (
             counted(tiles.len(), nouns),
-            grid(tiles, scroll, page_width, palette.contrast, scale),
+            grid(tiles, scroll, page_width, palette, scale),
         ),
         Err(message) => (String::new(), status_text(message, palette, scale)),
     };
@@ -341,14 +367,16 @@ fn grid(
     tiles: Arc<[BrowseTile]>,
     scroll: &PageScroll,
     width: f32,
-    contrast: ContrastLevel,
+    palette: &Palette,
     scale: f32,
 ) -> El {
+    let contrast = palette.contrast;
     let (columns, width) = grid_layout(width, MIN_TILE_WIDTH);
     let columns = usize::from(columns);
     let rows = tiles.len().div_ceil(columns);
     let height = width * TILE_ASPECT + ROW_GAP;
     let viewport = fade_edges(
+        palette,
         col()
             .w_full()
             .grow(1.0)
@@ -392,7 +420,8 @@ mod tests {
 
     use super::{TILE_COLORS, TileLook, tile_colors};
     use crate::theme::WHITE;
-    use crate::{ContrastLevel, contrast};
+    use crate::theme::contrast_samples::aquatic;
+    use crate::{ContrastLevel, ContrastTheme, contrast};
 
     const READABLE: f32 = 7.0;
 
@@ -405,6 +434,17 @@ mod tests {
                 assert!(contrast(look.detail, fill) >= READABLE);
             }
             assert!((look.hover_opacity - 1.0).abs() < f32::EPSILON);
+        }
+    }
+
+    #[test]
+    fn tiles_are_plain_with_a_border_in_a_contrast_theme() {
+        let theme = ContrastTheme::from(aquatic());
+        for colors in TILE_COLORS {
+            let look = TileLook::new(colors, ContrastLevel::Theme(theme));
+            assert_eq!([look.start, look.end], [theme.window; 2]);
+            assert_eq!([look.title, look.detail], [theme.text; 2]);
+            assert_eq!(look.border, Some((theme.text, theme.highlight)));
         }
     }
 

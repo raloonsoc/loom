@@ -10,6 +10,7 @@ use super::sheet::SheetScale;
 use crate::theme::gpui_text_style;
 use crate::visual::button_press;
 use crate::visual::truncated_text;
+use crate::visual::{hoverable, outline_hovered};
 use crate::{ActiveTheme, Change, IconName, Palette, Task, glass_surface};
 
 pub(super) const OUTPUT_CHIP_KEY: &str = "now-playing-output";
@@ -67,7 +68,7 @@ impl Shell {
         let glyph = playing.map_or(IconName::Speaker, |device| kind_icon(device.kind));
 
         Some(button_press(
-            row()
+            outline_hovered(row(), palette)
                 .key(OUTPUT_CHIP_KEY)
                 .size(chip, chip)
                 .shrink_by(0.0)
@@ -249,7 +250,7 @@ fn option(index: usize, device: &OutputDevice, current: bool, palette: &Palette,
     };
     let id = device.id.clone();
     button_press(
-        row()
+        hoverable(row(), palette)
             .key(format!("{OUTPUT_OPTION_PREFIX}-{index}"))
             .h(OPTION_HEIGHT)
             .max_w(OPTION_MAX_WIDTH)
@@ -257,7 +258,6 @@ fn option(index: usize, device: &OutputDevice, current: bool, palette: &Palette,
             .items_center()
             .gap(OPTION_GAP)
             .radius(OPTION_RADIUS)
-            .hover_fill(palette.hover_background.into())
             .motion(Spring::NONE)
             .cursor(Cursor::Pointer)
             .role("button")
@@ -281,7 +281,7 @@ fn option(index: usize, device: &OutputDevice, current: bool, palette: &Palette,
                     .color(palette.muted_text.into())
             }))
             .children(current.then(|| {
-                icon(IconName::Check.icon(), OPTION_ICON_SIZE).color(palette.accent.into())
+                icon(IconName::Check.icon(), OPTION_ICON_SIZE).color(palette.accent_text().into())
             })),
     )
 }

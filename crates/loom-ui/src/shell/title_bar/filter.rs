@@ -4,6 +4,7 @@ use super::super::Shell;
 use super::super::album_page::{FILTER_ID, FILTER_PLACEHOLDER};
 use super::super::library::LibraryContent;
 use super::super::screen::{Page, Screen};
+use crate::Palette;
 use crate::text_field::text_field_opt;
 use crate::theme::FOCUS_RING_WIDTH;
 use crate::visual::button_press;
@@ -65,7 +66,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> Option<El> {
                     .color(theme.palette.muted_text.into()),
             )
             .child(field)
-            .children((!empty).then(|| clear_button(colors.foreground))),
+            .children((!empty).then(|| clear_button(&theme.palette, colors.foreground))),
     )
 }
 
@@ -93,10 +94,13 @@ fn album_filter_mut(shell: &mut Shell) -> Option<&mut TextEdit> {
     browser.album.as_mut()?.ready_filter_mut()
 }
 
-fn clear_button(foreground: Rgba) -> El {
-    let ink = Rgba {
-        a: foreground.a * CLEAR_OPACITY,
-        ..foreground
+fn clear_button(palette: &Palette, foreground: Rgba) -> El {
+    let ink = match palette.contrast.theme() {
+        Some(theme) => theme.text,
+        None => Rgba {
+            a: foreground.a * CLEAR_OPACITY,
+            ..foreground
+        },
     };
     let button = row()
         .key(FILTER_CLEAR_ID)

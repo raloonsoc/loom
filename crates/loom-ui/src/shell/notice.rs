@@ -67,7 +67,7 @@ pub(super) fn render(notice: &Notice, theme: &ActiveTheme, scale: f32) -> El {
         .pin(Some(0.0), Some(NOTICE_TOP), Some(0.0), None)
         .justify_center()
         .motion(Spring::NONE)
-        .child(shadow_md(inner))
+        .child(shadow_md(inner, &theme.palette))
 }
 
 #[cfg(test)]

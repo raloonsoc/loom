@@ -4,6 +4,7 @@ use rune::{Cursor, Cx, El, Spring, TextStyle, Tx, col, row, text};
 use super::StartupFailureWindow;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
 use crate::visual::button_press;
+use crate::visual::hoverable_button;
 use crate::{ActiveTheme, Appearance, ContrastLevel, Rgba};
 
 pub(super) const QUIT_BUTTON_ID: &str = "startup-failure-quit";
@@ -60,7 +61,10 @@ fn system_theme(cx: &Cx<StartupFailureWindow>) -> ActiveTheme {
         Appearance::resolve(settings.theme, cx.system_dark()),
         settings.window_material,
         settings.accent,
-        ContrastLevel::resolve(settings.contrast, cx.system_increased_contrast()),
+        ContrastLevel::resolve(
+            settings.contrast,
+            ContrastLevel::of_system(cx.system_contrast(), cx.system_increased_contrast()),
+        ),
     )
 }
 
@@ -71,13 +75,12 @@ fn paragraph(content: &'static str, font: TextStyle, color: Rgba) -> El {
 fn quit_button(theme: &ActiveTheme, font: TextStyle) -> El {
     let colors = theme.button_colors();
     button_press(
-        row()
+        hoverable_button(row(), &colors)
             .key(QUIT_BUTTON_ID)
             .h(BUTTON_HEIGHT)
             .px(BUTTON_PADDING_X)
             .center()
             .radius(BUTTON_RADIUS)
-            .fill(colors.base.into())
             .cursor(Cursor::Default)
             .focusable(true)
             .keyboard_focus_only()
@@ -85,8 +88,6 @@ fn quit_button(theme: &ActiveTheme, font: TextStyle) -> El {
             .press_on_return()
             .role("button")
             .label(QUIT_LABEL)
-            .hover_fill(colors.hover.into())
-            .press_fill(colors.active.into())
             .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
             .motion(Spring::NONE)
             .on_press(|_: &mut StartupFailureWindow, tx: &mut Tx| tx.quit())

@@ -3,6 +3,7 @@ use rune::{Cursor, El, Spring, row, text};
 use super::{Shell, UpdateStage};
 use crate::ActiveTheme;
 use crate::theme::{Palette, Rgba, gpui_text_style};
+use crate::visual::hoverable;
 use crate::visual::spinner;
 
 pub(super) const UPDATE_PILL_ID: &str = "title-bar-update";
@@ -47,7 +48,12 @@ impl Shell {
                 .radius(MARKER_SIZE / 2.0)
                 .fill(colors.marker.into())
         };
-        let pill = row()
+        let base = if busy {
+            row()
+        } else {
+            hoverable(row(), palette)
+        };
+        let pill = base
             .key(UPDATE_PILL_ID)
             .h(PILL_HEIGHT)
             .mr(PILL_MARGIN_RIGHT)
@@ -71,7 +77,6 @@ impl Shell {
         }
         Some(
             pill.cursor(Cursor::Pointer)
-                .hover_fill(palette.hover_background.into())
                 .on_press(Self::restart_to_update),
         )
     }

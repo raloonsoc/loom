@@ -10,6 +10,7 @@ use crate::shell::album_page::MORE_TRACK_LABEL;
 use crate::shell::artist_links;
 use crate::shell::cover_thumb::thumbnail;
 use crate::theme::gpui_text_style;
+use crate::visual::hoverable;
 use crate::visual::outline_selected;
 use crate::visual::playing_bars;
 use crate::visual::truncated_text;
@@ -78,7 +79,7 @@ impl Rows {
                 &self.palette,
             );
         } else {
-            line = line.hover_fill(self.palette.hover_background.into());
+            line = hoverable(line, &self.palette);
         }
         let target = Arc::new(menu_target(track, &self.editing, index));
         line = self
@@ -123,7 +124,7 @@ impl Rows {
     }
 
     fn more_button(&self, target: Arc<super::MenuTarget>) -> El {
-        row()
+        hoverable(row(), &self.palette)
             .key("track-more")
             .size(CONTROL_SIZE, CONTROL_SIZE)
             .shrink_by(0.0)
@@ -132,7 +133,6 @@ impl Rows {
             .group_opacity(0.0, 1.0)
             .motion(Spring::NONE)
             .cursor(Cursor::Pointer)
-            .hover_fill(self.palette.hover_background.into())
             .on_press(move |shell: &mut Shell, tx: &mut Tx| {
                 let at = tx
                     .press_point()
@@ -165,6 +165,7 @@ impl Rows {
                 DETAIL_SIZE,
                 REGULAR,
                 self.palette.muted_text,
+                &self.palette,
                 self.scale,
             ));
         }

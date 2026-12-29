@@ -1,6 +1,6 @@
 use loom_domain::{ExplicitStatus, Rating};
 use loom_subsonic::StarTarget;
-use rune::{Color, Cursor, El, Spring, SurfaceFit, Tx, col, icon, row, text};
+use rune::{Cursor, El, Spring, SurfaceFit, Tx, col, icon, row, text};
 
 use super::menus::album_more_button;
 use super::{AlbumPage, LoadedAlbum, SUMMARY_SEPARATOR};
@@ -11,8 +11,9 @@ use crate::shell::cover_flight::{CoverFlight, flying};
 use crate::shell::library::{Browser, PageId};
 use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
 use crate::visual::button_press;
+use crate::visual::hoverable_button;
 use crate::visual::{rating_stars, shadow_layer};
-use crate::{ActiveTheme, ButtonColors, IconName, Palette, TileShape, render_cover};
+use crate::{ActiveTheme, IconName, Palette, TileShape, render_cover};
 
 const COVER_KEY: &str = "album-cover";
 pub(in crate::shell) const PLAY_ID: &str = "album-play";
@@ -128,7 +129,7 @@ pub(super) fn render(
 }
 
 fn cover_frame(cover: Option<&rune::Image>, flight: Option<&str>, palette: &Palette) -> El {
-    let shadow = Color::BLACK.alpha(SHADOW_INK);
+    let shadow = palette.drop_shadow(SHADOW_INK);
     let frame = row()
         .key(COVER_KEY)
         .size(COVER_SIZE, COVER_SIZE)
@@ -219,6 +220,7 @@ fn render_info(browser: &Browser, album: &LoadedAlbum, palette: &Palette, scale:
                 SUMMARY_SIZE,
                 ARTIST_WEIGHT,
                 palette.text,
+                palette,
                 scale,
             ))
             .child(
@@ -320,7 +322,7 @@ fn solid_button(
         BUTTON_LINE_HEIGHT_FACTOR,
         scale,
     );
-    let button = row()
+    let button = hoverable_button(row(), &colors)
         .key(key)
         .h(BUTTON_HEIGHT)
         .px(BUTTON_PADDING_X)
@@ -328,9 +330,6 @@ fn solid_button(
         .items_center()
         .justify_center()
         .radius(BUTTON_RADIUS)
-        .fill(colors.base.into())
-        .hover_fill(colors.hover.into())
-        .press_fill(colors.active.into())
         .cursor(Cursor::Default)
         .motion(Spring::NONE)
         .on_press(on_press)
@@ -362,25 +361,21 @@ fn outline_button(
     scale: f32,
     on_press: impl Fn(&mut Shell, &mut Tx) + 'static,
 ) -> El {
-    let colors = theme.input_colors();
-    let ButtonColors { hover, active, .. } = theme.outline_button_colors();
+    let colors = theme.outline_button_colors();
     let text_style = gpui_scaled_text_style(
         BUTTON_TEXT_SIZE,
         BUTTON_TEXT_WEIGHT,
         BUTTON_LINE_HEIGHT_FACTOR,
         scale,
     );
-    let button = row()
+    let button = hoverable_button(row(), &colors)
         .key(key)
         .shrink_by(0.0)
         .center()
         .radius(BUTTON_RADIUS)
         .border_layout()
-        .border(BUTTON_BORDER, colors.border.into())
-        .fill(colors.background.into())
-        .hover_fill(hover.into())
-        .press_fill(active.into())
-        .color(colors.foreground.into())
+        .border(BUTTON_BORDER, theme.input_colors().border.into())
+        .color(colors.label.into())
         .cursor(Cursor::Default)
         .motion(Spring::NONE)
         .on_press(on_press)
@@ -391,7 +386,7 @@ fn outline_button(
         .press_on_return()
         .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
         .role("button")
-        .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(colors.foreground.into()));
+        .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(colors.label.into()));
     let button = button_press(button);
     match label {
         Some(label) => button
@@ -403,7 +398,7 @@ fn outline_button(
                 text(label)
                     .truncate()
                     .font(text_style)
-                    .color(colors.foreground.into()),
+                    .color(colors.label.into()),
             ),
         None => button.size(BUTTON_HEIGHT, BUTTON_HEIGHT),
     }

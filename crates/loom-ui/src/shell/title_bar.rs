@@ -1,5 +1,5 @@
 use loom_domain::SidebarMode;
-use rune::{Color, Cursor, Cx, El, Spring, Tx, icon, row, text};
+use rune::{Cursor, Cx, El, Spring, Tx, icon, row, text};
 
 use super::immersive::Immersion;
 use super::player_bar::{NOW_PLAYING_LABEL, Sheet};
@@ -8,9 +8,10 @@ use super::settings::SettingsSection;
 use super::sidebar::{LibraryView, SIDEBAR_PADDING, rail};
 use super::{LibraryContent, Shell};
 use crate::keymap::{REFRESH_LIBRARY_KEYS, TOGGLE_SIDEBAR_KEYS, shortcut_keycaps};
-use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
+use crate::theme::{FOCUS_RING_WIDTH, TRANSPARENT, gpui_text_style, hex};
 use crate::visual::button_press;
-use crate::{ActiveTheme, IconName, LOGO};
+use crate::visual::hoverable_button;
+use crate::{ActiveTheme, ButtonColors, IconName, LOGO, Palette, Rgba};
 
 mod album_layout;
 mod filter;
@@ -58,12 +59,12 @@ const BUTTON_SIZE: f32 = 32.0;
 const BUTTON_RADIUS: f32 = 6.0;
 const BUTTON_ICON_SIZE: f32 = 16.0;
 const REFRESH_LABEL: &str = "Refresh library";
-const GHOST_FOREGROUND_LIGHT: u32 = 0x1717_17ff;
-const GHOST_FOREGROUND_DARK: u32 = 0xfafa_faff;
-const GHOST_HOVER_LIGHT: u32 = 0xf5f5_f5ff;
-const GHOST_HOVER_DARK: u32 = 0x2626_2680;
-const GHOST_ACTIVE_LIGHT: u32 = 0xe5e5_e5b3;
-const GHOST_ACTIVE_DARK: u32 = 0x2f2f_2fb3;
+const GHOST_FOREGROUND_LIGHT: Rgba = hex(0x1717_17ff);
+const GHOST_FOREGROUND_DARK: Rgba = hex(0xfafa_faff);
+const GHOST_HOVER_LIGHT: Rgba = hex(0xf5f5_f5ff);
+const GHOST_HOVER_DARK: Rgba = hex(0x2626_2680);
+const GHOST_ACTIVE_LIGHT: Rgba = hex(0xe5e5_e5b3);
+const GHOST_ACTIVE_DARK: Rgba = hex(0x2f2f_2fb3);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Breadcrumb {
@@ -236,7 +237,7 @@ pub(super) fn render_on(
                     .children(album_layout::render(shell, theme).filter(|_| sheet_closed))
                     .children(shell.render_update_pill(theme, scale))
                     .children(shell.library_ready().then(|| render_refresh_button(theme)))
-                    .child(render_window_controls(cx, frame)),
+                    .child(render_window_controls(&theme.palette, cx, frame)),
             )
         }
         None => bar
@@ -249,7 +250,7 @@ pub(super) fn render_on(
                     .window_drag(),
             )
             .children(shell.render_update_pill(theme, scale))
-            .child(render_window_controls(cx, frame)),
+            .child(render_window_controls(&theme.palette, cx, frame)),
     }
 }
 
@@ -397,16 +398,11 @@ fn render_sidebar_toggle(mode: SidebarMode, theme: &ActiveTheme) -> El {
         ))
 }
 
-fn icon_button(
-    key: &'static str,
-    glyph: IconName,
-    label: &'static str,
-    keys: &str,
-    theme: &ActiveTheme,
-    on_press: fn(&mut Shell, &mut Tx),
-) -> El {
-    let dark = theme.appearance.is_dark();
-    let (foreground, hover, active) = if dark {
+fn ghost_colors(theme: &ActiveTheme) -> ButtonColors {
+    if theme.palette.contrast.theme().is_some() {
+        return theme.outline_button_colors();
+    }
+    let (label, hover, active) = if theme.appearance.is_dark() {
         (GHOST_FOREGROUND_DARK, GHOST_HOVER_DARK, GHOST_ACTIVE_DARK)
     } else {
         (
@@ -415,15 +411,30 @@ fn icon_button(
             GHOST_ACTIVE_LIGHT,
         )
     };
+    ButtonColors {
+        base: TRANSPARENT,
+        hover,
+        active,
+        label,
+        hover_edge: None,
+    }
+}
+
+fn icon_button(
+    key: &'static str,
+    glyph: IconName,
+    label: &'static str,
+    keys: &str,
+    theme: &ActiveTheme,
+    on_press: fn(&mut Shell, &mut Tx),
+) -> El {
+    let colors = ghost_colors(theme);
     button_press(
-        row()
+        hoverable_button(row(), &colors)
             .key(key)
             .size(BUTTON_SIZE, BUTTON_SIZE)
             .center()
             .radius(BUTTON_RADIUS)
-            .fill(Color::TRANSPARENT)
-            .hover_fill(Color::srgba(hover))
-            .press_fill(Color::srgba(active))
             .cursor(Cursor::Default)
             .motion(Spring::NONE)
             .focusable(true)
@@ -437,18 +448,22 @@ fn icon_button(
             .help(label)
             .help_keys(shortcut_keycaps(keys))
             .on_press(on_press)
-            .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(Color::srgba(foreground))),
+            .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(colors.label.into())),
     )
 }
 
-fn render_window_controls(cx: &Cx<Shell>, frame: window_frame::WindowFrame) -> El {
+fn render_window_controls(
+    palette: &Palette,
+    cx: &Cx<Shell>,
+    frame: window_frame::WindowFrame,
+) -> El {
     row()
         .key(TITLE_BAR_CONTROLS_KEY)
         .h_full()
         .shrink_by(0.0)
         .pr(CONTROLS_PADDING_RIGHT)
         .items_center()
-        .child(frame.window_controls(cx))
+        .child(frame.window_controls(palette, cx))
 }
 
 #[cfg(test)]

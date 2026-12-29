@@ -3,7 +3,7 @@ use loom_domain::{AccentColor, Theme, WindowMaterial};
 use super::accent::with_accent;
 use super::color::{Rgba, TRANSPARENT};
 use super::contrast::{darken, lighten};
-use super::increased_contrast::ContrastLevel;
+use super::contrast_level::ContrastLevel;
 use super::palette::{DARK, LIGHT, Palette, hex};
 
 const PRESS_SHADE: f32 = 0.1;
@@ -69,6 +69,7 @@ pub struct ButtonColors {
     pub hover: Rgba,
     pub active: Rgba,
     pub label: Rgba,
+    pub hover_edge: Option<Rgba>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -96,6 +97,14 @@ impl ActiveTheme {
         accent: AccentColor,
         contrast: ContrastLevel,
     ) -> Self {
+        if let Some(theme) = contrast.theme() {
+            return Self {
+                appearance: theme.appearance(),
+                material: WindowMaterial::Opaque,
+                accent,
+                palette: theme.palette(),
+            };
+        }
         let material = if contrast.is_increased() {
             WindowMaterial::Opaque
         } else {
@@ -125,6 +134,9 @@ impl ActiveTheme {
 
     #[must_use]
     pub fn button_colors(&self) -> ButtonColors {
+        if let Some(theme) = self.palette.contrast.theme() {
+            return theme.button_colors();
+        }
         let accent = self.palette.accent;
         if self.palette.contrast.is_increased() {
             let shade = match self.appearance {
@@ -136,6 +148,7 @@ impl ActiveTheme {
                 hover: shade(accent, PRESS_SHADE),
                 active: shade(accent, 2.0 * PRESS_SHADE),
                 label: self.palette.on_accent,
+                hover_edge: None,
             };
         }
         ButtonColors {
@@ -143,11 +156,15 @@ impl ActiveTheme {
             hover: lighten(accent, PRESS_SHADE),
             active: darken(accent, PRESS_SHADE),
             label: self.palette.on_accent,
+            hover_edge: None,
         }
     }
 
     #[must_use]
     pub fn outline_button_colors(&self) -> ButtonColors {
+        if let Some(theme) = self.palette.contrast.theme() {
+            return theme.outline_button_colors();
+        }
         let input = self.input_colors();
         let (hover, active) = if self.palette.contrast.is_increased() {
             (
@@ -165,11 +182,15 @@ impl ActiveTheme {
             hover,
             active,
             label: input.foreground,
+            hover_edge: None,
         }
     }
 
     #[must_use]
     pub fn disabled_input_colors(&self) -> InputColors {
+        if let Some(theme) = self.palette.contrast.theme() {
+            return theme.disabled_input_colors();
+        }
         let colors = self.input_colors();
         InputColors {
             background: faded(colors.border, DISABLED_INPUT_OPACITY),
@@ -192,6 +213,9 @@ impl ActiveTheme {
 
     #[must_use]
     pub const fn input_colors(&self) -> InputColors {
+        if let Some(theme) = self.palette.contrast.theme() {
+            return theme.input_colors();
+        }
         if self.palette.contrast.is_increased() {
             return InputColors {
                 background: self.palette.surface,

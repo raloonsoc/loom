@@ -53,6 +53,7 @@ pub(in crate::shell) fn render(
         .on_mount(|shell: &mut Shell, _: &mut Tx| shell.sync_favorites_covers())
         .on_unmount(|shell: &mut Shell, _| shell.hide_favorites_covers());
     let viewport = fade_edges(
+        &palette,
         col()
             .w_full()
             .h_full()

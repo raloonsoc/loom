@@ -22,6 +22,7 @@ use crate::shell::library::Browser;
 use crate::shell::title_bar::page_height;
 use crate::visual::button_press;
 use crate::visual::entrance::{entrance, rise};
+use crate::visual::hoverable;
 use crate::visual::{LineSlider, SliderRange, shadow_layer};
 use crate::{IconName, Palette};
 
@@ -251,7 +252,7 @@ fn render_collapse(palette: &Palette) -> El {
     el().pin(Some(COLLAPSE_INSET), Some(COLLAPSE_INSET), None, None)
         .transition(Transition::none())
         .child(button_press(
-            row()
+            hoverable(row(), palette)
                 .key(COLLAPSE_KEY)
                 .size(COLLAPSE_SIZE, COLLAPSE_SIZE)
                 .shrink_by(0.0)
@@ -260,7 +261,6 @@ fn render_collapse(palette: &Palette) -> El {
                 .motion(Spring::NONE)
                 .wheel_passes_below()
                 .cursor(Cursor::Pointer)
-                .hover_fill(palette.hover_background.into())
                 .role("button")
                 .label(COLLAPSE_LABEL)
                 .help(COLLAPSE_LABEL)

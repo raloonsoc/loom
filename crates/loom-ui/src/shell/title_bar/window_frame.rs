@@ -1,5 +1,6 @@
 use rune::{Cx, El, el};
 
+use crate::Palette;
 use crate::shell::Shell;
 
 mod traffic_lights;
@@ -42,10 +43,10 @@ impl WindowFrame {
         matches!(self, Self::OwnControls)
     }
 
-    pub(super) fn window_controls(self, cx: &Cx<Shell>) -> El {
+    pub(super) fn window_controls(self, palette: &Palette, cx: &Cx<Shell>) -> El {
         match self {
             Self::Macos => el(),
-            Self::OwnControls => traffic_lights::render(cx),
+            Self::OwnControls => traffic_lights::render(palette, cx),
         }
     }
 }

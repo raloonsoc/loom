@@ -211,6 +211,7 @@ impl TrackTable {
         match self.height {
             TableHeight::Fill => {
                 let viewport = fade_edges(
+                    &theme.palette,
                     col()
                         .w_full()
                         .grow(1.0)

@@ -9,6 +9,7 @@ use crate::shell::Shell;
 use crate::shell::annotation_sync::{favorite_label, heart_icon};
 use crate::shell::library::{Browser, PageId};
 use crate::theme::gpui_text_style;
+use crate::visual::hoverable;
 use crate::visual::outline_selected;
 use crate::visual::{playing_mark, rating_stars, truncated_text};
 use crate::{ActiveTheme, IconName, Palette};
@@ -233,7 +234,7 @@ fn render_row(
     if playing {
         line = outline_selected(line.fill(palette.positive_surface.into()), palette);
     } else {
-        line = line.hover_fill(palette.hover_background.into());
+        line = hoverable(line, palette);
     }
     let line = line
         .child(number_cell(context, position, row_data, playing))

@@ -3,6 +3,7 @@ use rune::{Cursor, El, Spring, Tx, col, el, row as h_row, text};
 use crate::keymap::shortcut_label;
 use crate::theme::gpui_text_style;
 use crate::visual::button_press;
+use crate::visual::hoverable;
 use crate::{Palette, Shell};
 
 pub(super) const NORMAL: f32 = 400.0;
@@ -30,6 +31,7 @@ const SWITCH_KNOB: f32 = 16.0;
 const SWITCH_INSET: f32 = 2.0;
 const SWITCH_RADIUS: f32 = SWITCH_HEIGHT / 2.0;
 const SWITCH_KNOB_RADIUS: f32 = SWITCH_KNOB / 2.0;
+const SHOWN: f32 = 1.0;
 const SWITCH_DISABLED_OPACITY: f32 = 0.5;
 const BUTTON_HEIGHT: f32 = 32.0;
 const BUTTON_PADDING_X: f32 = 14.0;
@@ -132,6 +134,10 @@ pub(super) fn row(
 }
 
 pub(super) fn switch(key: &str, on: bool, palette: &Palette, press: Press) -> El {
+    let (palette, opacity) = match press {
+        Press::Enabled(_) => (*palette, SHOWN),
+        Press::Disabled => palette.unavailable(SWITCH_DISABLED_OPACITY),
+    };
     let track = h_row()
         .key(key.to_owned())
         .w(SWITCH_WIDTH)
@@ -149,7 +155,7 @@ pub(super) fn switch(key: &str, on: bool, palette: &Palette, press: Press) -> El
         .focusable(false);
     let track = match press {
         Press::Enabled(on_toggle) => track.cursor(Cursor::Pointer).on_press(on_toggle),
-        Press::Disabled => track.opacity(SWITCH_DISABLED_OPACITY).aria_disabled(true),
+        Press::Disabled => track.opacity(opacity).aria_disabled(true),
     };
     let track = if on { track.justify_end() } else { track };
     track.child(
@@ -174,9 +180,13 @@ pub(super) fn button(
 ) -> El {
     let text_color = match press {
         Press::Enabled(_) => palette.text,
-        Press::Disabled => palette.muted_text,
+        Press::Disabled => palette.unavailable(SHOWN).0.muted_text,
     };
-    let button = h_row()
+    let base = match press {
+        Press::Enabled(_) => hoverable(h_row(), palette),
+        Press::Disabled => h_row(),
+    };
+    let button = base
         .key(key)
         .role("button")
         .h(BUTTON_HEIGHT)
@@ -195,12 +205,7 @@ pub(super) fn button(
                 .color(text_color.into()),
         );
     match press {
-        Press::Enabled(on_press) => button_press(
-            button
-                .cursor(Cursor::Pointer)
-                .hover_fill(palette.hover_background.into())
-                .on_press(on_press),
-        ),
+        Press::Enabled(on_press) => button_press(button.cursor(Cursor::Pointer).on_press(on_press)),
         Press::Disabled => button.aria_disabled(true),
     }
 }

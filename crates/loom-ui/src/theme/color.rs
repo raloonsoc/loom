@@ -1,6 +1,6 @@
 use rune::Color;
 
-use super::contrast::linear;
+use super::contrast::{encoded, linear};
 
 pub(crate) const TRANSPARENT: Rgba = Rgba {
     r: 0.0,
@@ -23,6 +23,17 @@ impl From<Rgba> for Color {
             r: linear(color.r),
             g: linear(color.g),
             b: linear(color.b),
+            a: color.a,
+        }
+    }
+}
+
+impl From<Color> for Rgba {
+    fn from(color: Color) -> Self {
+        Self {
+            r: encoded(color.r),
+            g: encoded(color.g),
+            b: encoded(color.b),
             a: color.a,
         }
     }

@@ -9,6 +9,7 @@ use super::{
 };
 use crate::theme::gpui_text_style;
 use crate::visual::fade_edges;
+use crate::visual::hoverable;
 use crate::{ActiveTheme, IconName, Palette, header_button, page_section, status_text};
 
 const PAGE_ID: &str = "folders-page";
@@ -53,6 +54,7 @@ pub(in crate::shell) fn render(
         .child(header(view, cx, &palette, scale))
         .child(contents(view, cx, theme));
     let viewport = fade_edges(
+        &palette,
         col()
             .w_full()
             .h_full()
@@ -151,7 +153,7 @@ fn contents(view: &FolderView, cx: &Cx<Shell>, theme: &ActiveTheme) -> El {
 
 fn render_folder_row(index: usize, folder: &Folder, palette: &Palette, scale: f32) -> El {
     let style = gpui_text_style(ROW_TEXT_SIZE, ROW_TEXT_WEIGHT, scale);
-    row()
+    hoverable(row(), palette)
         .key(folder_row_id(index))
         .w_full()
         .h(ROW_HEIGHT)
@@ -162,7 +164,6 @@ fn render_folder_row(index: usize, folder: &Folder, palette: &Palette, scale: f3
         .radius(ROW_RADIUS)
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .hover_fill(palette.hover_background.into())
         .on_press(move |shell: &mut Shell, _: &mut Tx| shell.open_folder(index))
         .focusable(false)
         .child(

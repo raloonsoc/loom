@@ -46,15 +46,18 @@ impl Shell {
     }
 
     pub(crate) fn theme_for(&self, cx: &Cx<Self>) -> ActiveTheme {
-        self.active_theme(cx.system_dark(), cx.system_increased_contrast())
+        self.active_theme(
+            cx.system_dark(),
+            ContrastLevel::of_system(cx.system_contrast(), cx.system_increased_contrast()),
+        )
     }
 
-    pub(crate) fn active_theme(&self, system_dark: bool, system_increased: bool) -> ActiveTheme {
+    pub(crate) fn active_theme(&self, system_dark: bool, system: ContrastLevel) -> ActiveTheme {
         ActiveTheme::new(
             Appearance::resolve(self.settings.theme, system_dark),
             window_material::usable_material(self.settings.window_material),
             self.settings.accent,
-            ContrastLevel::resolve(self.settings.contrast, system_increased),
+            ContrastLevel::resolve(self.settings.contrast, system),
         )
     }
 

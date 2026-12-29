@@ -50,6 +50,7 @@ pub(in crate::shell) fn render(
         .child(render_header(view, cx, palette, scale))
         .child(body);
     let viewport = fade_edges(
+        palette,
         col()
             .w_full()
             .h_full()

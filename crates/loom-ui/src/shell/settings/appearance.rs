@@ -84,6 +84,7 @@ const MOTIONS: [Choice<MotionPreference>; 3] = [
 
 const THEME_LABEL: &str = "Appearance";
 const THEME_DESCRIPTION: &str = "Applies to every window. System follows your operating system";
+const CONTRAST_THEME_DESCRIPTION: &str = "Your system's contrast theme sets the colors";
 const CONTRAST_LABEL: &str = "Contrast";
 const CONTRAST_DESCRIPTION: &str = "System follows your accessibility settings";
 const MATERIAL_LABEL: &str = "Window";
@@ -127,13 +128,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     let palette = &theme.palette;
     card(
         [
-            setting_row(
-                THEME_LABEL,
-                Some(THEME_DESCRIPTION),
-                segmented(THEMES, settings.theme, palette, scale, on_select_theme),
-                palette,
-                scale,
-            ),
+            theme_row(settings.theme, palette, scale),
             setting_row(
                 CONTRAST_LABEL,
                 Some(CONTRAST_DESCRIPTION),
@@ -155,23 +150,55 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
                 palette,
                 scale,
             ),
-            setting_row(
-                ACCENT_LABEL,
-                Some(ACCENT_DESCRIPTION),
-                swatches(settings.accent, palette),
-                palette,
-                scale,
-            ),
-            setting_row(
-                CUSTOM_LABEL,
-                Some(CUSTOM_DESCRIPTION),
-                custom_accent_row(shell, theme),
-                palette,
-                scale,
-            ),
-        ],
+        ]
+        .into_iter()
+        .chain(accent_rows(shell, theme, scale)),
         palette,
     )
+}
+
+fn theme_row(chosen: Theme, palette: &Palette, scale: f32) -> El {
+    let (description, control) = if palette.contrast.theme().is_some() {
+        (
+            CONTRAST_THEME_DESCRIPTION,
+            disabled_segmented(THEMES, chosen, palette, scale),
+        )
+    } else {
+        (
+            THEME_DESCRIPTION,
+            segmented(THEMES, chosen, palette, scale, on_select_theme),
+        )
+    };
+    setting_row(THEME_LABEL, Some(description), control, palette, scale)
+}
+
+fn accent_rows(shell: &Shell, theme: &ActiveTheme, scale: f32) -> Vec<El> {
+    let palette = &theme.palette;
+    if palette.contrast.theme().is_some() {
+        return vec![setting_row(
+            ACCENT_LABEL,
+            Some(CONTRAST_THEME_DESCRIPTION),
+            el(),
+            palette,
+            scale,
+        )];
+    }
+    vec![
+        setting_row(
+            ACCENT_LABEL,
+            Some(ACCENT_DESCRIPTION),
+            swatches(shell.settings.accent, palette),
+            palette,
+            scale,
+        ),
+        setting_row(
+            CUSTOM_LABEL,
+            Some(CUSTOM_DESCRIPTION),
+            custom_accent_row(shell, theme),
+            palette,
+            scale,
+        ),
+    ]
 }
 
 fn material_row(chosen: WindowMaterial, palette: &Palette, scale: f32) -> El {
