@@ -11,6 +11,7 @@ Everything that changes for people using Loom, release by release. The format fo
 - **Listening history that stays on your computer.** To build these, Loom now remembers for up to six months when each song was played, how long you heard it and whether you finished or skipped it. It is kept per server and is not sent anywhere. Radio and podcasts are not recorded. In Settings, under Library, you can stop recording or delete what is saved. Signing out of a server also deletes its history, and signing in again does not bring it back.
 - **A sidebar you can collapse.** The button next to the page title, or ⌘B (Ctrl+B on Windows and Linux), shrinks the sidebar to its icons and playlist covers, and the page takes the freed space. Rest the pointer on an icon to see its name. Loom remembers how you left it. With reduced motion, it changes at once.
 - **Increased contrast.** Text, borders, switches and sliders stand out more, and what is selected gets a border besides its background. Your accent color keeps its hue and only gets as dark or as light as it needs. By default it follows your system's accessibility settings; in Settings, under Appearance, you can also keep it always on or off. While it is on, the window stays opaque, and your choice of window comes back when you turn it off.
+- **Now Playing split to your taste.** Drag the line between the player and the lyrics or the queue to give more room to either. The line appears when you point at it, and Loom remembers where you left it. Double-click it to go back to the automatic size.
 
 ### Changed
 

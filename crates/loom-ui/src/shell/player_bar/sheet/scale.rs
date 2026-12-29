@@ -1,3 +1,4 @@
+use loom_domain::PanelShare;
 use rune::TextStyle;
 
 use super::render::STACK_GAPS;
@@ -12,6 +13,9 @@ const PLAYING_STACK_HEIGHT: f32 = 740.0;
 const PANEL_WIDTH: f32 = 460.0;
 const PANEL_SHARE: f32 = 2.0 / 3.0;
 const MAX_PANEL_WIDENING: f32 = 1.75;
+const MIN_PANEL_WIDTH: f32 = 320.0;
+const MIN_COLUMN_AREA: f32 = 448.0;
+const MIN_LYRICS_WIDENING: f32 = 0.8;
 const MAX_LYRICS_WIDENING: f32 = 1.4;
 const USUAL_GROWTH: f32 = 1.0;
 const MAX_GROWTH: f32 = 2.0;
@@ -19,32 +23,83 @@ const MAX_GROWTH: f32 = 2.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(in crate::shell) struct SheetScale {
     growth: f32,
-    panel_widening: f32,
+    panel_width: f32,
     column_extra: f32,
     tightness: f32,
     device: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct PanelLimits {
+    area: f32,
+    narrowest: f32,
+    widest: f32,
+}
+
+impl PanelLimits {
+    pub(super) fn for_area(width: f32, height: f32) -> Self {
+        let growth = growth(width, height);
+        let automatic = automatic_panel_width(width, growth);
+        let column = (MIN_COLUMN_AREA * growth).min(width - automatic);
+        Self {
+            area: width,
+            narrowest: MIN_PANEL_WIDTH * growth,
+            widest: width - column,
+        }
+    }
+
+    pub(super) fn share(self, panel_width: f32) -> Option<PanelShare> {
+        PanelShare::try_from(self.within(panel_width) / self.area).ok()
+    }
+
+    fn width(self, share: PanelShare) -> f32 {
+        self.within(share.fraction() * self.area)
+    }
+
+    fn within(self, panel_width: f32) -> f32 {
+        panel_width.min(self.widest).max(self.narrowest)
+    }
+}
+
+fn growth(width: f32, height: f32) -> f32 {
+    let across = width / USUAL_WIDTH;
+    let down = (height - 2.0 * COLUMN_PADDING_Y) / PLAYING_STACK_HEIGHT;
+    across.min(down).clamp(USUAL_GROWTH, MAX_GROWTH)
+}
+
+fn automatic_panel_width(width: f32, growth: f32) -> f32 {
+    let left_over = (width - USUAL_WIDTH * growth).max(0.0);
+    let usual = PANEL_WIDTH * growth;
+    (usual + left_over * PANEL_SHARE).min(usual * MAX_PANEL_WIDENING)
+}
+
 impl SheetScale {
-    pub(in crate::shell) fn for_area(width: f32, height: f32, device: f32) -> Self {
-        let across = width / USUAL_WIDTH;
-        let down = (height - 2.0 * COLUMN_PADDING_Y) / PLAYING_STACK_HEIGHT;
-        let growth = across.min(down).clamp(USUAL_GROWTH, MAX_GROWTH);
-        let left_over = (width - USUAL_WIDTH * growth).max(0.0);
-        let widening = 1.0 + left_over * PANEL_SHARE / (PANEL_WIDTH * growth);
-        let panel_widening = widening.min(MAX_PANEL_WIDENING);
-        let beside = left_over - PANEL_WIDTH * growth * (panel_widening - 1.0);
-        let padding_given = 2.0 * (COLUMN_PADDING_Y - TIGHT_COLUMN_PADDING_Y);
+    pub(in crate::shell) fn for_area(
+        width: f32,
+        height: f32,
+        chosen: Option<PanelShare>,
+        device: f32,
+    ) -> Self {
+        let growth = growth(width, height);
+        let panel_width = chosen.map_or_else(
+            || automatic_panel_width(width, growth),
+            |share| PanelLimits::for_area(width, height).width(share),
+        );
+        let usual_column_area = (USUAL_WIDTH - PANEL_WIDTH) * growth;
+        let beside = (width - panel_width - usual_column_area).max(0.0);
         let above_usual = height - 2.0 * COLUMN_PADDING_Y - PLAYING_STACK_HEIGHT;
+        let spare_height =
+            (height - 2.0 * COLUMN_PADDING_Y - PLAYING_STACK_HEIGHT * growth).max(0.0);
+        let padding_given = 2.0 * (COLUMN_PADDING_Y - TIGHT_COLUMN_PADDING_Y);
         let gaps_given = STACK_GAPS * growth * (1.0 - TIGHT_GAPS);
         let given = padding_given + gaps_given;
-        let wanted = given * (above_usual / padding_given).clamp(0.0, 1.0);
-        let column_extra = wanted.min(beside);
+        let tightening = given * (above_usual / padding_given).clamp(0.0, 1.0);
+        let column_extra = beside.min(spare_height + tightening);
         Self {
             growth,
-            panel_widening,
+            panel_width,
             column_extra,
-            tightness: column_extra / given,
+            tightness: (column_extra - spare_height).max(0.0) / given,
             device,
         }
     }
@@ -53,7 +108,7 @@ impl SheetScale {
     pub(in crate::shell) const fn usual(device: f32) -> Self {
         Self {
             growth: USUAL_GROWTH,
-            panel_widening: 1.0,
+            panel_width: PANEL_WIDTH,
             column_extra: 0.0,
             tightness: 0.0,
             device,
@@ -81,11 +136,13 @@ impl SheetScale {
     }
 
     pub(in crate::shell) fn panel_width(self) -> f32 {
-        self.px(PANEL_WIDTH * self.panel_widening)
+        self.panel_width.round()
     }
 
     pub(in crate::shell) fn lyrics_text(self, size: f32, weight: f32) -> TextStyle {
-        self.text(size * self.panel_widening.min(MAX_LYRICS_WIDENING), weight)
+        let widening = self.panel_width / (PANEL_WIDTH * self.growth);
+        let widening = widening.clamp(MIN_LYRICS_WIDENING, MAX_LYRICS_WIDENING);
+        self.text(size * widening, weight)
     }
 
     pub(in crate::shell) const fn device(self) -> f32 {
@@ -104,7 +161,7 @@ mod tests {
     fn small_and_usual_areas_keep_the_designed_sizes() {
         for (width, height) in [(0.0, 0.0), (728.0, 548.0), (1048.0, 748.0)] {
             assert_eq!(
-                SheetScale::for_area(width, height, DEVICE),
+                SheetScale::for_area(width, height, None, DEVICE),
                 SheetScale::usual(DEVICE)
             );
         }
@@ -112,15 +169,15 @@ mod tests {
 
     #[test]
     fn the_shorter_side_limits_the_growth() {
-        let roomy = SheetScale::for_area(1835.0, 1028.0, DEVICE).px(COVER);
+        let roomy = SheetScale::for_area(1835.0, 1028.0, None, DEVICE).px(COVER);
 
         assert!(roomy > COVER);
         assert_eq!(
-            SheetScale::for_area(3440.0, 1028.0, DEVICE).px(COVER),
+            SheetScale::for_area(3440.0, 1028.0, None, DEVICE).px(COVER),
             roomy
         );
         assert_eq!(
-            SheetScale::for_area(1048.0, 1600.0, DEVICE).px(COVER),
+            SheetScale::for_area(1048.0, 1600.0, None, DEVICE).px(COVER),
             COVER
         );
     }
@@ -128,7 +185,7 @@ mod tests {
     #[test]
     fn a_large_area_gives_the_playing_column_extra_width() {
         for (width, height) in [(1515.0, 848.0), (1835.0, 1028.0)] {
-            let sheet = SheetScale::for_area(width, height, DEVICE);
+            let sheet = SheetScale::for_area(width, height, None, DEVICE);
 
             assert!(sheet.column_width() > sheet.px(COLUMN_WIDTH) * 1.1);
             assert!(sheet.column_padding() < COLUMN_PADDING_Y);
@@ -139,7 +196,7 @@ mod tests {
     #[test]
     fn the_playing_column_only_widens_with_room_on_both_sides() {
         for (width, height) in [(728.0, 548.0), (1048.0, 748.0), (1048.0, 1600.0)] {
-            let sheet = SheetScale::for_area(width, height, DEVICE);
+            let sheet = SheetScale::for_area(width, height, None, DEVICE);
 
             assert_eq!(sheet.column_width(), sheet.px(COLUMN_WIDTH));
             assert_eq!(sheet.column_padding(), COLUMN_PADDING_Y);
@@ -150,7 +207,9 @@ mod tests {
     #[test]
     fn a_growing_window_never_makes_the_playing_column_jump() {
         let columns: Vec<f32> = (700_u16..1200)
-            .map(|height| SheetScale::for_area(1835.0, f32::from(height), DEVICE).column_width())
+            .map(|height| {
+                SheetScale::for_area(1835.0, f32::from(height), None, DEVICE).column_width()
+            })
             .collect();
 
         for pair in columns.windows(2) {
@@ -161,7 +220,7 @@ mod tests {
 
     #[test]
     fn the_side_panel_takes_most_of_the_width_left_over() {
-        let sheet = SheetScale::for_area(1515.0, 848.0, DEVICE);
+        let sheet = SheetScale::for_area(1515.0, 848.0, None, DEVICE);
         let left_over = 1515.0 - sheet.px(USUAL_WIDTH);
         let taken = sheet.panel_width() - sheet.px(PANEL_WIDTH);
 
@@ -171,7 +230,7 @@ mod tests {
 
     #[test]
     fn the_usual_area_leaves_nothing_for_the_side_panel() {
-        let sheet = SheetScale::for_area(USUAL_WIDTH, 748.0, DEVICE);
+        let sheet = SheetScale::for_area(USUAL_WIDTH, 748.0, None, DEVICE);
 
         assert_eq!(sheet.panel_width(), PANEL_WIDTH);
         assert_eq!(sheet.lyrics_text(26.0, 700.0), sheet.text(26.0, 700.0));
@@ -180,7 +239,7 @@ mod tests {
     #[test]
     fn lyrics_grow_with_the_side_panel_up_to_a_limit() {
         let size = |width| {
-            SheetScale::for_area(width, 748.0, DEVICE)
+            SheetScale::for_area(width, 748.0, None, DEVICE)
                 .lyrics_text(26.0, 700.0)
                 .size
         };
@@ -192,14 +251,49 @@ mod tests {
 
     #[test]
     fn the_side_panel_stops_growing_on_an_ultrawide_screen() {
-        let sheet = SheetScale::for_area(5120.0, 1300.0, DEVICE);
+        let sheet = SheetScale::for_area(5120.0, 1300.0, None, DEVICE);
 
         assert!(sheet.panel_width() <= sheet.px(PANEL_WIDTH) * MAX_PANEL_WIDENING + 1.0);
     }
 
     #[test]
+    fn a_chosen_width_grows_or_shrinks_the_lyrics_within_limits() {
+        let size = |fraction| {
+            let share = PanelShare::try_from(fraction).ok();
+            assert!(share.is_some());
+            SheetScale::for_area(1835.0, 1028.0, share, DEVICE)
+                .lyrics_text(26.0, 700.0)
+                .size
+        };
+
+        assert!(size(0.3) < size(0.4));
+        assert!(size(0.4) < size(0.5));
+        assert_eq!(size(0.1), size(0.01));
+        assert_eq!(size(0.7), size(0.99));
+    }
+
+    #[test]
+    fn choosing_the_automatic_width_changes_nothing() {
+        for (width, height) in [
+            (728.0, 548.0),
+            (1048.0, 748.0),
+            (1048.0, 1600.0),
+            (1515.0, 848.0),
+            (3440.0, 1388.0),
+        ] {
+            let automatic = SheetScale::for_area(width, height, None, DEVICE);
+            let share = PanelLimits::for_area(width, height).share(automatic.panel_width());
+            let chosen = SheetScale::for_area(width, height, share, DEVICE);
+
+            assert!(share.is_some());
+            assert_eq!(chosen.panel_width(), automatic.panel_width());
+            assert!((chosen.column_width() - automatic.column_width()).abs() <= 1.0);
+        }
+    }
+
+    #[test]
     fn growth_stops_at_twice_the_designed_size() {
-        let huge = SheetScale::for_area(7680.0, 4320.0, DEVICE);
+        let huge = SheetScale::for_area(7680.0, 4320.0, None, DEVICE);
 
         assert_eq!(huge.px(COVER), COVER * MAX_GROWTH);
     }

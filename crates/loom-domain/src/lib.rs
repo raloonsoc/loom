@@ -13,6 +13,7 @@ mod listening;
 mod lyrics;
 mod media_session;
 mod output_device;
+mod panel_share;
 mod playback;
 mod playlist;
 mod podcast;
@@ -62,6 +63,7 @@ pub use lyrics::{
 };
 pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffset};
 pub use output_device::{OutputConnection, OutputDevice, OutputDevices, OutputKind};
+pub use panel_share::{InvalidPanelShare, PanelShare};
 pub use playback::{PlaybackEvent, PlaybackState, StreamHealth, StreamInterruption, TrackFailure};
 pub use playlist::{Playlist, PlaylistDetail, PlaylistVisibility};
 pub use podcast::{PodcastChannel, PodcastEpisode};

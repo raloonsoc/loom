@@ -5,6 +5,7 @@ use thiserror::Error;
 
 use crate::accent::AccentColor;
 use crate::listening::HistoryRecording;
+use crate::panel_share::PanelShare;
 use crate::queue::{RepeatMode, ShuffleMode};
 use crate::replay_gain::{Normalization, NormalizationMode};
 use crate::spatial_audio::SpatialAudio;
@@ -141,6 +142,7 @@ pub struct Settings {
     pub history_recording: HistoryRecording,
     pub sidebar: SidebarMode,
     pub contrast: ContrastPreference,
+    pub now_playing_panel: Option<PanelShare>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -393,5 +395,6 @@ mod tests {
         assert_eq!(settings.update_channel, UpdateChannel::Stable);
         assert_eq!(settings.spatial_audio, SpatialAudio::Automatic);
         assert_eq!(settings.history_recording, HistoryRecording::On);
+        assert_eq!(settings.now_playing_panel, None);
     }
 }

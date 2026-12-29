@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+mod divider;
 mod render;
 mod scale;
 mod state;
