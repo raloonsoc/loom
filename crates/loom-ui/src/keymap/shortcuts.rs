@@ -2,6 +2,7 @@ pub const SHOW_ALBUMS_KEYS: &str = "mod+1";
 pub const SHOW_ARTISTS_KEYS: &str = "mod+2";
 pub const OPEN_SETTINGS_KEYS: &str = "mod+comma";
 pub const QUIT_KEYS: &str = "mod+q";
+pub const TOGGLE_SIDEBAR_KEYS: &str = "mod+b";
 pub const FOCUS_SEARCH_KEYS: &str = "mod+k";
 pub const REFRESH_LIBRARY_KEYS: &str = "f5";
 pub const REFRESH_LIBRARY_ALTERNATE_KEYS: &str = "mod+r";
@@ -83,7 +84,7 @@ pub struct Shortcut {
     pub keys: &'static str,
 }
 
-pub const SHORTCUTS: [Shortcut; 6] = [
+pub const SHORTCUTS: [Shortcut; 7] = [
     Shortcut {
         label: "Search music",
         keys: FOCUS_SEARCH_KEYS,
@@ -95,6 +96,10 @@ pub const SHORTCUTS: [Shortcut; 6] = [
     Shortcut {
         label: "Show artists",
         keys: SHOW_ARTISTS_KEYS,
+    },
+    Shortcut {
+        label: "Collapse or expand the sidebar",
+        keys: TOGGLE_SIDEBAR_KEYS,
     },
     Shortcut {
         label: "Refresh library",
@@ -300,9 +305,9 @@ mod tests {
         OPEN_SETTINGS_KEYS, PLAY_NEXT_KEYS, PLAYBACK_SHORTCUTS, PREVIOUS_FILTER_KEYS,
         PREVIOUS_RESULT_KEYS, PREVIOUS_TRACK_KEYS, REFRESH_LIBRARY_KEYS, SEEK_BACKWARD_KEYS,
         SEEK_FORWARD_KEYS, SHORTCUTS, SHOW_ALBUMS_KEYS, SHOW_ARTISTS_KEYS, ShortcutPlatform,
-        TOGGLE_MUTE_KEYS, TOGGLE_PLAYBACK_KEYS, TOGGLE_SHUFFLE_KEYS, VOLUME_DOWN_KEYS,
-        VOLUME_UP_KEYS, current_shortcut_platform, shortcut_keycaps_on, shortcut_label,
-        shortcut_label_on,
+        TOGGLE_MUTE_KEYS, TOGGLE_PLAYBACK_KEYS, TOGGLE_SHUFFLE_KEYS, TOGGLE_SIDEBAR_KEYS,
+        VOLUME_DOWN_KEYS, VOLUME_UP_KEYS, current_shortcut_platform, shortcut_keycaps_on,
+        shortcut_label, shortcut_label_on,
     };
 
     const MAC: ShortcutPlatform = ShortcutPlatform::Mac;
@@ -310,10 +315,11 @@ mod tests {
 
     #[test]
     fn every_loom_shortcut_has_the_gpui_label_in_both_formats() {
-        let cases: [(&str, &str, &str); 24] = [
+        let cases: [(&str, &str, &str); 25] = [
             (FOCUS_SEARCH_KEYS, "⌘K", "Ctrl+K"),
             (SHOW_ALBUMS_KEYS, "⌘1", "Ctrl+1"),
             (SHOW_ARTISTS_KEYS, "⌘2", "Ctrl+2"),
+            (TOGGLE_SIDEBAR_KEYS, "⌘B", "Ctrl+B"),
             (REFRESH_LIBRARY_KEYS, "F5", "F5"),
             (OPEN_SETTINGS_KEYS, "⌘,", "Ctrl+,"),
             (TOGGLE_PLAYBACK_KEYS, "Space", "Space"),
@@ -365,6 +371,7 @@ mod tests {
                 ("Search music", "mod+k"),
                 ("Show albums", "mod+1"),
                 ("Show artists", "mod+2"),
+                ("Collapse or expand the sidebar", "mod+b"),
                 ("Refresh library", "f5"),
                 ("Open settings", "mod+comma"),
                 ("Close now playing", "escape"),

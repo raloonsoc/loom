@@ -117,6 +117,7 @@ impl Shell {
 pub(super) fn render(
     browser: &Browser,
     view: LibraryView,
+    page_width: f32,
     cx: &Cx<Shell>,
     theme: &ActiveTheme,
 ) -> El {
@@ -134,7 +135,7 @@ pub(super) fn render(
     let header = heading(TITLE, &grid.subtitle(), palette, scale).pb(HEADER_BOTTOM);
     let body = match grid.status() {
         Some(message) => status_text(message, palette, scale),
-        None => grid_body(browser, view, cx, &style),
+        None => grid_body(browser, view, page_width, &style),
     };
     col()
         .w_full()
@@ -146,14 +147,14 @@ pub(super) fn render(
         .child(body)
 }
 
-fn grid_body(browser: &Browser, view: LibraryView, cx: &Cx<Shell>, style: &TileStyle) -> El {
+fn grid_body(browser: &Browser, view: LibraryView, page_width: f32, style: &TileStyle) -> El {
     let Some(page) = browser.view_page(view) else {
         return rune::el();
     };
     let (page_id, scroll) = (page.id, &page.scroll);
     let area = CoverArea::owned(GRID_KEY, page_id.value());
     let style = *style;
-    let (columns, width) = grid_layout(cx.window_width(), MIN_TILE_WIDTH);
+    let (columns, width) = grid_layout(page_width, MIN_TILE_WIDTH);
     let columns = usize::from(columns);
     let count = browser.artists.artists.len();
     let revision = browser.artists.revision;

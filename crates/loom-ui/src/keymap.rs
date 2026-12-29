@@ -21,6 +21,7 @@ pub fn keymap() -> Keymap {
         .bind_action_when::<OpenSettings>(OPEN_SETTINGS_KEYS, APP_SHELL_CONTEXT)
         .bind_action_when::<Quit>(QUIT_KEYS, APP_SHELL_CONTEXT)
         .bind_action_when::<OpenCommandPalette>(FOCUS_SEARCH_KEYS, APP_SHELL_CONTEXT)
+        .bind_action_when::<ToggleSidebar>(TOGGLE_SIDEBAR_KEYS, APP_SHELL_CONTEXT)
         .bind_action_when::<RefreshLibrary>(REFRESH_LIBRARY_KEYS, APP_SHELL_CONTEXT)
         .bind_action_when::<RefreshLibrary>(REFRESH_LIBRARY_ALTERNATE_KEYS, APP_SHELL_CONTEXT)
         .bind_action_when::<CloseCommandPalette>(CLOSE_PALETTE_KEYS, COMMAND_PALETTE_CONTEXT)

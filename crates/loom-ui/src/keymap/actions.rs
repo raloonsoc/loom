@@ -24,6 +24,7 @@ define_actions! {
     PaletteStartRadio => "loom.palette-start-radio",
     PalettePlayNext => "loom.palette-play-next",
     PaletteAddToQueue => "loom.palette-add-to-queue",
+    ToggleSidebar => "loom.toggle-sidebar",
     RefreshLibrary => "loom.refresh-library",
     Quit => "loom.quit",
     MenuUp => "loom.menu-up",

@@ -4,7 +4,6 @@ use loom_domain::{Album, Artist};
 use rune::{Cursor, El, Image, Spring, SurfaceFit, Tx, col, icon, row};
 
 use super::cover_flight::flying;
-use super::sidebar::SIDEBAR_WIDTH;
 use crate::theme::gpui_text_style;
 use crate::visual::truncated_text;
 use crate::visual::{hover_card_with_motion, surface_press};
@@ -28,8 +27,8 @@ const SUBTITLE_SIZE: f32 = 13.0;
 const TEXT_WEIGHT: f32 = 400.0;
 pub(super) const PLAYING_MARK_GAP: f32 = 6.0;
 
-pub(super) fn grid_layout(window_width: f32, min_card_width: f32) -> (u16, f32) {
-    let available = window_width - SIDEBAR_WIDTH - 2.0 * PAGE_PADDING;
+pub(super) fn grid_layout(page_width: f32, min_card_width: f32) -> (u16, f32) {
+    let available = page_width - 2.0 * PAGE_PADDING;
     let columns = (1..=MAX_COLUMNS)
         .rev()
         .find(|&columns| {
@@ -42,12 +41,12 @@ pub(super) fn grid_layout(window_width: f32, min_card_width: f32) -> (u16, f32) 
 }
 
 #[must_use]
-pub fn tile_width(window_width: f32) -> f32 {
-    album_grid_layout(window_width).1
+pub fn tile_width(page_width: f32) -> f32 {
+    album_grid_layout(page_width).1
 }
 
-pub(super) fn album_grid_layout(window_width: f32) -> (u16, f32) {
-    grid_layout(window_width, MIN_TILE_WIDTH)
+pub(super) fn album_grid_layout(page_width: f32) -> (u16, f32) {
+    grid_layout(page_width, MIN_TILE_WIDTH)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -258,6 +257,7 @@ fn render_cover_with_overlay(
 #[cfg(test)]
 mod tests {
     use super::grid_layout;
+    use crate::shell::sidebar::rail::SIDEBAR_WIDTH;
 
     #[test]
     fn grid_matches_gpui_at_the_minimum_and_column_boundaries() {
@@ -272,7 +272,9 @@ mod tests {
             (4612.0, (24, 160.0)),
             (4792.0, (24, 167.5)),
         ] {
-            assert_eq!(grid_layout(window, 160.0), expected, "{window} points");
+            let layout = grid_layout(window - SIDEBAR_WIDTH, 160.0);
+
+            assert_eq!(layout, expected, "{window} points");
         }
     }
 }

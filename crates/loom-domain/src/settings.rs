@@ -55,6 +55,28 @@ pub enum AlbumLayout {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum SidebarMode {
+    #[default]
+    Expanded,
+    Compact,
+}
+
+impl SidebarMode {
+    #[must_use]
+    pub const fn toggled(self) -> Self {
+        match self {
+            Self::Expanded => Self::Compact,
+            Self::Compact => Self::Expanded,
+        }
+    }
+
+    #[must_use]
+    pub const fn is_compact(self) -> bool {
+        matches!(self, Self::Compact)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ModeMemory {
     #[default]
     Forget,
@@ -109,6 +131,7 @@ pub struct Settings {
     pub update_channel: UpdateChannel,
     pub spatial_audio: SpatialAudio,
     pub history_recording: HistoryRecording,
+    pub sidebar: SidebarMode,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -180,6 +203,11 @@ impl StoredName for AlbumSort {
         (Self::MostPlayed, "most-played"),
         (Self::RecentlyPlayed, "recently-played"),
     ];
+}
+
+impl StoredName for SidebarMode {
+    const NAMES: &'static [(Self, &'static str)] =
+        &[(Self::Expanded, "expanded"), (Self::Compact, "compact")];
 }
 
 impl StoredName for AlbumLayout {
@@ -257,7 +285,8 @@ stored_name_conversions!(
     NormalizationMode,
     UpdateChannel,
     SpatialAudio,
-    HistoryRecording
+    HistoryRecording,
+    SidebarMode
 );
 
 #[cfg(test)]
@@ -290,6 +319,7 @@ mod tests {
         round_trips(&[RepeatMode::Off, RepeatMode::All, RepeatMode::One]);
         round_trips(&[UpdateChannel::Stable, UpdateChannel::Nightly]);
         round_trips(&[HistoryRecording::On, HistoryRecording::Off]);
+        round_trips(&[SidebarMode::Expanded, SidebarMode::Compact]);
         round_trips(&[
             SpatialAudio::Automatic,
             SpatialAudio::Always,
@@ -305,6 +335,12 @@ mod tests {
             MotionPreference::Always,
             MotionPreference::Reduced,
         ]);
+    }
+
+    #[test]
+    fn toggling_the_sidebar_twice_restores_it() {
+        assert_eq!(SidebarMode::Expanded.toggled(), SidebarMode::Compact);
+        assert_eq!(SidebarMode::Compact.toggled(), SidebarMode::Expanded);
     }
 
     #[test]

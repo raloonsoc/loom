@@ -108,7 +108,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
         scale,
         reduced_motion: cx.is_reduced_motion(),
     };
-    let width = cx.window_width();
+    let width = shell.page_width(cx);
     let location = Location {
         slot: shown.slot,
         page: shown.page,

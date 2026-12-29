@@ -45,7 +45,7 @@ fn the_bar_fits_within_its_area_with_and_without_the_status_pill() {
     let Some(([x, _, width, _], _)) = runtime.presented(BAR_KEY) else {
         unreachable!("the player bar is visible");
     };
-    let content_width = INITIAL_SIZE.0 - crate::shell::sidebar::SIDEBAR_WIDTH;
+    let content_width = INITIAL_SIZE.0 - crate::shell::sidebar::rail::SIDEBAR_WIDTH;
     let expected_width = content_width - 2.0 * super::super::view::BAR_INSET;
     assert!(
         (width - expected_width).abs() < 1.0,

@@ -6,7 +6,7 @@ use loom_ui::{
     OpenSettings, PaletteAddToQueue, PalettePlayNext, PaletteStartRadio, PreviousPaletteFilter,
     PreviousTrack, Quit, RefreshLibrary, SeekBackward, SeekForward, SelectNextResult,
     SelectPreviousResult, ShowAlbums, ShowArtists, ToggleMute, TogglePlayback, ToggleShuffle,
-    VolumeDown, VolumeUp, keymap,
+    ToggleSidebar, VolumeDown, VolumeUp, keymap,
 };
 use rune::{Action, Cx, El, Env, Key, KeyEvent, KeyPlatform, Mods, Runtime, TextEdit, col, el};
 
@@ -19,9 +19,10 @@ const FIELD_STYLE: (f32, f32) = (14.0, 400.0);
 const FOCUSABLE_SIZE: (f32, f32) = (120.0, 20.0);
 const FIELD_SIZE: (f32, f32) = (200.0, 24.0);
 
-const ACTION_IDS: [&str; 39] = [
+const ACTION_IDS: [&str; 40] = [
     ShowAlbums::ID,
     ShowArtists::ID,
+    ToggleSidebar::ID,
     OpenSettings::ID,
     OpenCommandPalette::ID,
     CloseCommandPalette::ID,
@@ -206,7 +207,7 @@ fn key_event(keys: &str, platform: KeyPlatform) -> KeyEvent {
 
 #[test]
 fn the_keymap_has_every_loom_binding() {
-    assert_eq!(keymap().bindings().len(), 41);
+    assert_eq!(keymap().bindings().len(), 42);
 }
 
 #[test]

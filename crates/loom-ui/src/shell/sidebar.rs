@@ -1,4 +1,4 @@
-use loom_domain::StartView;
+use loom_domain::{SidebarMode, StartView};
 use rune::{Color, Cursor, El, Spring, Tx, col, icon, row, text};
 
 use super::immersive::Immersion;
@@ -6,11 +6,13 @@ use super::playlist_shelf;
 use super::screen::Page;
 use super::settings::SettingsSection;
 use super::{LibraryContent, Screen, Shell};
-use crate::keymap::{FOCUS_SEARCH_KEYS, OpenCommandPalette, shortcut_label};
+use crate::keymap::{FOCUS_SEARCH_KEYS, OpenCommandPalette, shortcut_keycaps, shortcut_label};
 use crate::theme::FOCUS_RING_WIDTH;
 use crate::theme::gpui_text_style;
 use crate::visual::fade_edges;
 use crate::{ActiveTheme, IconName};
+
+pub(super) mod rail;
 
 const LIBRARY_SECTION: &str = "Library";
 const SETTINGS_LABEL: &str = "Settings";
@@ -21,8 +23,7 @@ pub(super) const SEARCH_BUTTON_ID: &str = "sidebar-search";
 const SEARCH_LABEL: &str = "Search music";
 
 pub(super) const SIDEBAR_ID: &str = "sidebar";
-pub(super) const SIDEBAR_WIDTH: f32 = 232.0;
-const SIDEBAR_PADDING: f32 = 12.0;
+pub(super) const SIDEBAR_PADDING: f32 = 12.0;
 const SECTION_GAP: f32 = 20.0;
 const ENTRY_GAP: f32 = 2.0;
 const ENTRY_HEIGHT: f32 = 30.0;
@@ -141,6 +142,7 @@ pub(super) struct SidebarEntry {
     pub(super) icon: IconName,
     pub(super) label: &'static str,
     pub(super) selected: bool,
+    pub(super) mode: SidebarMode,
 }
 
 impl Shell {
@@ -190,19 +192,24 @@ pub(super) fn render(
 ) -> El {
     let theme = &immersion.theme(theme);
     let palette = &theme.palette;
+    let mode = shell.settings.sidebar;
     let section = col()
         .key(LIBRARY_SECTION_KEY)
         .gap(ENTRY_GAP)
         .child(
-            col().px(ENTRY_PADDING_X).pb(SECTION_LABEL_GAP).child(
-                text(LIBRARY_SECTION)
-                    .font(gpui_text_style(
-                        SECTION_LABEL_SIZE,
-                        SECTION_LABEL_WEIGHT,
-                        scale,
-                    ))
-                    .color(palette.muted_text.into()),
-            ),
+            col()
+                .animated_height_auto(!mode.is_compact(), rail::slide())
+                .child(
+                    col().px(ENTRY_PADDING_X).pb(SECTION_LABEL_GAP).child(
+                        text(LIBRARY_SECTION)
+                            .font(gpui_text_style(
+                                SECTION_LABEL_SIZE,
+                                SECTION_LABEL_WEIGHT,
+                                scale,
+                            ))
+                            .color(palette.muted_text.into()),
+                    ),
+                ),
         )
         .children(
             LibraryView::ALL
@@ -215,6 +222,7 @@ pub(super) fn render(
                             icon: view.icon(),
                             label: view.label(),
                             selected: page == Page::Library(view),
+                            mode,
                         },
                         move |shell: &mut Shell, tx: &mut Tx| shell.show_view(view, tx),
                         theme,
@@ -224,7 +232,8 @@ pub(super) fn render(
         );
     let mut sidebar = col()
         .key(SIDEBAR_ID)
-        .w(SIDEBAR_WIDTH)
+        .animated_width(rail::width(mode), rail::slide())
+        .clip_corners([0.0; 4])
         .h_full()
         .shrink_by(0.0)
         .padding(SIDEBAR_PADDING)
@@ -233,7 +242,7 @@ pub(super) fn render(
         .border_layout()
         .border_sides(SIDEBAR_BORDER_SIDES, palette.border.into());
     if matches!(content, LibraryContent::Ready(_)) {
-        sidebar = sidebar.child(search_button(theme, scale));
+        sidebar = sidebar.child(search_button(mode, theme, scale));
     }
     let mut playlists = fade_edges(
         col()
@@ -257,6 +266,7 @@ pub(super) fn render(
             icon: IconName::Settings,
             label: SETTINGS_LABEL,
             selected: matches!(page, Page::Settings(_)),
+            mode,
         },
         |shell: &mut Shell, tx: &mut Tx| shell.open_settings(SettingsSection::default(), tx),
         theme,
@@ -264,9 +274,9 @@ pub(super) fn render(
     ))
 }
 
-fn search_button(theme: &ActiveTheme, scale: f32) -> El {
+fn search_button(mode: SidebarMode, theme: &ActiveTheme, scale: f32) -> El {
     let palette = &theme.palette;
-    row()
+    let button = row()
         .key(SEARCH_BUTTON_ID)
         .h(SEARCH_HEIGHT)
         .px(SEARCH_PADDING_X)
@@ -280,7 +290,18 @@ fn search_button(theme: &ActiveTheme, scale: f32) -> El {
         .motion(Spring::NONE)
         .hover_fill(palette.hover_background.into())
         .on_press(|_: &mut Shell, tx: &mut Tx| tx.dispatch_typed_action::<OpenCommandPalette>())
-        .child(icon(IconName::Search.icon(), SEARCH_ICON_SIZE).color(palette.muted_text.into()))
+        .child(rail::icon_slot(
+            SEARCH_BUTTON_ID,
+            mode,
+            SEARCH_ICON_SIZE,
+            SEARCH_PADDING_X + SEARCH_BORDER,
+            icon(IconName::Search.icon(), SEARCH_ICON_SIZE).color(palette.muted_text.into()),
+        ));
+    let button = rail::named(button, mode, SEARCH_LABEL);
+    if mode.is_compact() {
+        return button.help_keys(shortcut_keycaps(FOCUS_SEARCH_KEYS));
+    }
+    button
         .child(
             text(SEARCH_LABEL)
                 .grow(1.0)
@@ -317,12 +338,19 @@ pub(super) fn sidebar_entry(
         .motion(Spring::NONE)
         .fill(fill)
         .on_press(on_click)
-        .child(icon(entry.icon.icon(), ENTRY_ICON_SIZE).color(palette.text.into()))
-        .child(
+        .child(rail::icon_slot(
+            entry.id,
+            entry.mode,
+            ENTRY_ICON_SIZE,
+            ENTRY_PADDING_X,
+            icon(entry.icon.icon(), ENTRY_ICON_SIZE).color(palette.text.into()),
+        ))
+        .children((!entry.mode.is_compact()).then(|| {
             text(entry.label)
                 .font(gpui_text_style(ENTRY_TEXT_SIZE, ENTRY_TEXT_WEIGHT, scale))
-                .color(palette.text.into()),
-        );
+                .color(palette.text.into())
+        }));
+    let entry_el = rail::named(entry_el, entry.mode, entry.label);
     if entry.selected {
         entry_el
     } else {

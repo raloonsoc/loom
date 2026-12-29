@@ -5,7 +5,7 @@ use crate::shell::Shell;
 mod traffic_lights;
 
 const MACOS_LEADING_INSET: f32 = 68.0;
-const OWN_CONTROLS_LEADING_INSET: f32 = 0.0;
+const NO_LEADING_INSET: f32 = 0.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::shell) enum WindowFrame {
@@ -22,11 +22,16 @@ impl WindowFrame {
         }
     }
 
-    pub(super) const fn leading_inset(self) -> f32 {
-        match self {
-            Self::Macos => MACOS_LEADING_INSET,
-            Self::OwnControls => OWN_CONTROLS_LEADING_INSET,
+    pub(super) fn leading_inset(self, cx: &Cx<Shell>) -> f32 {
+        if self.shows_host_controls(cx) {
+            MACOS_LEADING_INSET
+        } else {
+            NO_LEADING_INSET
         }
+    }
+
+    pub(super) fn shows_host_controls(self, cx: &Cx<Shell>) -> bool {
+        self.host_controls() && !cx.is_full_screen()
     }
 
     pub(super) const fn host_controls(self) -> bool {

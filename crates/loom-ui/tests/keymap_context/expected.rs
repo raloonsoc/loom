@@ -50,10 +50,15 @@ struct ExpectedRow {
     places: &'static [Place],
 }
 
-const EXPECTED: [ExpectedRow; 41] = [
+const EXPECTED: [ExpectedRow; 42] = [
     ExpectedRow {
         key: "mod+1",
         action: "loom.show-albums",
+        places: SHELL_PLACES,
+    },
+    ExpectedRow {
+        key: "mod+b",
+        action: "loom.toggle-sidebar",
         places: SHELL_PLACES,
     },
     ExpectedRow {
