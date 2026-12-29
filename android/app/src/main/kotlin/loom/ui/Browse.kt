@@ -3,6 +3,7 @@ package loom.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,8 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -80,8 +83,8 @@ fun Segments(options: List<String>, selected: Int, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun AlbumGrid(albums: List<Album>, short: List<Album> = emptyList(), head: (@Composable () -> Unit)? = null) = LazyVerticalGrid(
-    GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
+fun AlbumGrid(albums: List<Album>, short: List<Album> = emptyList(), state: LazyGridState = rememberLazyGridState(), head: (@Composable () -> Unit)? = null) = LazyVerticalGrid(
+    GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
     horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
 ) {
     if (head != null) item("head", { GridItemSpan(maxLineSpan) }) { Column { head() } }
@@ -100,14 +103,24 @@ private fun FullWidth(content: @Composable () -> Unit) = Layout({ Column { conte
 }
 
 @Composable
-private fun AlbumTile(album: Album, withYear: Boolean = false) {
+fun AlbumTile(album: Album, modifier: Modifier = Modifier, withYear: Boolean = false, note: String? = null) {
     val nav = LocalActions.current.nav
-    Column(Modifier.clip(RoundedCornerShape(14.dp, 14.dp, 2.dp, 2.dp)).clickable { nav.open(Route.AlbumPage(album.id)) }) {
-        CoverBox(album.coverArt, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(14.dp), R.drawable.ic_disc_3, large = true)
-        Line(album.name, modifier = Modifier.padding(top = 8.dp))
-        Line(album.year?.takeIf { withYear && it > 0 }?.toString() ?: album.artist.orEmpty(), Type.small, palette.muted)
-    }
+    Tile(
+        album.name, note ?: album.year?.takeIf { withYear && it > 0 }?.toString() ?: album.artist.orEmpty(), modifier,
+        { nav.open(Route.AlbumPage(album.id)) }, { nav.sheet = Sheet.OfAlbum(album) },
+    ) { CoverBox(album.coverArt, it, TILE, R.drawable.ic_disc_3, large = true) }
 }
+
+val TILE = RoundedCornerShape(14.dp)
+
+/** A square picture with two lines under it. */
+@Composable
+fun Tile(title: String, note: String, modifier: Modifier = Modifier, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, cover: @Composable (Modifier) -> Unit) =
+    Column(modifier.clip(RoundedCornerShape(14.dp, 14.dp, 2.dp, 2.dp)).combinedClickable(onLongClick = onLongClick, onClick = onClick)) {
+        cover(Modifier.fillMaxWidth().aspectRatio(1f))
+        Line(title, modifier = Modifier.padding(top = 8.dp))
+        Line(note, Type.small, palette.muted)
+    }
 
 @Composable
 private fun ArtistRow(artist: Artist, subtitle: String? = artist.albumCount.takeIf { it > 0 }?.let { count(it, "album") }) {
@@ -116,12 +129,15 @@ private fun ArtistRow(artist: Artist, subtitle: String? = artist.albumCount.take
 }
 
 @Composable
-private fun AlbumRow(album: Album) {
+fun AlbumRow(album: Album, note: String? = null) {
     val nav = LocalActions.current.nav
     ItemRow(
         album.name, album.artist, onClick = { nav.open(Route.AlbumPage(album.id)) }, onLongClick = { nav.sheet = Sheet.OfAlbum(album) },
         cover = { Cover(album.coverArt, 44.dp, icon = R.drawable.ic_disc_3) },
-    ) { IconAction(R.drawable.ic_more_horizontal, "More options", size = 20.dp, tint = palette.muted) { nav.sheet = Sheet.OfAlbum(album) } }
+    ) {
+        if (note != null) Text(note, style = Type.label, color = palette.muted)
+        IconAction(R.drawable.ic_more_horizontal, "More options", size = 20.dp, tint = palette.muted) { nav.sheet = Sheet.OfAlbum(album) }
+    }
 }
 
 fun androidx.compose.foundation.lazy.LazyListScope.results(graph: Graph, found: SearchResult, songsFirst: Boolean = false, onSong: (Int) -> Unit) {

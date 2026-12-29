@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
             graph.plays.copy()
         }
         graph.scope.launch { graph.forYou.open() }
+        graph.scope.launch { graph.home.open() }
         graph.scope.launch { graph.recaps.plan() }
     }
 
@@ -96,7 +97,7 @@ class MainActivity : ComponentActivity() {
             }
             RecapJob.OPEN -> if (graph.accounts.current.value != null) {
                 held.nav.reset()
-                held.nav.select(Tab.ForYou)
+                held.nav.select(Tab.Home)
                 held.nav.recap = true
             }
             "loom.RESUME" -> {

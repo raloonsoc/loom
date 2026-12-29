@@ -12,6 +12,7 @@ import loom.core.Playlist
 import loom.data.Accounts
 import loom.data.Database
 import loom.data.ForYou
+import loom.data.HomePage
 import loom.data.JsonFiles
 import loom.data.Library
 import loom.data.Link
@@ -54,6 +55,7 @@ abstract class Engine(val app: Application) {
     val plays by lazy { Plays(this) }
     val library: Library by lazy { Library(this) }
     val forYou by lazy { ForYou(this) }
+    val home by lazy { HomePage(this) }
     open val audio by lazy { AudioStore(this) }
     val joins by lazy { Joins(this) }
     val playback: Playback by lazy { Playback(this) }

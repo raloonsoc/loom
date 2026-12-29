@@ -134,16 +134,18 @@ class CatalogIndex(val catalog: Catalog = Catalog()) {
     private val known = (catalog.songs.map { it.id } + catalog.albums.map { it.id } + catalog.artists.map { it.id }).toHashSet()
     private val songs = songIndex(catalog.songs)
     /** The albums as they are shown, by the id of each of their parts. */
-    private val whole = HashMap<String, Album>().apply { catalog.albums.joined().forEach { album -> album.ids.forEach { put(it, album) } } }
+    private val whole = HashMap<String, Album>()
+    /** One per album, also those the server has split. */
+    val albums: List<Album> = catalog.albums.joined().onEach { album -> album.ids.forEach { whole[it] = album } }
     /** For each album the server has split, the ids of all its parts. */
     val parts: Map<String, List<String>> = whole.filterValues { it.parts.isNotEmpty() }.mapValues { it.value.parts }
     // Each part is searched by its own artists.
-    private val albums = SearchIndex(catalog.albums) { listOf(it.name.replace(RELEASE, ""), it.artist) }
+    private val albumWords = SearchIndex(catalog.albums) { listOf(it.name.replace(RELEASE, ""), it.artist) }
     private val artists = SearchIndex(catalog.artists) { listOf(it.name) }
 
     fun find(query: String): Found {
         val songs = songs.find(query, 60)
-        val albums = albums.find(query)
+        val albums = albumWords.find(query)
         val artists = artists.find(query, 6)
         val others = maxOf(albums.firstOrNull()?.score ?: 0, artists.firstOrNull()?.score ?: 0)
         return Found(

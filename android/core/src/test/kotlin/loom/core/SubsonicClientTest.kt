@@ -140,6 +140,17 @@ class SubsonicClientTest {
         assertNull(request.url.query)
     }
 
+    @Test fun albumPagesGoOnFromWhatTheServerCounted() = runBlocking {
+        ok(""""albumList2":{"album":[{"id":"1"},{"id":"ytalb:2"}]}""")
+        val page = client.albumPage(AlbumList.Added, 2, 4)
+        assertEquals(listOf("1"), page.albums.map { it.id })
+        assertEquals(6, page.next)
+        val url = server.takeRequest().url
+        assertEquals("newest" to "4", url.queryParameter("type") to url.queryParameter("offset"))
+        ok(""""albumList2":{"album":[{"id":"3"}]}""")
+        assertNull(client.albumPage(AlbumList.Added, 2, 6).next)
+    }
+
     @Test fun aQueueFromTheDesktopIsFromAnotherApp() = runBlocking {
         fun saved(by: String) = ok(""""playQueue":{"current":"1","changedBy":"$by","entry":[{"id":"1"}]}""")
         saved("loom")

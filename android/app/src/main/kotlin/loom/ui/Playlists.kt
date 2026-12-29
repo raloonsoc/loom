@@ -1,8 +1,6 @@
 package loom.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,8 +50,6 @@ fun PlaylistsScreen(graph: Graph) {
     val actions = LocalActions.current
     val lists by graph.library.playlists.collectAsState()
     val downloads by graph.downloads.current.collectAsState()
-    val remote by graph.playback.remote.collectAsState()
-    val parked by graph.playback.parked.collectAsState()
     var pulled by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val nav = actions.nav
@@ -67,12 +63,7 @@ fun PlaylistsScreen(graph: Graph) {
     val keep = { all: List<Playlist> -> graph.library.setOrder(order.copy(custom = all.map { it.id })) }
     BackHandler(nav.arranging) { nav.arranging = false }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Glyph(R.drawable.ic_logo, size = 26.dp, tint = Green)
-            Text("Loom", Modifier.weight(1f).padding(start = 8.dp), style = Type.button.copy(fontSize = Type.body.fontSize))
-            IconAction(R.drawable.ic_add_01, "New playlist") { actions.nav.sheet = Sheet.NameList() }
-            IconAction(R.drawable.ic_settings_02, "Settings") { actions.nav.open(Route.Settings) }
-        }
+        AppBar { IconAction(R.drawable.ic_add_01, "New playlist") { actions.nav.sheet = Sheet.NameList() } }
         PullToRefreshBox(pulled, {
             scope.launch {
                 pulled = true
@@ -86,21 +77,6 @@ fun PlaylistsScreen(graph: Graph) {
                         Text("Playlists", Modifier.weight(1f), style = Type.title)
                         if (nav.arranging) BigButton("Done", Modifier.padding(end = 12.dp), small = true) { nav.arranging = false }
                         else if ((lists.data?.size ?: 0) > 1) IconAction(R.drawable.ic_arrow_up_down, "Sort playlists", tint = palette.muted) { nav.sheet = Sheet.Order }
-                    }
-                }
-                remote?.let { queue ->
-                    item("remote") {
-                        val song = queue.entry[queue.currentIndex]
-                        QueueCard(
-                            "From ${queue.changedBy?.replaceFirstChar(Char::uppercase)}", song,
-                            "Continue", graph.playback::continueRemote, graph.playback::dismissRemote, Modifier.animateItem(),
-                        )
-                    }
-                }
-                parked?.let { saved ->
-                    val song = saved.queue.current?.song ?: return@let
-                    item("parked") {
-                        QueueCard("Your queue on this phone", song, "Return", graph.playback::returnToParked, graph.playback::dismissParked, Modifier.animateItem())
                     }
                 }
                 val data = draft ?: lists.data
@@ -150,25 +126,6 @@ fun PlaylistRow(list: Playlist, progress: ListProgress?, modifier: Modifier = Mo
         cover = { Cover(list.coverArt, 56.dp, shape = RoundedCornerShape(10.dp), icon = R.drawable.ic_playlist_01) },
     ) {
         if (menu) IconAction(R.drawable.ic_more_horizontal, "Options for ${list.name}", size = 20.dp, tint = palette.muted) { nav.sheet = Sheet.OfPlaylist(list) }
-    }
-}
-
-@Composable
-private fun QueueCard(from: String, song: Song, action: String, onAccept: () -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp).background(palette.surface, shape).border(1.dp, palette.border, shape)
-            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Cover(song.coverArt, 44.dp)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Line(from, Type.small, palette.muted)
-            Line(song.title)
-            Line(song.subtitle, Type.small, palette.muted)
-        }
-        BigButton(action, small = true, onClick = onAccept)
-        Box(Modifier) { IconAction(R.drawable.ic_add_01, "Dismiss", Modifier.rotated45(), size = 18.dp, tint = palette.muted, onClick = onDismiss) }
     }
 }
 

@@ -1,5 +1,7 @@
 package loom.core
 
+import java.time.Instant
+
 private val BETWEEN = Regex("\\s*[,;/]\\s*|\\s+(?:&|x|feat\\.?|ft\\.?)\\s+", RegexOption.IGNORE_CASE)
 
 private fun names(artist: String?) = artist.orEmpty().trim().split(BETWEEN).map { it.lowercase() }
@@ -44,6 +46,8 @@ private fun join(albums: List<Album>): Album {
         songCount = albums.sumOf { it.songCount }, duration = albums.sumOf { it.duration },
         year = known(main.year) ?: albums.firstNotNullOfOrNull { known(it.year) },
         starred = albums.firstNotNullOfOrNull { it.starred },
+        played = albums.maxBy { it.playedAt ?: Instant.MIN }.played, userRating = albums.maxOf { it.userRating },
+        originalReleaseDate = main.originalReleaseDate ?: albums.firstNotNullOfOrNull { it.originalReleaseDate },
         parts = main.ids + (albums - main).flatMap { it.ids }.sorted(),
     )
 }
