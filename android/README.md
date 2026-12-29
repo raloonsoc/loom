@@ -1,6 +1,6 @@
 # Loom for Android
 
-A light, native Android music player for Subsonic and OpenSubsonic servers, with Android Auto and a Wear OS app. It comes from Bloom and still carries that name in the code and on screen. It is not published yet.
+A light, native Android music player for Subsonic and OpenSubsonic servers, with Android Auto and a Wear OS app. It is not published yet.
 
 ## Build
 

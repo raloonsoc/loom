@@ -1,8 +1,8 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut android:shortcutId="resume" android:icon="@drawable/shortcut_resume" android:shortcutShortLabel="@string/shortcut_resume">
-        <intent android:action="bloom.RESUME" android:targetPackage="@string/package_name" android:targetClass="bloom.MainActivity" />
+        <intent android:action="loom.RESUME" android:targetPackage="@string/package_name" android:targetClass="loom.MainActivity" />
     </shortcut>
     <shortcut android:shortcutId="search" android:icon="@drawable/shortcut_search" android:shortcutShortLabel="@string/shortcut_search">
-        <intent android:action="bloom.SEARCH" android:targetPackage="@string/package_name" android:targetClass="bloom.MainActivity" />
+        <intent android:action="loom.SEARCH" android:targetPackage="@string/package_name" android:targetClass="loom.MainActivity" />
     </shortcut>
 </shortcuts>

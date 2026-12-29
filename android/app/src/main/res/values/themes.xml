@@ -1,8 +1,8 @@
 <resources>
-    <style name="Theme.Bloom" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Loom" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/page</item>
         <item name="android:windowSplashScreenBackground">@color/page</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

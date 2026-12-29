@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "bloom"
+    namespace = "loom"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
-        applicationId = "io.github.alejandro12120.bloom"
+        applicationId = "io.github.raloonsoc.loom"
         minSdk = 31
         targetSdk = 36
         versionCode = 1
@@ -20,7 +20,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            resValue("string", "package_name", "io.github.alejandro12120.bloom.debug")
+            resValue("string", "package_name", "io.github.raloonsoc.loom.debug")
         }
         release {
             isMinifyEnabled = true
