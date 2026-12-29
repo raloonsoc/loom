@@ -49,6 +49,8 @@ pub(crate) use album_list::AlbumSlot;
 pub use album_list::{AlbumList, AlbumLoad};
 pub(super) use caption::home_caption;
 pub use extras::LibraryExtras;
+#[cfg(test)]
+pub(super) use render::PAGE_AREA_KEY;
 pub(super) use render::render;
 pub(crate) use wiring::open_session;
 

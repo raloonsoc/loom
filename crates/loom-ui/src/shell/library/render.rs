@@ -12,7 +12,7 @@ use crate::page_transition;
 use crate::shell::albums::{self, Listing};
 use crate::theme::gpui_text_style;
 
-const PAGE_AREA_KEY: &str = "page-area";
+pub(in crate::shell) const PAGE_AREA_KEY: &str = "page-area";
 const PAGE_AREA_BORDER: f32 = 1.0;
 const PAGE_AREA_BORDER_SIDES: [f32; 4] = [PAGE_AREA_BORDER, 0.0, 0.0, 0.0];
 const EMPTY_PAGE_KEY: &str = "page-empty";
@@ -68,7 +68,10 @@ pub(crate) fn render(
         .min_w(0.0)
         .h_full()
         .border_layout()
-        .border_sides(PAGE_AREA_BORDER_SIDES, palette.border.into())
+        .border_sides(
+            PAGE_AREA_BORDER_SIDES,
+            immersion.chrome(palette.border).into(),
+        )
         .clip_corners([0.0; 4])
         .child(main)
         .children(bar)

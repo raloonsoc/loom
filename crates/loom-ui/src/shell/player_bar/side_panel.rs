@@ -7,6 +7,7 @@ use crate::{ActiveTheme, Palette, Rgba, Veil, veil};
 
 pub(in crate::shell) const UP_NEXT_TAB_ID: &str = "sheet-tab-up-next";
 pub(in crate::shell) const LYRICS_TAB_ID: &str = "sheet-tab-lyrics";
+pub(in crate::shell) const SIDE_PANEL_KEY: &str = "now-playing-side-panel";
 const UP_NEXT_LABEL: &str = "Up next";
 const LYRICS_LABEL: &str = "Lyrics";
 
@@ -82,6 +83,7 @@ fn render(
     };
     Some(
         col()
+            .key(SIDE_PANEL_KEY)
             .w(PANEL_WIDTH)
             .shrink_by(0.0)
             .h_full()

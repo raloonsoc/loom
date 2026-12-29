@@ -3,7 +3,6 @@ use super::contrast::{contrast, mix};
 use super::palette::Palette;
 
 const READABLE: f32 = 4.5;
-const CHROME_OVER_BACKDROP: f32 = 0.3;
 const FAINT_VEIL: f32 = 0.08;
 const STRONG_VEIL: f32 = 0.16;
 const FADE_STEPS: u8 = 20;
@@ -18,7 +17,7 @@ pub enum Veil {
 #[must_use]
 pub fn over_backdrop(color: Rgba, level: f32) -> Rgba {
     Rgba {
-        a: color.a * (1.0 - level * (1.0 - CHROME_OVER_BACKDROP)),
+        a: color.a * (1.0 - level),
         ..color
     }
 }
@@ -44,6 +43,42 @@ pub fn backdrop_tone(color: Rgba, palette: &Palette) -> Rgba {
         .map(|step| mix(color, surface, f32::from(step) * FADE_STEP))
         .find(|&tone| readable(tone, palette))
         .unwrap_or(surface)
+}
+
+impl Palette {
+    #[must_use]
+    pub fn over_backdrop(self, level: f32) -> Self {
+        let faint = veil(&self, Veil::Faint);
+        let strong = veil(&self, Veil::Strong);
+        Self {
+            border: over_backdrop(self.border, level),
+            surface: blend(self.surface, faint, level),
+            icon_surface: blend(self.icon_surface, faint, level),
+            hover_background: blend(self.hover_background, faint, level),
+            selected_background: blend(self.selected_background, strong, level),
+            ..self
+        }
+    }
+}
+
+fn blend(from: Rgba, to: Rgba, share: f32) -> Rgba {
+    if share <= 0.0 {
+        return from;
+    }
+    if share >= 1.0 {
+        return to;
+    }
+    let alpha = from.a + (to.a - from.a) * share;
+    let channel = |from_channel: f32, to_channel: f32| {
+        let (start, end) = (from_channel * from.a, to_channel * to.a);
+        (start + (end - start) * share) / alpha
+    };
+    Rgba {
+        r: channel(from.r, to.r),
+        g: channel(from.g, to.g),
+        b: channel(from.b, to.b),
+        a: alpha,
+    }
 }
 
 fn composite(layer: Rgba, background: Rgba) -> Rgba {
@@ -73,6 +108,19 @@ mod tests {
     const WHITE: u32 = 0xffff_ffff;
     const BLACK: u32 = 0x0000_00ff;
 
+    fn assert_same(actual: Rgba, expected: Rgba) {
+        let apart = [
+            actual.r - expected.r,
+            actual.g - expected.g,
+            actual.b - expected.b,
+            actual.a - expected.a,
+        ];
+        assert!(
+            apart.into_iter().all(|channel| channel.abs() < 0.001),
+            "{actual:?} is not {expected:?}"
+        );
+    }
+
     fn samples() -> impl Iterator<Item = Rgba> {
         Hue::ALL
             .into_iter()
@@ -83,7 +131,6 @@ mod tests {
     #[test]
     fn backdrop_constants_keep_their_exact_values() {
         assert!((READABLE - 4.5).abs() < f32::EPSILON);
-        assert!((CHROME_OVER_BACKDROP - 0.3).abs() < f32::EPSILON);
         assert!((FAINT_VEIL - 0.08).abs() < f32::EPSILON);
         assert!((STRONG_VEIL - 0.16).abs() < f32::EPSILON);
         assert_eq!(FADE_STEPS, 20);
@@ -102,18 +149,50 @@ mod tests {
     }
 
     #[test]
-    fn chrome_over_the_backdrop_lets_it_show_through() {
-        let sidebar = over_backdrop(DARK.sidebar_background, 1.0);
+    fn chrome_disappears_over_the_backdrop() {
+        for palette in [DARK, LIGHT] {
+            let immersed = palette.over_backdrop(1.0);
 
-        assert!(sidebar.a < DARK.sidebar_background.a);
-        assert_eq!(
-            (sidebar.r, sidebar.g, sidebar.b),
-            (
-                DARK.sidebar_background.r,
-                DARK.sidebar_background.g,
-                DARK.sidebar_background.b
-            )
-        );
+            assert!(over_backdrop(palette.sidebar_background, 1.0).a <= f32::EPSILON);
+            assert!(immersed.border.a <= f32::EPSILON);
+        }
+    }
+
+    #[test]
+    fn a_resting_palette_keeps_its_colours() {
+        for palette in [DARK, LIGHT] {
+            assert_eq!(palette.over_backdrop(0.0), palette);
+        }
+    }
+
+    #[test]
+    fn surfaces_become_veils_over_the_backdrop() {
+        for palette in [DARK, LIGHT] {
+            let immersed = palette.over_backdrop(1.0);
+
+            for faint in [
+                immersed.surface,
+                immersed.icon_surface,
+                immersed.hover_background,
+            ] {
+                assert_same(faint, veil(&palette, Veil::Faint));
+            }
+            assert_same(immersed.selected_background, veil(&palette, Veil::Strong));
+        }
+    }
+
+    #[test]
+    fn a_surface_turns_into_a_veil_without_flashing() {
+        for palette in [DARK, LIGHT] {
+            for color in samples() {
+                let tone = backdrop_tone(color, &palette);
+                let shown =
+                    |level: f32| composite(palette.over_backdrop(level).selected_background, tone);
+                let (resting, halfway, immersed) = (shown(0.0), shown(0.5), shown(1.0));
+
+                assert_same(halfway, mix(resting, immersed, 0.5));
+            }
+        }
     }
 
     #[test]
@@ -134,16 +213,12 @@ mod tests {
         for palette in [DARK, LIGHT] {
             for color in samples() {
                 let tone = backdrop_tone(color, &palette);
-                let panel = composite(over_backdrop(palette.sheet_panel, 1.0), tone);
+                let faint = composite(veil(&palette, Veil::Faint), tone);
+                let strong = composite(veil(&palette, Veil::Strong), tone);
+                let muted = contrast(palette.muted_text, faint);
 
-                for background in [tone, panel] {
-                    let faint = composite(veil(&palette, Veil::Faint), background);
-                    let strong = composite(veil(&palette, Veil::Strong), background);
-                    let muted = contrast(palette.muted_text, faint);
-
-                    assert!(muted >= READABLE, "{color:?} gives {muted}");
-                    assert!(contrast(palette.text, strong) >= READABLE, "{color:?}");
-                }
+                assert!(muted >= READABLE, "{color:?} gives {muted}");
+                assert!(contrast(palette.text, strong) >= READABLE, "{color:?}");
             }
         }
     }

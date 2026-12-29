@@ -188,6 +188,7 @@ pub(super) fn render(
     scale: f32,
     immersion: Immersion,
 ) -> El {
+    let theme = &immersion.theme(theme);
     let palette = &theme.palette;
     let section = col()
         .key(LIBRARY_SECTION_KEY)
@@ -246,7 +247,9 @@ pub(super) fn render(
             .scroll(rune::ScrollSpec::default()),
     );
     if matches!(content, LibraryContent::Ready(_)) {
-        playlists = playlists.child(super::playlist_shelf::render(shell, theme, scale));
+        playlists = playlists.child(super::playlist_shelf::render(
+            shell, theme, scale, immersion,
+        ));
     }
     sidebar.child(section).child(playlists).child(sidebar_entry(
         SidebarEntry {

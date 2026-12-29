@@ -23,6 +23,13 @@ impl Immersion {
         over_backdrop(color, self.level())
     }
 
+    pub(super) fn theme(self, theme: &ActiveTheme) -> ActiveTheme {
+        ActiveTheme {
+            palette: theme.palette.over_backdrop(self.level()),
+            ..*theme
+        }
+    }
+
     pub(super) fn covers_page(self) -> bool {
         self.shown >= 1.0
     }

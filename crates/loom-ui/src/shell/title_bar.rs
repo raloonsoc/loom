@@ -19,8 +19,8 @@ pub(super) mod window_frame;
 pub(in crate::shell) use filter::FILTER_CLEAR_ID;
 
 const TITLE_BAR_KEY: &str = "title-bar";
-const TITLE_BAR_BRAND_KEY: &str = "title-bar-brand";
-const TITLE_BAR_MAIN_KEY: &str = "title-bar-main";
+pub(super) const TITLE_BAR_BRAND_KEY: &str = "title-bar-brand";
+pub(super) const TITLE_BAR_MAIN_KEY: &str = "title-bar-main";
 const TITLE_BAR_BREADCRUMB_KEY: &str = "title-bar-breadcrumb";
 const TITLE_BAR_DRAG_KEY: &str = "title-bar-drag";
 const TITLE_BAR_REFRESH_SLOT_KEY: &str = "title-bar-refresh-slot";
@@ -247,7 +247,7 @@ fn render_brand(
         .shrink_by(0.0)
         .fill(immersion.chrome(palette.sidebar_background).into())
         .border_layout()
-        .border_sides(BRAND_BORDER_SIDES, palette.border.into())
+        .border_sides(BRAND_BORDER_SIDES, immersion.chrome(palette.border).into())
         .child(
             row()
                 .grow(1.0)
