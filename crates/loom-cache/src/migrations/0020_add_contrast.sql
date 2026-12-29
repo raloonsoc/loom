@@ -1,0 +1,1 @@
+ALTER TABLE settings ADD COLUMN contrast TEXT NOT NULL DEFAULT 'system';

@@ -242,7 +242,7 @@ fn palette_body(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     let Some(browser) = shell.browser() else {
         return rune::el();
     };
-    let theme = shell.active_theme(cx.system_dark());
+    let theme = shell.theme_for(cx);
     let scale = cx.env().scale;
     cx.foreground(theme.palette.text.into());
     cx.reduced_motion(shell.reduces_motion(cx.system_reduced_motion()));

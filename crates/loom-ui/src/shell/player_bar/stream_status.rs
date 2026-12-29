@@ -275,7 +275,7 @@ pub(super) fn render(
                 .cursor(Cursor::Pointer)
                 .motion(Spring::NONE)
                 .wheel_passes_below()
-                .group_opacity(1.0, HOVER_OPACITY)
+                .group_opacity(1.0, palette.hover_opacity(HOVER_OPACITY))
                 .on_press(|shell: &mut Shell, _: &mut Tx| shell.retry_stream())
                 .child(content),
         ),

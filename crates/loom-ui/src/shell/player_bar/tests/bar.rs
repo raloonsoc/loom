@@ -228,7 +228,7 @@ fn artist_links_open_the_artist_page_and_are_not_tab_stops() -> TestResult {
 }
 
 fn blocking_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
-    let theme = shell.active_theme(cx.system_dark());
+    let theme = shell.theme_for(cx);
     let scale = cx.env().scale;
     let mut root = col()
         .key("blocking-root")

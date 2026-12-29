@@ -57,7 +57,7 @@ fn a_mode_that_is_on_takes_the_accent_and_a_dot_without_moving() {
         assert_ne!(on_icon.1, off_icon.1);
         let accent: Color = runtime
             .state
-            .active_theme(true)
+            .active_theme(true, false)
             .palette
             .playing_accent
             .into();

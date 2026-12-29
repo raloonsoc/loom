@@ -44,7 +44,7 @@ fn fixture_tracks() -> Vec<Track> {
 }
 
 fn table_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
-    let theme = shell.active_theme(cx.system_dark());
+    let theme = shell.theme_for(cx);
     if FOLLOW.with(Cell::get) {
         TABLE.with_borrow_mut(|table| {
             if let Some(table) = table.as_mut() {

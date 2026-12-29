@@ -31,6 +31,7 @@ const TILE_SIZE: f32 = COVER_SIZE / 2.0;
 const COVER_RADIUS: f32 = 8.0;
 const OVERLAY_TEXT_SIZE: f32 = 13.0;
 const OVERLAY_BACKGROUND: u32 = 0x0000_0099;
+const OVERLAY_BACKGROUND_INCREASED: u32 = 0x0000_00cc;
 const OVERLAY_TEXT_WEIGHT: f32 = 400.0;
 const TILE_KEY_PREFIX: &str = "playlist-cover-tile";
 
@@ -96,13 +97,18 @@ pub(super) fn cover_art(
     }
     let art = picture.child(art);
     let request = page.playlist.clone();
+    let overlay_background = if palette.contrast.is_increased() {
+        OVERLAY_BACKGROUND_INCREASED
+    } else {
+        OVERLAY_BACKGROUND
+    };
     let playlist = page.playlist.clone();
     let overlay = col()
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .items_center()
         .justify_center()
         .radius(COVER_RADIUS)
-        .fill(Color::srgba(OVERLAY_BACKGROUND))
+        .fill(Color::srgba(overlay_background))
         .group_opacity(0.0, 1.0)
         .motion(Spring::NONE)
         .child(

@@ -354,7 +354,7 @@ fn poll(shell: &mut Shell, clock: f64, tx: &mut Tx) -> bool {
 fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     #[cfg(test)]
     test_support::record_view();
-    let theme = shell.active_theme(cx.system_dark());
+    let theme = shell.theme_for(cx);
     window_material::apply_dark(shell, theme.appearance.is_dark());
     let reduced = shell.reduces_motion(cx.system_reduced_motion());
     shell.motion_reduced.set(reduced);
@@ -372,11 +372,10 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .h_full()
         .fill(theme.kit_background().into());
     root = shell_keys(root);
-    let material = window_material::usable_material(shell.settings.window_material);
     root = root
-        .children(window_material::layer(material))
+        .children(window_material::layer(theme.material))
         .children(window_material::tint(
-            material,
+            theme.material,
             theme.palette.page_background,
         ))
         .children(immersive::render_backdrop(shell, cx, &theme, immersion));

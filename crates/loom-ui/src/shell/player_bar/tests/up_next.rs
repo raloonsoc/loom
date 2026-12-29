@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use loom_audio::Command;
-use loom_domain::{PlaybackEvent, PlaybackState, QueueMove, Settings, TrackId};
+use loom_domain::{ContrastPreference, PlaybackEvent, PlaybackState, QueueMove, Settings, TrackId};
 use rune::{Cx, El, Env, Haptic, ImpactStrength, KeyPlatform, Runtime, row};
 
 use super::super::sheet::SheetScale;
@@ -12,7 +12,7 @@ use crate::background::Executor;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
 use crate::keymap::{ADD_TO_QUEUE_KEYS, FOCUS_SEARCH_KEYS, shortcut_label};
-use crate::shell::test_support::{click, pump, settle};
+use crate::shell::test_support::{border_color, click, pump, settle};
 use crate::shell::{INITIAL_SIZE, Shell, Startup, app_with_view};
 use crate::{ServerConnector, SettingsStore};
 
@@ -31,7 +31,7 @@ const SCROLL_FRAMES: u32 = 30;
 const FRAME_SECONDS: f64 = 0.016;
 
 fn panel_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
-    let theme = shell.active_theme(cx.system_dark());
+    let theme = shell.theme_for(cx);
     let scale = cx.env().scale;
     cx.foreground(theme.palette.text.into());
     let chrome = theme.palette.sheet_panel;
@@ -443,4 +443,19 @@ fn holding_a_dragged_row_at_the_edge_scrolls_the_queue() {
         .presented("up-next-row-3")
         .is_none_or(|([_, y, _, height], _)| y + height * 0.5 < before);
     assert!(scrolled, "the list scrolled under the pointer");
+}
+
+#[test]
+fn the_open_tab_has_a_border_only_with_increased_contrast() {
+    for contrast in [ContrastPreference::Standard, ContrastPreference::Increased] {
+        let (mut runtime, _executor, _connector) = started_panel();
+        runtime.update(move |shell, _| shell.settings.contrast = contrast);
+        settle(&mut runtime);
+
+        assert_eq!(
+            border_color(&runtime, UP_NEXT_TAB_ID).is_some(),
+            contrast == ContrastPreference::Increased
+        );
+        assert_eq!(border_color(&runtime, LYRICS_TAB_ID), None);
+    }
 }

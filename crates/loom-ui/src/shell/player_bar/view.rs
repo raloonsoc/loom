@@ -259,7 +259,7 @@ pub(super) fn render_controls(
             PREVIOUS_KEY,
             PREVIOUS_LABEL,
             PREVIOUS_TRACK_KEYS,
-            control_icon(IconName::Previous, sizes.icon, palette.text),
+            control_icon(IconName::Previous, sizes.icon, palette.text, palette),
             |shell, _| {
                 shell.send_playback(Command::Previous);
             },
@@ -277,7 +277,7 @@ pub(super) fn render_controls(
             NEXT_KEY,
             NEXT_LABEL,
             NEXT_TRACK_KEYS,
-            control_icon(IconName::Next, sizes.icon, palette.text),
+            control_icon(IconName::Next, sizes.icon, palette.text, palette),
             |shell, _| {
                 shell.send_playback(Command::Next);
             },
@@ -331,10 +331,10 @@ fn control(
     button_press(button)
 }
 
-fn control_icon(glyph: IconName, size: f32, color: Rgba) -> El {
+fn control_icon(glyph: IconName, size: f32, color: Rgba, palette: &Palette) -> El {
     icon(glyph.icon(), size)
         .color(color.into())
-        .group_opacity(1.0, HOVER_OPACITY)
+        .group_opacity(1.0, palette.hover_opacity(HOVER_OPACITY))
 }
 
 fn mode_glyph(
@@ -358,7 +358,7 @@ fn mode_glyph(
                     .size(MODE_DOT_SIZE, MODE_DOT_SIZE)
                     .radius(MODE_DOT_SIZE / 2.0)
                     .fill(color.into())
-                    .group_opacity(1.0, HOVER_OPACITY),
+                    .group_opacity(1.0, palette.hover_opacity(HOVER_OPACITY)),
             )
     });
     let one = (mark == ModeMark::One).then(|| {
@@ -374,13 +374,13 @@ fn mode_glyph(
                         scale,
                     ))
                     .color(color.into())
-                    .group_opacity(1.0, HOVER_OPACITY),
+                    .group_opacity(1.0, palette.hover_opacity(HOVER_OPACITY)),
             )
     });
     row()
         .size(size, size)
         .shrink_by(0.0)
-        .child(control_icon(glyph, size, color))
+        .child(control_icon(glyph, size, color, palette))
         .children(one)
         .children(dot)
 }

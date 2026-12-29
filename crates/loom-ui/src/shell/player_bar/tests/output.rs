@@ -28,7 +28,7 @@ const OUTSIDE_X: f32 = 1000.0;
 const OUTSIDE_Y: f32 = 700.0;
 
 fn overlay_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
-    let theme = shell.active_theme(cx.system_dark());
+    let theme = shell.theme_for(cx);
     let scale = cx.env().scale;
     col()
         .key("overlay-root")

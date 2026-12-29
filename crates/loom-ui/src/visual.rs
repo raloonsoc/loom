@@ -13,6 +13,7 @@ mod press;
 mod rating_stars;
 mod scroll_fade;
 mod segmented;
+mod selection;
 mod shadow;
 mod spinner;
 
@@ -32,7 +33,9 @@ pub use rating_stars::rating_stars;
 #[cfg(test)]
 pub(crate) use scroll_fade::LYRICS_EDGE_FADE;
 pub(crate) use scroll_fade::{EDGE_FADE, fade_edges, fade_lyrics_edges};
+pub(crate) use segmented::disabled_segmented;
 pub use segmented::{Choice, segmented};
+pub(crate) use selection::outline_selected;
 pub use shadow::{shadow_layer, shadow_md, shadow_sm};
 
 pub(crate) use playing_mark::{playing_bars, playing_heights};

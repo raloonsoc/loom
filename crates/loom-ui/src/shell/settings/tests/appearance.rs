@@ -19,7 +19,7 @@ const CUSTOM_ACCENT_INPUT_ID: &str = "accent-custom";
 const MIN_CONTRAST: f32 = 4.5;
 
 fn active_theme(opened: &Opened, dark: bool) -> ActiveTheme {
-    opened.runtime.state.active_theme(dark)
+    opened.runtime.state.active_theme(dark, false)
 }
 
 fn hex(value: &str) -> HexColor {

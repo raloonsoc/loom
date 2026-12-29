@@ -92,6 +92,14 @@ pub enum WindowMaterial {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ContrastPreference {
+    #[default]
+    System,
+    Standard,
+    Increased,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum MotionPreference {
     #[default]
     System,
@@ -132,6 +140,7 @@ pub struct Settings {
     pub spatial_audio: SpatialAudio,
     pub history_recording: HistoryRecording,
     pub sidebar: SidebarMode,
+    pub contrast: ContrastPreference,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -176,6 +185,14 @@ impl StoredName for WindowMaterial {
         (Self::Opaque, "opaque"),
         (Self::Blurred, "blurred"),
         (Self::Glass, "glass"),
+    ];
+}
+
+impl StoredName for ContrastPreference {
+    const NAMES: &'static [(Self, &'static str)] = &[
+        (Self::System, "system"),
+        (Self::Standard, "standard"),
+        (Self::Increased, "increased"),
     ];
 }
 
@@ -286,7 +303,8 @@ stored_name_conversions!(
     UpdateChannel,
     SpatialAudio,
     HistoryRecording,
-    SidebarMode
+    SidebarMode,
+    ContrastPreference
 );
 
 #[cfg(test)]
@@ -320,6 +338,11 @@ mod tests {
         round_trips(&[UpdateChannel::Stable, UpdateChannel::Nightly]);
         round_trips(&[HistoryRecording::On, HistoryRecording::Off]);
         round_trips(&[SidebarMode::Expanded, SidebarMode::Compact]);
+        round_trips(&[
+            ContrastPreference::System,
+            ContrastPreference::Standard,
+            ContrastPreference::Increased,
+        ]);
         round_trips(&[
             SpatialAudio::Automatic,
             SpatialAudio::Always,

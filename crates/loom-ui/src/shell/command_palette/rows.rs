@@ -9,6 +9,7 @@ use super::entries::{Entry, Filter, Found, entries as listed_entries};
 use crate::shell::album_page::format_duration;
 use crate::shell::{Browser, Shell};
 use crate::theme::gpui_text_style;
+use crate::visual::outline_selected;
 use crate::{ActiveTheme, IconName, Palette, TileShape, render_cover};
 
 pub(in crate::shell) const SONG_ROW_PREFIX: &str = "palette-song";
@@ -291,7 +292,7 @@ pub(super) fn render(
         .children(entry_row.tag.map(|tag| render_tag(tag, palette, scale)))
         .children(selected.then(|| render_hint(entry_row.hint, palette, scale)));
     if selected {
-        element = element.fill(palette.selected_background.into());
+        element = outline_selected(element.fill(palette.selected_background.into()), palette);
     } else {
         element = element.hover_fill(palette.hover_background.into());
     }

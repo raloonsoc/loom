@@ -4,14 +4,14 @@ use loom_domain::{
     AccentColor, HexColor, ModeMemory, MotionPreference, Normalization, Settings, SpatialAudio,
     StreamQuality,
 };
-use rune::Tx;
+use rune::{Cx, Tx};
 
 use super::super::player_bar::{Player, tap_on_volume_limit, volume_at};
 use super::super::{Page, Screen};
 use super::{SettingsSection, Shell, section_scroll};
 use crate::background::Change;
 use crate::window_material;
-use crate::{ActiveTheme, Appearance};
+use crate::{ActiveTheme, Appearance, ContrastLevel};
 
 const SIGN_OUT_TASK: &str = "loom-sign-out";
 
@@ -45,11 +45,16 @@ impl Shell {
         self.collapse_now_playing(tx);
     }
 
-    pub(crate) fn active_theme(&self, system_dark: bool) -> ActiveTheme {
+    pub(crate) fn theme_for(&self, cx: &Cx<Self>) -> ActiveTheme {
+        self.active_theme(cx.system_dark(), cx.system_increased_contrast())
+    }
+
+    pub(crate) fn active_theme(&self, system_dark: bool, system_increased: bool) -> ActiveTheme {
         ActiveTheme::new(
             Appearance::resolve(self.settings.theme, system_dark),
             window_material::usable_material(self.settings.window_material),
             self.settings.accent,
+            ContrastLevel::resolve(self.settings.contrast, system_increased),
         )
     }
 

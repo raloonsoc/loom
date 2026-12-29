@@ -1,12 +1,12 @@
 use super::color::Rgba;
 
-const WHITE: Rgba = Rgba {
+pub(crate) const WHITE: Rgba = Rgba {
     r: 1.0,
     g: 1.0,
     b: 1.0,
     a: 1.0,
 };
-const BLACK: Rgba = Rgba {
+pub(super) const BLACK: Rgba = Rgba {
     r: 0.0,
     g: 0.0,
     b: 0.0,
@@ -37,7 +37,10 @@ pub fn luminance(color: Rgba) -> f32 {
 
 #[must_use]
 pub fn contrast(first: Rgba, second: Rgba) -> f32 {
-    let (first, second) = (luminance(first), luminance(second));
+    contrast_between(luminance(first), luminance(second))
+}
+
+pub(super) fn contrast_between(first: f32, second: f32) -> f32 {
     (first.max(second) + FLARE) / (first.min(second) + FLARE)
 }
 

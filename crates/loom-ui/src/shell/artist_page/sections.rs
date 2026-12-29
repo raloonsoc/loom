@@ -19,7 +19,7 @@ use crate::shell::library::PageId;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
 use crate::visual::button_press;
 use crate::{
-    ActiveTheme, Browser, CoverArea, IconName, Palette, Rgba, header_button, page_section,
+    ActiveTheme, Browser, ButtonColors, CoverArea, IconName, Palette, header_button, page_section,
 };
 
 const BIOGRAPHY_HEADING: &str = "About";
@@ -48,8 +48,6 @@ const HEART_SIZE: f32 = 32.0;
 const HEART_RADIUS: f32 = 6.0;
 const HEART_BORDER: f32 = 1.0;
 const HEART_ICON_SIZE: f32 = 16.0;
-const HEART_HOVER_SHARE: f32 = 0.5;
-const HEART_ACTIVE_SHARE: f32 = 0.7;
 const DETAIL_KEY: &str = "artist-detail";
 const SECTIONS_KEY: &str = "artist-sections";
 
@@ -206,14 +204,7 @@ fn render_actions(
 
 fn heart_button(theme: &ActiveTheme, favorite: Favorite, artist: ArtistId) -> El {
     let colors = theme.input_colors();
-    let hover = Rgba {
-        a: colors.border.a * HEART_HOVER_SHARE,
-        ..colors.border
-    };
-    let active = Rgba {
-        a: colors.border.a * HEART_ACTIVE_SHARE,
-        ..colors.border
-    };
+    let ButtonColors { hover, active, .. } = theme.outline_button_colors();
     let glyph = match favorite {
         Favorite::Starred => IconName::HeartFilled,
         Favorite::Unstarred => IconName::Heart,

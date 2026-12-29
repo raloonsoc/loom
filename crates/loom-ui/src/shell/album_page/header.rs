@@ -12,7 +12,7 @@ use crate::shell::library::{Browser, PageId};
 use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
 use crate::visual::button_press;
 use crate::visual::{rating_stars, shadow_layer};
-use crate::{ActiveTheme, IconName, Palette, TileShape, render_cover};
+use crate::{ActiveTheme, ButtonColors, IconName, Palette, TileShape, render_cover};
 
 const COVER_KEY: &str = "album-cover";
 pub(in crate::shell) const PLAY_ID: &str = "album-play";
@@ -64,8 +64,6 @@ const SHADOW_WIDE_SPREAD: f32 = -3.0;
 const SHADOW_NEAR_Y: f32 = 4.0;
 const SHADOW_NEAR_SIGMA: f32 = 6.0;
 const SHADOW_NEAR_SPREAD: f32 = -4.0;
-const OUTLINE_HOVER_ALPHA: f32 = 0.5;
-const OUTLINE_ACTIVE_ALPHA: f32 = 0.7;
 
 #[cfg(test)]
 pub(super) fn album_star_id(star: Rating) -> String {
@@ -365,14 +363,7 @@ fn outline_button(
     on_press: impl Fn(&mut Shell, &mut Tx) + 'static,
 ) -> El {
     let colors = theme.input_colors();
-    let hover = crate::Rgba {
-        a: colors.border.a * OUTLINE_HOVER_ALPHA,
-        ..colors.border
-    };
-    let active = crate::Rgba {
-        a: colors.border.a * OUTLINE_ACTIVE_ALPHA,
-        ..colors.border
-    };
+    let ButtonColors { hover, active, .. } = theme.outline_button_colors();
     let text_style = gpui_scaled_text_style(
         BUTTON_TEXT_SIZE,
         BUTTON_TEXT_WEIGHT,

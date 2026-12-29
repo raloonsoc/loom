@@ -10,6 +10,7 @@ use crate::keymap::{FOCUS_SEARCH_KEYS, OpenCommandPalette, shortcut_keycaps, sho
 use crate::theme::FOCUS_RING_WIDTH;
 use crate::theme::gpui_text_style;
 use crate::visual::fade_edges;
+use crate::visual::outline_selected;
 use crate::{ActiveTheme, IconName};
 
 pub(super) mod rail;
@@ -352,7 +353,7 @@ pub(super) fn sidebar_entry(
         }));
     let entry_el = rail::named(entry_el, entry.mode, entry.label);
     if entry.selected {
-        entry_el
+        outline_selected(entry_el, palette)
     } else {
         entry_el.hover_fill(palette.hover_background.into())
     }

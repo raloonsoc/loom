@@ -1,4 +1,5 @@
 use super::color::Rgba;
+use super::increased_contrast::ContrastLevel;
 
 const CHANNEL_MAX: f32 = 255.0;
 
@@ -39,6 +40,7 @@ pub struct Palette {
     pub muted_control: Rgba,
     pub accent: Rgba,
     pub on_accent: Rgba,
+    pub contrast: ContrastLevel,
 }
 
 pub const LIGHT: Palette = Palette {
@@ -77,6 +79,7 @@ pub const LIGHT: Palette = Palette {
     muted_control: hex(0x7171_7aff),
     accent: hex(0x1818_1bff),
     on_accent: hex(0xffff_ffff),
+    contrast: ContrastLevel::Standard,
 };
 
 pub const DARK: Palette = Palette {
@@ -115,6 +118,7 @@ pub const DARK: Palette = Palette {
     muted_control: hex(0xa8a8_b1ff),
     accent: hex(0xf5f5_f7ff),
     on_accent: hex(0x0d0d_0fff),
+    contrast: ContrastLevel::Standard,
 };
 
 impl Palette {
@@ -129,7 +133,7 @@ impl Palette {
 }
 
 #[must_use]
-pub(super) const fn hex(rgba: u32) -> Rgba {
+pub(crate) const fn hex(rgba: u32) -> Rgba {
     let [r, g, b, a] = rgba.to_be_bytes();
     Rgba {
         r: channel(r),
@@ -207,6 +211,7 @@ mod tests {
                 muted_control: hex(0x7171_7aff),
                 accent: hex(0x1818_1bff),
                 on_accent: hex(0xffff_ffff),
+                contrast: ContrastLevel::Standard,
             }
         );
         assert_eq!(
@@ -247,6 +252,7 @@ mod tests {
                 muted_control: hex(0xa8a8_b1ff),
                 accent: hex(0xf5f5_f7ff),
                 on_accent: hex(0x0d0d_0fff),
+                contrast: ContrastLevel::Standard,
             }
         );
     }

@@ -10,6 +10,7 @@ use crate::shell::album_page::MORE_TRACK_LABEL;
 use crate::shell::artist_links;
 use crate::shell::cover_thumb::thumbnail;
 use crate::theme::gpui_text_style;
+use crate::visual::outline_selected;
 use crate::visual::playing_bars;
 use crate::visual::truncated_text;
 use crate::{IconName, Palette};
@@ -67,9 +68,15 @@ impl Rows {
             .hover_group()
             .cursor(Cursor::Pointer);
         if shell.row_drop_hover == Some((self.id, index)) {
-            line = line.fill(self.palette.selected_background.into());
+            line = outline_selected(
+                line.fill(self.palette.selected_background.into()),
+                &self.palette,
+            );
         } else if playing.is_some() {
-            line = line.fill(self.palette.positive_surface.into());
+            line = outline_selected(
+                line.fill(self.palette.positive_surface.into()),
+                &self.palette,
+            );
         } else {
             line = line.hover_fill(self.palette.hover_background.into());
         }
