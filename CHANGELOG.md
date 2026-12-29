@@ -20,6 +20,7 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ### Fixed
 
+- **A message when Loom can't start.** Loom used to close without a word when it couldn't open its data, for example after going back from a nightly to an older version. It now opens a small window that says what happened and what to do, and your data stays as it was.
 - **Cover colors in light mode.** Now Playing was almost always white in light mode. The cover's colors now fill the window there too, and the text and controls over them are darker so they stay easy to read.
 - **Logo in full screen on macOS.** The Loom logo no longer leaves an empty space on its left for the window buttons that full screen hides.
 

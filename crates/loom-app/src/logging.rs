@@ -5,26 +5,31 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use loom_cache::DataScope;
 use tracing::Subscriber;
-use tracing_appender::non_blocking::WorkerGuard;
-use tracing_appender::{non_blocking, rolling};
+use tracing_appender::non_blocking;
+use tracing_appender::non_blocking::{NonBlocking, WorkerGuard};
+use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::{self, MakeWriter};
+
+use crate::startup_error::StartupError;
 
 const LOG_FILTER_ENV: &str = "LOOM_LOG";
 const LOG_DIRECTORY: &str = "logs";
 const LOG_FILE_PREFIX: &str = "loom";
 const DEFAULT_LOG_FILTER: &str = "info";
 
-pub(crate) fn logs_directory(scope: DataScope) -> Result<PathBuf> {
-    let config_directory =
-        dirs::config_dir().context("the configuration directory is unavailable")?;
-    logs_directory_under(scope, &config_directory)
+pub(crate) fn start(scope: DataScope) -> Result<WorkerGuard, StartupError> {
+    let filter = read_log_spec()
+        .and_then(|log_spec| build_filter(log_spec.as_deref()))
+        .map_err(StartupError::log_filter)?;
+    install(scope, filter).map_err(StartupError::config_folder)
 }
 
-pub(crate) fn init(logs_directory: &Path) -> Result<WorkerGuard> {
-    let log_spec = read_log_spec()?;
-    let filter = build_filter(log_spec.as_deref())?;
-    let (writer, guard) = non_blocking(rolling::daily(logs_directory, LOG_FILE_PREFIX));
+fn install(scope: DataScope, filter: EnvFilter) -> Result<WorkerGuard> {
+    let config_directory =
+        dirs::config_dir().context("the configuration directory is unavailable")?;
+    let logs_directory = logs_directory_under(scope, &config_directory)?;
+    let (writer, guard) = log_writer(&logs_directory)?;
 
     tracing::subscriber::set_global_default(subscriber(filter, writer))
         .context("failed to install the tracing subscriber")?;
@@ -38,6 +43,15 @@ fn logs_directory_under(scope: DataScope, config_directory: &Path) -> Result<Pat
         .join(LOG_DIRECTORY);
     fs::create_dir_all(&directory).context("failed to create the log directory")?;
     Ok(directory)
+}
+
+fn log_writer(logs_directory: &Path) -> Result<(NonBlocking, WorkerGuard)> {
+    let appender = RollingFileAppender::builder()
+        .rotation(Rotation::DAILY)
+        .filename_prefix(LOG_FILE_PREFIX)
+        .build(logs_directory)
+        .context("failed to create the log file")?;
+    Ok(non_blocking(appender))
 }
 
 fn read_log_spec() -> Result<Option<String>> {
@@ -69,6 +83,8 @@ where
 mod tests {
     use std::ffi::OsStr;
 
+    use loom_cache::CacheError;
+
     use super::*;
     use crate::test_support::temporary_directory;
 
@@ -78,7 +94,7 @@ mod tests {
 
     #[test]
     fn falls_back_to_info_when_log_spec_is_unset() -> Result<()> {
-        let contents = capture_temporary_logs(None)?;
+        let contents = capture_temporary_logs(None, write_both_levels)?;
         assert!(contents.contains(INFO_MESSAGE));
         assert!(!contents.contains(DEBUG_MESSAGE));
         Ok(())
@@ -86,7 +102,7 @@ mod tests {
 
     #[test]
     fn honors_debug_when_log_spec_requests_debug() -> Result<()> {
-        let contents = capture_temporary_logs(Some("debug"))?;
+        let contents = capture_temporary_logs(Some("debug"), write_both_levels)?;
         assert!(contents.contains(DEBUG_MESSAGE));
         Ok(())
     }
@@ -95,7 +111,7 @@ mod tests {
     fn writes_debug_lines_to_a_dated_file_in_the_logs_directory() -> Result<()> {
         let config_directory = temporary_directory()?;
         let logs_directory = logs_directory_under(DataScope::Installed, &config_directory)?;
-        let contents = capture_logs(&logs_directory, Some("debug"))?;
+        let contents = capture_logs(&logs_directory, Some("debug"), write_both_levels)?;
         fs::remove_dir_all(&config_directory)?;
         assert!(contents.contains(DEBUG_MESSAGE));
         Ok(())
@@ -113,23 +129,68 @@ mod tests {
         Ok(())
     }
 
-    fn capture_temporary_logs(log_spec: Option<&str>) -> Result<String> {
+    #[test]
+    fn a_startup_error_reaches_the_log_with_both_schema_versions() -> Result<()> {
+        let error = StartupError::opening_data(
+            anyhow::Error::from(CacheError::NewerSchema {
+                found: 99,
+                supported: 21,
+            })
+            .context("failed to open the library database"),
+        );
+
+        let contents = capture_temporary_logs(None, || error.log())?;
+
+        assert!(contents.contains("ERROR"));
+        assert!(contents.contains("99"));
+        assert!(contents.contains("21"));
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_a_log_spec_that_is_not_a_filter() {
+        assert!(build_filter(Some("loom=not-a-level")).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_logs_directory_that_cannot_be_written_is_an_error() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+
         let directory = temporary_directory()?;
         fs::create_dir_all(&directory)?;
-        let contents = capture_logs(&directory, log_spec);
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o500))?;
+
+        let writer = log_writer(&directory);
+
+        assert!(writer.is_err());
+        fs::remove_dir_all(&directory)?;
+        Ok(())
+    }
+
+    fn capture_temporary_logs(log_spec: Option<&str>, write: impl FnOnce()) -> Result<String> {
+        let directory = temporary_directory()?;
+        fs::create_dir_all(&directory)?;
+        let contents = capture_logs(&directory, log_spec, write);
         fs::remove_dir_all(&directory)?;
         contents
     }
 
-    fn capture_logs(directory: &Path, log_spec: Option<&str>) -> Result<String> {
+    fn capture_logs(
+        directory: &Path,
+        log_spec: Option<&str>,
+        write: impl FnOnce(),
+    ) -> Result<String> {
         let filter = build_filter(log_spec)?;
-        let (writer, guard) = non_blocking(rolling::daily(directory, LOG_FILE_PREFIX));
-        tracing::subscriber::with_default(subscriber(filter, writer), || {
-            tracing::debug!(message = DEBUG_MESSAGE);
-            tracing::info!(message = INFO_MESSAGE);
-        });
+        let (writer, guard) = log_writer(directory)?;
+        tracing::subscriber::with_default(subscriber(filter, writer), write);
         drop(guard);
         read_single_log_file(directory)
+    }
+
+    fn write_both_levels() {
+        tracing::debug!(message = DEBUG_MESSAGE);
+        tracing::info!(message = INFO_MESSAGE);
     }
 
     fn read_single_log_file(directory: &Path) -> Result<String> {
