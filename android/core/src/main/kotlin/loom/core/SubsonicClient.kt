@@ -15,6 +15,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
@@ -94,20 +95,44 @@ class SubsonicClient(
         call("deletePlaylist", "id" to id)
     }
 
-    suspend fun albums(type: String, size: Int, offset: Int = 0): List<Album> =
-        call("getAlbumList2", "type" to type, "size" to "$size", "offset" to "$offset")
-            .at<Albums>("albumList2")?.album.orEmpty()
-
     /** The albums from [offset] on. What is left out here still counts for the server. */
-    suspend fun albumPage(list: AlbumList, size: Int, offset: Int = 0): AlbumPage {
-        val page = albums(list.type, size, offset)
+    suspend fun albumPage(source: AlbumSource, size: Int, offset: Int = 0): AlbumPage {
+        val page = call("getAlbumList2", *source.params.toTypedArray(), "size" to "$size", "offset" to "$offset").at<Albums>("albumList2")?.album.orEmpty()
         return AlbumPage(page.filter { inLibrary(it.id) }, (offset + page.size).takeIf { page.size >= size })
     }
 
     suspend fun album(id: String): Album = call("getAlbum", "id" to id).need<Album>("album").inLibrary()
 
+    suspend fun genres(): List<Genre> = call("getGenres").at<Genres>("genres")?.genre.orEmpty().filter { it.value.isNotBlank() }
+
+    /** The folders everything else is in. */
+    suspend fun folderIndex(): FolderContents {
+        val root = call("getIndexes").at<Indexes>("indexes") ?: return FolderContents()
+        val rest = contents(root.child)
+        return rest.copy(folders = root.index.flatMap { it.artist } + rest.folders)
+    }
+
+    suspend fun folder(id: String): FolderContents = contents(call("getMusicDirectory", "id" to id).need<Directory>("directory").child)
+
+    /** Not every server lets its folders be seen. */
+    suspend fun hasFolders(): Boolean = try {
+        folderIndex()
+        true
+    } catch (_: ServerException) {
+        false
+    }
+
+    private fun contents(children: List<JsonObject>): FolderContents {
+        fun JsonObject.says(key: String) = (get(key) as? JsonPrimitive)?.booleanOrNull == true
+        val (folders, files) = children.partition { it.says("isDir") }
+        return FolderContents(
+            folders.map { child -> decode<Song>(child).let { Folder(it.id, it.title) } },
+            files.filterNot { it.says("isVideo") }.map { decode<Song>(it) }.inLibrary(),
+        )
+    }
+
     suspend fun artists(): List<Artist> =
-        call("getArtists").at<Artists>("artists")?.index.orEmpty().flatMap { it.artist }
+        call("getArtists").at<Artists>("artists")?.index.orEmpty().flatMap { it.artist }.filter { inLibrary(it.id) }
 
     suspend fun artist(id: String): Artist = call("getArtist", "id" to id).need<Artist>("artist").inLibrary()
 
@@ -348,6 +373,10 @@ class SubsonicClient(
 
     @Serializable private class Playlists(val playlist: List<Playlist> = emptyList())
     @Serializable private class Albums(val album: List<Album> = emptyList())
+    @Serializable private class Genres(val genre: List<Genre> = emptyList())
+    @Serializable private class Indexes(val index: List<Letter> = emptyList(), val child: List<JsonObject> = emptyList())
+    @Serializable private class Letter(val artist: List<Folder> = emptyList())
+    @Serializable private class Directory(val child: List<JsonObject> = emptyList())
     @Serializable private class Artists(val index: List<Index> = emptyList())
     @Serializable private class Index(val artist: List<Artist> = emptyList())
     @Serializable private class TopSongs(val song: List<Song> = emptyList())

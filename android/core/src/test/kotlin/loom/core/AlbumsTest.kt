@@ -29,6 +29,11 @@ class AlbumsTest {
         assertEquals(Triple("2026-03-04T00:00:00Z", 2, ItemDate(2024)), Triple(whole.played, whole.userRating, whole.originalReleaseDate))
     }
 
+    @Test fun decadesFromTheLastToTheFirst() {
+        val years = listOf(1999, 2020, null, 2000, 0, 2029, 1990)
+        assertEquals(listOf(DecadeCount(2020, 2), DecadeCount(2000, 1), DecadeCount(1990, 2)), years.mapIndexed { i, year -> album("$i", "A", year = year) }.decades())
+    }
+
     @Test fun namedAfterTheArtistTheyShare() {
         assertEquals("Mora", split.take(2).joined().single().artist)
         assertEquals("Tyler, The Creator", listOf(album("1", "Tyler, The Creator & A"), album("2", "Tyler, The Creator & B")).joined().single().artist)

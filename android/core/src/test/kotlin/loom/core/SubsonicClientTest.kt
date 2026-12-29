@@ -142,13 +142,51 @@ class SubsonicClientTest {
 
     @Test fun albumPagesGoOnFromWhatTheServerCounted() = runBlocking {
         ok(""""albumList2":{"album":[{"id":"1"},{"id":"ytalb:2"}]}""")
-        val page = client.albumPage(AlbumList.Added, 2, 4)
+        val page = client.albumPage(AlbumSource.Sorted(AlbumList.Added), 2, 4)
         assertEquals(listOf("1"), page.albums.map { it.id })
         assertEquals(6, page.next)
         val url = server.takeRequest().url
         assertEquals("newest" to "4", url.queryParameter("type") to url.queryParameter("offset"))
         ok(""""albumList2":{"album":[{"id":"3"}]}""")
-        assertNull(client.albumPage(AlbumList.Added, 2, 6).next)
+        assertNull(client.albumPage(AlbumSource.Sorted(AlbumList.Added), 2, 6).next)
+    }
+
+    @Test fun albumsOfAGenreOrADecade() = runBlocking {
+        repeat(2) { ok(""""albumList2":{}""") }
+        client.albumPage(AlbumSource.Genre("R&B"), 5)
+        client.albumPage(AlbumSource.Decade(1990), 5)
+        val (genre, decade) = List(2) { server.takeRequest().url }
+        assertEquals("byGenre" to "R&B", genre.queryParameter("type") to genre.queryParameter("genre"))
+        assertEquals(listOf("byYear", "1990", "1999"), listOf("type", "fromYear", "toYear").map(decade::queryParameter))
+    }
+
+    @Test fun genresWithoutANameAreLeftOut() = runBlocking {
+        ok(""""genres":{"genre":[{"value":"K-Pop","albumCount":3,"songCount":9},{"value":""}]}""")
+        assertEquals(listOf(Genre("K-Pop", 3, 9)), client.genres())
+    }
+
+    @Test fun foldersHaveFoldersAndSongs() = runBlocking {
+        ok(""""indexes":{"index":[{"name":"A","artist":[{"id":1,"name":"ABBA"}]}],"child":[{"id":"9","title":"Loose","isDir":false}]}""")
+        val root = client.folderIndex()
+        assertEquals(listOf(Folder("1", "ABBA")) to listOf("Loose"), root.folders to root.songs.map { it.title })
+        ok(""""directory":{"id":"1","child":[{"id":"2","title":"Gold","isDir":true},{"id":"3","title":"SOS","isDir":false,"duration":200},
+            {"id":"4","title":"Clip","isDir":false,"isVideo":true},{"id":"yt:5","title":"Else","isDir":false}]}""")
+        val inside = client.folder("1")
+        assertEquals(listOf(Folder("2", "Gold")) to listOf("SOS"), inside.folders to inside.songs.map { it.title })
+        server.takeRequest()
+        val url = server.takeRequest().url
+        assertEquals("/music/rest/getMusicDirectory" to "1", url.encodedPath to url.queryParameter("id"))
+    }
+
+    @Test fun foldersAreOnlyOfferedWhenTheServerHasThem() = runBlocking {
+        ok(""""indexes":{"index":[]}""")
+        answer("""{"subsonic-response":{"status":"failed","error":{"code":0,"message":"not implemented"}}}""")
+        answer("nope", 404)
+        assertEquals(
+            listOf(true, false, false),
+            List(3) { LibrarySection.Folders in LibrarySection.offered(folders = client.hasFolders()) },
+        )
+        assertEquals(LibrarySection.entries - LibrarySection.Folders, LibrarySection.offered(folders = false))
     }
 
     @Test fun aQueueFromTheDesktopIsFromAnotherApp() = runBlocking {

@@ -106,6 +106,17 @@ data class Artist(
 }
 
 @Serializable
+data class Genre(val value: String = "", val albumCount: Int = 0, val songCount: Int = 0)
+
+@Serializable
+data class Folder(val id: String, val name: String = "")
+
+@Serializable
+data class FolderContents(val folders: List<Folder> = emptyList(), val songs: List<Song> = emptyList()) {
+    val isEmpty get() = folders.isEmpty() && songs.isEmpty()
+}
+
+@Serializable
 data class Playlist(
     val id: String,
     val name: String = "",
