@@ -8,11 +8,12 @@ use rune::{
 };
 
 use super::Player;
+use super::sheet::SheetScale;
 use super::side_panel::PanelTab;
 use crate::background::Change;
 use crate::shell::Shell;
 use crate::shell::library::PageId;
-use crate::theme::{ActiveTheme, gpui_text_style};
+use crate::theme::ActiveTheme;
 use crate::visual::easing::EASE_OUT_QUINT;
 use crate::visual::fade_lyrics_edges;
 use crate::{MusicLibrary, Palette};
@@ -235,7 +236,7 @@ pub(super) fn render(
     panel: El,
     cx: &Cx<Shell>,
     theme: &ActiveTheme,
-    scale: f32,
+    scale: SheetScale,
 ) -> El {
     let state = player
         .lyrics
@@ -261,13 +262,13 @@ fn render_synced(
     synced: &SyncedLyrics,
     cx: &Cx<Shell>,
     theme: &ActiveTheme,
-    scale: f32,
+    scale: SheetScale,
 ) -> El {
     let palette = &theme.palette;
     let view = &player.lyrics_view;
     let animate = !cx.is_reduced_motion();
     let style = LineStyle {
-        font: gpui_text_style(LINE_SIZE, BOLD, scale),
+        font: scale.text(LINE_SIZE, BOLD),
         color: palette.text.into(),
     };
     let lines = synced.lines().iter().enumerate().map(|(index, line)| {
@@ -304,9 +305,9 @@ fn render_synced(
         col()
             .key(lyrics_line(index))
             .w_full()
-            .px(LINE_PADDING_X)
-            .py(LINE_PADDING_Y)
-            .radius(LINE_RADIUS)
+            .px(scale.px(LINE_PADDING_X))
+            .py(scale.px(LINE_PADDING_Y))
+            .radius(scale.px(LINE_RADIUS))
             .cursor(Cursor::Pointer)
             .motion(Spring::NONE)
             .hover_fill(palette.hover_background.into())
@@ -321,7 +322,7 @@ fn render_synced(
             .w_full()
             .grow(1.0)
             .min_h(0.0)
-            .mt(CONTENT_TOP)
+            .mt(scale.px(CONTENT_TOP))
             .scroll(ScrollSpec::default())
             .transition(Transition::none())
             .children(lines)
@@ -366,7 +367,7 @@ fn focus_target(cx: &Cx<Shell>, viewport: [f32; 4], line: usize) -> Option<f32> 
     Some((top_in_content - viewport[3] * FOCUS_FRACTION).max(0.0))
 }
 
-fn render_plain(content: &str, theme: &ActiveTheme, scale: f32) -> El {
+fn render_plain(content: &str, theme: &ActiveTheme, scale: SheetScale) -> El {
     let palette: &Palette = &theme.palette;
     fade_lyrics_edges(
         col()
@@ -374,26 +375,26 @@ fn render_plain(content: &str, theme: &ActiveTheme, scale: f32) -> El {
             .w_full()
             .grow(1.0)
             .min_h(0.0)
-            .mt(CONTENT_TOP)
-            .px(LINE_PADDING_X)
+            .mt(scale.px(CONTENT_TOP))
+            .px(scale.px(LINE_PADDING_X))
             .scroll(ScrollSpec::default())
             .children(content.lines().map(|line| {
                 text(line.to_owned())
                     .w_full()
                     .wrap()
-                    .font(gpui_text_style(PLAIN_SIZE, NORMAL, scale))
+                    .font(scale.text(PLAIN_SIZE, NORMAL))
                     .color(palette.text.into())
             })),
     )
 }
 
-fn render_status(label: &'static str, theme: &ActiveTheme, scale: f32) -> El {
+fn render_status(label: &'static str, theme: &ActiveTheme, scale: SheetScale) -> El {
     el().key(STATUS_KEY)
-        .mt(CONTENT_TOP)
-        .px(LINE_PADDING_X)
+        .mt(scale.px(CONTENT_TOP))
+        .px(scale.px(LINE_PADDING_X))
         .child(
             text(label)
-                .font(gpui_text_style(STATUS_SIZE, NORMAL, scale))
+                .font(scale.text(STATUS_SIZE, NORMAL))
                 .color(theme.palette.muted_text.into()),
         )
 }

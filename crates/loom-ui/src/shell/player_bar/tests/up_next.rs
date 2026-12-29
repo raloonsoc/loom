@@ -4,6 +4,7 @@ use loom_audio::Command;
 use loom_domain::{PlaybackEvent, PlaybackState, QueueMove, Settings, TrackId};
 use rune::{Cx, El, Env, Haptic, ImpactStrength, KeyPlatform, Runtime, row};
 
+use super::super::sheet::SheetScale;
 use super::super::side_panel::{LYRICS_TAB_ID, UP_NEXT_TAB_ID};
 use super::super::up_next::COVER_AREA;
 use super::{default_tracks, deliver, last_command, other_tracks, play_first, text_present, tick};
@@ -39,7 +40,7 @@ fn panel_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .w_full()
         .h_full()
         .fill(theme.palette.page_background.into())
-        .children(shell.render_side_panel(cx, &theme, scale, false, chrome))
+        .children(shell.render_side_panel(cx, &theme, SheetScale::usual(scale), false, chrome))
 }
 
 fn panel_runtime(

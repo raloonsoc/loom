@@ -6,6 +6,7 @@ use loom_domain::{OutputConnection, OutputDevice, OutputDeviceId, OutputDevices,
 use rune::{Align, Cursor, El, Side, Spring, Transition, Tx, col, el, icon, row, text};
 
 use super::Shell;
+use super::sheet::SheetScale;
 use crate::theme::gpui_text_style;
 use crate::visual::button_press;
 use crate::visual::truncated_text;
@@ -53,7 +54,12 @@ pub(super) struct OutputPicker {
 
 impl Shell {
     #[must_use]
-    pub fn render_playback_output(&self, theme: &ActiveTheme) -> Option<El> {
+    pub(in crate::shell) fn render_playback_output(
+        &self,
+        theme: &ActiveTheme,
+        scale: SheetScale,
+    ) -> Option<El> {
+        let chip = scale.px(CHIP_SIZE);
         let player = self.player()?;
         let playing = player.output.playing(self.output_device.as_ref());
         let palette = &theme.palette;
@@ -63,10 +69,10 @@ impl Shell {
         Some(button_press(
             row()
                 .key(OUTPUT_CHIP_KEY)
-                .size(CHIP_SIZE, CHIP_SIZE)
+                .size(chip, chip)
                 .shrink_by(0.0)
                 .center()
-                .radius(CHIP_SIZE / 2.0)
+                .radius(chip / 2.0)
                 .fill(palette.icon_surface.into())
                 .hover_fill(palette.selected_background.into())
                 .motion(Spring::NONE)
@@ -75,7 +81,9 @@ impl Shell {
                 .label(label)
                 .help(label.to_owned())
                 .on_press(|shell: &mut Self, _: &mut Tx| shell.toggle_output_picker())
-                .child(icon(glyph.icon(), CHIP_ICON_SIZE).color(palette.muted_text.into())),
+                .child(
+                    icon(glyph.icon(), scale.px(CHIP_ICON_SIZE)).color(palette.muted_text.into()),
+                ),
         ))
     }
 

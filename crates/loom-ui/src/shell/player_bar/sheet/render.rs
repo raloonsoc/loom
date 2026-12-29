@@ -8,6 +8,7 @@ use loom_domain::Track;
 use super::super::stream_status::{self, SHEET_STREAM_STATUS_KEY, StatusPlacement};
 use super::super::view::{self, ControlSizes, PROGRESS_KEY, TABULAR_FEATURES, VOLUME_KEY};
 use super::super::{Player, Sheet};
+use super::scale::{COLUMN_PADDING_Y, SheetScale};
 use super::{
     COLLAPSE_KEY, PLAYING_COLUMN_KEY, SHEET_COVER_KEY, SHEET_KEY, TRACK_REVEAL, TRACK_REVEAL_KEY,
 };
@@ -17,7 +18,7 @@ use crate::shell::Shell;
 use crate::shell::cover_flight::{flying, now_playing_key};
 use crate::shell::immersive::Immersion;
 use crate::shell::library::Browser;
-use crate::theme::gpui_text_style;
+use crate::shell::title_bar::page_height;
 use crate::visual::button_press;
 use crate::visual::entrance::{entrance, rise};
 use crate::visual::{LineSlider, SliderRange, shadow_layer};
@@ -28,14 +29,9 @@ const COLLAPSE_LABEL: &str = "Close now playing";
 const TRACK_RISE: f32 = 12.0;
 const TRACK_RISE_BEATS: [Beat; 2] = rise(TRACK_REVEAL, TRACK_RISE);
 const ARTIST_SEPARATOR: &str = " · ";
-const SHEET_CONTROLS: ControlSizes = ControlSizes {
-    gap: 0.0,
-    icon: 20.0,
-    toggle: 56.0,
-    toggle_icon: 20.0,
-};
+const CONTROL_ICON_SIZE: f32 = 20.0;
+const TOGGLE_SIZE: f32 = 56.0;
 const COLUMN_WIDTH: f32 = 400.0;
-const COLUMN_PADDING_Y: f32 = 40.0;
 const COVER_RADIUS: f32 = 20.0;
 const COVER_SHADOW_OFFSET_Y: f32 = 24.0;
 const COVER_SHADOW_BLUR: f32 = 48.0;
@@ -72,6 +68,7 @@ pub(in crate::shell) fn render(
     if player.sheet == Sheet::Closed {
         return None;
     }
+    let scale = SheetScale::for_area(shell.page_width(cx), page_height(cx), scale);
     Some(render_sheet(
         shell, browser, player, cx, theme, scale, immersion,
     ))
@@ -83,7 +80,7 @@ fn render_sheet(
     player: &Player,
     cx: &Cx<Shell>,
     theme: &ActiveTheme,
-    scale: f32,
+    scale: SheetScale,
     immersion: Immersion,
 ) -> El {
     let theme = &immersion.theme(theme);
@@ -121,7 +118,7 @@ fn render_playing_column(
     player: &Player,
     cx: &Cx<Shell>,
     theme: &ActiveTheme,
-    scale: f32,
+    scale: SheetScale,
     immersion: Immersion,
 ) -> El {
     let palette = &theme.palette;
@@ -147,14 +144,14 @@ fn render_playing_column(
         .join(ARTIST_SEPARATOR);
     let title = player.sheet_title_marquee.render(
         &track.title,
-        gpui_text_style(TITLE_SIZE, BOLD, scale),
+        scale.text(TITLE_SIZE, BOLD),
         palette.text,
         player.state,
         cx,
     );
     let subtitle = player.sheet_subtitle_marquee.render(
         &subtitle,
-        gpui_text_style(SUBTITLE_SIZE, NORMAL, scale),
+        scale.text(SUBTITLE_SIZE, NORMAL),
         palette.muted_text,
         player.state,
         cx,
@@ -163,9 +160,9 @@ fn render_playing_column(
         .key(TRACK_REVEAL_KEY)
         .w_full()
         .transition(Transition::none())
-        .child(sheet_cover(player, track, cover, palette))
-        .child(el().pt(TITLE_TOP).w_full().child(title))
-        .child(el().pt(SUBTITLE_TOP).w_full().child(subtitle));
+        .child(sheet_cover(player, track, cover, palette, scale))
+        .child(el().pt(scale.px(TITLE_TOP)).w_full().child(title))
+        .child(el().pt(scale.px(SUBTITLE_TOP)).w_full().child(subtitle));
     let reveal = entrance(
         format!("{TRACK_REVEAL_KEY}-{}", track.id),
         el().child(reveal),
@@ -175,30 +172,30 @@ fn render_playing_column(
     let stream_status = stream_status::render(
         player,
         SHEET_STREAM_STATUS_KEY,
-        StatusPlacement::Sheet,
+        StatusPlacement::Sheet(scale),
         palette,
-        scale,
+        scale.device(),
     );
     let badges = (format.is_some() || stream_status.is_some()).then(|| {
         row()
-            .pt(BADGE_ROW_TOP)
+            .pt(scale.px(BADGE_ROW_TOP))
             .flex_wrap()
             .items_center()
-            .gap(BADGE_ROW_GAP)
+            .gap(scale.px(BADGE_ROW_GAP))
             .children(format)
             .children(stream_status)
     });
-    let controls =
-        el().pt(CONTROLS_TOP)
-            .px(CONTROLS_PADDING_X)
-            .w_full()
-            .child(view::render_controls(
-                player,
-                palette,
-                SHEET_CONTROLS,
-                true,
-                scale,
-            ));
+    let controls = el()
+        .pt(scale.px(CONTROLS_TOP))
+        .px(scale.px(CONTROLS_PADDING_X))
+        .w_full()
+        .child(view::render_controls(
+            player,
+            palette,
+            sheet_controls(scale),
+            true,
+            scale.device(),
+        ));
     column.child(
         col()
             .min_h_frac(1.0)
@@ -209,16 +206,25 @@ fn render_playing_column(
             .transition(Transition::none())
             .child(
                 col()
-                    .w(COLUMN_WIDTH)
+                    .w(scale.px(COLUMN_WIDTH))
                     .max_w_full()
                     .transition(Transition::none())
                     .child(reveal)
                     .children(badges)
                     .child(render_progress(player, palette, scale))
                     .child(controls)
-                    .child(render_volume(shell, player, theme)),
+                    .child(render_volume(shell, player, theme, scale)),
             ),
     )
+}
+
+fn sheet_controls(scale: SheetScale) -> ControlSizes {
+    ControlSizes {
+        gap: 0.0,
+        icon: scale.px(CONTROL_ICON_SIZE),
+        toggle: scale.px(TOGGLE_SIZE),
+        toggle_icon: scale.px(CONTROL_ICON_SIZE),
+    }
 }
 
 fn sheet_cover(
@@ -226,12 +232,13 @@ fn sheet_cover(
     track: &Track,
     cover: Option<&rune::Image>,
     palette: &Palette,
+    scale: SheetScale,
 ) -> El {
     if player.sheet == Sheet::Closing {
         return el().key(SHEET_COVER_LEFT_KEY).w_full().aspect_ratio(1.0);
     }
     flying(
-        render_cover(cover, palette).key(SHEET_COVER_KEY),
+        render_cover(cover, palette, scale).key(SHEET_COVER_KEY),
         &now_playing_key(&track.id),
     )
 }
@@ -261,17 +268,21 @@ fn render_collapse(palette: &Palette) -> El {
         ))
 }
 
-pub(super) fn render_cover(cover: Option<&rune::Image>, palette: &Palette) -> El {
+pub(super) fn render_cover(
+    cover: Option<&rune::Image>,
+    palette: &Palette,
+    scale: SheetScale,
+) -> El {
     let frame = row()
         .w_full()
         .aspect_ratio(1.0)
         .center()
-        .radius(COVER_RADIUS)
+        .radius(scale.px(COVER_RADIUS))
         .motion(Spring::NONE)
         .fill(palette.icon_surface.into())
         .box_shadow(shadow_layer(
-            COVER_SHADOW_OFFSET_Y,
-            COVER_SHADOW_BLUR,
+            scale.px(COVER_SHADOW_OFFSET_Y),
+            scale.px(COVER_SHADOW_BLUR),
             0.0,
             palette.shadow.into(),
         ));
@@ -280,18 +291,19 @@ pub(super) fn render_cover(cover: Option<&rune::Image>, palette: &Palette) -> El
             row()
                 .w_full()
                 .h_full()
-                .radius(COVER_RADIUS)
-                .clip_corners([COVER_RADIUS; 4])
+                .radius(scale.px(COVER_RADIUS))
+                .clip_corners([scale.px(COVER_RADIUS); 4])
                 .motion(Spring::NONE)
                 .pixels_fit(image.pixels(), SurfaceFit::Fill),
         ),
         None => frame.child(
-            icon(IconName::Album.icon(), PLACEHOLDER_ICON_SIZE).color(palette.muted_text.into()),
+            icon(IconName::Album.icon(), scale.px(PLACEHOLDER_ICON_SIZE))
+                .color(palette.muted_text.into()),
         ),
     }
 }
 
-fn render_progress(player: &Player, palette: &Palette, scale: f32) -> El {
+fn render_progress(player: &Player, palette: &Palette, scale: SheetScale) -> El {
     let slider = SliderRange::new(0.0, 1.0, Some(super::super::view::PROGRESS_STEP)).map(|range| {
         LineSlider {
             range,
@@ -310,14 +322,14 @@ fn render_progress(player: &Player, palette: &Palette, scale: f32) -> El {
     });
     let time = |label: &str| {
         text(label)
-            .font(gpui_text_style(TIME_SIZE, NORMAL, scale))
+            .font(scale.text(TIME_SIZE, NORMAL))
             .font_features(TABULAR_FEATURES)
             .color(palette.muted_text.into())
     };
     let elapsed = player.elapsed.get();
     let remaining = player.remaining.get();
     col()
-        .pt(PROGRESS_TOP)
+        .pt(scale.px(PROGRESS_TOP))
         .w_full()
         .transition(Transition::none())
         .child(el().w_full().children(slider))
@@ -330,7 +342,7 @@ fn render_progress(player: &Player, palette: &Palette, scale: f32) -> El {
         )
 }
 
-fn render_volume(shell: &Shell, player: &Player, theme: &ActiveTheme) -> El {
+fn render_volume(shell: &Shell, player: &Player, theme: &ActiveTheme, scale: SheetScale) -> El {
     let palette = &theme.palette;
     let slider = SliderRange::new(
         0.0,
@@ -354,12 +366,15 @@ fn render_volume(shell: &Shell, player: &Player, theme: &ActiveTheme) -> El {
         .wheel_passes_below()
     });
     row()
-        .pt(VOLUME_TOP)
+        .pt(scale.px(VOLUME_TOP))
         .w_full()
         .items_center()
-        .gap(VOLUME_GAP)
+        .gap(scale.px(VOLUME_GAP))
         .transition(Transition::none())
-        .child(icon(IconName::Volume.icon(), VOLUME_ICON_SIZE).color(palette.muted_text.into()))
+        .child(
+            icon(IconName::Volume.icon(), scale.px(VOLUME_ICON_SIZE))
+                .color(palette.muted_text.into()),
+        )
         .child(el().grow(1.0).min_w(0.0).children(slider))
-        .children(shell.render_playback_output(theme))
+        .children(shell.render_playback_output(theme, scale))
 }

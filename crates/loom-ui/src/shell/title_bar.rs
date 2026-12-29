@@ -73,6 +73,11 @@ pub struct Breadcrumb {
 }
 
 #[must_use]
+pub(super) fn page_height(cx: &Cx<Shell>) -> f32 {
+    cx.window_height() - TITLE_BAR_HEIGHT
+}
+
+#[must_use]
 pub(super) const fn titlebar() -> rune::Titlebar {
     let frame = window_frame::WindowFrame::current();
     rune::Titlebar::new(TITLE_BAR_HEIGHT)

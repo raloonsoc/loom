@@ -1,8 +1,8 @@
 use rune::{Cursor, Cx, El, Spring, Tx, col, row, text};
 
 use super::super::library::Browser;
+use super::sheet::SheetScale;
 use super::{Shell, lyrics, up_next};
-use crate::theme::gpui_text_style;
 use crate::{ActiveTheme, Palette, Rgba, Veil, veil};
 
 pub(in crate::shell) const UP_NEXT_TAB_ID: &str = "sheet-tab-up-next";
@@ -51,7 +51,7 @@ fn render(
     browser: &Browser,
     cx: &Cx<Shell>,
     theme: &ActiveTheme,
-    scale: f32,
+    scale: SheetScale,
     backdrop: bool,
     chrome: Rgba,
 ) -> Option<El> {
@@ -66,8 +66,8 @@ fn render(
         PanelTab::ALL.map(|tab| render_tab(tab, player.panel == tab, selected, palette, scale));
     let strip = row().child(
         row()
-            .padding(TAB_STRIP_PADDING)
-            .radius(TAB_RADIUS)
+            .padding(scale.px(TAB_STRIP_PADDING))
+            .radius(scale.px(TAB_RADIUS))
             .fill(strip.into())
             .children(tabs),
     );
@@ -84,10 +84,10 @@ fn render(
     Some(
         col()
             .key(SIDE_PANEL_KEY)
-            .w(PANEL_WIDTH)
+            .w(scale.px(PANEL_WIDTH))
             .shrink_by(0.0)
             .h_full()
-            .padding(PANEL_PADDING)
+            .padding(scale.px(PANEL_PADDING))
             .border_layout()
             .border_sides(PANEL_BORDER_SIDES, palette.border.into())
             .fill(chrome.into())
@@ -101,17 +101,17 @@ fn render_tab(
     selected: bool,
     selected_surface: Rgba,
     palette: &Palette,
-    scale: f32,
+    scale: SheetScale,
 ) -> El {
     let label = text(tab.label())
-        .font(gpui_text_style(TAB_TEXT_SIZE, MEDIUM, scale))
+        .font(scale.text(TAB_TEXT_SIZE, MEDIUM))
         .motion(Spring::NONE);
     let element = row()
         .key(tab.id())
-        .px(TAB_PADDING_X)
-        .py(TAB_PADDING_Y)
+        .px(scale.px(TAB_PADDING_X))
+        .py(scale.px(TAB_PADDING_Y))
         .items_center()
-        .radius(TAB_RADIUS);
+        .radius(scale.px(TAB_RADIUS));
     if selected {
         element
             .fill(selected_surface.into())
@@ -130,11 +130,11 @@ fn render_tab(
 
 impl Shell {
     #[must_use]
-    pub fn render_side_panel(
+    pub(in crate::shell) fn render_side_panel(
         &self,
         cx: &Cx<Shell>,
         theme: &ActiveTheme,
-        scale: f32,
+        scale: SheetScale,
         backdrop: bool,
         chrome: Rgba,
     ) -> Option<El> {

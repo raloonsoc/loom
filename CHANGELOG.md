@@ -14,6 +14,7 @@ Everything that changes for people using Loom, release by release. The format fo
 ### Changed
 
 - **Now Playing in one piece.** With Now Playing open, the cover's colors fill the whole window without lines or darker areas between the sidebar, the title bar and the lyrics. The selected page and the search box let those colors through, and the background now moves enough to notice. It still stops when you pause, when you switch to another window and with reduced motion.
+- **Now Playing fills big windows.** In full screen or a large window, the cover, the controls, the queue and the lyrics now grow with the window instead of staying small in the middle.
 
 ### Fixed
 
