@@ -1,10 +1,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use loom_domain::{LyricLine, Lyrics, SungText, SyncedLyrics, Track, TrackId};
+use loom_domain::{Lyrics, SungText, SyncedLyrics, Track, TrackId};
 use rune::{
-    Anim, Color, Cursor, Curve, Cx, El, RetainedRegion, ScrollGlide, ScrollSpec, Spring, TextStyle,
-    Transition, Tx, col, el, text,
+    Anim, Cursor, Curve, Cx, El, RetainedRegion, ScrollGlide, ScrollSpec, Spring, Transition, Tx,
+    col, el, text,
 };
 
 use super::Player;
@@ -18,6 +18,9 @@ use crate::visual::easing::EASE_OUT_QUINT;
 use crate::visual::fade_lyrics_edges;
 use crate::{MusicLibrary, Palette};
 
+use ink::{LineStyle, LyricsInk};
+
+mod ink;
 mod sweep;
 
 pub(in crate::shell) const LINES_KEY: &str = "lyrics-lines";
@@ -28,7 +31,6 @@ pub(in crate::shell) const PLAIN_KEY: &str = "lyrics-plain";
 pub(in crate::shell) const STATUS_KEY: &str = "lyrics-status";
 const LOADING_LABEL: &str = "Loading lyrics…";
 const MISSING_LABEL: &str = "No lyrics for this track";
-const INSTRUMENTAL_MARK: &str = "♪";
 const LYRICS_TASK: &str = "loom-track-lyrics";
 
 const CONTENT_TOP: f32 = 24.0;
@@ -42,11 +44,6 @@ const PLAIN_SIZE: f32 = 16.0;
 const STATUS_SIZE: f32 = 13.0;
 
 const FOCUS_FRACTION: f32 = 1.0 / 3.0;
-const CURRENT_OPACITY: f32 = 1.0;
-const UNSUNG_OPACITY: f32 = 0.45;
-const NEAR_OPACITY: f32 = 0.2;
-const FAR_OPACITY: f32 = 0.14;
-const DISTANT_OPACITY: f32 = 0.1;
 const LINE_FADE: Duration = Duration::from_millis(250);
 const SCROLL_SPRING: Spring = Spring::new(0.25, 0.0);
 
@@ -219,18 +216,6 @@ fn keep(index: &dyn crate::LyricsIndex, track: &Track, lyrics: &Lyrics) {
     }
 }
 
-fn line_opacity(index: usize, current: Option<usize>) -> f32 {
-    let Some(current) = current else {
-        return UNSUNG_OPACITY;
-    };
-    match index.abs_diff(current) {
-        0 => CURRENT_OPACITY,
-        1 => NEAR_OPACITY,
-        2 => FAR_OPACITY,
-        _ => DISTANT_OPACITY,
-    }
-}
-
 pub(super) fn render(
     player: &Player,
     panel: El,
@@ -265,22 +250,19 @@ fn render_synced(
     scale: SheetScale,
 ) -> El {
     let palette = &theme.palette;
+    let ink = LyricsInk::new(palette);
     let view = &player.lyrics_view;
     let animate = !cx.is_reduced_motion();
     let style = LineStyle {
         font: scale.lyrics_text(LINE_SIZE, BOLD),
-        color: palette.text.into(),
+        ink,
     };
     let lines = synced.lines().iter().enumerate().map(|(index, line)| {
         let start = line.start;
         let is_current = view.line == Some(index);
         let word_timed = is_current && !line.words.is_empty();
-        let text_opacity = if is_current {
-            CURRENT_OPACITY
-        } else {
-            UNSUNG_OPACITY
-        };
-        let dimming = line_opacity(index, view.line) / text_opacity;
+        let text_opacity = ink.text_opacity(is_current);
+        let dimming = ink.line_opacity(index, view.line) / text_opacity;
         let curve: Anim = if animate {
             Curve::tween(LINE_FADE.as_secs_f32(), EASE_OUT_QUINT).into()
         } else {
@@ -297,7 +279,8 @@ fn render_synced(
             })
         } else {
             words.child(
-                line_text(line, &style)
+                style
+                    .text(line, is_current)
                     .opacity(text_opacity)
                     .opacity_motion(curve),
             )
@@ -312,11 +295,15 @@ fn render_synced(
             .motion(Spring::NONE)
             .hover_fill(palette.hover_background.into())
             .on_press(move |shell: &mut Shell, _: &mut Tx| shell.seek_to(start))
+            .children(
+                ink.current_mark(scale.px(LINE_PADDING_Y))
+                    .filter(|_| is_current),
+            )
             .child(words)
     });
     let viewport = cx.layout(LINES_KEY).unwrap_or([0.0; 4]);
     let tail = viewport[3] * (1.0 - FOCUS_FRACTION);
-    let mut viewport_el = fade_lyrics_edges(
+    let mut viewport_el = soften_edges(
         col()
             .key(LINES_KEY)
             .w_full()
@@ -327,6 +314,7 @@ fn render_synced(
             .transition(Transition::none())
             .children(lines)
             .child(el().h(tail).shrink_by(0.0)),
+        palette,
     );
     if let Some(target) = view.line.and_then(|line| focus_target(cx, viewport, line)) {
         let key = format!("{SCROLL_ID}-{}", view.generation);
@@ -342,25 +330,6 @@ fn render_synced(
     viewport_el
 }
 
-#[derive(Clone, Copy)]
-struct LineStyle {
-    font: TextStyle,
-    color: Color,
-}
-
-fn line_text(line: &LyricLine, style: &LineStyle) -> El {
-    let label = if line.text.is_empty() {
-        INSTRUMENTAL_MARK
-    } else {
-        line.text.as_str()
-    };
-    text(label.to_owned())
-        .w_full()
-        .wrap()
-        .font(style.font)
-        .color(style.color)
-}
-
 fn focus_target(cx: &Cx<Shell>, viewport: [f32; 4], line: usize) -> Option<f32> {
     let item = cx.layout(&lyrics_line(line))?;
     let top_in_content = item[1] - viewport[1];
@@ -369,7 +338,7 @@ fn focus_target(cx: &Cx<Shell>, viewport: [f32; 4], line: usize) -> Option<f32> 
 
 fn render_plain(content: &str, theme: &ActiveTheme, scale: SheetScale) -> El {
     let palette: &Palette = &theme.palette;
-    fade_lyrics_edges(
+    soften_edges(
         col()
             .key(PLAIN_KEY)
             .w_full()
@@ -385,7 +354,16 @@ fn render_plain(content: &str, theme: &ActiveTheme, scale: SheetScale) -> El {
                     .font(scale.lyrics_text(PLAIN_SIZE, NORMAL))
                     .color(palette.text.into())
             })),
+        palette,
     )
+}
+
+fn soften_edges(viewport: El, palette: &Palette) -> El {
+    if palette.contrast.is_increased() {
+        viewport
+    } else {
+        fade_lyrics_edges(viewport)
+    }
 }
 
 fn render_status(label: &'static str, theme: &ActiveTheme, scale: SheetScale) -> El {

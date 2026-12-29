@@ -5,11 +5,11 @@ use rune::{Cx, Tx};
 
 use super::super::{Player, Sheet};
 use super::SHEET_SLIDE;
-use crate::CoverCache;
 use crate::background::Change;
 use crate::shell::Shell;
 use crate::shell::immersive::Immersion;
 use crate::visual::easing::EASE_OUT_QUINT;
+use crate::{ContrastLevel, CoverCache};
 
 const SHEET_CLOSE_TASK: &str = "loom-close-now-playing";
 const WAKE_FRAME: Duration = Duration::from_millis(16);
@@ -37,6 +37,7 @@ impl Player {
         covers: &CoverCache<Shell>,
         window_active: bool,
         reduced: bool,
+        contrast: ContrastLevel,
         now: SystemTime,
         cx: &Cx<Shell>,
     ) -> Immersion {
@@ -57,7 +58,7 @@ impl Player {
             Sheet::Open => self.sheet_from + (1.0 - self.sheet_from) * eased,
             Sheet::Closing => self.sheet_from * (1.0 - eased),
         };
-        let backdrop = self.backdrop.shade_cover().is_some();
+        let backdrop = !contrast.is_increased() && self.backdrop.shade_cover().is_some();
         let sliding = self.sheet != Sheet::Closed && progress < 1.0;
         let crossfading = backdrop && shown > 0.0 && self.backdrop.fading(now);
         let immersion = Immersion {

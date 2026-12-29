@@ -184,7 +184,11 @@ fn playing_card(
     scale: SheetScale,
 ) -> El {
     let border = Rgba {
-        a: CARD_BORDER_ALPHA,
+        a: if palette.contrast.is_increased() {
+            1.0
+        } else {
+            CARD_BORDER_ALPHA
+        },
         ..palette.playing_accent
     };
     track_row(browser, track, palette, scale)

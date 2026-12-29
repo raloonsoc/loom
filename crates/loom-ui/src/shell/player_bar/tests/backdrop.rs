@@ -28,7 +28,7 @@ use crate::shell::test_support::{click, pump, reset_view_renders, settle, view_r
 use crate::shell::title_bar::{BREADCRUMB_ROOT_ID, TITLE_BAR_BRAND_KEY, TITLE_BAR_MAIN_KEY};
 use crate::theme::{LIGHT, Veil, veil};
 
-type BackdropRuntime = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
+pub(super) type BackdropRuntime = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
 const FADE_SETTLE: Duration = Duration::from_millis(1_000);
 const DRIFT_SAMPLE: Duration = Duration::from_secs(1);
@@ -50,7 +50,7 @@ fn playing(settings: Settings) -> BackdropRuntime {
     (runtime, executor, connector)
 }
 
-fn expanded(settings: Settings) -> BackdropRuntime {
+pub(super) fn expanded(settings: Settings) -> BackdropRuntime {
     let (mut runtime, executor, connector) = playing(settings);
     click(&mut runtime, EXPAND_KEY);
     advance(&mut runtime, &executor, SHEET_SLIDE);
@@ -116,7 +116,7 @@ fn element(runtime: &Runtime<Shell>, key: &str) -> Option<rune::ElementInfo> {
         .find(|element| element.key.as_deref() == Some(key))
 }
 
-fn fill(runtime: &Runtime<Shell>, key: &str) -> Option<rune::Color> {
+pub(super) fn fill(runtime: &Runtime<Shell>, key: &str) -> Option<rune::Color> {
     element(runtime, key).map(|element| element.fill)
 }
 

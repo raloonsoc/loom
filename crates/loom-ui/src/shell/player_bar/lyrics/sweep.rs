@@ -3,9 +3,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use loom_domain::{LyricLine, PlaybackState, SungText};
-use rune::{Color, ColorSpan, El, Tx, el};
+use rune::{ColorSpan, El, Tx, el};
 
-use super::{CURRENT_OPACITY, LineStyle, Player, UNSUNG_OPACITY, line_text};
+use super::Player;
+use super::ink::{LineStyle, LyricsInk};
 use crate::shell::Shell;
 
 const RESYNC_DRIFT: f64 = 0.3;
@@ -144,17 +145,15 @@ impl Shell {
             .sung
             .clone()
             .or_else(|| line.sung_at(player.position));
-        let element = line_text(line, style);
+        let element = style.text(line, true);
         match sung {
-            Some(sung) => {
-                element.color_spans_shared(Rc::from(spans(&line.text, &sung, style.color)))
-            }
+            Some(sung) => element.color_spans_shared(Rc::from(spans(&line.text, &sung, style.ink))),
             None => element,
         }
     }
 }
 
-fn spans(text: &str, sung: &SungText, color: Color) -> Vec<ColorSpan> {
+fn spans(text: &str, sung: &SungText, ink: LyricsInk) -> Vec<ColorSpan> {
     let (word, share) = match sung {
         SungText::UpTo(end) => (*end..*end, WHOLE_WORD),
         SungText::During { word, share } => (word.clone(), *share),
@@ -168,36 +167,37 @@ fn spans(text: &str, sung: &SungText, color: Color) -> Vec<ColorSpan> {
         let start = word.start + at;
         let lit = reached.clamp(0.0, WHOLE_WORD);
         reached -= WHOLE_WORD;
-        spans.extend(span(start..start + letter.len_utf8(), lit, color));
+        spans.extend(span(start..start + letter.len_utf8(), lit, ink));
     }
-    spans.extend(span(rest, 0.0, color));
+    spans.extend(span(rest, 0.0, ink));
     spans
 }
 
-fn span(range: Range<usize>, lit: f32, color: Color) -> Option<ColorSpan> {
+fn span(range: Range<usize>, lit: f32, ink: LyricsInk) -> Option<ColorSpan> {
     if range.is_empty() || lit >= WHOLE_WORD {
         return None;
     }
-    let opacity = UNSUNG_OPACITY + (CURRENT_OPACITY - UNSUNG_OPACITY) * lit;
     Some(ColorSpan::new(
         u32::try_from(range.start).ok()?,
         u32::try_from(range.end).ok()?,
-        color.alpha(color.a * opacity),
+        ink.letter(lit),
     ))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::ink::{CURRENT_OPACITY, UNSUNG_OPACITY};
     use super::*;
+    use crate::Rgba;
 
     const FRAME: f64 = 1.0 / 60.0;
     const TOLERANCE: f64 = 1e-6;
-    const WHITE: Color = Color {
+    const WHITE: LyricsInk = LyricsInk::Faded(Rgba {
         r: 1.0,
         g: 1.0,
         b: 1.0,
         a: 1.0,
-    };
+    });
 
     fn millis(value: u64) -> Duration {
         Duration::from_millis(value)
