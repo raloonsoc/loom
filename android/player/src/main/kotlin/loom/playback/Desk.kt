@@ -74,7 +74,7 @@ class Desk(private val graph: Engine, private val page: suspend (String) -> Song
             Act.Jump -> playback.jumpTo(order.value)
             Act.Remove -> playback.edit { it.remove(order.value) }
             Act.Enqueue -> order.song?.let { song -> playback.edit { it.addToQueue(listOf(song)) } }
-            Act.Heart -> order.song?.let { graph.library.setStarred(it.id, StarKind.Song, order.value == 1L) }
+            Act.Heart -> order.song?.takeIf { it.music }?.let { graph.library.setStarred(it.id, StarKind.Song, order.value == 1L) }
             Act.Shuffle -> playback.toggleShuffle()
             Act.Repeat -> playback.cycleRepeat()
             Act.Volume -> audio.setStreamVolume(AudioManager.STREAM_MUSIC, order.value.toInt(), 0)

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
@@ -45,6 +46,9 @@ class AudioStore(private val graph: Engine, private val route: (DataSource.Facto
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR or CacheDataSource.FLAG_BLOCK_ON_CACHE)
     }
 
+    /** What the player reads from. */
+    val player: DataSource.Factory by lazy { LiveOrSong.Factory(source, AudioOnly.Factory(OkHttpDataSource.Factory(http))) }
+
     private fun bitRate() =
         if (graph.network.link.value == Link.Metered) graph.settings.mobileBitRate.value else graph.settings.wifiBitRate.value
 
@@ -68,6 +72,8 @@ class AudioStore(private val graph: Engine, private val route: (DataSource.Facto
     fun onPhone(song: Song) = graph.downloads.fileOf(song.id) != null || cached(bestKey(song))
 
     fun item(song: Song, uid: Long): MediaItem {
+        // With a type, nobody guesses another one from an address that ends like a list.
+        song.stream?.let { return MediaItem.Builder().setMediaId("$uid").setUri(it).setMimeType(MimeTypes.AUDIO_MPEG).setCustomCacheKey(LiveOrSong.LIVE).build() }
         val file = graph.downloads.fileOf(song.id)?.takeIf { it.exists() }
         val builder = MediaItem.Builder().setMediaId("$uid")
         if (file != null) return builder.setUri(Uri.fromFile(file)).build()
@@ -92,7 +98,7 @@ class AudioStore(private val graph: Engine, private val route: (DataSource.Facto
     }
 
     suspend fun preload(song: Song) {
-        if (onPhone(song)) return
+        if (song.live || onPhone(song)) return
         val key = bestKey(song)
         val spec = DataSpec.Builder().setUri(url(song, key)).setKey(key).build()
         val writer = CacheWriter(source.createDataSourceForDownloading(), spec, null, null)
@@ -106,7 +112,7 @@ class AudioStore(private val graph: Engine, private val route: (DataSource.Facto
     }
 
     /** What was kept of [song] cannot be played: the next time it is asked for again. */
-    suspend fun forget(song: Song) = withContext(Dispatchers.IO) { cache.removeResource(bestKey(song)) }
+    suspend fun forget(song: Song) = withContext(Dispatchers.IO) { if (!song.live) cache.removeResource(bestKey(song)) }
 
     suspend fun cacheBytes(): Long = withContext(Dispatchers.IO) { cache.cacheSpace }
 

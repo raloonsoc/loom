@@ -148,6 +148,7 @@ fun PlayerScreen(graph: Graph, nav: Nav, active: Boolean) {
     }
     Box(
         Modifier.fillMaxSize().turns(active) { notches ->
+            if (song.live) return@turns
             val from = target ?: seen?.position ?: 0
             target = (from + (notches * STEP).toLong()).coerceIn(0, total - 1000)
             turned++
@@ -221,7 +222,7 @@ private fun Controls(graph: Graph, nav: Nav, place: Place) {
         ) { stage.order(if (now.playing) Act.Pause else Act.Play) }
         RoundAction(R.drawable.ic_previous, "Previous", 48.dp, 26.dp, Modifier.offset(24.dp, 98.dp), Color.Transparent) { stage.order(Act.Previous) }
         RoundAction(R.drawable.ic_next, "Next", 48.dp, 26.dp, Modifier.offset(152.dp, 98.dp), Color.Transparent) { stage.order(Act.Next) }
-        RoundAction(
+        if (song.music) RoundAction(
             if (now.favourite) R.drawable.ic_favourite_filled else R.drawable.ic_favourite, if (now.favourite) "Remove from favorites" else "Add to favorites",
             40.dp, 19.dp, Modifier.offset(44.dp, 160.dp), tint = if (now.favourite) Green else White,
         ) { stage.order(Act.Heart, if (now.favourite) 0 else 1, song = song) }

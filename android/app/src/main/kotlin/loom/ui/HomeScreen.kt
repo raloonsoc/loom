@@ -219,7 +219,7 @@ private fun QueueCard(from: String, song: Song, action: String, onAccept: () -> 
             .padding(start = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(song.coverArt, 44.dp)
+        Cover(song.coverArt, 44.dp, icon = song.icon)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Line(from, Type.small, palette.muted)
             Line(song.title)

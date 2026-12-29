@@ -32,12 +32,18 @@ data class Song(
     val displayArtist: String? = null,
     /** No longer in the library: it can be shown, but not played. */
     val gone: Boolean = false,
+    /** Where a radio station is heard. It is live: it has no length, and the server knows nothing about it. */
+    val stream: String? = null,
+    /** From a podcast. */
+    val episode: Boolean = false,
 ) {
+    val live get() = stream != null
+    val music get() = !live && !episode
     val albumPage get() = albumId?.takeIf(::inLibrary)
     val artistPage get() = artistId?.takeIf(::inLibrary)
     val number get() = track?.takeIf { it > 0 }
     val disc get() = (discNumber ?: 1).coerceAtLeast(1)
-    val subtitle get() = displayArtist?.takeIf { it.isNotBlank() } ?: artist.orEmpty()
+    val subtitle get() = if (live) "Live" else displayArtist?.takeIf { it.isNotBlank() } ?: artist ?: album?.takeIf { episode }.orEmpty()
 }
 
 /** One time a song was heard, as it is kept on the server. The short names of [Came] and [Left] are their positions. */
@@ -114,6 +120,22 @@ data class Folder(val id: String, val name: String = "")
 @Serializable
 data class FolderContents(val folders: List<Folder> = emptyList(), val songs: List<Song> = emptyList()) {
     val isEmpty get() = folders.isEmpty() && songs.isEmpty()
+}
+
+/** A podcast. */
+@Serializable
+data class Show(val id: String, val title: String = "", val description: String? = null, val coverArt: String? = null)
+
+/** Without a [song] until the server has downloaded it. */
+@Serializable
+data class Episode(
+    val id: String, val title: String = "", val published: String? = null, val duration: Int = 0, val song: Song? = null, val show: String? = null,
+) {
+    /** With the name and the cover of its show, if it is one of [shows]. */
+    fun from(shows: List<Show>): Episode {
+        val from = shows.find { it.id == show } ?: return this
+        return copy(song = song?.copy(album = song.album ?: from.title, coverArt = song.coverArt ?: from.coverArt))
+    }
 }
 
 @Serializable

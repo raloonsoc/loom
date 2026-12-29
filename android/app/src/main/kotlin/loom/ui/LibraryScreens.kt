@@ -60,17 +60,19 @@ private val LibrarySection.look get() = when (this) {
     LibrarySection.Years -> Look(R.drawable.ic_clock_01, Route.Years)
     LibrarySection.Favorites -> Look(R.drawable.ic_favourite, Route.Favorites)
     LibrarySection.Folders -> Look(R.drawable.ic_folder_01, Route.Folder())
+    LibrarySection.Radio -> Look(R.drawable.ic_radio_01, Route.Radio)
+    LibrarySection.Podcasts -> Look(R.drawable.ic_mic_01, Route.Podcasts)
 }
 
 @Composable
 fun LibraryScreen(graph: Graph) {
     val nav = LocalActions.current.nav
-    val folders by graph.library.hasFolders.collectAsState()
+    val found by graph.library.sections.collectAsState()
     Column(Modifier.fillMaxSize()) {
         AppBar()
         Title("Library", Modifier.padding(top = 8.dp))
         LazyColumn(Modifier.fillMaxSize()) {
-            items(LibrarySection.offered(folders)) { section ->
+            items(LibrarySection.offered(found)) { section ->
                 ItemRow(
                     section.name, null, onClick = { nav.open(section.look.route) },
                     cover = { Glyph(section.look.icon, Modifier.padding(horizontal = 6.dp), size = 24.dp, tint = palette.muted) },
@@ -123,7 +125,7 @@ private const val AHEAD = 30
 
 /** A page with a title that waits for something to show. */
 @Composable
-private fun <T : Any> LibraryPage(title: String, empty: String, load: () -> Flow<Loaded<T>>, isEmpty: (T) -> Boolean, content: @Composable (T) -> Unit) {
+fun <T : Any> LibraryPage(title: String, empty: String, load: () -> Flow<Loaded<T>>, isEmpty: (T) -> Boolean, content: @Composable (T) -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
     val found by remember(attempt) { load() }.collectAsState(Loaded())
     Column(Modifier.fillMaxSize()) {

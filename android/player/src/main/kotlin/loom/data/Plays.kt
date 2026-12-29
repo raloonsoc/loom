@@ -38,6 +38,7 @@ class Plays(private val graph: Engine) {
 
     /** Any listening counts towards the time; [complete] ones also count as a play. */
     fun record(account: Account, song: Song, startedAt: Long, listenedMs: Long, complete: Boolean, came: Came, left: Left, again: Int) {
+        if (!song.music) return
         graph.scope.launch {
             withContext(Dispatchers.IO) {
                 graph.database.writableDatabase.add(
@@ -172,7 +173,7 @@ class Plays(private val graph: Engine) {
                 ) { Triple(it.getLong(0), it.getString(1), it.getLong(2)) }
                 for ((row, song, started) in pending) {
                     try {
-                        graph.accounts.client(account).scrobble(song, started, true)
+                        graph.accounts.client(account).scrobble(Song(song), started, true)
                     } catch (error: ServerException) {
                         // A song the server no longer has would block the rest forever.
                         if (error.code != 70 && error.code != 10) throw error

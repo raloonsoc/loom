@@ -25,14 +25,17 @@ import loom.core.AlbumSource
 import loom.core.Artist
 import loom.core.Catalog
 import loom.core.CatalogIndex
+import loom.core.Episode
 import loom.core.FolderContents
 import loom.core.Found
 import loom.core.Genre
+import loom.core.LibrarySection
 import loom.core.Lyrics
 import loom.core.Playlist
 import loom.core.PlaylistOrder
 import loom.core.SearchResult
 import loom.core.ServerException
+import loom.core.Show
 import loom.core.Song
 import loom.core.SubsonicClient
 import loom.core.SubsonicClient.StarKind
@@ -56,7 +59,7 @@ class Library(private val graph: Engine) {
     private val stars = MutableStateFlow<Set<String>>(emptySet())
     private val coverSupport = MutableStateFlow(false)
     private val mixSupport = MutableStateFlow(false)
-    private val folderSupport = MutableStateFlow(false)
+    private val found = MutableStateFlow<Set<LibrarySection>>(emptySet())
     private val order = MutableStateFlow(PlaylistOrder())
     private var listsFor: String? = null
     private val catalog = MutableStateFlow<CatalogIndex?>(null)
@@ -73,8 +76,8 @@ class Library(private val graph: Engine) {
     val canChangeCovers: StateFlow<Boolean> get() = coverSupport
     /** Whether the server can join songs like a DJ. */
     val canMix: StateFlow<Boolean> get() = mixSupport
-    /** Whether the server lets its folders be seen. */
-    val hasFolders: StateFlow<Boolean> get() = folderSupport
+    /** Which of the [LibrarySection.optional] ones the server has. */
+    val sections: StateFlow<Set<LibrarySection>> get() = found
     /** Null until [openCatalog] has read it. */
     val searchable: StateFlow<CatalogIndex?> get() = catalog
 
@@ -84,7 +87,7 @@ class Library(private val graph: Engine) {
         stars.value = emptySet()
         coverSupport.value = false
         mixSupport.value = files.readNow(account.key, "canMix", kotlinx.serialization.serializer<Boolean>()) == true
-        folderSupport.value = files.readNow(account.key, "hasFolders", kotlinx.serialization.serializer<Boolean>()) == true
+        found.value = files.readNow(account.key, "sections", kotlinx.serialization.serializer<Set<LibrarySection>>()).orEmpty()
         catalog.value = null
         catalogReadAt = 0
         feeds.clear()
@@ -117,13 +120,18 @@ class Library(private val graph: Engine) {
                 files.write(account.key, "canMix", true)
             }
             keepStars(graph.accounts.client(account).starred())
-            if (!graph.watch && !folderSupport.value && graph.accounts.client(account).hasFolders()) {
-                folderSupport.value = true
-                files.write(account.key, "hasFolders", true)
-            }
+            if (!graph.watch) findSections(account)
         } catch (_: IOException) {
             // Neither is needed to use the app; the next refresh tries again.
         }
+    }
+
+    private suspend fun findSections(account: Account) {
+        val client = graph.accounts.client(account)
+        val more = (LibrarySection.optional - found.value).filter { client.has(it) }
+        if (more.isEmpty() || account.key != listsFor) return
+        found.update { it + more }
+        files.write(account.key, "sections", found.value)
     }
 
     fun setOrder(new: PlaylistOrder) {
@@ -156,6 +164,14 @@ class Library(private val graph: Engine) {
 
     /** What is in a folder, or in all of them without an [id]. */
     fun folder(id: String?): Flow<Loaded<FolderContents>> = remembered(if (id == null) "folders" else "folder-$id") { if (id == null) folderIndex() else folder(id) }
+
+    fun stations(): Flow<Loaded<List<Song>>> = remembered("stations") { stations() }
+
+    fun shows(): Flow<Loaded<List<Show>>> = remembered("shows") { shows() }
+
+    fun newestEpisodes(): Flow<Loaded<List<Episode>>> = remembered("episodes") { newestEpisodes(NEW_EPISODES) }
+
+    fun episodes(show: String): Flow<Loaded<List<Episode>>> = remembered("show-$show") { episodes(show) }
 
     fun artist(id: String): Flow<Loaded<Artist>> = remembered("artist-$id") { artist(id) }
         .map { it.copy(data = it.data?.run { copy(album = joinParts(album)) }) }
@@ -336,13 +352,14 @@ class Library(private val graph: Engine) {
     }
 
     /** Lyrics on the phone, without asking the server. */
-    suspend fun savedLyrics(song: Song): Lyrics? = files.read<Lyrics>(account.key, "lyrics-${song.id}")
+    suspend fun savedLyrics(song: Song): Lyrics? = if (!song.music) null else files.read<Lyrics>(account.key, "lyrics-${song.id}")
 
     /**
      * Only a definite answer is remembered, so a failed request is tried again next time.
      * Lyrics without the time of each word are asked for again now and then: the server may have found it since.
      */
     suspend fun lyrics(song: Song): Lyrics? {
+        if (!song.music) return null
         val key = account.key
         val name = "lyrics-${song.id}"
         val saved = files.read<Lyrics>(key, name)
@@ -362,6 +379,7 @@ class Library(private val graph: Engine) {
         const val PATIENCE = 4_000L
         const val LYRICS_AGE = 6 * HOUR
         const val MOST_SONGS = 30_000
+        const val NEW_EPISODES = 10
         val PARTS = kotlinx.serialization.serializer<Map<String, List<String>>>()
         val LISTS = kotlinx.serialization.serializer<List<Playlist>>()
     }

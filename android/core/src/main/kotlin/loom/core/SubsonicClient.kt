@@ -5,6 +5,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.security.MessageDigest
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
@@ -114,13 +115,38 @@ class SubsonicClient(
 
     suspend fun folder(id: String): FolderContents = contents(call("getMusicDirectory", "id" to id).need<Directory>("directory").child)
 
-    /** Not every server lets its folders be seen. */
-    suspend fun hasFolders(): Boolean = try {
-        folderIndex()
+    /** Not every server has the [LibrarySection.optional] ones. */
+    suspend fun has(section: LibrarySection): Boolean = try {
+        when (section) {
+            LibrarySection.Folders -> folderIndex()
+            LibrarySection.Radio -> stations()
+            LibrarySection.Podcasts -> shows()
+            else -> Unit
+        }
         true
     } catch (_: ServerException) {
         false
     }
+
+    suspend fun stations(): List<Song> = call("getInternetRadioStations").at<Radio>("internetRadioStations")?.internetRadioStation.orEmpty().mapNotNull { station ->
+        val stream = station.streamUrl.trim().takeIf { it.toHttpUrlOrNull() != null }
+        stream?.let { Song("station:${station.id}", station.name, stream = it) }
+    }
+
+    suspend fun shows(): List<Show> = channels("includeEpisodes" to "false").map { it.show() }
+
+    /** The newest first. */
+    suspend fun episodes(show: String): List<Episode> = channels("id" to show, "includeEpisodes" to "true")
+        .flatMap { channel -> channel.episode.map { it.episode(channel).from(listOf(channel.show())) } }.sortedWith(compareByDescending(nullsFirst<Instant>()) { instant(it.published) })
+
+    /** Not every server that has podcasts knows this. */
+    suspend fun newestEpisodes(count: Int): List<Episode> = try {
+        call("getNewestPodcasts", "count" to "$count").at<Channel>("newestPodcasts")?.episode.orEmpty().map { it.episode() }
+    } catch (_: ServerException) {
+        emptyList()
+    }
+
+    private suspend fun channels(vararg params: Pair<String, String>) = call("getPodcasts", *params).at<Podcasts>("podcasts")?.channel.orEmpty()
 
     private fun contents(children: List<JsonObject>): FolderContents {
         fun JsonObject.says(key: String) = (get(key) as? JsonPrimitive)?.booleanOrNull == true
@@ -164,15 +190,18 @@ class SubsonicClient(
         call(if (on) "star" else "unstar", kind.param to id)
     }
 
-    suspend fun scrobble(id: String, timeMs: Long, submission: Boolean) {
-        call("scrobble", "id" to id, "time" to "$timeMs", "submission" to "$submission")
+    suspend fun scrobble(song: Song, timeMs: Long, submission: Boolean) {
+        if (song.live) return
+        call("scrobble", "id" to song.id, "time" to "$timeMs", "submission" to "$submission")
     }
 
     suspend fun playQueue(): ServerQueue? =
         call("getPlayQueue").at<ServerQueue>("playQueue")?.inLibrary()?.takeIf { it.entry.isNotEmpty() }
 
-    suspend fun savePlayQueue(ids: List<String>, current: String, positionMs: Long) {
-        call("savePlayQueue", listOf("current" to current, "position" to "$positionMs") + ids.map { "id" to it })
+    suspend fun savePlayQueue(queue: PlayQueue, positionMs: Long) {
+        val current = queue.current?.song?.takeUnless { it.live } ?: return
+        val songs = queue.items.map { it.song }.filterNot { it.live }
+        call("savePlayQueue", listOf("current" to current.id, "position" to "$positionMs") + songs.map { "id" to it.id })
     }
 
     suspend fun lyrics(song: Song): Lyrics? {
@@ -377,6 +406,26 @@ class SubsonicClient(
     @Serializable private class Indexes(val index: List<Letter> = emptyList(), val child: List<JsonObject> = emptyList())
     @Serializable private class Letter(val artist: List<Folder> = emptyList())
     @Serializable private class Directory(val child: List<JsonObject> = emptyList())
+    @Serializable private class Radio(val internetRadioStation: List<Station> = emptyList())
+    @Serializable private class Station(val id: String, val name: String = "", val streamUrl: String = "")
+    @Serializable private class Podcasts(val channel: List<Channel> = emptyList())
+    @Serializable private class Channel(
+        val id: String = "", val title: String? = null, val url: String? = null, val description: String? = null, val coverArt: String? = null,
+        val episode: List<Item> = emptyList(),
+    ) {
+        fun show() = Show(id, title ?: url ?: id, description, coverArt)
+    }
+    /** An episode has its own id, and another one for its audio. */
+    @Serializable private class Item(
+        val id: String, val streamId: String? = null, val title: String = "", val publishDate: String? = null, val status: String? = null,
+        val duration: Int = 0, val coverArt: String? = null, val album: String? = null, val artist: String? = null, val channelId: String? = null,
+    ) {
+        fun episode(show: Channel? = null) = Episode(
+            id, title, publishDate, duration,
+            streamId?.takeIf { status == "completed" }?.let { Song(it, title, artist, album, coverArt = coverArt, duration = duration, episode = true) },
+            channelId ?: show?.id,
+        )
+    }
     @Serializable private class Artists(val index: List<Index> = emptyList())
     @Serializable private class Index(val artist: List<Artist> = emptyList())
     @Serializable private class TopSongs(val song: List<Song> = emptyList())

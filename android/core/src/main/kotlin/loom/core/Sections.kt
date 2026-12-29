@@ -30,9 +30,12 @@ fun List<Album>.decades(): List<DecadeCount> =
 
 /** What Library offers, in the order of the desktop's sidebar. */
 enum class LibrarySection {
-    Albums, Artists, Genres, Years, Favorites, Folders;
+    Albums, Artists, Genres, Years, Favorites, Folders, Radio, Podcasts;
 
     companion object {
-        fun offered(folders: Boolean): List<LibrarySection> = if (folders) entries else entries - Folders
+        /** What not every server has. */
+        val optional = setOf(Folders, Radio, Podcasts)
+
+        fun offered(found: Set<LibrarySection>): List<LibrarySection> = entries.filter { it !in optional || it in found }
     }
 }

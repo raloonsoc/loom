@@ -16,7 +16,6 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
-import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import java.io.IOException
@@ -70,7 +69,7 @@ class PlaybackService : MediaLibraryService() {
         })
         scope.launch {
             combine(playback.queue, playback.playing, graph.library.starredIds, inCar) { queue, playing, stars, car ->
-                Triple(Shown(queue.current?.song?.id?.let { it in stars } == true, queue.shuffled, queue.repeat, car), queue.current?.song?.id, playing)
+                Triple(Shown(queue.current?.song?.takeIf { it.music }?.let { it.id in stars }, queue.shuffled, queue.repeat, car), queue.current?.song?.id, playing)
             }.distinctUntilChanged().collect { (shown, _, _) ->
                 session.setMediaButtonPreferences(buttons(shown))
                 LoomWidget.refresh(this@PlaybackService)
@@ -78,10 +77,11 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private data class Shown(val favourite: Boolean, val shuffled: Boolean, val repeat: Repeat, val car: Boolean)
+    /** Only music can be a favourite. */
+    private data class Shown(val favourite: Boolean?, val shuffled: Boolean, val repeat: Repeat, val car: Boolean)
 
     /** The phone has its own buttons for shuffle and repeat, and little room for more. */
-    private fun buttons(now: Shown): List<CommandButton> = if (!now.car) ImmutableList.of(heart(now.favourite)) else ImmutableList.of(
+    private fun buttons(now: Shown): List<CommandButton> = if (!now.car) listOfNotNull(now.favourite?.let(::heart)) else listOfNotNull(
         CommandButton.Builder(if (now.shuffled) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
             .setDisplayName(if (now.shuffled) "Turn off shuffle" else "Shuffle").setSessionCommand(SHUFFLE).build(),
         CommandButton.Builder(
@@ -91,7 +91,7 @@ class PlaybackService : MediaLibraryService() {
                 Repeat.One -> CommandButton.ICON_REPEAT_ONE
             },
         ).setDisplayName("Repeat").setSessionCommand(REPEAT).build(),
-        heart(now.favourite),
+        now.favourite?.let(::heart),
     )
 
     private fun heart(on: Boolean) = CommandButton.Builder(if (on) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
@@ -185,7 +185,7 @@ class PlaybackService : MediaLibraryService() {
                 REPEAT -> graph.playback.cycleRepeat()
             }
             val song = graph.playback.queue.value.current?.song
-            if (command == FAVOURITE && song != null) scope.launch {
+            if (command == FAVOURITE && song?.music == true) scope.launch {
                 try {
                     graph.library.setStarred(song.id, StarKind.Song, song.id !in graph.library.starredIds.value)
                 } catch (_: IOException) {
