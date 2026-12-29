@@ -1,12 +1,14 @@
 use super::super::keyring_backend::{self, KeyringBackend};
 use super::super::{CredentialStoreError, SecretBackend};
+use crate::data_scope::DataScope;
 
 mod encoding;
 mod security_tool;
 
 use security_tool::{CommandOutput, CommandRunner, SecurityTool};
 
-const SERVICE: &str = "io.github.raloonsoc.loom";
+const INSTALLED_SERVICE: &str = "io.github.raloonsoc.loom";
+const DEVELOPMENT_SERVICE: &str = "io.github.raloonsoc.loom.dev";
 const EXIT_SUCCESS: i32 = 0;
 const EXIT_ITEM_NOT_FOUND: i32 = 44;
 const SAFE_ACCOUNT_PUNCTUATION: [char; 3] = ['-', '_', '.'];
@@ -20,12 +22,24 @@ pub(crate) struct SecurityToolBackend {
 
 impl SecurityToolBackend {
     #[must_use]
-    pub(crate) fn system() -> Self {
-        Self::new(
+    pub(crate) fn system(scope: DataScope) -> Self {
+        Self::scoped(
+            scope,
             SecurityTool,
-            SERVICE,
-            keyring_backend::SERVICE,
-            KeyringBackend::new(keyring_backend::SERVICE),
+            KeyringBackend::new(keyring_backend::service(scope)),
+        )
+    }
+
+    fn scoped(
+        scope: DataScope,
+        runner: impl CommandRunner + 'static,
+        legacy: impl SecretBackend + 'static,
+    ) -> Self {
+        Self::new(
+            runner,
+            service(scope),
+            keyring_backend::service(scope),
+            legacy,
         )
     }
 
@@ -141,6 +155,13 @@ impl SecretBackend for SecurityToolBackend {
         let legacy = self.remove(&self.legacy_service, account);
 
         current.and(legacy)
+    }
+}
+
+const fn service(scope: DataScope) -> &'static str {
+    match scope {
+        DataScope::Installed => INSTALLED_SERVICE,
+        DataScope::Development => DEVELOPMENT_SERVICE,
     }
 }
 

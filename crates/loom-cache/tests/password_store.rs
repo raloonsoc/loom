@@ -2,7 +2,7 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use loom_cache::PasswordStore;
+use loom_cache::{DataScope, PasswordStore};
 use loom_domain::{CredentialKind, Credentials, Server, ServerId, ServerUrl};
 
 const URL: &str = "https://music.example.com";
@@ -41,7 +41,7 @@ fn round_trips_through_the_real_os_keyring() -> Result<(), Box<dyn Error>> {
         music_folder: None,
     };
     let directory = TemporaryDirectory::new(&name);
-    let store = PasswordStore::new(directory.path.clone());
+    let store = PasswordStore::new(DataScope::Development, directory.path.clone());
     let credentials = Credentials::new(USERNAME, PASSWORD);
 
     store.save(&server.id, &credentials)?;

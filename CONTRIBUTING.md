@@ -50,7 +50,30 @@ S-needs-triage ──► triaged (A-*, P-*) ──► sub-issue of an epic ─�
    just release-preflight
    ```
 
-Logs are written to `logs/` in the Loom config folder; set `LOOM_LOG=debug` for verbose output.
+### Development Data
+
+Debug builds (`cargo run -p loom-app`) keep their database, logs, covers and saved password apart from an installed Loom, so you sign in once in the development build and the installed app never notices.
+
+| | Installed Loom and `--release` builds | Debug builds |
+|---|---|---|
+| Folder in the OS config and cache directories | `loom` | `loom-dev` |
+| Keychain service on macOS | `io.github.raloonsoc.loom` | `io.github.raloonsoc.loom.dev` |
+| Keyring service on Windows and Linux | `loom` | `loom-dev` |
+
+Builds made with `--release` use the data of the installed Loom. A `--release` build with a new migration upgrades that database, and an older installed Loom can no longer open it.
+
+To try a migration with real data, close every Loom and work on a copy. Empty its pending scrobbles, or both copies send them. On macOS:
+
+```bash
+cd ~/Library/Application\ Support
+mkdir -p loom-dev
+cp loom/loom.sqlite3 loom-dev/loom.sqlite3
+sqlite3 loom-dev/loom.sqlite3 'DELETE FROM pending_scrobbles;'
+```
+
+This replaces the development database. The password is not copied, so the development build asks for it again.
+
+Logs are written to `logs/` in the same folder; set `LOOM_LOG=debug` for verbose output.
 
 ## Making Changes
 
