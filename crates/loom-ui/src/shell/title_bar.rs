@@ -220,7 +220,11 @@ pub(super) fn render_on(
                     .items_center()
                     .fill(immersion.chrome(palette.surface).into())
                     .child(render_sidebar_toggle(shell.settings.sidebar, theme))
-                    .child(render_breadcrumb(breadcrumb, theme, scale))
+                    .child(render_breadcrumb(
+                        breadcrumb,
+                        &immersion.theme(theme),
+                        scale,
+                    ))
                     .child(
                         row()
                             .key(TITLE_BAR_DRAG_KEY)

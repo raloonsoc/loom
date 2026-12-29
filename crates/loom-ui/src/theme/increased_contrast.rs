@@ -3,7 +3,7 @@ use loom_domain::ContrastPreference;
 use super::active::Appearance;
 use super::color::Rgba;
 use super::contrast::{BLACK, WHITE, contrast_between, luminance, mix, readable_on};
-use super::palette::Palette;
+use super::palette::{BackdropInk, Palette};
 
 const TEXT_CONTRAST: f32 = 7.0;
 const SHAPE_CONTRAST: f32 = 3.0;
@@ -138,6 +138,11 @@ impl Palette {
             muted_control: ground.shape(self.muted_control),
             accent,
             on_accent: readable_on(accent),
+            backdrop_ink: BackdropInk {
+                muted_text: ground.text(self.backdrop_ink.muted_text),
+                muted_control: ground.shape(self.backdrop_ink.muted_control),
+                playing_accent: ground.text(self.backdrop_ink.playing_accent),
+            },
             contrast: ContrastLevel::Increased,
             ..self
         }
