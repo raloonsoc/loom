@@ -17,6 +17,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Bundle
 import android.util.SizeF
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
 import coil3.SingletonImageLoader
@@ -66,7 +67,7 @@ class LoomWidget : AppWidgetProvider() {
             }
             ACTION_HEART -> {
                 playback.restoreNow()
-                val song = playback.queue.value.current?.song ?: return
+                val song = playback.queue.value.current?.song?.takeIf { it.music } ?: return
                 val star = song.id !in graph.library.starredIds.value
                 val pending = goAsync()
                 graph.scope.launch {
@@ -153,6 +154,7 @@ class LoomWidget : AppWidgetProvider() {
                 if (roundedLarge != null) setImageViewBitmap(R.id.widget_cover, roundedLarge)
                 else setImageViewResource(R.id.widget_cover, R.drawable.ic_logo)
                 setImageViewResource(R.id.widget_play, playIcon)
+                setViewVisibility(R.id.widget_heart, if (song?.music == false) View.INVISIBLE else View.VISIBLE)
                 setImageViewResource(R.id.widget_heart, if (starred) R.drawable.ic_favourite_filled else R.drawable.ic_favourite)
                 setOnClickPendingIntent(R.id.widget_cover, openApp)
                 setOnClickPendingIntent(R.id.widget_meta, openApp)

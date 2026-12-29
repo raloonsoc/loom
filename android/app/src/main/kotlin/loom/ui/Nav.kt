@@ -9,6 +9,7 @@ import loom.R
 import loom.core.Album
 import loom.core.AlbumSource
 import loom.core.Playlist
+import loom.core.Show
 import loom.core.Song
 
 enum class Tab(val label: String, val icon: Int) {
@@ -30,6 +31,9 @@ sealed interface Route {
     data object Years : Route
     /** Without an [id], the one that has all the others. */
     data class Folder(val id: String? = null, val name: String = "Folders") : Route
+    data object Radio : Route
+    data object Podcasts : Route
+    data class ShowPage(val show: Show) : Route
     data object Favorites : Route
     data class MixPage(val id: String) : Route
     data object NotInterested : Route

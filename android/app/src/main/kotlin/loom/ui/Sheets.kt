@@ -151,12 +151,13 @@ private fun SongMenu(graph: Graph, actions: Actions, sheet: Sheet.OfSong, close:
     val song = sheet.song
     val nav = actions.nav
     val stars by graph.library.starredIds.collectAsState()
-    ItemRow(song.title, listOfNotNull(song.subtitle.takeIf { it.isNotBlank() }, song.album).joinToString(" · "), cover = { Cover(song.coverArt, 48.dp) }) {
-        Heart(song.id in stars) { actions.star(song.id, StarKind.Song) }
+    ItemRow(song.title, listOfNotNull(song.subtitle.takeIf { it.isNotBlank() }, song.album).distinct().joinToString(" · "), cover = { Cover(song.coverArt, 48.dp, icon = song.icon) }) {
+        if (song.music) Heart(song.id in stars) { actions.star(song.id, StarKind.Song) }
     }
     Rule()
     Choice(R.drawable.ic_play, "Play next") { close(); actions.playNext(listOf(song)) }
     Choice(R.drawable.ic_queue_01, "Add to queue") { close(); actions.addToQueue(listOf(song)) }
+    if (!song.music) return@Menu
     Choice(R.drawable.ic_play_list_add, "Add to playlist") { nav.sheet = Sheet.AddTo(listOf(song)) }
     if (sheet.playlist != null) Choice(R.drawable.ic_delete_02, "Remove from ${sheet.playlist.name}") { close(); actions.removeFrom(sheet.playlist, song, sheet.index) }
     song.albumPage?.let { Choice(R.drawable.ic_disc_3, "Go to album") { nav.open(Route.AlbumPage(it)) } }

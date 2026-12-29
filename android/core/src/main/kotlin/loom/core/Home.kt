@@ -90,12 +90,14 @@ data class Home(
     }
 }
 
-val Album.playedAt: Instant?
-    get() = try {
-        played?.let { OffsetDateTime.parse(it).toInstant() }
-    } catch (_: DateTimeParseException) {
-        null
-    }
+val Album.playedAt: Instant? get() = instant(played)
+
+/** A time as servers write it. */
+fun instant(text: String?): Instant? = try {
+    text?.let { OffsetDateTime.parse(it).toInstant() }
+} catch (_: DateTimeParseException) {
+    null
+}
 
 fun ItemDate.yearsAgo(today: LocalDate): Int? =
     if (year != null && year < today.year && month == today.monthValue && day == today.dayOfMonth) today.year - year else null

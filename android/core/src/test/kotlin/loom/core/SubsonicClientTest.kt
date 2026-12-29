@@ -133,10 +133,11 @@ class SubsonicClientTest {
 
     @Test fun longListsGoInTheBody() = runBlocking {
         ok(""""x":1""")
-        client.savePlayQueue((1..500).map { "id$it" }, "id3", 1500)
+        client.savePlayQueue(PlayQueue.of((1..500).map { Song("id$it") }, 2), 1500)
         val request = server.takeRequest()
         assertEquals("POST", request.method)
-        assertTrue("id=id500" in request.body!!.utf8())
+        val sent = request.body!!.utf8()
+        assertTrue("id=id500" in sent && "current=id3" in sent)
         assertNull(request.url.query)
     }
 
@@ -178,15 +179,86 @@ class SubsonicClientTest {
         assertEquals("/music/rest/getMusicDirectory" to "1", url.encodedPath to url.queryParameter("id"))
     }
 
-    @Test fun foldersAreOnlyOfferedWhenTheServerHasThem() = runBlocking {
-        ok(""""indexes":{"index":[]}""")
-        answer("""{"subsonic-response":{"status":"failed","error":{"code":0,"message":"not implemented"}}}""")
-        answer("nope", 404)
-        assertEquals(
-            listOf(true, false, false),
-            List(3) { LibrarySection.Folders in LibrarySection.offered(folders = client.hasFolders()) },
+    private fun failed(code: Int = 0) = answer("""{"subsonic-response":{"status":"failed","error":{"code":$code,"message":"not implemented"}}}""")
+
+    @Test fun sectionsAreOnlyOfferedWhenTheServerHasThem() = runBlocking {
+        val answers = mapOf(
+            LibrarySection.Folders to """"indexes":{"index":[]}""",
+            LibrarySection.Radio to """"internetRadioStations":{}""",
+            LibrarySection.Podcasts to """"podcasts":{}""",
         )
-        assertEquals(LibrarySection.entries - LibrarySection.Folders, LibrarySection.offered(folders = false))
+        assertEquals(answers.keys, LibrarySection.optional)
+        for ((section, body) in answers) {
+            ok(body)
+            failed()
+            answer("nope", 501)
+            assertEquals(listOf(true, false, false), List(3) { section in LibrarySection.offered(listOf(section).filter { client.has(it) }.toSet()) }, "$section")
+        }
+        assertEquals(LibrarySection.entries - answers.keys, LibrarySection.offered(emptySet()))
+        assertEquals(LibrarySection.entries, LibrarySection.offered(answers.keys))
+    }
+
+    @Test fun stationsThatCannotBePlayedAreLeftOut() = runBlocking {
+        ok(
+            """"internetRadioStations":{"internetRadioStation":[
+            {"id":7,"name":"Jazz FM","streamUrl":" https://ice.example.com/jazz.pls ","homePageUrl":"https://jazz.example.com"},
+            {"id":"b","name":"Broken","streamUrl":"rtsp://old.example.com/live"},{"id":"c","name":"Nothing"}]}""",
+        )
+        val station = client.stations().single()
+        assertEquals("Jazz FM" to "https://ice.example.com/jazz.pls", station.title to station.stream)
+        assertTrue(station.live)
+        // A song could have the same id.
+        assertFalse(station.id == "7")
+    }
+
+    @Test fun aStationIsNeverToldToTheServer() = runBlocking {
+        val station = Song("station:1", "Jazz FM", stream = "https://ice.example.com/jazz")
+        client.scrobble(station, 5, submission = false)
+        client.scrobble(station, 5, submission = true)
+        client.savePlayQueue(PlayQueue.of(listOf(station, Song("1"))), 1500)
+        assertEquals(0, server.requestCount)
+
+        ok(""""x":1""")
+        client.savePlayQueue(PlayQueue.of(listOf(Song("1"), station, Song("2"))), 1500)
+        assertEquals(listOf<String?>("1", "2"), server.takeRequest().url.queryParameterValues("id"))
+        ok(""""x":1""")
+        client.scrobble(Song("1"), 5, submission = true)
+        assertEquals("1", server.takeRequest().url.queryParameter("id"))
+    }
+
+    @Test fun episodesComeNewestFirstAndOnlyPlayOnceDownloaded() = runBlocking {
+        ok(
+            """"podcasts":{"channel":[{"id":"ch","title":"Tech Talk","coverArt":"pc","episode":[
+            {"id":"old","streamId":"so-old","title":"Episode 1","publishDate":"2026-11-01T08:00:00Z","status":"completed","duration":1800},
+            {"id":"undated","title":"Trailer","status":"new"},
+            {"id":"new","title":"Episode 2","publishDate":"2026-12-01T08:00:00Z","status":"downloading"},
+            {"id":"skipped","streamId":"so-skipped","title":"Episode 0","publishDate":"2026-10-01T08:00:00Z","status":"skipped"}]}]}""",
+        )
+        val episodes = client.episodes("ch")
+        assertEquals(listOf("new", "old", "skipped", "undated"), episodes.map { it.id })
+        val song = episodes.mapNotNull { it.song }.single()
+        assertEquals(listOf<Any?>("so-old", "Episode 1", "Tech Talk", "pc", 1800, true), listOf(song.id, song.title, song.album, song.coverArt, song.duration, song.episode))
+        // It has a place in the queue of the server, but it is not music to learn from.
+        assertFalse(song.live || song.music)
+        assertEquals("ch", server.takeRequest().url.queryParameter("id"))
+    }
+
+    @Test fun showsHaveANameEvenWithoutATitle() = runBlocking {
+        ok(""""podcasts":{"channel":[{"id":"a","title":"Tech Talk","description":"Weekly."},{"id":"b","url":"https://feeds.example.com/b.xml"},{"id":"c"}]}""")
+        assertEquals(listOf("Tech Talk", "https://feeds.example.com/b.xml", "c"), client.shows().map { it.title })
+        assertEquals("false", server.takeRequest().url.queryParameter("includeEpisodes"))
+    }
+
+    @Test fun theNewestEpisodesAreOptional() = runBlocking {
+        ok(""""newestPodcasts":{"episode":[{"id":"a","streamId":"so-a","channelId":"ch","title":"Episode 1","status":"completed"}]}""")
+        val episode = client.newestEpisodes(5).single()
+        assertEquals("so-a", episode.song?.id)
+        // Here they come without their show, which the list of shows has.
+        val song = episode.from(listOf(Show("other", "Other"), Show("ch", "Tech Talk", coverArt = "pc"))).song
+        assertEquals(listOf<String?>("Tech Talk", "Tech Talk", "pc"), listOf(song?.album, song?.subtitle, song?.coverArt))
+        assertEquals(episode, episode.from(emptyList()))
+        failed()
+        assertEquals(emptyList(), client.newestEpisodes(5))
     }
 
     @Test fun aQueueFromTheDesktopIsFromAnotherApp() = runBlocking {

@@ -32,7 +32,7 @@ class SessionPlayer(
             status == Status.Ready || (status == Status.Idle && !playback.playing.value) -> Player.STATE_READY
             else -> Player.STATE_BUFFERING
         }
-        return State.Builder().setAvailableCommands(COMMANDS)
+        return State.Builder().setAvailableCommands(if (queue.current?.song?.live == true) LIVE else COMMANDS)
             .setPlayWhenReady(playback.playing.value, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackState(state)
             .setRepeatMode(
@@ -57,7 +57,7 @@ class SessionPlayer(
         val ms = if (current) playback.duration else song.duration * 1000L
         return MediaItemData.Builder(item.uid)
             .setMediaItem(MediaItem.Builder().setMediaId(song.id).setMediaMetadata(metadata).build())
-            .setMediaMetadata(metadata).setDurationUs(if (ms > 0) ms * 1000 else C.TIME_UNSET).setIsSeekable(true).build()
+            .setMediaMetadata(metadata).setDurationUs(if (ms > 0) ms * 1000 else C.TIME_UNSET).setIsSeekable(!song.live).build()
     }
 
     override fun handleSetMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) = done(playChosen)
@@ -111,5 +111,6 @@ class SessionPlayer(
             COMMAND_SET_REPEAT_MODE, COMMAND_SET_SHUFFLE_MODE, COMMAND_SET_MEDIA_ITEM, COMMAND_CHANGE_MEDIA_ITEMS,
             COMMAND_GET_CURRENT_MEDIA_ITEM, COMMAND_GET_TIMELINE, COMMAND_GET_METADATA, COMMAND_GET_AUDIO_ATTRIBUTES,
         ).build()
+        val LIVE = COMMANDS.buildUpon().remove(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM).build()
     }
 }

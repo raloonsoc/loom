@@ -135,7 +135,7 @@ class Playback(private val graph: Engine) {
                 // Connections opened on the previous network would only hang.
                 graph.http.connectionPool.evictAll()
                 if (link != Link.None) {
-                    if (troubled) deck?.prepare()
+                    if (troubled) retry()
                     graph.plays.send()
                 } else if (statusState.value == Status.Loading && playState.value) {
                     trouble()
@@ -220,6 +220,8 @@ class Playback(private val graph: Engine) {
     // endregion
     // region Commands
 
+    private val live get() = queueState.value.current?.song?.live == true
+
     val position: Long
         get() {
             val at = deck?.let { if (it.currentMediaItem != null) it.now else null } ?: 0
@@ -229,8 +231,9 @@ class Playback(private val graph: Engine) {
             else ((join.leave * 1000).toLong() + at).coerceAtMost(mix.total)
         }
     val buffered: Long get() = if (inJoin) position else deck?.bufferedPosition ?: 0
+    /** 0 when it has none. */
     val duration: Long
-        get() = mix?.let { if (it.dropped) null else it.total } ?: deck?.duration?.takeIf { !inJoin }?.takeIf { it != C.TIME_UNSET && it > 0 } ?: ((queueState.value.current?.song?.duration ?: 0) * 1000L)
+        get() = if (live) 0 else mix?.let { if (it.dropped) null else it.total } ?: deck?.duration?.takeIf { !inJoin }?.takeIf { it != C.TIME_UNSET && it > 0 } ?: ((queueState.value.current?.song?.duration ?: 0) * 1000L)
 
     fun playSongs(songs: List<Song>, start: Int, source: String?) {
         if (songs.isEmpty()) return
@@ -299,7 +302,7 @@ class Playback(private val graph: Engine) {
         anew()
         wake()
         if (deck.playbackState == Player.STATE_ENDED) deck.seekTo(0)
-        if (deck.playbackState == Player.STATE_IDLE) deck.prepare()
+        ready(deck)
         deck.play()
     }
 
@@ -308,7 +311,15 @@ class Playback(private val graph: Engine) {
         deck?.pause()
     }
 
+    /** A station is not taken up where it was left: it goes on without its listeners. */
+    private fun ready(deck: ExoPlayer) {
+        if (deck.playbackState != Player.STATE_IDLE) return
+        if (live) deck.seekTo(0)
+        deck.prepare()
+    }
+
     fun seekTo(ms: Long) {
+        if (live) return
         endFade()
         val to = ms.coerceIn(0, duration)
         val mix = mix
@@ -335,7 +346,7 @@ class Playback(private val graph: Engine) {
 
     fun previous() {
         val new = queueState.value.previous()
-        if (position >= 3000 || new == null) {
+        if (new == null || (position >= 3000 && !live)) {
             if (position >= 20_000) listen?.restarted()
             seekTo(0)
         } else {
@@ -356,7 +367,7 @@ class Playback(private val graph: Engine) {
         val load = DefaultLoadControl.Builder().setBufferDurationsMs(120_000, 300_000, 500, 1500)
             .setTargetBufferBytes((if (graph.watch) 12 else 32) * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(false).build()
         // Files already on this phone are read as they are; only what comes from the server is worth caching.
-        val sources = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, graph.audio.source))
+        val sources = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, graph.audio.player))
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1))
         val sound = Sound(context)
         return ExoPlayer.Builder(context, sound, CutSource.Factory(sources)).setLoadControl(load)
@@ -395,7 +406,7 @@ class Playback(private val graph: Engine) {
             deck.seekToNextMediaItem()
             deck.removeMediaItem(0)
         } else {
-            deck.setMediaItem(graph.audio.item(current.song, current.uid), startMs)
+            deck.setMediaItem(graph.audio.item(current.song, current.uid), if (live) 0 else startMs)
         }
         deck.repeatMode = Player.REPEAT_MODE_OFF
         deck.volume = level(current.song)
@@ -421,7 +432,7 @@ class Playback(private val graph: Engine) {
         queueState.value = queue
         planned = queue.afterEnd(::order)
         if (planned?.current?.uid != mix?.b && mix?.dropped == false) dropMix()
-        deck?.repeatMode = if (queue.repeat == Repeat.One && mix == null) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        deck?.repeatMode = if (queue.repeat == Repeat.One && mix == null && !live) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         dropNext()
         watchEnd()
         findMix()
@@ -448,7 +459,7 @@ class Playback(private val graph: Engine) {
     /** Sleeps until the end is near and only then prepares what follows. */
     private fun watchEnd() {
         endJob?.cancel()
-        if (mix != null || !playState.value || queueState.value.repeat == Repeat.One) return
+        if (mix != null || !playState.value || live || queueState.value.repeat == Repeat.One) return
         endJob = scope.launch {
             while (true) {
                 val deck = deck ?: return@launch
@@ -485,6 +496,7 @@ class Playback(private val graph: Engine) {
 
     /** Short songs get a shorter overlap, so no more than a third of a song is spent fading. */
     private fun crossfadeMs(): Long {
+        if (listOf(queueState.value.current, planned?.current).any { it?.song?.music == false }) return 0
         val chosen = settings.crossfadeSeconds.value
         // With AutoMix, songs that do not fit still overlap, except within an album.
         val wanted = 1000L * if (chosen == 0 && autoMix && !inARow(queueState.value.current?.song, planned?.current?.song)) PLAIN_FADE else chosen
@@ -564,8 +576,8 @@ class Playback(private val graph: Engine) {
         val pair = b?.let { a.uid to it.uid }
         if (mixJob?.isActive == true && mixPair == pair) return
         mixJob?.cancel()
-        if (b == null || b.uid == a.uid || mix != null || !autoMix || !playState.value) return
-        val loose = queue.loose.take(LOOK_AHEAD)
+        if (b == null || b.uid == a.uid || mix != null || !autoMix || !playState.value || !a.song.music || !b.song.music) return
+        val loose = queue.loose.take(LOOK_AHEAD).filter { it.song.music }
         val choice = a.song.id to (loose.ifEmpty { listOf(b) }.joinToString { it.song.id })
         if (choice in refused || graph.network.link.value == Link.None) return
         val client = account?.let(graph.accounts::client) ?: return
@@ -778,6 +790,11 @@ class Playback(private val graph: Engine) {
             } else {
                 beatJob?.cancel()
                 endFade()
+                if (live) {
+                    endTrouble()
+                    deck?.stop()
+                    statusState.value = Status.Idle
+                }
                 savePosition()
                 pushNow()
             }
@@ -792,12 +809,18 @@ class Playback(private val graph: Engine) {
     }
 
     private fun songEnded() {
+        if (live) {
+            // Only the connection ended.
+            trouble()
+            deck?.stop()
+            return
+        }
         val new = planned
         if (new != null) return load(new, 0, play = true)
         endListen()
         deck?.pause()
         deck?.seekTo(0)
-        listen = queueState.value.current?.let { Listen(it.song, Came.Next) }
+        listen = queueState.value.current?.takeIf { !it.song.live }?.let { Listen(it.song, Came.Next) }
     }
 
     // endregion
@@ -869,7 +892,8 @@ class Playback(private val graph: Engine) {
     }
 
     private fun retry() {
-        if (deck?.playbackState == Player.STATE_IDLE) deck?.prepare()
+        if (live && !playState.value) return
+        deck?.let(::ready)
     }
 
     private fun endTrouble() {
@@ -883,7 +907,7 @@ class Playback(private val graph: Engine) {
 
     private fun preload() {
         preloadJob?.cancel()
-        if (!settings.preload.value || !playState.value) return
+        if (!settings.preload.value || !playState.value || live) return
         preloadJob = scope.launch {
             // The song that is playing comes first.
             do {
@@ -931,13 +955,14 @@ class Playback(private val graph: Engine) {
 
     private fun songStarted(came: Came = Came.Next) {
         val song = queueState.value.current?.song ?: return
-        listen = Listen(song, came).also { if (deck?.isPlaying == true) it.running(true) }
         savePosition()
+        if (song.live) return
+        listen = Listen(song, came).also { if (deck?.isPlaying == true) it.running(true) }
         if (!graph.watch && (playState.value || deck?.playWhenReady == true)) {
             val client = account?.let(graph.accounts::client) ?: return
             scope.launch {
                 try {
-                    client.scrobble(song.id, System.currentTimeMillis(), submission = false)
+                    client.scrobble(song, System.currentTimeMillis(), submission = false)
                 } catch (_: IOException) {
                     // "Now playing" only matters while it is true.
                 }
@@ -953,8 +978,21 @@ class Playback(private val graph: Engine) {
         // A song taken off at once says something too, unless it was only passed over on the way to another.
         if (ms < if (left == Left.Skipped) 1000 else 5000) return
         val complete = ms >= minOf(listen.song.duration * 500L, 240_000L).coerceAtLeast(5000)
+        // The server hears of an episode, but the history is about music.
+        if (!listen.song.music) return if (complete) tell(account, listen.song, listen.startedAt) else Unit
         if (complete) heard = heard + (listen.song.id to listen.startedAt)
         graph.plays.record(account, listen.song, listen.startedAt, ms, complete, listen.came, left, listen.again)
+    }
+
+    private fun tell(account: Account, song: Song, startedAt: Long) {
+        if (graph.watch) return
+        scope.launch {
+            try {
+                graph.accounts.client(account).scrobble(song, startedAt, submission = true)
+            } catch (_: IOException) {
+                // Nothing in the app depends on it.
+            }
+        }
     }
 
     private fun order(songs: List<Song>): List<Int> =
@@ -1013,12 +1051,9 @@ class Playback(private val graph: Engine) {
     private suspend fun push() {
         val account = account ?: return
         if (graph.watch) return
-        val queue = queueState.value
-        val current = queue.current?.song ?: return
         if (graph.network.link.value == Link.None) return
-        val ids = queue.items.map { it.song.id }
         try {
-            graph.accounts.client(account).savePlayQueue(ids, current.id, position)
+            graph.accounts.client(account).savePlayQueue(queueState.value, position)
         } catch (_: IOException) {
             // The next change tries again.
         }

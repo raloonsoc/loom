@@ -148,7 +148,7 @@ fun MiniPlayer(graph: Graph, onOpen: () -> Unit) {
             .pointerInput(Unit) { detectVerticalDragGestures { _, amount -> if (amount < -12) onOpen() } },
     ) {
         Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(song.coverArt, 42.dp, shape = RoundedCornerShape(9.dp))
+            Cover(song.coverArt, 42.dp, shape = RoundedCornerShape(9.dp), icon = song.icon)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Line(song.title)
                 Line(statusText(status) ?: song.subtitle, Type.small, if (statusText(status) != null) p.accent else p.muted)
@@ -230,17 +230,17 @@ private fun CoverPage(graph: Graph, song: Song, source: String?, playing: Boolea
                     scaleX = scale
                     scaleY = scale
                 }.shadow(20.dp, RoundedCornerShape(20.dp)),
-                RoundedCornerShape(20.dp), large = true, iconSize = 96.dp,
+                RoundedCornerShape(20.dp), song.icon, large = true, iconSize = 96.dp,
             )
         }
     }
     val rest = @Composable { gap: Dp ->
         SongTitle(graph, song)
-        Seek(graph.playback)
+        Seek(graph.playback, song.live)
         Controls(graph, playing)
         Spacer(Modifier.height(gap))
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Lyrics", R.drawable.ic_mic_01, Modifier.weight(1f)) { onPage(PlayerPage.Lyrics) }
+            if (song.music) Pill("Lyrics", R.drawable.ic_mic_01, Modifier.weight(1f)) { onPage(PlayerPage.Lyrics) }
             Pill("Up next", R.drawable.ic_queue_01, Modifier.weight(1f)) { onPage(PlayerPage.Queue) }
         }
     }
@@ -253,7 +253,7 @@ private fun CoverPage(graph: Graph, song: Song, source: String?, playing: Boolea
                     Line(source, Type.button)
                 }
             }
-            IconAction(R.drawable.ic_more_horizontal, "More options") { nav.sheet = Sheet.OfSong(song) }
+            if (song.live) Spacer(Modifier.size(48.dp)) else IconAction(R.drawable.ic_more_horizontal, "More options") { nav.sheet = Sheet.OfSong(song) }
         }
         if (wide) Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             art(Modifier.weight(0.8f))
@@ -285,9 +285,9 @@ private fun SongTitle(graph: Graph, song: Song) {
         Column(Modifier.weight(1f)) {
             Line(song.title, Type.heading)
             val problem = statusText(status)
-            Line(problem ?: listOfNotNull(song.subtitle.takeIf { it.isNotBlank() }, song.album?.takeIf { it.isNotBlank() }).joinToString(" · "), Type.body, if (problem != null) palette.text else soft())
+            Line(problem ?: listOfNotNull(song.subtitle.takeIf { it.isNotBlank() }, song.album?.takeIf { it.isNotBlank() }).distinct().joinToString(" · "), Type.body, if (problem != null) palette.text else soft())
         }
-        Heart(song.id in stars, 24.dp) { actions.star(song.id, StarKind.Song) }
+        if (song.music) Heart(song.id in stars, 24.dp) { actions.star(song.id, StarKind.Song) }
     }
 }
 
@@ -301,7 +301,9 @@ private fun Pill(text: String, icon: Int, modifier: Modifier, onClick: () -> Uni
 }
 
 @Composable
-private fun Seek(playback: Playback) {
+private fun Seek(playback: Playback, live: Boolean) {
+    // As tall as the line it takes the place of, so the buttons do not move.
+    if (live) return Box(Modifier.fillMaxWidth().height(52.dp))
     val at by position(playback, 200)
     val total = playback.duration
     var dragged by remember { mutableStateOf<Float?>(null) }
@@ -389,18 +391,18 @@ private fun Panel(graph: Graph, song: Song, page: PlayerPage, playing: Boolean, 
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconAction(R.drawable.ic_arrow_down_01, "Close player", onClick = onClose)
         Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Show cover") { onPage(PlayerPage.Cover) }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(song.coverArt, 40.dp)
+            Cover(song.coverArt, 40.dp, icon = song.icon)
             Column(Modifier.padding(start = 12.dp)) {
                 Line(song.title)
                 Line(song.subtitle, Type.small, soft())
             }
         }
-        Heart(song.id in stars) { actions.star(song.id, StarKind.Song) }
+        if (song.music) Heart(song.id in stars) { actions.star(song.id, StarKind.Song) }
     }
     val pages = listOf(PlayerPage.Lyrics, PlayerPage.Queue)
     Segments(listOf("Lyrics", "Up next"), pages.indexOf(page), Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) { onPage(pages[it]) }
     Box(Modifier.weight(1f).fillMaxWidth()) { if (page == PlayerPage.Lyrics) LyricsPage(graph, song) else QueuePage(graph) }
-    Seek(graph.playback)
+    Seek(graph.playback, song.live)
     Controls(graph, playing, small = true)
     // Low screens keep the space for the lyrics and the queue.
     val height = LocalConfiguration.current.screenHeightDp
@@ -596,7 +598,7 @@ private fun QueuePage(graph: Graph) {
                     ReorderRow(reorder, item.uid) {
                         ItemRow(
                             item.song.title, item.song.subtitle, onClick = { playback.jumpTo(item.uid) }, onLongClick = { actions.nav.sheet = Sheet.OfSong(item.song) },
-                            downloaded = item.song.id in downloads.songs, cover = { Cover(item.song.coverArt, 44.dp) },
+                            downloaded = item.song.id in downloads.songs, cover = { Cover(item.song.coverArt, 44.dp, icon = item.song.icon) },
                         ) {
                             IconAction(R.drawable.ic_add_01, "Remove from queue", Modifier.rotated45(), size = 18.dp, tint = soft()) {
                                 actions.changeQueue("Removed from queue") { it.remove(item.uid) }
