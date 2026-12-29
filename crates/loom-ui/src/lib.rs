@@ -17,6 +17,7 @@ mod scrobble_backlog;
 mod server_connector;
 mod settings_store;
 mod shell;
+mod startup_failure;
 mod system_media;
 mod text_field;
 mod theme;
@@ -46,6 +47,7 @@ pub use shell::{
     RowEditing, SCAN_POLL_INTERVAL, Screen, SettingsSection, Shell, Startup, TableEdit,
     TableHeight, Tile, TileShape, TileStyle, TrackTable, ViewPage, app, render_cover, tile_width,
 };
+pub use startup_failure::{StartupFailure, StartupFailureWindow, startup_failure_app};
 pub use system_media::{MediaSessionPort, SystemMedia};
 pub use text_field::text_field;
 pub use theme::{

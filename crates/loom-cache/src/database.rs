@@ -18,7 +18,7 @@ impl Database {
     /// a newer schema, or a migration fails.
     #[tracing::instrument(skip_all)]
     pub fn open(path: &Path) -> Result<Self, CacheError> {
-        Self::prepare(Connection::open(path)?)
+        Self::prepare(Connection::open(path).map_err(without_path)?)
     }
 
     /// # Errors
@@ -38,6 +38,13 @@ impl Database {
     }
 }
 
+fn without_path(error: rusqlite::Error) -> rusqlite::Error {
+    match error {
+        rusqlite::Error::SqliteFailure(failure, _) => rusqlite::Error::SqliteFailure(failure, None),
+        error => error,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error;
@@ -47,7 +54,7 @@ mod tests {
     use super::Database;
     use crate::error::CacheError;
     use crate::migration::MIGRATIONS;
-    use crate::test_support::TemporaryDatabase;
+    use crate::test_support::{TemporaryDatabase, TemporaryDirectory};
 
     const CREATE_SENTINEL: &str = "CREATE TABLE sentinel (value TEXT NOT NULL); INSERT INTO sentinel (value) VALUES ('intact')";
     const NEWER_VERSION: u32 = 99;
@@ -66,6 +73,26 @@ mod tests {
 
         assert!(foreign_keys);
         assert_eq!(version, supported);
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_database_that_cannot_be_opened_does_not_reveal_its_path() -> Result<(), Box<dyn Error>> {
+        let folder = TemporaryDirectory::new();
+        std::fs::create_dir_all(&folder.path)?;
+
+        let error = Database::open(&folder.path)
+            .err()
+            .ok_or("a folder was opened as a database")?;
+
+        let path = folder.path.display().to_string();
+        assert!(!format!("{error:?}").contains(&path));
+        assert!(
+            error
+                .source()
+                .is_some_and(|cause| !cause.to_string().contains(&path))
+        );
 
         Ok(())
     }

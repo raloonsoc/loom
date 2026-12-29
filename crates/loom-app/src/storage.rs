@@ -7,6 +7,8 @@ use loom_cache::{CoverArtStore, DataScope, Database, PasswordStore, PlaylistCove
 use loom_domain::{OutputDeviceId, Server, Settings};
 use loom_ui::SubsonicConnector;
 
+use crate::startup_error::StartupError;
+
 const DATABASE_FILE: &str = "loom.sqlite3";
 const CREDENTIALS_DIRECTORY: &str = "credentials";
 const COVERS_DIRECTORY: &str = "covers";
@@ -21,10 +23,12 @@ pub(crate) struct Storage {
     pub(crate) artwork: Arc<CoverArtStore>,
 }
 
-pub(crate) fn open(scope: DataScope) -> Result<Storage> {
-    let config_directory =
-        dirs::config_dir().context("the configuration directory is unavailable")?;
+pub(crate) fn open(scope: DataScope) -> Result<Storage, StartupError> {
+    let config_directory = dirs::config_dir()
+        .context("the configuration directory is unavailable")
+        .map_err(StartupError::config_folder)?;
     open_under(scope, &config_directory, dirs::cache_dir().as_deref())
+        .map_err(StartupError::opening_data)
 }
 
 fn open_under(
@@ -76,6 +80,8 @@ mod tests {
 
     use loom_domain::{CoverArtId, ServerId};
 
+    use loom_ui::StartupFailure;
+
     use super::*;
     use crate::test_support::temporary_directory;
 
@@ -83,6 +89,8 @@ mod tests {
     const CACHE: &str = "cache";
     const INSTALLED_FOLDER: &str = "loom";
     const DEVELOPMENT_FOLDER: &str = "loom-dev";
+    const SCHEMA_VERSION_OFFSET: usize = 60;
+    const NEWER_VERSION: [u8; 4] = 99_u32.to_be_bytes();
     const INSTALLED_DATABASE: &[u8] = b"the database of the installed app";
 
     #[test]
@@ -113,6 +121,45 @@ mod tests {
         drop(storage);
         fs::remove_dir_all(&root)?;
         Ok(())
+    }
+
+    #[test]
+    fn a_database_from_a_newer_loom_asks_for_an_update_and_stays_unchanged() -> Result<()> {
+        let root = temporary_directory()?;
+        let database = database_file(&root, INSTALLED_FOLDER);
+        drop(open_in(&root, DataScope::Installed)?);
+        let mut contents = fs::read(&database)?;
+        contents[SCHEMA_VERSION_OFFSET..][..NEWER_VERSION.len()].copy_from_slice(&NEWER_VERSION);
+        fs::write(&database, &contents)?;
+
+        let failure = failure_in(&root);
+
+        assert_eq!(failure, Some(StartupFailure::NewerData));
+        assert_eq!(fs::read(&database)?, contents);
+        fs::remove_dir_all(&root)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_damaged_database_has_its_own_message_and_stays_unchanged() -> Result<()> {
+        let root = temporary_directory()?;
+        let database = database_file(&root, INSTALLED_FOLDER);
+        fs::create_dir_all(root.join(CONFIG).join(INSTALLED_FOLDER))?;
+        fs::write(&database, INSTALLED_DATABASE)?;
+
+        let failure = failure_in(&root);
+
+        assert_eq!(failure, Some(StartupFailure::DataUnavailable));
+        assert_eq!(fs::read(&database)?, INSTALLED_DATABASE);
+        fs::remove_dir_all(&root)?;
+        Ok(())
+    }
+
+    fn failure_in(root: &Path) -> Option<StartupFailure> {
+        open_in(root, DataScope::Installed)
+            .map_err(StartupError::opening_data)
+            .err()
+            .map(|error| error.failure)
     }
 
     fn open_in(root: &Path, scope: DataScope) -> Result<Storage> {

@@ -2,6 +2,7 @@
 
 mod logging;
 mod self_update;
+mod startup_error;
 mod storage;
 #[cfg(test)]
 mod test_support;
@@ -17,16 +18,18 @@ const DATA_SCOPE: DataScope = if cfg!(debug_assertions) {
 };
 
 fn main() -> Result<()> {
-    let logs_directory = logging::logs_directory(DATA_SCOPE)?;
-    let _worker_guard = logging::init(&logs_directory)?;
+    let _worker_guard = match logging::start(DATA_SCOPE) {
+        Ok(guard) => guard,
+        Err(error) => return window::show_failure(error),
+    };
 
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "loom started");
     tracing::debug!("debug logging is enabled");
 
-    let storage = storage::open(DATA_SCOPE)?;
-    window::run(storage)?;
-
-    Ok(())
+    match storage::open(DATA_SCOPE) {
+        Ok(storage) => window::run(storage),
+        Err(error) => window::show_failure(error),
+    }
 }
 
 #[cfg(test)]
