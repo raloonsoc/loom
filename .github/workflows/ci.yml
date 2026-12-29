@@ -94,8 +94,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      # Skipping the whole job with a path filter would leave a required check pending forever.
-      - id: changes
+      - name: Look for Android changes in a step, since a job skipped by a path filter stays pending
+        id: changes
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- android .github/workflows/ci.yml; then
             echo "android=false" >> "$GITHUB_OUTPUT"
