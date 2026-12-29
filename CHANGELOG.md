@@ -9,10 +9,15 @@ Everything that changes for people using Loom, release by release. The format fo
 - **Daily mixes from what you listen to.** **Made for you** on the home page now builds up to four mixes from the songs in your library, using your favorites, what you finish or skip, and which artists you play together. Songs you often skip come up less. The mixes stay the same all day and change the next one. If Loom can't build them, for example because your server doesn't list all its songs, you get the same mixes as before. You also see those while a slow server is still listing its songs.
 - **On repeat.** One more card in **Made for you** with the songs you played the most in the last 30 days. It appears once you have replayed a few of them.
 - **Listening history that stays on your computer.** To build these, Loom now remembers for up to six months when each song was played, how long you heard it and whether you finished or skipped it. It is kept per server and is not sent anywhere. Radio and podcasts are not recorded. In Settings, under Library, you can stop recording or delete what is saved. Signing out of a server also deletes its history, and signing in again does not bring it back.
+- **A sidebar you can collapse.** The button next to the page title, or ⌘B (Ctrl+B on Windows and Linux), shrinks the sidebar to its icons and playlist covers, and the page takes the freed space. Rest the pointer on an icon to see its name. Loom remembers how you left it. With reduced motion, it changes at once.
 
 ### Changed
 
 - **Now Playing in one piece.** With Now Playing open, the cover's colors fill the whole window without lines or darker areas between the sidebar, the title bar and the lyrics. The selected page and the search box let those colors through, and the background now moves enough to notice. It still stops when you pause, when you switch to another window and with reduced motion.
+
+### Fixed
+
+- **Logo in full screen on macOS.** The Loom logo no longer leaves an empty space on its left for the window buttons that full screen hides.
 
 ## [0.3.0] - 2026-12-27
 

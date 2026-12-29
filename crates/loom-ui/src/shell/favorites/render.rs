@@ -103,13 +103,13 @@ fn items(
     }
     let mut sections = Vec::new();
     if !artists.is_empty() {
-        let tiles = artist_tiles(shell, artists, style, cx.window_width());
+        let tiles = artist_tiles(shell, artists, style, shell.page_width(cx));
         sections.push(
             page_section(ARTISTS_HEADING, tiles, palette, style.scale).key(ARTISTS_SECTION_KEY),
         );
     }
     if !albums.is_empty() {
-        let tiles = album_tiles(shell, albums, style, cx.window_width());
+        let tiles = album_tiles(shell, albums, style, shell.page_width(cx));
         sections.push(
             page_section(ALBUMS_HEADING, tiles, palette, style.scale).key(ALBUMS_SECTION_KEY),
         );
@@ -128,11 +128,11 @@ fn items(
     col().w_full().gap(SECTION_GAP).children(sections)
 }
 
-fn artist_tiles(shell: &Shell, artists: &[Artist], style: &TileStyle, window_width: f32) -> El {
+fn artist_tiles(shell: &Shell, artists: &[Artist], style: &TileStyle, page_width: f32) -> El {
     let Some(browser) = shell.browser() else {
         return row();
     };
-    let width = tile_width(window_width);
+    let width = tile_width(page_width);
     row()
         .w_full()
         .flex_wrap()
@@ -151,11 +151,11 @@ fn artist_tiles(shell: &Shell, artists: &[Artist], style: &TileStyle, window_wid
         }))
 }
 
-fn album_tiles(shell: &Shell, albums: &[Album], style: &TileStyle, window_width: f32) -> El {
+fn album_tiles(shell: &Shell, albums: &[Album], style: &TileStyle, page_width: f32) -> El {
     let Some(browser) = shell.browser() else {
         return row();
     };
-    let width = tile_width(window_width);
+    let width = tile_width(page_width);
     let page = shell.shown_page_id();
     row()
         .w_full()

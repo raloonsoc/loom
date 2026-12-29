@@ -9,7 +9,7 @@ mod servers;
 mod shortcuts;
 mod updates;
 
-use loom_domain::{AccentColor, Server, Settings};
+use loom_domain::{AccentColor, Server, Settings, SidebarMode};
 use rune::{Cx, El, ScrollSpec, TextEdit, Tx, col, row, text};
 
 use super::screen::LibraryContent;
@@ -213,6 +213,7 @@ fn settings_nav(active: SettingsSection, theme: &ActiveTheme, scale: f32) -> El 
                     icon: section.icon(),
                     label: section.label(),
                     selected: section == active,
+                    mode: SidebarMode::Expanded,
                 },
                 move |shell: &mut Shell, tx: &mut Tx| shell.open_settings(section, tx),
                 theme,

@@ -280,6 +280,7 @@ pub(super) fn render(
     browser: &Browser,
     view: LibraryView,
     scroll: &PageScroll,
+    page_width: f32,
     cx: &Cx<Shell>,
     theme: &ActiveTheme,
 ) -> El {
@@ -293,7 +294,7 @@ pub(super) fn render(
     let (summary, body) = match result {
         Ok(tiles) => (
             counted(tiles.len(), nouns),
-            grid(tiles, scroll, cx.window_width(), scale),
+            grid(tiles, scroll, page_width, scale),
         ),
         Err(message) => (String::new(), status_text(message, palette, scale)),
     };

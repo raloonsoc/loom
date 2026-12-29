@@ -5,8 +5,8 @@ use loom_cache::Database;
 use loom_domain::{
     AccentColor, AlbumLayout, AlbumSort, Bitrate, Decibels, HexColor, HistoryRecording, ModeMemory,
     MotionPreference, Normalization, NormalizationMode, RepeatMode, Settings, ShuffleMode,
-    SpatialAudio, StartView, StreamFormat, StreamQuality, Theme, UpdateChannel, Volume,
-    WindowMaterial,
+    SidebarMode, SpatialAudio, StartView, StreamFormat, StreamQuality, Theme, UpdateChannel,
+    Volume, WindowMaterial,
 };
 
 use super::super::SettingsSection;
@@ -54,6 +54,7 @@ fn full_settings() -> Settings {
         update_channel: UpdateChannel::Nightly,
         spatial_audio: SpatialAudio::Always,
         history_recording: HistoryRecording::Off,
+        sidebar: SidebarMode::Compact,
     }
 }
 

@@ -1,3 +1,5 @@
+mod rail;
+
 use std::sync::Arc;
 
 use loom_domain::Settings;

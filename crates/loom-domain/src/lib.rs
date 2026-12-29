@@ -80,7 +80,7 @@ pub use search::{EmptySearchQuery, MatchField, Ranked, RankedResults, ResultKind
 pub use server::{CredentialKind, Server, UnknownCredentialKind};
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::{
-    AlbumLayout, AlbumSort, ModeMemory, MotionPreference, Settings, StartView, Theme,
+    AlbumLayout, AlbumSort, ModeMemory, MotionPreference, Settings, SidebarMode, StartView, Theme,
     UnknownSetting, UpdateChannel, WindowMaterial,
 };
 pub use share::{Share, ShareTarget};

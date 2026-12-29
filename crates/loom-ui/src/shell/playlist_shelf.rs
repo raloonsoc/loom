@@ -2,13 +2,14 @@ use std::collections::HashSet;
 
 use loom_domain::{CoverArtId, Playlist, PlaylistId};
 use rune::{
-    Align, Cursor, El, Key, KeyEvent, Mods, Spring, TextEdit, TextStyle, Tx, col, row, text,
+    Align, Cursor, El, Key, KeyEvent, Mods, Spring, TextEdit, TextStyle, Tx, col, el, row, text,
 };
 
 use super::Shell;
 use super::cover_thumb::{cover_image, cover_key, thumbnail};
 use super::immersive::Immersion;
 use super::playlist_button::{Look, Variant, button};
+use super::sidebar::rail;
 use crate::text_field::text_field_opt;
 use crate::theme::{FOCUS_RING_WIDTH, Rgba, gpui_text_style, mix};
 use crate::visual::truncated_text;
@@ -32,6 +33,7 @@ const ENTRY_PADDING_Y: f32 = 4.0;
 const ENTRY_RADIUS: f32 = 8.0;
 const THUMB_SIZE: f32 = 32.0;
 const THUMB_GAP: f32 = 10.0;
+const DIVIDER_HEIGHT: f32 = 1.0;
 const NAME_SIZE: f32 = 14.0;
 const COUNT_SIZE: f32 = 12.0;
 const SECTION_LABEL_SIZE: f32 = 12.0;
@@ -115,11 +117,27 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32, immersion: 
                 browser.covers.hide(area);
             }
         });
-    let mut list = col().w_full().gap(ENTRY_GAP).child(header(theme, scale));
+    let mode = shell.settings.sidebar;
+    let mut list = col().w_full().gap(ENTRY_GAP).child(
+        col()
+            .w_full()
+            .animated_height_auto(!mode.is_compact(), rail::slide())
+            .children((!mode.is_compact()).then(|| header(theme, scale))),
+    );
+    if mode.is_compact() && !browser.playlists.entries.is_empty() {
+        list = list.child(divider(theme));
+    }
     if state.naming {
         list = list.child(name_field(browser, theme));
     }
     list.child(entries)
+}
+
+fn divider(theme: &ActiveTheme) -> El {
+    el().h(DIVIDER_HEIGHT)
+        .mx(ENTRY_PADDING_X)
+        .mb(SECTION_LABEL_GAP)
+        .fill(theme.palette.border.into())
 }
 
 fn header(theme: &ActiveTheme, scale: f32) -> El {
@@ -229,8 +247,17 @@ fn entry(
     };
     let count = format!("{} {noun}", playlist.track_count);
     let id = playlist.id.clone();
+    let mode = shell.settings.sidebar;
+    let key = entry_id(position);
+    let cover = rail::icon_slot(
+        &key,
+        mode,
+        THUMB_SIZE,
+        ENTRY_PADDING_X,
+        entry_cover(shell, playlist, theme),
+    );
     let element = row()
-        .key(entry_id(position))
+        .key(key)
         .w_full()
         .px(ENTRY_PADDING_X)
         .py(ENTRY_PADDING_Y)
@@ -240,8 +267,8 @@ fn entry(
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
         .on_press(move |shell: &mut Shell, tx: &mut Tx| shell.open_playlist(id.clone(), tx))
-        .child(entry_cover(shell, playlist, theme))
-        .child(
+        .child(cover)
+        .children((!mode.is_compact()).then(|| {
             col()
                 .grow(1.0)
                 .min_w(0.0)
@@ -253,8 +280,9 @@ fn entry(
                         .truncate()
                         .font(gpui_text_style(COUNT_SIZE, 400.0, scale))
                         .color(count_color.into()),
-                ),
-        );
+                )
+        }));
+    let element = rail::named(element, mode, &playlist.name);
     if selected {
         element.fill(palette.selected_background.into())
     } else {

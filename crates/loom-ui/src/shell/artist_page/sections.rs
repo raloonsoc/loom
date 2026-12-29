@@ -91,7 +91,7 @@ pub(super) fn render_detail(
     let Some(browser) = shell.browser() else {
         return rune::el();
     };
-    let width = album_grid_layout(cx.window_width()).1;
+    let width = album_grid_layout(shell.page_width(cx)).1;
     let sections = page
         .sections(detail)
         .into_iter()

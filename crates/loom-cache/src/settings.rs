@@ -6,12 +6,12 @@ use crate::error::{CacheError, InvalidRow};
 
 const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view, \
      window_material, accent, motion, album_sort, album_layout, stream_quality, normalization, \
-     preamp, update_channel, spatial_audio, history_recording FROM settings WHERE id = 1";
+     preamp, update_channel, spatial_audio, history_recording, sidebar FROM settings WHERE id = 1";
 const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material, accent, \
      motion, album_sort, album_layout, stream_quality, normalization, preamp, update_channel, \
-     spatial_audio, history_recording) \
-     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) \
+     spatial_audio, history_recording, sidebar) \
+     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18) \
      ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume, \
      mode_memory = excluded.mode_memory, shuffle = excluded.shuffle, \
      repeat = excluded.repeat, start_view = excluded.start_view, \
@@ -20,7 +20,7 @@ const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      album_layout = excluded.album_layout, stream_quality = excluded.stream_quality, \
      normalization = excluded.normalization, preamp = excluded.preamp, \
      update_channel = excluded.update_channel, spatial_audio = excluded.spatial_audio, \
-     history_recording = excluded.history_recording";
+     history_recording = excluded.history_recording, sidebar = excluded.sidebar";
 
 struct SettingsRow {
     theme: String,
@@ -40,6 +40,7 @@ struct SettingsRow {
     update_channel: String,
     spatial_audio: String,
     history_recording: String,
+    sidebar: String,
 }
 
 impl TryFrom<SettingsRow> for Settings {
@@ -66,6 +67,7 @@ impl TryFrom<SettingsRow> for Settings {
             update_channel: row.update_channel.parse()?,
             spatial_audio: row.spatial_audio.parse()?,
             history_recording: row.history_recording.parse()?,
+            sidebar: row.sidebar.parse()?,
         })
     }
 }
@@ -98,6 +100,7 @@ impl Database {
                     update_channel: row.get(14)?,
                     spatial_audio: row.get(15)?,
                     history_recording: row.get(16)?,
+                    sidebar: row.get(17)?,
                 })
             })
             .optional()?;
@@ -133,6 +136,7 @@ impl Database {
                 settings.update_channel.to_string(),
                 settings.spatial_audio.to_string(),
                 settings.history_recording.to_string(),
+                settings.sidebar.to_string(),
             ],
         )?;
 
@@ -147,8 +151,8 @@ mod tests {
     use loom_domain::{
         AccentColor, AlbumLayout, AlbumSort, Bitrate, Decibels, HexColor, HistoryRecording,
         ModeMemory, MotionPreference, Normalization, NormalizationMode, RepeatMode, Settings,
-        ShuffleMode, SpatialAudio, StartView, StreamFormat, StreamQuality, Theme, UpdateChannel,
-        Volume, WindowMaterial,
+        ShuffleMode, SidebarMode, SpatialAudio, StartView, StreamFormat, StreamQuality, Theme,
+        UpdateChannel, Volume, WindowMaterial,
     };
     use rusqlite::Connection;
 
@@ -176,6 +180,7 @@ mod tests {
     const SCHEMA_BEFORE_CHANNELS: usize = 14;
     const SCHEMA_BEFORE_SPATIAL_AUDIO: usize = 15;
     const SCHEMA_BEFORE_HISTORY_RECORDING: usize = 17;
+    const SCHEMA_BEFORE_SIDEBAR: usize = 18;
     const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
@@ -204,7 +209,26 @@ mod tests {
             update_channel: UpdateChannel::Nightly,
             spatial_audio: SpatialAudio::Off,
             history_recording: HistoryRecording::Off,
+            sidebar: SidebarMode::Compact,
         })
+    }
+
+    #[test]
+    fn settings_saved_before_the_sidebar_collapsed_keep_it_expanded() -> Result<(), Box<dyn Error>>
+    {
+        let temporary = TemporaryDatabase::new();
+        {
+            let mut connection = Connection::open(&temporary.path)?;
+            migrate(&mut connection, &MIGRATIONS[..SCHEMA_BEFORE_SIDEBAR])?;
+            connection.execute(INSERT_ALBUMS_START_VIEW, [])?;
+        }
+
+        let upgraded = Database::open(&temporary.path)?;
+
+        assert_eq!(upgraded.settings()?.sidebar, SidebarMode::Expanded);
+        assert_eq!(upgraded.settings()?.start_view, StartView::Albums);
+
+        Ok(())
     }
 
     #[test]

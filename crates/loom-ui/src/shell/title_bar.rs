@@ -1,12 +1,13 @@
+use loom_domain::SidebarMode;
 use rune::{Color, Cursor, Cx, El, Spring, Tx, icon, row, text};
 
 use super::immersive::Immersion;
 use super::player_bar::{NOW_PLAYING_LABEL, Sheet};
 use super::screen::{Page, Screen};
 use super::settings::SettingsSection;
-use super::sidebar::{LibraryView, SIDEBAR_WIDTH};
+use super::sidebar::{LibraryView, SIDEBAR_PADDING, rail};
 use super::{LibraryContent, Shell};
-use crate::keymap::{REFRESH_LIBRARY_KEYS, shortcut_keycaps};
+use crate::keymap::{REFRESH_LIBRARY_KEYS, TOGGLE_SIDEBAR_KEYS, shortcut_keycaps};
 use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
 use crate::visual::button_press;
 use crate::{ActiveTheme, IconName, LOGO};
@@ -24,6 +25,7 @@ pub(super) const TITLE_BAR_MAIN_KEY: &str = "title-bar-main";
 const TITLE_BAR_BREADCRUMB_KEY: &str = "title-bar-breadcrumb";
 const TITLE_BAR_DRAG_KEY: &str = "title-bar-drag";
 const TITLE_BAR_REFRESH_SLOT_KEY: &str = "title-bar-refresh-slot";
+const TITLE_BAR_SIDEBAR_SLOT_KEY: &str = "title-bar-sidebar-slot";
 const TITLE_BAR_CONTROLS_KEY: &str = "title-bar-controls";
 pub(super) const BREADCRUMB_ROOT_ID: &str = "title-bar-root";
 pub(super) const BREADCRUMB_LEAF_ID: &str = "title-bar-leaf";
@@ -35,7 +37,8 @@ const SETTINGS_ROOT: &str = "Settings";
 const HOME_ROOT: &str = "Home";
 
 const TITLE_BAR_HEIGHT: f32 = 52.0;
-const TRAFFIC_LIGHT_X: f32 = 16.0;
+pub(super) const TRAFFIC_LIGHT_X: f32 = SIDEBAR_PADDING;
+pub(super) const TRAFFIC_LIGHTS_WIDTH: f32 = 60.0;
 const TRAFFIC_LIGHT_Y: f32 = 20.0;
 const BRAND_PADDING_LEFT: f32 = 20.0;
 const CONTROLS_PADDING_RIGHT: f32 = 16.0;
@@ -50,10 +53,10 @@ const BREADCRUMB_SIZE: f32 = 14.0;
 const BREADCRUMB_WEIGHT: f32 = 400.0;
 const CAPTION_SIZE: f32 = 11.0;
 const CAPTION_WEIGHT: f32 = 400.0;
-const REFRESH_MARGIN_RIGHT: f32 = 8.0;
-const REFRESH_SIZE: f32 = 32.0;
-const REFRESH_RADIUS: f32 = 6.0;
-const REFRESH_ICON_SIZE: f32 = 16.0;
+const BUTTON_MARGIN: f32 = 8.0;
+const BUTTON_SIZE: f32 = 32.0;
+const BUTTON_RADIUS: f32 = 6.0;
+const BUTTON_ICON_SIZE: f32 = 16.0;
 const REFRESH_LABEL: &str = "Refresh library";
 const GHOST_FOREGROUND_LIGHT: u32 = 0x1717_17ff;
 const GHOST_FOREGROUND_DARK: u32 = 0xfafa_faff;
@@ -195,29 +198,37 @@ pub(super) fn render_on(
             let sheet_closed = shell
                 .browser()
                 .is_none_or(|browser| browser.sheet() == Sheet::Closed);
-            bar.child(render_brand(immersion, theme, scale, frame))
-                .child(
-                    row()
-                        .key(TITLE_BAR_MAIN_KEY)
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .h_full()
-                        .items_center()
-                        .fill(immersion.chrome(palette.surface).into())
-                        .child(render_breadcrumb(breadcrumb, theme, scale))
-                        .child(
-                            row()
-                                .key(TITLE_BAR_DRAG_KEY)
-                                .grow(1.0)
-                                .h_full()
-                                .window_drag(),
-                        )
-                        .children(filter::render(shell, theme).filter(|_| sheet_closed))
-                        .children(album_layout::render(shell, theme).filter(|_| sheet_closed))
-                        .children(shell.render_update_pill(theme, scale))
-                        .children(shell.library_ready().then(|| render_refresh_button(theme)))
-                        .child(render_window_controls(cx, frame)),
-                )
+            bar.child(render_brand(
+                cx,
+                shell.settings.sidebar,
+                immersion,
+                theme,
+                scale,
+                frame,
+            ))
+            .child(
+                row()
+                    .key(TITLE_BAR_MAIN_KEY)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h_full()
+                    .items_center()
+                    .fill(immersion.chrome(palette.surface).into())
+                    .child(render_sidebar_toggle(shell.settings.sidebar, theme))
+                    .child(render_breadcrumb(breadcrumb, theme, scale))
+                    .child(
+                        row()
+                            .key(TITLE_BAR_DRAG_KEY)
+                            .grow(1.0)
+                            .h_full()
+                            .window_drag(),
+                    )
+                    .children(filter::render(shell, theme).filter(|_| sheet_closed))
+                    .children(album_layout::render(shell, theme).filter(|_| sheet_closed))
+                    .children(shell.render_update_pill(theme, scale))
+                    .children(shell.library_ready().then(|| render_refresh_button(theme)))
+                    .child(render_window_controls(cx, frame)),
+            )
         }
         None => bar
             .fill(palette.page_background.into())
@@ -234,15 +245,28 @@ pub(super) fn render_on(
 }
 
 fn render_brand(
+    cx: &Cx<Shell>,
+    mode: SidebarMode,
     immersion: Immersion,
     theme: &ActiveTheme,
     scale: f32,
     frame: window_frame::WindowFrame,
 ) -> El {
     let palette = &theme.palette;
+    let compact = mode.is_compact();
+    let logo = (!compact || !frame.shows_host_controls(cx)).then(|| {
+        rail::icon_slot(
+            TITLE_BAR_BRAND_KEY,
+            mode,
+            LOGO_SIZE,
+            BRAND_PADDING_LEFT - SIDEBAR_PADDING,
+            icon(&LOGO, LOGO_SIZE).color(palette.text.into()),
+        )
+    });
     row()
         .key(TITLE_BAR_BRAND_KEY)
-        .w(SIDEBAR_WIDTH)
+        .animated_width(rail::width(mode), rail::slide())
+        .clip_corners([0.0; 4])
         .h_full()
         .shrink_by(0.0)
         .fill(immersion.chrome(palette.sidebar_background).into())
@@ -252,16 +276,16 @@ fn render_brand(
             row()
                 .grow(1.0)
                 .h_full()
-                .pl(frame.leading_inset() + BRAND_PADDING_LEFT)
+                .pl(frame.leading_inset(cx) + BRAND_PADDING_LEFT)
                 .items_center()
                 .gap(BRAND_GAP)
                 .window_drag()
-                .child(icon(&LOGO, LOGO_SIZE).color(palette.text.into()))
-                .child(
+                .children(logo)
+                .children((!compact).then(|| {
                     text(APP_NAME)
                         .font(gpui_text_style(BRAND_TEXT_SIZE, BRAND_TEXT_WEIGHT, scale))
-                        .color(palette.text.into()),
-                ),
+                        .color(palette.text.into())
+                })),
         )
 }
 
@@ -304,7 +328,8 @@ fn render_breadcrumb(breadcrumb: Breadcrumb, theme: &ActiveTheme, scale: f32) ->
         .key(TITLE_BAR_BREADCRUMB_KEY)
         .h_full()
         .shrink_by(0.0)
-        .px(BREADCRUMB_PADDING_X)
+        .pl(BREADCRUMB_GAP)
+        .pr(BREADCRUMB_PADDING_X)
         .items_center()
         .gap(BREADCRUMB_GAP)
         .child(root);
@@ -334,6 +359,43 @@ fn render_breadcrumb(breadcrumb: Breadcrumb, theme: &ActiveTheme, scale: f32) ->
 }
 
 fn render_refresh_button(theme: &ActiveTheme) -> El {
+    row()
+        .key(TITLE_BAR_REFRESH_SLOT_KEY)
+        .mr(BUTTON_MARGIN)
+        .shrink_by(0.0)
+        .child(icon_button(
+            REFRESH_ID,
+            IconName::Refresh,
+            REFRESH_LABEL,
+            REFRESH_LIBRARY_KEYS,
+            theme,
+            |shell, tx| shell.refresh_library_at(tx.wall_time()),
+        ))
+}
+
+fn render_sidebar_toggle(mode: SidebarMode, theme: &ActiveTheme) -> El {
+    row()
+        .key(TITLE_BAR_SIDEBAR_SLOT_KEY)
+        .ml(BUTTON_MARGIN)
+        .shrink_by(0.0)
+        .child(icon_button(
+            rail::TOGGLE_SIDEBAR_ID,
+            IconName::Sidebar,
+            rail::toggle_label(mode),
+            TOGGLE_SIDEBAR_KEYS,
+            theme,
+            Shell::toggle_sidebar,
+        ))
+}
+
+fn icon_button(
+    key: &'static str,
+    glyph: IconName,
+    label: &'static str,
+    keys: &str,
+    theme: &ActiveTheme,
+    on_press: fn(&mut Shell, &mut Tx),
+) -> El {
     let dark = theme.appearance.is_dark();
     let (foreground, hover, active) = if dark {
         (GHOST_FOREGROUND_DARK, GHOST_HOVER_DARK, GHOST_ACTIVE_DARK)
@@ -344,37 +406,30 @@ fn render_refresh_button(theme: &ActiveTheme) -> El {
             GHOST_ACTIVE_LIGHT,
         )
     };
-    row()
-        .key(TITLE_BAR_REFRESH_SLOT_KEY)
-        .mr(REFRESH_MARGIN_RIGHT)
-        .shrink_by(0.0)
-        .child(button_press(
-            row()
-                .key(REFRESH_ID)
-                .size(REFRESH_SIZE, REFRESH_SIZE)
-                .center()
-                .radius(REFRESH_RADIUS)
-                .fill(Color::TRANSPARENT)
-                .hover_fill(Color::srgba(hover))
-                .press_fill(Color::srgba(active))
-                .cursor(Cursor::Default)
-                .motion(Spring::NONE)
-                .focusable(true)
-                .keyboard_focus_only()
-                .preserve_focus_on_press(true)
-                .tab_always(true)
-                .press_on_return()
-                .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
-                .role("button")
-                .label(REFRESH_LABEL)
-                .help(REFRESH_LABEL)
-                .help_keys(shortcut_keycaps(REFRESH_LIBRARY_KEYS))
-                .on_press(|shell: &mut Shell, tx: &mut Tx| shell.refresh_library_at(tx.wall_time()))
-                .child(
-                    icon(IconName::Refresh.icon(), REFRESH_ICON_SIZE)
-                        .color(Color::srgba(foreground)),
-                ),
-        ))
+    button_press(
+        row()
+            .key(key)
+            .size(BUTTON_SIZE, BUTTON_SIZE)
+            .center()
+            .radius(BUTTON_RADIUS)
+            .fill(Color::TRANSPARENT)
+            .hover_fill(Color::srgba(hover))
+            .press_fill(Color::srgba(active))
+            .cursor(Cursor::Default)
+            .motion(Spring::NONE)
+            .focusable(true)
+            .keyboard_focus_only()
+            .preserve_focus_on_press(true)
+            .tab_always(true)
+            .press_on_return()
+            .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
+            .role("button")
+            .label(label)
+            .help(label)
+            .help_keys(shortcut_keycaps(keys))
+            .on_press(on_press)
+            .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(Color::srgba(foreground))),
+    )
 }
 
 fn render_window_controls(cx: &Cx<Shell>, frame: window_frame::WindowFrame) -> El {

@@ -11,7 +11,7 @@ use crate::app_menu::settings_item;
 use crate::background::{Background, Change, Executor, Task, ThreadExecutor};
 use crate::keymap::{
     APP_SHELL_CONTEXT, OpenCommandPalette, OpenSettings, Quit, RefreshLibrary, ShowAlbums,
-    ShowArtists, keymap,
+    ShowArtists, ToggleSidebar, keymap,
 };
 use crate::theme::{FONT_FAMILIES, FONTS};
 use crate::window_material;
@@ -411,6 +411,7 @@ fn shell_keys(element: El) -> El {
             .on_action::<Shell, OpenCommandPalette>(command_palette::on_open_command_palette)
             .on_action::<Shell, ShowAlbums>(on_show_albums)
             .on_action::<Shell, ShowArtists>(on_show_artists)
+            .on_action::<Shell, ToggleSidebar>(on_toggle_sidebar)
             .on_action::<Shell, RefreshLibrary>(on_refresh_library),
     )
 }
@@ -434,6 +435,11 @@ fn on_show_albums(shell: &mut Shell, tx: &mut Tx) -> bool {
 
 fn on_show_artists(shell: &mut Shell, tx: &mut Tx) -> bool {
     shell.show_view(LibraryView::Artists, tx);
+    true
+}
+
+fn on_toggle_sidebar(shell: &mut Shell, tx: &mut Tx) -> bool {
+    shell.toggle_sidebar(tx);
     true
 }
 

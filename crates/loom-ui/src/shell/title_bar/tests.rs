@@ -152,6 +152,39 @@ fn the_library_title_bar_uses_the_sidebar_and_surface_colours() {
 }
 
 #[test]
+fn the_logo_takes_the_place_of_the_macos_buttons_in_full_screen() {
+    const LOGO_SLOT: &str = "title-bar-brand-slot";
+    const BESIDE_THE_BUTTONS: f32 = 88.0;
+    const IN_LINE_WITH_THE_ENTRIES: f32 = 20.0;
+
+    let logo_left =
+        |runtime: &Runtime<Shell>| runtime.presented(LOGO_SLOT).map(|(rect, _)| rect[0]);
+    let Some((mut runtime, _executor, _connector)) = open_library_on_frame(
+        WindowFrame::Macos,
+        FakeLibrary::default(),
+        albums_settings(),
+    ) else {
+        unreachable!("the test setup is available");
+    };
+    assert_eq!(logo_left(&runtime), Some(BESIDE_THE_BUTTONS));
+
+    runtime.set_full_screen(true);
+    settle(&mut runtime);
+    assert_eq!(logo_left(&runtime), Some(IN_LINE_WITH_THE_ENTRIES));
+
+    runtime.update(Shell::toggle_sidebar);
+    settle(&mut runtime);
+    assert!(
+        logo_left(&runtime).is_some(),
+        "the rail has room for the logo"
+    );
+
+    runtime.set_full_screen(false);
+    settle(&mut runtime);
+    assert_eq!(logo_left(&runtime), None, "the buttons are back");
+}
+
+#[test]
 fn the_title_bar_names_the_open_album_and_returns_to_the_grid() {
     let Some((mut runtime, executor, _connector)) =
         open_library(FakeLibrary::default(), albums_settings())
