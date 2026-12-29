@@ -248,6 +248,7 @@ fn palette_body(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     cx.reduced_motion(shell.reduces_motion(cx.system_reduced_motion()));
     let palette_state = &browser.palette;
     let results = fade_edges(
+        &theme.palette,
         col()
             .key(RESULTS_ID)
             .w_full()

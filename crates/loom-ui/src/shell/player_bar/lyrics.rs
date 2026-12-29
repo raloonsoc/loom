@@ -16,6 +16,7 @@ use crate::shell::library::PageId;
 use crate::theme::ActiveTheme;
 use crate::visual::easing::EASE_OUT_QUINT;
 use crate::visual::fade_lyrics_edges;
+use crate::visual::hoverable;
 use crate::{MusicLibrary, Palette};
 
 use ink::{LineStyle, LyricsInk};
@@ -285,7 +286,7 @@ fn render_synced(
                     .opacity_motion(curve),
             )
         };
-        col()
+        hoverable(col(), palette)
             .key(lyrics_line(index))
             .w_full()
             .px(scale.px(LINE_PADDING_X))
@@ -293,7 +294,6 @@ fn render_synced(
             .radius(scale.px(LINE_RADIUS))
             .cursor(Cursor::Pointer)
             .motion(Spring::NONE)
-            .hover_fill(palette.hover_background.into())
             .on_press(move |shell: &mut Shell, _: &mut Tx| shell.seek_to(start))
             .children(
                 ink.current_mark(scale.px(LINE_PADDING_Y))

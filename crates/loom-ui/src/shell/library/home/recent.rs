@@ -11,6 +11,7 @@ use crate::shell::Shell;
 use crate::shell::album_tile::{TileShape, render_cover};
 use crate::shell::library::PageId;
 use crate::theme::gpui_text_style;
+use crate::visual::hoverable;
 use crate::visual::page_section;
 use crate::visual::truncated_text;
 use crate::{ActiveTheme, CoverCache, IconName};
@@ -125,7 +126,7 @@ fn render_row(
     scale: f32,
 ) -> El {
     let id = album.id.clone();
-    let mut row_el = row()
+    let mut row_el = hoverable(row(), palette)
         .key(format!("{ROW_PREFIX}-{position}"))
         .w_full()
         .h(ROW_HEIGHT)
@@ -135,7 +136,6 @@ fn render_row(
         .radius(ROW_RADIUS)
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .hover_fill(palette.hover_background.into())
         .on_press(move |shell: &mut Shell, _: &mut Tx| shell.open_album(id.clone()))
         .focusable(false)
         .child(render_cover(

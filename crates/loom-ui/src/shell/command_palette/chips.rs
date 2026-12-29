@@ -4,6 +4,7 @@ use super::CommandPalette;
 use super::entries::Filter;
 use crate::shell::Shell;
 use crate::theme::gpui_text_style;
+use crate::visual::hoverable;
 use crate::{ActiveTheme, Palette};
 
 const CHIPS_ID: &str = "palette-chips";
@@ -28,7 +29,12 @@ fn chip(filter: Filter, selected: bool, palette: &Palette, scale: f32) -> El {
     } else {
         palette.muted_text
     };
-    let mut element = row()
+    let element = if selected {
+        row().fill(palette.accent.into())
+    } else {
+        hoverable(row(), palette)
+    };
+    element
         .key(filter.chip_id())
         .h(CHIP_HEIGHT)
         .shrink_by(0.0)
@@ -49,13 +55,7 @@ fn chip(filter: Filter, selected: bool, palette: &Palette, scale: f32) -> El {
                 .motion(Spring::NONE)
                 .font(gpui_text_style(CHIP_SIZE, CHIP_WEIGHT, scale))
                 .color(foreground.into()),
-        );
-    if selected {
-        element = element.fill(palette.accent.into());
-    } else {
-        element = element.hover_fill(palette.hover_background.into());
-    }
-    element
+        )
 }
 
 pub(super) fn render(palette_state: &CommandPalette, theme: &ActiveTheme, scale: f32) -> El {

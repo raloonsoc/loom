@@ -1,6 +1,8 @@
 use rune::{CloseResponse, Color, Cx, El, TextStyle, Tx, el, row, text};
 
+use crate::Palette;
 use crate::shell::Shell;
+use crate::visual::outline_hovered;
 
 const LIGHT_SIZE: f32 = 12.0;
 const LIGHT_RADIUS: f32 = LIGHT_SIZE / 2.0;
@@ -53,31 +55,57 @@ impl WindowButton {
     }
 }
 
-pub(super) fn render(cx: &Cx<Shell>) -> El {
+pub(super) fn render(palette: &Palette, cx: &Cx<Shell>) -> El {
     let active = cx.window_focused();
-    row()
-        .hover_group()
-        .items_center()
-        .gap(LIGHT_GAP)
-        .children(WindowButton::ALL.map(|button| light(button, active)))
+    row().hover_group().items_center().gap(LIGHT_GAP).children(
+        WindowButton::ALL
+            .map(|button| light(button, &LightColors::new(button, active, palette), palette)),
+    )
 }
 
-fn light(button: WindowButton, active: bool) -> El {
-    el().key(button.id())
+struct LightColors {
+    fill: Color,
+    border: Color,
+    glyph: Color,
+    resting_glyph: f32,
+}
+
+impl LightColors {
+    fn new(button: WindowButton, active: bool, palette: &Palette) -> Self {
+        if let Some(theme) = palette.contrast.theme() {
+            return Self {
+                fill: theme.window.into(),
+                border: theme.text.into(),
+                glyph: theme.text.into(),
+                resting_glyph: GLYPH_VISIBLE,
+            };
+        }
+        Self {
+            fill: if active {
+                button.color()
+            } else {
+                Color::srgba(INACTIVE_COLOR)
+            },
+            border: Color::srgba(BORDER_COLOR),
+            glyph: Color::srgba(GLYPH_COLOR),
+            resting_glyph: GLYPH_HIDDEN,
+        }
+    }
+}
+
+fn light(button: WindowButton, colors: &LightColors, palette: &Palette) -> El {
+    outline_hovered(el(), palette)
+        .key(button.id())
         .size(LIGHT_SIZE, LIGHT_SIZE)
         .radius(LIGHT_RADIUS)
-        .border(LIGHT_BORDER, Color::srgba(BORDER_COLOR))
-        .fill(if active {
-            button.color()
-        } else {
-            Color::srgba(INACTIVE_COLOR)
-        })
+        .border(LIGHT_BORDER, colors.border)
+        .fill(colors.fill)
         .center()
         .child(
             text(button.glyph())
                 .font(GLYPH_STYLE)
-                .color(Color::srgba(GLYPH_COLOR))
-                .group_opacity(GLYPH_HIDDEN, GLYPH_VISIBLE),
+                .color(colors.glyph)
+                .group_opacity(colors.resting_glyph, GLYPH_VISIBLE),
         )
         .on_press(move |shell: &mut Shell, tx: &mut Tx| match button {
             WindowButton::Minimize => tx.minimize(),

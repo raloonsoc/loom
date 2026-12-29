@@ -12,6 +12,7 @@ pub(super) fn render(track: &Track, palette: &Palette, scale: f32) -> El {
         ARTIST_SIZE,
         NORMAL,
         palette.muted_text,
+        palette,
         scale,
     )
     .w_full()

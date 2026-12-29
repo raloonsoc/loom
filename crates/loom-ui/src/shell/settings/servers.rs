@@ -4,6 +4,7 @@ use rune::{Cursor, El, Spring, Tx, col, el, icon, row, text};
 use super::controls::{BORDER_WIDTH, MEDIUM, NORMAL, TOP_BORDER_SIDES, badge};
 use crate::theme::gpui_text_style;
 use crate::visual::button_press;
+use crate::visual::hoverable;
 use crate::{ActiveTheme, IconName, LibraryContent, Palette, Shell};
 
 const SIGN_OUT_ID: &str = "sign-out";
@@ -198,7 +199,7 @@ fn status_pill(status: ServerStatus, palette: &Palette, scale: f32) -> El {
 
 pub(super) fn sign_out_button(theme: &ActiveTheme, scale: f32) -> El {
     let palette = &theme.palette;
-    let button = row()
+    let button = hoverable(row(), palette)
         .key(SIGN_OUT_ID)
         .h(SIGN_OUT_HEIGHT)
         .px(SIGN_OUT_PADDING_X)
@@ -209,7 +210,6 @@ pub(super) fn sign_out_button(theme: &ActiveTheme, scale: f32) -> El {
         .fill(palette.surface.into())
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .hover_fill(palette.hover_background.into())
         .on_press(|shell: &mut Shell, _tx: &mut Tx| shell.sign_out())
         .focusable(false)
         .child(

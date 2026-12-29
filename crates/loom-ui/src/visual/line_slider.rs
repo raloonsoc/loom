@@ -6,6 +6,8 @@ use crate::Palette;
 
 const LINE_HIT_HEIGHT: f32 = 16.0;
 const LINE_HEIGHT: f32 = 3.0;
+const TRACK_LINE_HEIGHT: f32 = 1.0;
+const TRACK_LINE_TOP: f32 = (LINE_HEIGHT - TRACK_LINE_HEIGHT) / 2.0;
 const LINE_RADIUS: f32 = LINE_HEIGHT / 2.0;
 const CONTINUOUS_STEPS: f32 = 100.0;
 const FILL_KEY: &str = "line-fill";
@@ -96,6 +98,11 @@ impl LineSlider {
         live_fraction: Option<(&Live<f32>, &Live<f32>)>,
         on_event: impl Fn(&mut S, LineSliderEvent, &mut Tx) + Clone + 'static,
     ) -> El {
+        let palette = if self.disabled {
+            palette.unavailable(1.0).0
+        } else {
+            *palette
+        };
         let range = self.range;
         let current = if self.value.is_finite() {
             self.value.clamp(range.min, range.max)
@@ -130,14 +137,7 @@ impl LineSlider {
             .cursor(Cursor::Pointer)
             .instant_changes()
             .motion(Spring::NONE)
-            .child(
-                row()
-                    .w_full()
-                    .h(LINE_HEIGHT)
-                    .radius(LINE_RADIUS)
-                    .fill(palette.line_track.into())
-                    .child(fill),
-            );
+            .child(track(fill, &palette));
         let slider = match live_fraction {
             Some((_, value)) => slider.live_range_value(value),
             None => slider,
@@ -205,4 +205,18 @@ fn complete<S>(
         on_event(state, LineSliderEvent::Change(value), tx);
         on_event(state, LineSliderEvent::Release(value), tx);
     }
+}
+fn track(fill: El, palette: &Palette) -> El {
+    let line = palette.contrast.theme().map(|theme| {
+        el().pin(Some(0.0), Some(TRACK_LINE_TOP), Some(0.0), None)
+            .h(TRACK_LINE_HEIGHT)
+            .fill(theme.text.into())
+    });
+    row()
+        .w_full()
+        .h(LINE_HEIGHT)
+        .radius(LINE_RADIUS)
+        .fill(palette.line_track.into())
+        .children(line)
+        .child(fill)
 }

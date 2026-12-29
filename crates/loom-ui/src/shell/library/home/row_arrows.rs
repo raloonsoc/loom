@@ -5,6 +5,7 @@ use crate::ActiveTheme;
 use crate::shell::Shell;
 use crate::visual::button_press;
 use crate::visual::hover_surface;
+use crate::visual::outline_hovered;
 use crate::{IconName, Palette};
 
 pub(super) const PREVIOUS_ID: &str = "home-row-previous";
@@ -15,6 +16,7 @@ const ARROW_SIZE: f32 = 28.0;
 const ARROW_RADIUS: f32 = ARROW_SIZE / 2.0;
 const ARROW_ICON_SIZE: f32 = 16.0;
 const ARROW_GAP: f32 = 4.0;
+const SHOWN: f32 = 1.0;
 const DISABLED_OPACITY: f32 = 0.35;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,7 +112,11 @@ fn render_arrow(
     if !can_page(direction, metrics) {
         return arrow;
     }
-    hover_surface(arrow, palette.hover_background, cx)
+    hover_surface(
+        outline_hovered(arrow, palette),
+        palette.hover_background,
+        cx,
+    )
 }
 
 fn arrow_button(
@@ -119,6 +125,12 @@ fn arrow_button(
     metrics: RowMetrics,
     palette: &Palette,
 ) -> El {
+    let can_page = can_page(direction, metrics);
+    let (palette, opacity) = if can_page {
+        (*palette, SHOWN)
+    } else {
+        palette.unavailable(DISABLED_OPACITY)
+    };
     let button = el()
         .key(direction.key(home_row))
         .size(ARROW_SIZE, ARROW_SIZE)
@@ -130,8 +142,8 @@ fn arrow_button(
         .label(direction.label())
         .help(direction.label())
         .child(icon(direction.glyph().icon(), ARROW_ICON_SIZE).color(palette.text.into()));
-    if !can_page(direction, metrics) {
-        return button.opacity(DISABLED_OPACITY);
+    if !can_page {
+        return button.opacity(opacity);
     }
     button_press(button)
         .cursor(Cursor::Pointer)

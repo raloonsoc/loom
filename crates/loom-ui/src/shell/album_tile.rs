@@ -174,11 +174,15 @@ impl<'a> Tile<'a> {
             .child(cover)
             .child(title)
             .child(subtitle);
+        let (tint, edge) = match style.palette.contrast.theme() {
+            Some(theme) => (theme.window, theme.highlight),
+            None => (style.palette.text, style.palette.glass_edge),
+        };
         hover_card_with_motion(
             surface_press(card),
             CARD_BORDER,
-            style.palette.text,
-            style.palette.glass_edge,
+            tint,
+            edge,
             style.reduced_motion,
         )
     }

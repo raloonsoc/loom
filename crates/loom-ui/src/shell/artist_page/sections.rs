@@ -18,9 +18,8 @@ use crate::shell::cover_flight::CoverFlight;
 use crate::shell::library::PageId;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
 use crate::visual::button_press;
-use crate::{
-    ActiveTheme, Browser, ButtonColors, CoverArea, IconName, Palette, header_button, page_section,
-};
+use crate::visual::hoverable_button;
+use crate::{ActiveTheme, Browser, CoverArea, IconName, Palette, header_button, page_section};
 
 const BIOGRAPHY_HEADING: &str = "About";
 const TOP_SONGS_HEADING: &str = "Top songs";
@@ -203,23 +202,19 @@ fn render_actions(
 }
 
 fn heart_button(theme: &ActiveTheme, favorite: Favorite, artist: ArtistId) -> El {
-    let colors = theme.input_colors();
-    let ButtonColors { hover, active, .. } = theme.outline_button_colors();
+    let colors = theme.outline_button_colors();
     let glyph = match favorite {
         Favorite::Starred => IconName::HeartFilled,
         Favorite::Unstarred => IconName::Heart,
     };
-    let button = row()
+    let button = hoverable_button(row(), &colors)
         .key(ARTIST_HEART_ID)
         .size(HEART_SIZE, HEART_SIZE)
         .shrink_by(0.0)
         .center()
         .radius(HEART_RADIUS)
-        .fill(colors.background.into())
-        .hover_fill(hover.into())
-        .press_fill(active.into())
         .border_layout()
-        .border(HEART_BORDER, colors.border.into())
+        .border(HEART_BORDER, theme.input_colors().border.into())
         .cursor(Cursor::Default)
         .motion(Spring::NONE)
         .focusable(true)
@@ -234,7 +229,7 @@ fn heart_button(theme: &ActiveTheme, favorite: Favorite, artist: ArtistId) -> El
         .on_press(move |shell: &mut Shell, _: &mut Tx| {
             shell.toggle_artist_favorite(artist.clone());
         })
-        .child(icon(glyph.icon(), HEART_ICON_SIZE).color(colors.foreground.into()));
+        .child(icon(glyph.icon(), HEART_ICON_SIZE).color(colors.label.into()));
     button_press(button)
 }
 

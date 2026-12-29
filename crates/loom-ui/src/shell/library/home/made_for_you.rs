@@ -11,6 +11,7 @@ use crate::shell::Shell;
 use crate::shell::album_tile::COLUMN_GAP;
 use crate::shell::instant_mix::{MIX_SIZE, MixSeed};
 use crate::theme::gpui_text_style;
+use crate::visual::hoverable;
 use crate::visual::surface_press;
 use crate::visual::truncated_text;
 use crate::{CoverCache, IconName, MusicLibrary};
@@ -165,7 +166,7 @@ pub(super) fn render_made_for_you(
         .cards()
         .enumerate()
         .map(|(position, mix)| {
-            let card = row()
+            let card = hoverable(row(), palette)
                 .key(format!("{CARD_PREFIX}-{position}"))
                 .w(CARD_WIDTH)
                 .shrink_by(ZERO)
@@ -174,7 +175,6 @@ pub(super) fn render_made_for_you(
                 .gap(CARD_GAP)
                 .radius(CARD_RADIUS)
                 .fill(palette.icon_surface.into())
-                .hover_fill(palette.hover_background.into())
                 .cursor(Cursor::Pointer)
                 .motion(Spring::NONE)
                 .on_press(move |shell: &mut Shell, _: &mut Tx| shell.play_mix(position))

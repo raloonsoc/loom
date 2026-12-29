@@ -2,6 +2,7 @@ use rune::{Env, Runtime};
 
 use super::view::QUIT_BUTTON_ID;
 use super::{StartupFailure, StartupFailureWindow, WINDOW_SIZE, startup_failure_app};
+use crate::theme::contrast_samples::{aquatic, belongs, desert};
 
 const FAILURES: [StartupFailure; 4] = [
     StartupFailure::NewerData,
@@ -61,4 +62,24 @@ fn quit_closes_loom() {
     runtime.frame(0.0);
 
     assert!(runtime.take_shell_request().is_some());
+}
+
+#[test]
+fn the_message_uses_the_colours_of_the_contrast_theme() {
+    for theme in [aquatic(), desert()] {
+        let mut runtime = open(StartupFailure::NewerData);
+        runtime.set_system_contrast(Some(theme));
+        runtime.frame(0.0);
+
+        for element in runtime.elements() {
+            let painted = [Some(element.fill), element.border_color, element.text_color];
+            for color in painted.into_iter().flatten() {
+                assert!(
+                    color.a <= f32::EPSILON || belongs(color, &theme),
+                    "{} paints {color:?}",
+                    element.path
+                );
+            }
+        }
+    }
 }

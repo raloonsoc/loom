@@ -7,6 +7,7 @@ use super::super::library::AlbumSlot;
 use super::super::{LibraryView, Shell};
 use crate::theme::gpui_text_style;
 use crate::visual::button_press;
+use crate::visual::hoverable;
 use crate::{IconName, Palette, glass_surface};
 
 const SORT_BUTTON_ID: &str = "album-sort";
@@ -51,7 +52,7 @@ const fn label(sort: AlbumSort) -> &'static str {
 
 pub(super) fn button(sort: AlbumSort, palette: &Palette, scale: f32) -> El {
     let glyph = |name: IconName| icon(name.icon(), ICON_SIZE).color(palette.muted_text.into());
-    let button = row()
+    let button = hoverable(row(), palette)
         .key(SORT_BUTTON_ID)
         .h(BUTTON_HEIGHT)
         .shrink_by(0.0)
@@ -61,7 +62,6 @@ pub(super) fn button(sort: AlbumSort, palette: &Palette, scale: f32) -> El {
         .radius(BUTTON_RADIUS)
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .hover_fill(palette.hover_background.into())
         .on_press(|shell: &mut Shell, tx: &mut Tx| {
             if shell.album_sort_menu.is_some() {
                 close(shell);
@@ -89,32 +89,32 @@ pub(in crate::shell) fn menu(shell: &Shell, palette: &Palette, scale: f32) -> Op
     let menu = shell.album_sort_menu.as_ref()?;
     shell.shown_albums()?;
     let selected = shell.settings.album_sort;
-    let options = AlbumSort::ALL.into_iter().enumerate().map(|(index, sort)| {
-        let mut option = row()
-            .key(format!("{SORT_OPTION_PREFIX}-{index}"))
-            .h(ROW_HEIGHT)
-            .px(ROW_PADDING_X)
-            .items_center()
-            .justify_between()
-            .radius(ROW_RADIUS)
-            .cursor(Cursor::Pointer)
-            .motion(Spring::NONE)
-            .on_hover(move |shell: &mut Shell| {
-                if let Some(menu) = &mut shell.album_sort_menu {
-                    menu.highlighted = index;
-                }
-            })
-            .on_press(move |shell: &mut Shell, tx: &mut Tx| choose(shell, sort, tx))
-            .focusable(false)
-            .child(text(label(sort)).font(gpui_text_style(TEXT_SIZE, TEXT_WEIGHT, scale)));
-        if menu.highlighted == index {
-            option = option.fill(palette.hover_background.into());
-        }
-        option.children(
-            (selected == sort)
-                .then(|| icon(IconName::Check.icon(), ICON_SIZE).color(palette.accent.into())),
-        )
-    });
+    let options =
+        AlbumSort::ALL.into_iter().enumerate().map(|(index, sort)| {
+            let mut option = row()
+                .key(format!("{SORT_OPTION_PREFIX}-{index}"))
+                .h(ROW_HEIGHT)
+                .px(ROW_PADDING_X)
+                .items_center()
+                .justify_between()
+                .radius(ROW_RADIUS)
+                .cursor(Cursor::Pointer)
+                .motion(Spring::NONE)
+                .on_hover(move |shell: &mut Shell| {
+                    if let Some(menu) = &mut shell.album_sort_menu {
+                        menu.highlighted = index;
+                    }
+                })
+                .on_press(move |shell: &mut Shell, tx: &mut Tx| choose(shell, sort, tx))
+                .focusable(false)
+                .child(text(label(sort)).font(gpui_text_style(TEXT_SIZE, TEXT_WEIGHT, scale)));
+            if menu.highlighted == index {
+                option = option.fill(palette.hover_background.into());
+            }
+            option.children((selected == sort).then(|| {
+                icon(IconName::Check.icon(), ICON_SIZE).color(palette.accent_text().into())
+            }))
+        });
     let panel = glass_surface(
         col()
             .key(SORT_MENU_ID)

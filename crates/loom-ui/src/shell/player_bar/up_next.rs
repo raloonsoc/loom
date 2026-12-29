@@ -9,8 +9,10 @@ use super::super::library::Browser;
 use super::super::row_drag::{ReorderableRows, RowsShown};
 use super::sheet::SheetScale;
 use super::{Player, Shell, format_duration};
+use crate::ContrastLevel;
 use crate::keymap::{ADD_TO_QUEUE_KEYS, FOCUS_SEARCH_KEYS, shortcut_label};
 use crate::visual::fade_edges;
+use crate::visual::hoverable;
 use crate::visual::outline_selected;
 use crate::visual::playing_mark;
 use crate::visual::truncated_text;
@@ -118,6 +120,7 @@ pub(super) fn render(
             }
         });
     let viewport = fade_edges(
+        &palette,
         col()
             .w_full()
             .grow(1.0)
@@ -183,13 +186,13 @@ fn playing_card(
     palette: &Palette,
     scale: SheetScale,
 ) -> El {
-    let border = Rgba {
-        a: if palette.contrast.is_increased() {
-            1.0
-        } else {
-            CARD_BORDER_ALPHA
+    let border = match palette.contrast {
+        ContrastLevel::Standard => Rgba {
+            a: CARD_BORDER_ALPHA,
+            ..palette.playing_accent
         },
-        ..palette.playing_accent
+        ContrastLevel::Increased => palette.playing_accent,
+        ContrastLevel::Theme(theme) => theme.highlight,
     };
     track_row(browser, track, palette, scale)
         .radius(scale.px(CARD_RADIUS))
@@ -226,7 +229,7 @@ fn render_row(shell: &Shell, index: usize, palette: &Palette, scale: SheetScale)
     let line = if shell.row_drop_hover == Some((LIST_ID, index)) {
         outline_selected(line.fill(palette.selected_background.into()), palette)
     } else {
-        line.hover_fill(palette.hover_background.into())
+        hoverable(line, palette)
     };
     let draggable = ReorderableRows {
         list: LIST_ID,

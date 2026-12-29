@@ -261,7 +261,7 @@ pub(super) fn render(
         .border_layout()
         .fill(colors.background.into());
     let pill = if placement == StatusPlacement::Bar {
-        shadow_md(pill)
+        shadow_md(pill, palette)
     } else {
         pill
     };

@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use crate::shell::cover_flight::{flying, now_playing_key};
+use crate::visual::hoverable;
 use loom_audio::Command;
 use loom_domain::{PlaybackState, RepeatMode, ShuffleMode, Track};
 use rune::{Cursor, Cx, El, Spring, SurfaceFit, Transition, Tx, col, el, icon, row, text};
@@ -413,14 +414,13 @@ fn toggle_button(
 }
 
 fn render_expand(palette: &Palette) -> El {
-    let button = row()
+    let button = hoverable(row(), palette)
         .key(EXPAND_KEY)
         .size(EXPAND_SIZE, EXPAND_SIZE)
         .shrink_by(0.0)
         .items_center()
         .justify_center()
         .radius(EXPAND_SIZE / 2.0)
-        .hover_fill(palette.hover_background.into())
         .role("button")
         .label(EXPAND_LABEL)
         .help(EXPAND_LABEL)

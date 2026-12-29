@@ -11,9 +11,10 @@ use super::render::cover_scope;
 use crate::shell::Shell;
 use crate::shell::library::PageId;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
+use crate::visual::hoverable_button;
 use crate::visual::truncated_text;
 use crate::visual::{button_press, surface_press};
-use crate::{ActiveTheme, ButtonColors, CoverCache, IconName};
+use crate::{ActiveTheme, CoverCache, IconName};
 
 pub(super) const FEATURED_ID: &str = "home-featured";
 pub(super) const FEATURED_PLAY_ID: &str = "home-featured-play";
@@ -192,13 +193,22 @@ pub(super) fn render_featured(
 }
 
 fn action_button(primary: bool, theme: &ActiveTheme, scale: f32) -> El {
-    let colors = theme.button_colors();
-    let (key, label, glyph) = if primary {
-        (FEATURED_PLAY_ID, PLAY_LABEL, IconName::Play)
+    let (key, label, glyph, colors) = if primary {
+        (
+            FEATURED_PLAY_ID,
+            PLAY_LABEL,
+            IconName::Play,
+            theme.button_colors(),
+        )
     } else {
-        (FEATURED_SHUFFLE_ID, SHUFFLE_LABEL, IconName::Shuffle)
+        (
+            FEATURED_SHUFFLE_ID,
+            SHUFFLE_LABEL,
+            IconName::Shuffle,
+            theme.outline_button_colors(),
+        )
     };
-    let base = row()
+    let base = hoverable_button(row(), &colors)
         .key(key)
         .h(BUTTON_HEIGHT)
         .px(BUTTON_PADDING_X)
@@ -217,28 +227,15 @@ fn action_button(primary: bool, theme: &ActiveTheme, scale: f32) -> El {
         .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
         .motion(Spring::NONE);
     let button = if primary {
-        base.fill(colors.base.into())
-            .hover_fill(colors.hover.into())
-            .press_fill(colors.active.into())
-            .on_press(|shell: &mut Shell, _: &mut Tx| shell.play_featured(false))
+        base.on_press(|shell: &mut Shell, _: &mut Tx| shell.play_featured(false))
     } else {
-        let input = theme.input_colors();
-        let ButtonColors { hover, active, .. } = theme.outline_button_colors();
         base.border_layout()
-            .border(BUTTON_BORDER, input.border.into())
-            .fill(input.background.into())
-            .hover_fill(hover.into())
-            .press_fill(active.into())
-            .color(input.foreground.into())
+            .border(BUTTON_BORDER, theme.input_colors().border.into())
+            .color(colors.label.into())
             .on_press(|shell: &mut Shell, _: &mut Tx| shell.play_featured(true))
     };
-    let tint = if primary {
-        colors.label
-    } else {
-        theme.input_colors().foreground
-    };
     button_press(button)
-        .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(tint.into()))
+        .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(colors.label.into()))
         .child(
             text(label)
                 .font(gpui_scaled_text_style(
@@ -247,7 +244,7 @@ fn action_button(primary: bool, theme: &ActiveTheme, scale: f32) -> El {
                     BUTTON_LINE_FACTOR,
                     scale,
                 ))
-                .color(tint.into()),
+                .color(colors.label.into()),
         )
 }
 

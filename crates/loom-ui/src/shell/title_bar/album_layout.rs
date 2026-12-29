@@ -3,6 +3,7 @@ use rune::{Color, Cursor, El, Spring, Transition, Tx, icon, row};
 
 use super::{LibraryView, Page, Screen, Shell};
 use crate::shell::library::{ShownPage, ViewPage};
+use crate::visual::hoverable;
 use crate::visual::{button_press, outline_selected};
 use crate::{ActiveTheme, IconName};
 
@@ -54,7 +55,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> Option<El> {
         } else {
             (Color::TRANSPARENT, palette.muted_text)
         };
-        let button = row()
+        let button = hoverable(row(), palette)
             .key(key)
             .size(BUTTON_SIZE, BUTTON_SIZE)
             .center()
@@ -62,7 +63,6 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> Option<El> {
             .border_layout()
             .border(BORDER, palette.border.into())
             .fill(fill)
-            .hover_fill(palette.hover_background.into())
             .cursor(Cursor::Pointer)
             .motion(Spring::NONE)
             .label(label)

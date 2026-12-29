@@ -7,6 +7,7 @@ use crate::keymap::APP_SHELL_CONTEXT;
 use crate::shell::Shell;
 use crate::shell::cover_thumb::thumbnail;
 use crate::theme::gpui_text_style;
+use crate::visual::hoverable;
 use crate::visual::{EDGE_FADE, fade_edges};
 use crate::{ActiveTheme, IconName, Palette, glass_surface, menu_entrance};
 
@@ -120,6 +121,7 @@ pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveThem
         .on_key_preview(menu_keys)
         .child(
             fade_edges(
+                palette,
                 col()
                     .w_full()
                     .grow(1.0)
@@ -317,7 +319,7 @@ fn playlists_body(
     palette: &Palette,
     scale: f32,
 ) -> El {
-    let back = row()
+    let back = hoverable(row(), palette)
         .key(BACK_KEY)
         .role("menuitem")
         .w_full()
@@ -327,7 +329,6 @@ fn playlists_body(
         .gap(ROW_GAP)
         .items_center()
         .radius(ROW_RADIUS)
-        .hover_fill(palette.hover_background.into())
         .motion(Spring::NONE)
         .cursor(Cursor::Pointer)
         .preserve_focus_on_press(true)
@@ -352,6 +353,7 @@ fn playlists_body(
             .child(label(NO_PLAYLISTS, LABEL_SIZE, REGULAR, scale).color(palette.muted_text.into()))
     } else {
         fade_edges(
+            palette,
             col()
                 .h(playlist_list_height(playlists.len()))
                 .shrink_by(0.0)

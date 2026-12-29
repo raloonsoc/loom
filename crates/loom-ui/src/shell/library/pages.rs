@@ -95,6 +95,7 @@ fn titled_page(
             .color(palette.text.into()),
     );
     let viewport = fade_edges(
+        palette,
         col()
             .w_full()
             .h_full()

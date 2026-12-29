@@ -271,7 +271,10 @@ fn count_colors(runtime: &Runtime<Shell>) -> Vec<Option<rune::Color>> {
 #[test]
 fn the_selected_playlist_count_stays_readable_over_the_backdrop() {
     let (mut runtime, _executor, _connector) = shelf_runtime();
-    let palette = runtime.state.active_theme(true, false).palette;
+    let palette = runtime
+        .state
+        .active_theme(true, crate::ContrastLevel::Standard)
+        .palette;
     let select_first = |shell: &mut Shell| {
         let first = shell
             .browser()

@@ -6,6 +6,7 @@ use crate::ActiveTheme;
 use crate::shell::Shell;
 use crate::theme::FOCUS_RING_WIDTH;
 use crate::visual::button_press;
+use crate::visual::hoverable_button;
 use crate::visual::spinner;
 
 const BUTTON_HEIGHT: f32 = 32.0;
@@ -27,7 +28,7 @@ pub(super) fn submit_button(connecting: bool, theme: &ActiveTheme, styles: &Styl
         content = content.child(spinner(SPINNER_SIZE, colors.label).key("connect-spinner"));
     }
     content = content.child(text(label).font(styles.button).color(colors.label.into()));
-    let button = row()
+    let button = hoverable_button(row(), &colors)
         .key(SUBMIT_BUTTON_ID)
         .w_full()
         .h(BUTTON_HEIGHT)
@@ -35,7 +36,6 @@ pub(super) fn submit_button(connecting: bool, theme: &ActiveTheme, styles: &Styl
         .items_center()
         .justify_center()
         .radius(BUTTON_RADIUS)
-        .fill(colors.base.into())
         .cursor(Cursor::Default)
         .focusable(true)
         .keyboard_focus_only()
@@ -44,14 +44,12 @@ pub(super) fn submit_button(connecting: bool, theme: &ActiveTheme, styles: &Styl
         .press_on_return()
         .role("button")
         .label(label)
-        .hover_fill(colors.hover.into())
-        .press_fill(colors.active.into())
         .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
         .motion(Spring::NONE)
         .on_press(|shell: &mut Shell, _: &mut Tx| shell.submit_connect())
         .child(content);
     let button = button_press(button);
-    if connecting {
+    if connecting && theme.palette.contrast.theme().is_none() {
         button.opacity(BUTTON_LOADING_OPACITY)
     } else {
         button

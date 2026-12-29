@@ -51,10 +51,10 @@ pub use startup_failure::{StartupFailure, StartupFailureWindow, startup_failure_
 pub use system_media::{MediaSessionPort, SystemMedia};
 pub use text_field::text_field;
 pub use theme::{
-    ActiveTheme, Appearance, BackdropInk, ButtonColors, ContrastLevel, DARK, FONT_FAMILIES, FONTS,
-    InputColors, LIGHT, MONO_FONT_FAMILY, Palette, Rgba, UI_FONT_FAMILY, Veil, accent_color,
-    contrast, darken, hue_color, lighten, luminance, mix, over_backdrop, readable_on, veil,
-    with_accent,
+    ActiveTheme, Appearance, BackdropInk, ButtonColors, ContrastLevel, ContrastTheme, DARK,
+    FONT_FAMILIES, FONTS, InputColors, LIGHT, MONO_FONT_FAMILY, Palette, Rgba, UI_FONT_FAMILY,
+    Veil, accent_color, contrast, darken, hue_color, lighten, luminance, mix, over_backdrop,
+    readable_on, veil, with_accent,
 };
 pub use updater::Updater;
 

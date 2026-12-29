@@ -186,6 +186,7 @@ pub(super) fn render_row(args: RowArgs, metrics: RowMetrics, ctx: &RowContext<'_
     let owner = ctx.owner;
     let saved_x = metrics.offset;
     let viewport = fade_edges(
+        &ctx.theme.palette,
         row()
             .key(row_id)
             .w_full()

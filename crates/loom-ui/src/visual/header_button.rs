@@ -2,6 +2,7 @@ use rune::{Cursor, Cx, El, Tx, icon, row, text};
 
 use super::hover_ease::hover_surface;
 use super::press::button_press;
+use super::selection::outline_hovered;
 use crate::theme::gpui_text_style;
 use crate::{IconName, Palette};
 
@@ -22,7 +23,7 @@ pub fn header_button<S: 'static>(
     cx: &Cx<S>,
     on_click: impl Fn(&mut S, &mut Tx) + 'static,
 ) -> El {
-    let button = row()
+    let button = outline_hovered(row(), palette)
         .key(key.into())
         .h(BUTTON_HEIGHT)
         .shrink_by(0.0)

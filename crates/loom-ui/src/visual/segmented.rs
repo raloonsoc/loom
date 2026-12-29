@@ -46,10 +46,11 @@ pub(crate) fn disabled_segmented<T: Copy + PartialEq>(
     palette: &Palette,
     scale: f32,
 ) -> El {
-    segments(choices, selected, palette, scale, |segment, _| {
+    let (palette, opacity) = palette.unavailable(DISABLED_OPACITY);
+    segments(choices, selected, &palette, scale, |segment, _| {
         segment.aria_disabled(true)
     })
-    .opacity(DISABLED_OPACITY)
+    .opacity(opacity)
 }
 
 fn segments<T: Copy + PartialEq>(

@@ -337,6 +337,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, page: &
         .pb(PAGE_BOTTOM_PADDING)
         .child(body);
     let viewport = fade_edges(
+        palette,
         col()
             .w_full()
             .h_full()

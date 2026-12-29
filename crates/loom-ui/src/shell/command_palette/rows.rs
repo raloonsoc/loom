@@ -9,6 +9,7 @@ use super::entries::{Entry, Filter, Found, entries as listed_entries};
 use crate::shell::album_page::format_duration;
 use crate::shell::{Browser, Shell};
 use crate::theme::gpui_text_style;
+use crate::visual::hoverable;
 use crate::visual::outline_selected;
 use crate::{ActiveTheme, IconName, Palette, TileShape, render_cover};
 
@@ -204,7 +205,7 @@ fn render_hint(hint: &'static str, palette: &Palette, scale: f32) -> El {
         .shrink_by(0.0)
         .motion(Spring::NONE)
         .font(gpui_text_style(TAG_SIZE, REGULAR_WEIGHT, scale))
-        .color(palette.accent.into())
+        .color(palette.accent_text().into())
 }
 
 fn cover(
@@ -294,7 +295,7 @@ pub(super) fn render(
     if selected {
         element = outline_selected(element.fill(palette.selected_background.into()), palette);
     } else {
-        element = element.hover_fill(palette.hover_background.into());
+        element = hoverable(element, palette);
     }
     element
 }

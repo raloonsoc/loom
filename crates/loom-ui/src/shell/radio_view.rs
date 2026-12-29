@@ -9,6 +9,7 @@ use super::{PageScroll, Shell};
 use crate::background::{Change, Task};
 use crate::theme::gpui_text_style;
 use crate::visual::fade_edges;
+use crate::visual::hoverable;
 use crate::{ActiveTheme, IconName, Palette, status_text};
 
 const RADIO_PAGE_ID: &str = "radio-page";
@@ -223,6 +224,7 @@ pub(super) fn render(shell: &Shell, scroll: &PageScroll, theme: &ActiveTheme, sc
         .child(header)
         .child(render_stations(view, palette, scale));
     let viewport = fade_edges(
+        palette,
         col()
             .w_full()
             .h_full()
@@ -256,7 +258,7 @@ fn render_station(index: usize, station: &RadioStation, palette: &Palette, scale
         .homepage
         .clone()
         .unwrap_or_else(|| station.stream_url.as_str().to_owned());
-    row()
+    hoverable(row(), palette)
         .key(station_row_id(index))
         .w_full()
         .h(ROW_HEIGHT)
@@ -267,7 +269,6 @@ fn render_station(index: usize, station: &RadioStation, palette: &Palette, scale
         .radius(ROW_RADIUS)
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
-        .hover_fill(palette.hover_background.into())
         .on_press(move |shell: &mut Shell, _: &mut Tx| shell.play_radio_station(index))
         .child(icon_box(palette))
         .child(

@@ -203,6 +203,7 @@ fn grid_body(browser: &Browser, view: LibraryView, page_width: f32, style: &Tile
             }
         });
     let viewport = fade_edges(
+        &style.palette,
         col()
             .w_full()
             .grow(1.0)

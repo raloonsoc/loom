@@ -1,5 +1,7 @@
 use rune::{Color, El, Shadow, Spring};
 
+use crate::Palette;
+
 const BLUR_PER_SIGMA: f32 = 2.0;
 const SHADOW_INK: f32 = 0.1;
 
@@ -35,32 +37,34 @@ const MEDIUM: [Elevation; 2] = [
     },
 ];
 
-fn layer(elevation: &Elevation) -> Shadow {
+fn layer(elevation: &Elevation, color: Color) -> Shadow {
     Shadow {
         x: 0.0,
         y: elevation.y,
         blur: elevation.sigma * BLUR_PER_SIGMA,
         spread: elevation.spread,
-        color: Color::BLACK.alpha(SHADOW_INK),
+        color,
         inset: false,
     }
 }
 
 #[must_use]
-pub fn shadow_sm(element: El) -> El {
+pub fn shadow_sm(element: El, palette: &Palette) -> El {
+    let color = palette.drop_shadow(SHADOW_INK);
     SMALL
         .iter()
         .fold(element.motion(Spring::NONE), |element, elevation| {
-            element.box_shadow(layer(elevation))
+            element.box_shadow(layer(elevation, color))
         })
 }
 
 #[must_use]
-pub fn shadow_md(element: El) -> El {
+pub fn shadow_md(element: El, palette: &Palette) -> El {
+    let color = palette.drop_shadow(SHADOW_INK);
     MEDIUM
         .iter()
         .fold(element.motion(Spring::NONE), |element, elevation| {
-            element.box_shadow(layer(elevation))
+            element.box_shadow(layer(elevation, color))
         })
 }
 

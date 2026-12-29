@@ -10,6 +10,7 @@ use super::super::library::PageId;
 use super::{Player, Shell, format_duration};
 use crate::background::{Change, Task};
 use crate::theme::gpui_text_style;
+use crate::visual::hoverable;
 use crate::{MusicLibrary, Palette};
 
 pub(in crate::shell) const RESUME_ID: &str = "player-resume";
@@ -168,7 +169,7 @@ pub(super) fn render_resume_offer(player: &Player, palette: &Palette, scale: f32
     let position = player.bookmarks.offer.as_ref()?.position;
     let label = format!("{RESUME_LABEL} {}", format_duration(position));
     Some(
-        row()
+        hoverable(row(), palette)
             .key(RESUME_ID)
             .shrink_by(0.0)
             .h(RESUME_HEIGHT)
@@ -176,7 +177,6 @@ pub(super) fn render_resume_offer(player: &Player, palette: &Palette, scale: f32
             .items_center()
             .radius(RESUME_RADIUS)
             .fill(palette.icon_surface.into())
-            .hover_fill(palette.hover_background.into())
             .motion(Spring::NONE)
             .cursor(Cursor::Pointer)
             .wheel_passes_below()
