@@ -21,10 +21,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import loom.Engine
 import loom.core.Album
 import loom.core.AlbumList
+import loom.core.AlbumSource
 import loom.core.Artist
 import loom.core.Catalog
 import loom.core.CatalogIndex
+import loom.core.FolderContents
 import loom.core.Found
+import loom.core.Genre
 import loom.core.Lyrics
 import loom.core.Playlist
 import loom.core.PlaylistOrder
@@ -53,12 +56,13 @@ class Library(private val graph: Engine) {
     private val stars = MutableStateFlow<Set<String>>(emptySet())
     private val coverSupport = MutableStateFlow(false)
     private val mixSupport = MutableStateFlow(false)
+    private val folderSupport = MutableStateFlow(false)
     private val order = MutableStateFlow(PlaylistOrder())
     private var listsFor: String? = null
     private val catalog = MutableStateFlow<CatalogIndex?>(null)
     private val catalogTurn = Mutex()
     private var catalogReadAt = 0L
-    private val feeds = HashMap<AlbumList, AlbumFeed>()
+    private val feeds = HashMap<AlbumSource, AlbumFeed>()
     /** For each album the server has split, the ids of all its parts. */
     private val albumParts = MutableStateFlow<Map<String, List<String>>>(emptyMap())
 
@@ -69,6 +73,8 @@ class Library(private val graph: Engine) {
     val canChangeCovers: StateFlow<Boolean> get() = coverSupport
     /** Whether the server can join songs like a DJ. */
     val canMix: StateFlow<Boolean> get() = mixSupport
+    /** Whether the server lets its folders be seen. */
+    val hasFolders: StateFlow<Boolean> get() = folderSupport
     /** Null until [openCatalog] has read it. */
     val searchable: StateFlow<CatalogIndex?> get() = catalog
 
@@ -78,6 +84,7 @@ class Library(private val graph: Engine) {
         stars.value = emptySet()
         coverSupport.value = false
         mixSupport.value = files.readNow(account.key, "canMix", kotlinx.serialization.serializer<Boolean>()) == true
+        folderSupport.value = files.readNow(account.key, "hasFolders", kotlinx.serialization.serializer<Boolean>()) == true
         catalog.value = null
         catalogReadAt = 0
         feeds.clear()
@@ -110,6 +117,10 @@ class Library(private val graph: Engine) {
                 files.write(account.key, "canMix", true)
             }
             keepStars(graph.accounts.client(account).starred())
+            if (!graph.watch && !folderSupport.value && graph.accounts.client(account).hasFolders()) {
+                folderSupport.value = true
+                files.write(account.key, "hasFolders", true)
+            }
         } catch (_: IOException) {
             // Neither is needed to use the app; the next refresh tries again.
         }
@@ -138,6 +149,13 @@ class Library(private val graph: Engine) {
     fun playlist(id: String): Flow<Loaded<Playlist>> = remembered("playlist-$id") { playlist(id) }
 
     fun album(id: String): Flow<Loaded<Album>> = remembered("album-$id") { whole(id) }
+
+    fun artists(): Flow<Loaded<List<Artist>>> = remembered("artists") { artists() }
+
+    fun genres(): Flow<Loaded<List<Genre>>> = remembered("genres") { genres() }
+
+    /** What is in a folder, or in all of them without an [id]. */
+    fun folder(id: String?): Flow<Loaded<FolderContents>> = remembered(if (id == null) "folders" else "folder-$id") { if (id == null) folderIndex() else folder(id) }
 
     fun artist(id: String): Flow<Loaded<Artist>> = remembered("artist-$id") { artist(id) }
         .map { it.copy(data = it.data?.run { copy(album = joinParts(album)) }) }
@@ -176,18 +194,19 @@ class Library(private val graph: Engine) {
     private suspend fun SubsonicClient.allAlbums(): List<Album> = buildList {
         var next: Int? = 0
         while (next != null) {
-            val page = albumPage(AlbumList.Name, 500, next)
+            val page = albumPage(AlbumSource.Sorted(AlbumList.Name), 500, next)
             addAll(page.albums)
             next = page.next
         }
     }
 
     /** The first albums of a list. */
-    suspend fun albums(account: Account, list: AlbumList, size: Int): List<Album> = joinParts(graph.accounts.client(account).albumPage(list, size).albums)
+    suspend fun albums(account: Account, list: AlbumList, size: Int): List<Album> = joinParts(graph.accounts.client(account).albumPage(AlbumSource.Sorted(list), size).albums)
 
-    fun feed(list: AlbumList): AlbumFeed = feeds.getOrPut(list) {
-        val client = client()
-        AlbumFeed(::joinParts) { client.albumPage(list, 100, it) }
+    fun feed(source: AlbumSource): AlbumFeed = feeds.getOrPut(source) {
+        val account = account
+        val client = graph.accounts.client(account)
+        AlbumFeed(::joinParts, { files.read(account.key, source.key) }, { files.write(account.key, source.key, it) }) { client.albumPage(source, 100, it) }
     }
 
     fun favourites(): Flow<Loaded<SearchResult>> = remembered("favourites") { starred().also { keepStars(it) } }

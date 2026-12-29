@@ -123,7 +123,7 @@ fun Tile(title: String, note: String, modifier: Modifier = Modifier, onClick: ()
     }
 
 @Composable
-private fun ArtistRow(artist: Artist, subtitle: String? = artist.albumCount.takeIf { it > 0 }?.let { count(it, "album") }) {
+fun ArtistRow(artist: Artist, subtitle: String? = artist.albumCount.takeIf { it > 0 }?.let { count(it, "album") }) {
     val nav = LocalActions.current.nav
     ItemRow(artist.name, subtitle, onClick = { nav.open(Route.ArtistPage(artist.id)) }, cover = { Cover(artist.coverArt, 44.dp, shape = CircleShape, icon = R.drawable.ic_user_02) })
 }

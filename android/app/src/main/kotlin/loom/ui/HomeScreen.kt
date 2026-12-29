@@ -45,6 +45,7 @@ import loom.Graph
 import loom.R
 import loom.core.Album
 import loom.core.AlbumList
+import loom.core.AlbumSource
 import loom.core.Mix
 import loom.core.Shelf
 import loom.core.Song
@@ -63,8 +64,8 @@ private val Shelf.heading get() = when (this) {
 }
 
 private val Shelf.all: Route? get() = when (this) {
-    Shelf.Added -> Route.Albums(AlbumList.Added)
-    Shelf.MostPlayed -> Route.Albums(AlbumList.MostPlayed)
+    Shelf.Added -> Route.Albums(AlbumSource.Sorted(AlbumList.Added))
+    Shelf.MostPlayed -> Route.Albums(AlbumSource.Sorted(AlbumList.MostPlayed))
     Shelf.Rediscover -> Route.Favorites
     Shelf.Random -> null
 }
