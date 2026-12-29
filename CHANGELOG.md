@@ -4,6 +4,8 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
 ### Added
 
 - **Daily mixes from what you listen to.** **Made for you** on the home page now builds up to four mixes from the songs in your library, using your favorites, what you finish or skip, and which artists you play together. Songs you often skip come up less. The mixes stay the same all day and change the next one. If Loom can't build them, for example because your server doesn't list all its songs, you get the same mixes as before. You also see those while a slow server is still listing its songs.
@@ -172,7 +174,8 @@ The first public release of Loom: a native desktop client for Subsonic and OpenS
 
 - Release builds for macOS (universal), Windows (x86_64) and Linux (x86_64), with one-line install scripts.
 
-[Unreleased]: https://github.com/raloonsoc/loom/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/raloonsoc/loom/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/raloonsoc/loom/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/raloonsoc/loom/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/raloonsoc/loom/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/raloonsoc/loom/compare/v0.1.1...v0.1.2
