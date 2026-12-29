@@ -4,8 +4,8 @@ use rune::{Cx, El};
 
 use super::Shell;
 use super::player_bar;
-use crate::ActiveTheme;
 use crate::theme::{Rgba, over_backdrop};
+use crate::{ActiveTheme, ContrastLevel};
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub(super) struct Immersion {
@@ -40,6 +40,7 @@ pub(super) fn update(
     cx: &Cx<Shell>,
     window_active: bool,
     reduced: bool,
+    contrast: ContrastLevel,
     now: SystemTime,
 ) -> Immersion {
     let Some(browser) = shell.browser() else {
@@ -48,7 +49,7 @@ pub(super) fn update(
     let Some(player) = browser.player.as_ref() else {
         return Immersion::default();
     };
-    player.update_immersion(&browser.covers, window_active, reduced, now, cx)
+    player.update_immersion(&browser.covers, window_active, reduced, contrast, now, cx)
 }
 
 pub(super) fn render_backdrop(

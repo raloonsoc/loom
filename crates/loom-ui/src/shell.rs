@@ -363,7 +363,14 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     cx.reduced_motion(reduced);
     let window_active = cx.window_focused();
     let now = cx.wall_time();
-    let immersion = immersive::update(shell, cx, window_active, reduced, now);
+    let immersion = immersive::update(
+        shell,
+        cx,
+        window_active,
+        reduced,
+        theme.palette.contrast,
+        now,
+    );
 
     let mut root = col()
         .key(SHELL_KEY)

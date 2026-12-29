@@ -4,6 +4,7 @@ mod bar_press;
 mod bookmarks;
 mod escape;
 mod history;
+mod increased_contrast;
 mod media;
 mod modes;
 mod output;

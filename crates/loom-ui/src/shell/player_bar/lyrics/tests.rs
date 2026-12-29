@@ -16,6 +16,7 @@ use super::super::tests::{
     player, press, start_track, tick,
 };
 use super::super::view::{EXPAND_KEY, PROGRESS_KEY};
+use super::ink::{NEAR_OPACITY, UNSUNG_OPACITY};
 use super::*;
 use crate::ServerConnector;
 use crate::SettingsStore;
@@ -30,6 +31,8 @@ use crate::shell::test_support::{
 };
 use crate::shell::{INITIAL_SIZE, MediaSource, Startup, app_with_executor};
 use crate::visual::LYRICS_EDGE_FADE;
+
+mod increased_contrast;
 
 const LINE_STARTS: [u64; 3] = [0, 12_500, 30_000];
 const PLAIN_TEXT: &str = "First verse\nSecond verse";
@@ -68,9 +71,9 @@ fn long_synced() -> Lyrics {
     Lyrics::Synced(SyncedLyrics::new(lines, LyricsOffset::default()))
 }
 
-fn runtime_with_lyrics(lyrics: Option<Lyrics>) -> LyricsRuntime {
+fn runtime_with_lyrics(lyrics: Option<Lyrics>, settings: Settings) -> LyricsRuntime {
     let library = lyrics.map_or_else(FakeLibrary::default, FakeLibrary::with_lyrics);
-    let (mut runtime, executor, connector) = clocked_runtime(library, Settings::default());
+    let (mut runtime, executor, connector) = clocked_runtime(library, settings);
     start_track(&mut runtime, &connector, default_tracks());
     tick(&mut runtime, &executor);
     runtime.frame(0.0);
@@ -78,7 +81,11 @@ fn runtime_with_lyrics(lyrics: Option<Lyrics>) -> LyricsRuntime {
 }
 
 fn lyrics_open(lyrics: Option<Lyrics>) -> LyricsRuntime {
-    let (mut runtime, executor, connector) = runtime_with_lyrics(lyrics);
+    lyrics_open_with(lyrics, Settings::default())
+}
+
+fn lyrics_open_with(lyrics: Option<Lyrics>, settings: Settings) -> LyricsRuntime {
+    let (mut runtime, executor, connector) = runtime_with_lyrics(lyrics, settings);
     click(&mut runtime, EXPAND_KEY);
     super::super::tests::advance(&mut runtime, &executor, SHEET_SLIDE);
     click(&mut runtime, LYRICS_TAB_ID);
@@ -219,7 +226,7 @@ fn sing_line(
 
 #[test]
 fn a_started_track_keeps_its_lyrics_for_search_with_the_tab_closed() {
-    let (runtime, _executor, connector) = runtime_with_lyrics(Some(synced()));
+    let (runtime, _executor, connector) = runtime_with_lyrics(Some(synced()), Settings::default());
 
     let fetched = requests(&connector);
 
@@ -435,7 +442,8 @@ fn restarting_the_same_track_moves_the_highlight_back_to_the_top() {
 
 #[test]
 fn hidden_lyrics_follow_progress_without_redrawing() {
-    let (mut runtime, executor, connector) = runtime_with_lyrics(Some(synced()));
+    let (mut runtime, executor, connector) =
+        runtime_with_lyrics(Some(synced()), Settings::default());
     reset_view_renders();
     connector.emit(PlaybackEvent::Progress {
         position: Duration::from_secs(31),
