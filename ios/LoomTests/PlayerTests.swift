@@ -13,8 +13,8 @@ final class PlayerTests {
     var allowedGap: Double { self == .flac ? 2 : 60 }
   }
 
-  private static let firstLasts = 130_007.0 / 44_100
-  private static let secondLasts = 134_593.0 / 44_100
+  private static let firstLasts = 350_007.0 / 44_100
+  private static let secondLasts = 130_000.0 / 44_100
 
   /// The tests are heard on the Mac that runs the simulator.
   private static let quiet: Float = 0.1
@@ -36,7 +36,8 @@ final class PlayerTests {
     player.play(first)
     let firstStart = try await start(of: first, in: player)
     let secondStart = try await start(of: second, in: player)
-    #expect(milliseconds(secondStart - firstStart - Self.firstLasts) < format.allowedGap)
+    let gap = milliseconds(secondStart - firstStart - Self.firstLasts)
+    #expect(gap < format.allowedGap)
     try await until { player.current == nil }
     #expect(!player.isPlaying)
   }
@@ -47,23 +48,26 @@ final class PlayerTests {
     let player = player([first, second])
     player.play(first)
     _ = try await start(of: first, in: player)
-    player.seek(to: 1.5)
-    let firstStart = try await start(of: first, in: player, after: 1.7)
+    player.seek(to: 5)
+    let firstStart = try await start(of: first, in: player, after: 5.2)
     let secondStart = try await start(of: second, in: player)
-    #expect(milliseconds(secondStart - firstStart - Self.firstLasts) < format.allowedGap)
+    let gap = milliseconds(secondStart - firstStart - Self.firstLasts)
+    #expect(gap < format.allowedGap)
   }
 
   @Test func pausingJustBeforeTheEndHoldsTheNextSong() async throws {
     let (first, second) = songs(.flac)
     let player = player([first, second])
     player.play(first)
-    _ = try await start(of: first, in: player, after: 2.4)
+    _ = try await start(of: first, in: player)
+    player.seek(to: 5.5)
+    _ = try await start(of: first, in: player, after: 7.4)
     player.pause()
     try await Task.sleep(for: .seconds(1))
     #expect(player.current == first)
     #expect(!player.isPlaying)
     player.resume()
-    let firstStart = try await start(of: first, in: player, after: 2.5)
+    let firstStart = try await start(of: first, in: player, after: 7.5)
     let secondStart = try await start(of: second, in: player)
     #expect(secondStart - firstStart > Self.firstLasts - 0.002)
   }
@@ -73,7 +77,9 @@ final class PlayerTests {
     var following: Track? = first
     let player = Player { _ in following }
     player.play(first)
-    _ = try await start(of: first, in: player, after: 2.2)
+    _ = try await start(of: first, in: player)
+    player.seek(to: 5.5)
+    _ = try await start(of: first, in: player, after: 7.2)
     following = second
     player.planNext()
     try await until { player.current == second }

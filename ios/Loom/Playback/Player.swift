@@ -284,7 +284,7 @@ final class Player {
 
   private static let log = Logger(subsystem: "io.github.raloonsoc.loom", category: "Player")
   /// Seconds before it has to sound when the next song starts to load.
-  private static let headStart: TimeInterval = 10
+  private static let headStart: TimeInterval = 25
   /// Seconds before the end when the start of the next song is fixed. The later, the fewer chances of
   /// having to undo it.
   private static let scheduledAhead: TimeInterval = 1
