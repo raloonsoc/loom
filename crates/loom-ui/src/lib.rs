@@ -49,8 +49,8 @@ pub use shell::{
 pub use system_media::{MediaSessionPort, SystemMedia};
 pub use text_field::text_field;
 pub use theme::{
-    ActiveTheme, Appearance, ButtonColors, ContrastLevel, DARK, FONT_FAMILIES, FONTS, InputColors,
-    LIGHT, MONO_FONT_FAMILY, Palette, Rgba, UI_FONT_FAMILY, Veil, accent_color, backdrop_tone,
+    ActiveTheme, Appearance, BackdropInk, ButtonColors, ContrastLevel, DARK, FONT_FAMILIES, FONTS,
+    InputColors, LIGHT, MONO_FONT_FAMILY, Palette, Rgba, UI_FONT_FAMILY, Veil, accent_color,
     contrast, darken, hue_color, lighten, luminance, mix, over_backdrop, readable_on, veil,
     with_accent,
 };

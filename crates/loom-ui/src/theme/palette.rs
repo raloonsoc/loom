@@ -4,6 +4,13 @@ use super::increased_contrast::ContrastLevel;
 const CHANNEL_MAX: f32 = 255.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BackdropInk {
+    pub muted_text: Rgba,
+    pub muted_control: Rgba,
+    pub playing_accent: Rgba,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Palette {
     pub page_background: Rgba,
     pub surface: Rgba,
@@ -40,6 +47,7 @@ pub struct Palette {
     pub muted_control: Rgba,
     pub accent: Rgba,
     pub on_accent: Rgba,
+    pub backdrop_ink: BackdropInk,
     pub contrast: ContrastLevel,
 }
 
@@ -79,6 +87,11 @@ pub const LIGHT: Palette = Palette {
     muted_control: hex(0x7171_7aff),
     accent: hex(0x1818_1bff),
     on_accent: hex(0xffff_ffff),
+    backdrop_ink: BackdropInk {
+        muted_text: hex(0x3f3f_46ff),
+        muted_control: hex(0x5252_5bff),
+        playing_accent: hex(0x3661_0dff),
+    },
     contrast: ContrastLevel::Standard,
 };
 
@@ -118,6 +131,11 @@ pub const DARK: Palette = Palette {
     muted_control: hex(0xa8a8_b1ff),
     accent: hex(0xf5f5_f7ff),
     on_accent: hex(0x0d0d_0fff),
+    backdrop_ink: BackdropInk {
+        muted_text: hex(0xa8a8_b1ff),
+        muted_control: hex(0xa8a8_b1ff),
+        playing_accent: hex(0x8bd1_4aff),
+    },
     contrast: ContrastLevel::Standard,
 };
 
@@ -211,6 +229,11 @@ mod tests {
                 muted_control: hex(0x7171_7aff),
                 accent: hex(0x1818_1bff),
                 on_accent: hex(0xffff_ffff),
+                backdrop_ink: BackdropInk {
+                    muted_text: hex(0x3f3f_46ff),
+                    muted_control: hex(0x5252_5bff),
+                    playing_accent: hex(0x3661_0dff),
+                },
                 contrast: ContrastLevel::Standard,
             }
         );
@@ -252,6 +275,11 @@ mod tests {
                 muted_control: hex(0xa8a8_b1ff),
                 accent: hex(0xf5f5_f7ff),
                 on_accent: hex(0x0d0d_0fff),
+                backdrop_ink: BackdropInk {
+                    muted_text: hex(0xa8a8_b1ff),
+                    muted_control: hex(0xa8a8_b1ff),
+                    playing_accent: hex(0x8bd1_4aff),
+                },
                 contrast: ContrastLevel::Standard,
             }
         );

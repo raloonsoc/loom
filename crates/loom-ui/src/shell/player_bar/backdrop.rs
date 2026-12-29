@@ -10,7 +10,7 @@ use super::Player;
 use crate::background::{Background, Change, Task};
 use crate::shell::library::PageId;
 use crate::shell::{Shell, immersive::Immersion};
-use crate::theme::{ActiveTheme, Palette, Rgba, backdrop_tone};
+use crate::theme::{ActiveTheme, Rgba};
 use crate::visual::easing::EASE_OUT_QUINT;
 use crate::{CoverCache, CoverColors, CoverTint, MOST_COLORS};
 
@@ -310,7 +310,6 @@ fn render_shade(
     theme: &ActiveTheme,
     cx: &Cx<Shell>,
 ) -> El {
-    let palette = &theme.palette;
     let (width, height) = cx.window_size();
     let radius = FIELD_SIZE * width.min(height) * FIELD_HALF;
     let fields = FIELD_ANCHORS
@@ -319,7 +318,7 @@ fn render_shade(
         .zip(shade.colors.iter().cycle())
         .enumerate()
         .map(|(index, ((anchor, _phase), color))| {
-            field(index, anchor, color, turn, radius, backdrop, palette)
+            field(index, anchor, color, turn, radius, backdrop, theme)
         });
     el().key(key)
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -327,7 +326,7 @@ fn render_shade(
         .opacity_motion(Anim::INSTANT)
         .transition(Transition::none())
         .clip_corners([0.0; 4])
-        .fill(backdrop_tone(shade.colors.primary(), palette).into())
+        .fill(theme.backdrop_tone(shade.colors.primary()).into())
         .motion(Spring::NONE)
         .children(fields)
 }
@@ -339,7 +338,7 @@ fn field(
     turn: Option<f32>,
     radius: f32,
     backdrop: &Backdrop,
-    palette: &Palette,
+    theme: &ActiveTheme,
 ) -> El {
     let field = el()
         .key(format!("{DRIFT_KEY}-{index}"))
@@ -354,7 +353,7 @@ fn field(
             y: 0.0,
             blur: FIELD_BLUR * BLUR_PER_SIGMA,
             spread: FIELD_SPREAD,
-            color: backdrop_tone(color, palette).into(),
+            color: theme.backdrop_tone(color).into(),
             inset: false,
         });
     match (turn, backdrop.offsets.get(index)) {

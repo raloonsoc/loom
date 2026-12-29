@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use loom_domain::{
     AudioCodec, BitDepth, DecodedFormat, Hertz, MotionPreference, PlaybackEvent, PlaybackState,
-    Settings, TrackId,
+    Settings, Theme, TrackId,
 };
 use rune::Runtime;
 
@@ -25,7 +25,7 @@ use crate::shell::album_page::PLAY_ID;
 use crate::shell::library::PAGE_AREA_KEY;
 use crate::shell::sidebar::{SEARCH_BUTTON_ID, SETTINGS_ENTRY_ID, SIDEBAR_ID};
 use crate::shell::test_support::{click, pump, reset_view_renders, settle, view_renders};
-use crate::shell::title_bar::{TITLE_BAR_BRAND_KEY, TITLE_BAR_MAIN_KEY};
+use crate::shell::title_bar::{BREADCRUMB_ROOT_ID, TITLE_BAR_BRAND_KEY, TITLE_BAR_MAIN_KEY};
 use crate::theme::{LIGHT, Veil, veil};
 
 type BackdropRuntime = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
@@ -477,4 +477,30 @@ fn without_a_cover_the_sheet_stays_opaque_over_opaque_chrome() {
         player(&runtime).map(|player| player.sheet),
         Some(Sheet::Open)
     );
+}
+
+#[test]
+fn secondary_text_darkens_over_the_backdrop_in_light_mode() {
+    let settings = Settings {
+        theme: Theme::Light,
+        ..Settings::default()
+    };
+    let (closed, _executor, _connector) = playing(settings);
+    assert_eq!(
+        text_color_in(&closed, BREADCRUMB_ROOT_ID),
+        Some(LIGHT.muted_text.into())
+    );
+
+    let (open, _executor, _connector) = expanded(settings);
+    let over_backdrop = Some(LIGHT.backdrop_ink.muted_text.into());
+    assert_eq!(text_color_in(&open, BREADCRUMB_ROOT_ID), over_backdrop);
+    assert_eq!(text_color_in(&open, SEARCH_BUTTON_ID), over_backdrop);
+}
+
+fn text_color_in(runtime: &Runtime<Shell>, key: &str) -> Option<rune::Color> {
+    runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.text.is_some() && element.path.contains(key))
+        .and_then(|element| element.text_color)
 }
