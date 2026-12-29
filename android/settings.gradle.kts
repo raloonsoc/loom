@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "bloom"
+rootProject.name = "loom"
 include(":core", ":player", ":app", ":wear")

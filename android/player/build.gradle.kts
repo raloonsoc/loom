@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "bloom.player"
+    namespace = "loom.player"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig { minSdk = 30 }
     compileOptions {

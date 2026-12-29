@@ -48,7 +48,7 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="Bloom"
+                    android:text="Loom"
                     android:textColor="#F5F5F7"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -130,7 +130,7 @@
                 android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_favourite"
-                android:tint="#FA45AB" />
+                android:tint="#8BD14A" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

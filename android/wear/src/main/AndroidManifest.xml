@@ -13,8 +13,8 @@
         android:name=".WearApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="Bloom"
-        android:theme="@style/Theme.Bloom"
+        android:label="Loom"
+        android:theme="@style/Theme.Loom"
         android:usesCleartextTraffic="true"
         tools:targetApi="36">
         <uses-library android:name="com.google.android.wearable" android:required="false" />
@@ -54,10 +54,10 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
-            android:name=".BloomTile"
+            android:name=".LoomTile"
             android:exported="true"
             android:icon="@drawable/ic_logo"
-            android:label="Bloom"
+            android:label="Loom"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />

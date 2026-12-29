@@ -5,13 +5,13 @@ plugins {
 }
 
 android {
-    namespace = "bloom.wear"
+    namespace = "loom.wear"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         // The same name and signature as the phone's app: without them neither the two apps can talk nor the
         // watch opens this one when the phone plays.
-        applicationId = "io.github.alejandro12120.bloom"
+        applicationId = "io.github.raloonsoc.loom"
         minSdk = 30
         targetSdk = 36
         versionCode = 1
