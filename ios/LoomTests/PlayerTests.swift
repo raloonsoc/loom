@@ -16,6 +16,9 @@ final class PlayerTests {
   private static let firstLasts = 130_007.0 / 44_100
   private static let secondLasts = 134_593.0 / 44_100
 
+  /// The tests are heard on the Mac that runs the simulator.
+  private static let quiet: Float = 0.1
+
   private let server: SampleServer
   private let base: URL
 
@@ -85,13 +88,13 @@ final class PlayerTests {
     let firstStart = try await start(of: first, in: player)
     try await until { player.leaving != nil }
     let leaving = try #require(player.leaving)
-    try await until { player.deck.volume > 0.5 }
-    #expect(leaving.volume < 1)
+    try await until { player.deck.volume > Self.quiet / 2 }
+    #expect(leaving.volume < Self.quiet)
     let secondStart = try await start(of: second, in: player)
     let overlap = firstStart + Self.firstLasts - secondStart
     #expect(overlap > 0.5 && overlap < 0.9)
     try await until { player.leaving == nil }
-    #expect(player.deck.volume == 1)
+    #expect(player.deck.volume == Self.quiet)
   }
 
   @Test func mayPlayWithTheScreenLocked() {
@@ -105,7 +108,7 @@ final class PlayerTests {
       let url = base.appending(queryItems: [
         .init(name: "id", value: name), .init(name: "format", value: format.rawValue),
       ])
-      return Track(id: name, url: url, duration: duration)
+      return Track(id: name, url: url, duration: duration, volume: Self.quiet)
     }
     return (track("first", Self.firstLasts), track("second", Self.secondLasts))
   }
