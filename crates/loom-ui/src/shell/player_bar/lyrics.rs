@@ -268,7 +268,7 @@ fn render_synced(
     let view = &player.lyrics_view;
     let animate = !cx.is_reduced_motion();
     let style = LineStyle {
-        font: scale.text(LINE_SIZE, BOLD),
+        font: scale.lyrics_text(LINE_SIZE, BOLD),
         color: palette.text.into(),
     };
     let lines = synced.lines().iter().enumerate().map(|(index, line)| {
@@ -382,7 +382,7 @@ fn render_plain(content: &str, theme: &ActiveTheme, scale: SheetScale) -> El {
                 text(line.to_owned())
                     .w_full()
                     .wrap()
-                    .font(scale.text(PLAIN_SIZE, NORMAL))
+                    .font(scale.lyrics_text(PLAIN_SIZE, NORMAL))
                     .color(palette.text.into())
             })),
     )

@@ -12,7 +12,6 @@ pub(in crate::shell) const SIDE_PANEL_KEY: &str = "now-playing-side-panel";
 const UP_NEXT_LABEL: &str = "Up next";
 const LYRICS_LABEL: &str = "Lyrics";
 
-const PANEL_WIDTH: f32 = 460.0;
 const PANEL_PADDING: f32 = 20.0;
 const PANEL_BORDER: f32 = 1.0;
 const PANEL_BORDER_SIDES: [f32; 4] = [0.0, 0.0, 0.0, PANEL_BORDER];
@@ -85,7 +84,7 @@ fn render(
     Some(
         col()
             .key(SIDE_PANEL_KEY)
-            .w(scale.px(PANEL_WIDTH))
+            .w(scale.panel_width())
             .shrink_by(0.0)
             .h_full()
             .padding(scale.px(PANEL_PADDING))
