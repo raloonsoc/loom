@@ -211,7 +211,7 @@ After modifying any `Cargo.toml`, run `taplo fmt` and `just gpui-boundary` to co
 After modifying anything under `android/`, run from that folder:
 
 ```bash
-./gradlew :core:test :player:testDebugUnitTest :app:assembleDebug :wear:assembleDebug
+./gradlew :core:test :player:testDebugUnitTest :app:assembleDebug :wear:assembleDebug :app:lintDebug :wear:lintDebug
 ```
 
 ---

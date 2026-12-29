@@ -8,6 +8,7 @@ Needs JDK 17 or newer and the Android SDK with platform 37.2. Set `ANDROID_HOME`
 
 ```bash
 ./gradlew :core:test :player:testDebugUnitTest  # unit tests
+./gradlew :app:lintDebug :wear:lintDebug          # lint, which has to pass too
 ./gradlew :app:installDebug                     # installs next to the release app, as a separate app
 ./gradlew :app:assembleRelease                  # app/build/outputs/apk/release/app-release.apk
 ./gradlew :wear:assembleRelease                 # wear/build/outputs/apk/release/wear-release.apk, for a Wear OS watch

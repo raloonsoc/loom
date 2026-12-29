@@ -85,3 +85,29 @@ jobs:
             mesa-vulkan-drivers libvulkan1
       - run: cmake --version
       - run: cargo test --workspace --locked
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      # Skipping the whole job with a path filter would leave a required check pending forever.
+      - id: changes
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- android .github/workflows/ci.yml; then
+            echo "android=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changes.outputs.android == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - if: steps.changes.outputs.android == 'true'
+        working-directory: android
+        run: ./gradlew --continue :core:test :player:testDebugUnitTest :app:assembleDebug :wear:assembleDebug :app:lintDebug :wear:lintDebug
