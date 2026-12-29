@@ -86,6 +86,7 @@ fn render_sheet(
     scale: f32,
     immersion: Immersion,
 ) -> El {
+    let theme = &immersion.theme(theme);
     let palette = &theme.palette;
     let sheet = el()
         .key(SHEET_KEY)

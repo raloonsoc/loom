@@ -10,7 +10,7 @@ use rune::Runtime;
 use super::super::backdrop::{BACKDROP_KEY, DRIFT_FRAME, DRIFT_KEY, DRIFT_TASK};
 use super::super::format_badge::FORMAT_BADGE_KEY;
 use super::super::sheet::SHEET_SLIDE;
-use super::super::side_panel::LYRICS_TAB_ID;
+use super::super::side_panel::{LYRICS_TAB_ID, SIDE_PANEL_KEY};
 use super::super::tests::{
     EVENT_POLL_INTERVAL, FIRST_TRACK, SECOND_TRACK, advance, clocked_runtime, covered_tracks,
     player, start_track,
@@ -22,8 +22,10 @@ use crate::cover_cache::COLORS_TASK;
 use crate::fixtures::{FakeConnector, FakeLibrary};
 use crate::shell::Shell;
 use crate::shell::album_page::PLAY_ID;
-use crate::shell::sidebar::{SETTINGS_ENTRY_ID, SIDEBAR_ID};
+use crate::shell::library::PAGE_AREA_KEY;
+use crate::shell::sidebar::{SEARCH_BUTTON_ID, SETTINGS_ENTRY_ID, SIDEBAR_ID};
 use crate::shell::test_support::{click, pump, reset_view_renders, settle, view_renders};
+use crate::shell::title_bar::{TITLE_BAR_BRAND_KEY, TITLE_BAR_MAIN_KEY};
 use crate::theme::{LIGHT, Veil, veil};
 
 type BackdropRuntime = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
@@ -107,12 +109,15 @@ fn cover_of(track: &str) -> Option<loom_domain::CoverArtId> {
     FakeLibrary::track_cover(&TrackId::try_from(track).ok()?).ok()
 }
 
-fn fill(runtime: &Runtime<Shell>, key: &str) -> Option<rune::Color> {
+fn element(runtime: &Runtime<Shell>, key: &str) -> Option<rune::ElementInfo> {
     runtime
         .elements()
         .into_iter()
         .find(|element| element.key.as_deref() == Some(key))
-        .map(|element| element.fill)
+}
+
+fn fill(runtime: &Runtime<Shell>, key: &str) -> Option<rune::Color> {
+    element(runtime, key).map(|element| element.fill)
 }
 
 #[test]
@@ -171,6 +176,48 @@ fn the_backdrop_fills_the_window_behind_the_sidebar() {
     assert!(
         runtime.presented(PLAY_ID).is_none(),
         "the page under the sheet stops rendering"
+    );
+}
+
+#[test]
+fn the_chrome_leaves_no_edges_over_the_backdrop() {
+    let (runtime, _executor, _connector) = expanded(Settings::default());
+
+    for key in [
+        SIDEBAR_ID,
+        TITLE_BAR_BRAND_KEY,
+        TITLE_BAR_MAIN_KEY,
+        PAGE_AREA_KEY,
+        SIDE_PANEL_KEY,
+    ] {
+        let element = element(&runtime, key);
+        assert!(element.is_some(), "{key} is on screen");
+        assert_eq!(
+            element.map(|element| {
+                let border = element.border_color.map_or(0.0, |border| border.a);
+                (element.fill.a, border)
+            }),
+            Some((0.0, 0.0)),
+            "{key} blends into the backdrop"
+        );
+    }
+}
+
+#[test]
+fn the_sidebar_surfaces_turn_into_veils_over_the_backdrop() {
+    let settings = Settings {
+        theme: loom_domain::Theme::Light,
+        ..Settings::default()
+    };
+    let (runtime, _executor, _connector) = expanded(settings);
+
+    assert_eq!(
+        fill(&runtime, crate::LibraryView::Home.entry_id()),
+        Some(veil(&LIGHT, Veil::Strong).into())
+    );
+    assert_eq!(
+        fill(&runtime, SEARCH_BUTTON_ID),
+        Some(veil(&LIGHT, Veil::Faint).into())
     );
 }
 

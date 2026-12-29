@@ -68,7 +68,7 @@ impl Shell {
                 .center()
                 .radius(CHIP_SIZE / 2.0)
                 .fill(palette.icon_surface.into())
-                .hover_fill(palette.hover_background.into())
+                .hover_fill(palette.selected_background.into())
                 .motion(Spring::NONE)
                 .cursor(Cursor::Pointer)
                 .role("button")

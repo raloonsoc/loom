@@ -4,6 +4,7 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use super::{NEW_PLAYLIST_ID, NEW_PLAYLIST_NAME_ID, entry_id};
 use crate::fixtures::FakeLibrary;
 use crate::shell::Shell;
+use crate::shell::immersive::Immersion;
 use crate::shell::sidebar::LibraryView;
 use crate::shell::test_support::{click, open_library, pump, require_fixture, settle};
 
@@ -175,14 +176,20 @@ fn an_empty_name_does_not_create_a_playlist() {
 
 thread_local! {
     static SHELF_SHOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    static IMMERSION: std::cell::Cell<Immersion> = const {
+        std::cell::Cell::new(Immersion { shown: 0.0, backdrop: false, moving: false })
+    };
 }
 
 fn shelf_view(shell: &Shell, cx: &mut rune::Cx<Shell>) -> rune::El {
     let theme = shell.active_theme(cx.system_dark());
     if SHELF_SHOWN.with(std::cell::Cell::get) {
-        rune::col()
-            .size(800.0, 600.0)
-            .child(super::render(shell, &theme, cx.env().scale))
+        rune::col().size(800.0, 600.0).child(super::render(
+            shell,
+            &theme,
+            cx.env().scale,
+            IMMERSION.with(std::cell::Cell::get),
+        ))
     } else {
         rune::col().size(800.0, 600.0)
     }
@@ -245,4 +252,51 @@ fn the_shelf_uses_a_cover_area_owned_by_the_browser() {
             .is_some_and(|browser| browser.covers.shows(area)),
         "the shelf hides its cover area when it unmounts"
     );
+}
+
+fn count_colors(runtime: &Runtime<Shell>) -> Vec<Option<rune::Color>> {
+    runtime
+        .elements()
+        .into_iter()
+        .filter(|element| {
+            element
+                .text
+                .as_deref()
+                .is_some_and(|text| text.ends_with(super::SONG_PLURAL))
+        })
+        .map(|element| element.text_color)
+        .collect()
+}
+
+#[test]
+fn the_selected_playlist_count_stays_readable_over_the_backdrop() {
+    let (mut runtime, _executor, _connector) = shelf_runtime();
+    let palette = runtime.state.active_theme(true).palette;
+    let select_first = |shell: &mut Shell| {
+        let first = shell
+            .browser()
+            .and_then(|browser| browser.playlists.entries.first())
+            .map(|playlist| playlist.id.clone());
+        if let Some(browser) = shell.browser_mut() {
+            browser.playlist_shelf.selected = first;
+        }
+    };
+    runtime.update(move |shell, _| select_first(shell));
+    settle(&mut runtime);
+    let resting = count_colors(&runtime);
+
+    IMMERSION.with(|immersion| {
+        immersion.set(Immersion {
+            shown: 1.0,
+            backdrop: true,
+            moving: false,
+        });
+    });
+    runtime.update(|_, _| {});
+    settle(&mut runtime);
+    let immersed = count_colors(&runtime);
+
+    let muted = Some(palette.muted_text.into());
+    assert_eq!(resting, [muted, muted]);
+    assert_eq!(immersed, [Some(palette.text.into()), muted]);
 }

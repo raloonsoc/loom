@@ -10,6 +10,10 @@ Everything that changes for people using Loom, release by release. The format fo
 - **On repeat.** One more card in **Made for you** with the songs you played the most in the last 30 days. It appears once you have replayed a few of them.
 - **Listening history that stays on your computer.** To build these, Loom now remembers for up to six months when each song was played, how long you heard it and whether you finished or skipped it. It is kept per server and is not sent anywhere. Radio and podcasts are not recorded. In Settings, under Library, you can stop recording or delete what is saved. Signing out of a server also deletes its history, and signing in again does not bring it back.
 
+### Changed
+
+- **Now Playing in one piece.** With Now Playing open, the cover's colors fill the whole window without lines or darker areas between the sidebar, the title bar and the lyrics. The selected page and the search box let those colors through, and the background now moves enough to notice. It still stops when you pause, when you switch to another window and with reduced motion.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

@@ -19,15 +19,16 @@ const FADED_KEY: &str = "now-playing-backdrop-faded";
 pub(in crate::shell) const DRIFT_KEY: &str = "now-playing-backdrop-drift";
 pub(in crate::shell) const DRIFT_TASK: &str = "loom-now-playing-drift";
 pub(in crate::shell) const FADE_IN: Duration = Duration::from_millis(900);
-const DRIFT_PERIOD: Duration = Duration::from_secs(36);
+const DRIFT_PERIOD: Duration = Duration::from_secs(30);
 pub(in crate::shell) const DRIFT_FRAME: Duration = Duration::from_millis(66);
 const FIELD_SIZE: f32 = 0.7;
 const FIELD_BLUR: f32 = 260.0;
 const BLUR_PER_SIGMA: f32 = 2.0;
 const FIELD_SPREAD: f32 = 40.0;
-const DRIFT_REACH: f32 = 0.08;
+const DRIFT_REACH: f32 = 0.24;
 const FIELD_HALF: f32 = 0.5;
 const FIELD_ANCHORS: [(f32, f32); MOST_COLORS] = [(-0.2, -0.25), (0.5, -0.1), (0.15, 0.5)];
+const FIELD_LAPS: [[f32; 2]; MOST_COLORS] = [[1.0, 2.0], [2.0, 1.0], [1.0, 1.0]];
 const FIELD_PHASES: [f32; MOST_COLORS] = [0.0, 1.0 / 3.0, 2.0 / 3.0];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -247,8 +248,9 @@ fn offsets(turn: f32, width: f32, height: f32) -> [[f32; 2]; MOST_COLORS] {
     let reach_x = DRIFT_REACH * width;
     let reach_y = DRIFT_REACH * height;
     std::array::from_fn(|index| {
-        let angle = (turn + FIELD_PHASES[index]) * TAU;
-        [reach_x * angle.sin(), reach_y * angle.cos()]
+        let [across, down] =
+            FIELD_LAPS[index].map(|laps| (turn * laps + FIELD_PHASES[index]) * TAU);
+        [reach_x * across.sin(), reach_y * down.cos()]
     })
 }
 
@@ -390,11 +392,31 @@ mod tests {
     }
 
     #[test]
-    fn the_offsets_follow_the_field_phases() {
-        let offsets = offsets(0.0, 100.0, 50.0);
+    fn every_field_travels_a_fifth_of_the_window_in_each_direction() {
+        let (width, height) = (1_000.0, 500.0);
+        let steps: Vec<_> = (0_u8..100)
+            .map(|step| offsets(f32::from(step) / 100.0, width, height))
+            .collect();
 
-        assert!((offsets[0][0] - 0.0).abs() < 0.001);
-        assert!((offsets[0][1] - 4.0).abs() < 0.001);
-        assert!((offsets[1][0] - 0.08 * 100.0 * (TAU / 3.0).sin()).abs() < 0.001);
+        for index in 0..MOST_COLORS {
+            for (axis, size) in [width, height].into_iter().enumerate() {
+                let along = steps.iter().map(|fields| fields[index][axis]);
+                let (least, most) = along.fold((0.0_f32, 0.0_f32), |(least, most), offset| {
+                    (least.min(offset), most.max(offset))
+                });
+
+                assert!(most >= size / 5.0, "field {index} axis {axis}: {most}");
+                assert!(least <= -size / 5.0, "field {index} axis {axis}: {least}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_drift_starts_over_without_a_jump() {
+        let (start, end) = (offsets(0.0, 1_000.0, 500.0), offsets(1.0, 1_000.0, 500.0));
+
+        for (start, end) in start.into_iter().flatten().zip(end.into_iter().flatten()) {
+            assert!((start - end).abs() < 0.01, "{start} then {end}");
+        }
     }
 }

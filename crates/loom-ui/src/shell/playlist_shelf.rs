@@ -7,9 +7,10 @@ use rune::{
 
 use super::Shell;
 use super::cover_thumb::{cover_image, cover_key, thumbnail};
+use super::immersive::Immersion;
 use super::playlist_button::{Look, Variant, button};
 use crate::text_field::text_field_opt;
-use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
+use crate::theme::{FOCUS_RING_WIDTH, Rgba, gpui_text_style, mix};
 use crate::visual::truncated_text;
 use crate::{ActiveTheme, CoverArea, IconName};
 
@@ -65,7 +66,7 @@ pub(super) fn entry_id(position: usize) -> String {
     format!("{ENTRY_ID_PREFIX}-{position}")
 }
 
-pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
+pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32, immersion: Immersion) -> El {
     let Some(browser) = shell.browser() else {
         return col();
     };
@@ -85,7 +86,21 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     let mut entries = col().w_full().gap(ENTRY_GAP);
     for (position, playlist) in browser.playlists.entries.iter().enumerate() {
         let selected = state.selected.as_ref() == Some(&playlist.id);
-        entries = entries.child(entry(shell, position, playlist, selected, theme, scale));
+        let count_color = if selected {
+            mix(
+                theme.palette.muted_text,
+                theme.palette.text,
+                immersion.level(),
+            )
+        } else {
+            theme.palette.muted_text
+        };
+        let look = EntryLook {
+            selected,
+            count_color,
+            scale,
+        };
+        entries = entries.child(entry(shell, position, playlist, look, theme));
     }
     let visible_set: HashSet<CoverArtId> = visible.iter().cloned().collect();
     let entries = entries
@@ -187,15 +202,26 @@ fn playlist_name_keys(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> bool 
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct EntryLook {
+    selected: bool,
+    count_color: Rgba,
+    scale: f32,
+}
+
 fn entry(
     shell: &Shell,
     position: usize,
     playlist: &Playlist,
-    selected: bool,
+    look: EntryLook,
     theme: &ActiveTheme,
-    scale: f32,
 ) -> El {
     let palette = &theme.palette;
+    let EntryLook {
+        selected,
+        count_color,
+        scale,
+    } = look;
     let noun = if playlist.track_count == 1 {
         SONG_SINGULAR
     } else {
@@ -226,7 +252,7 @@ fn entry(
                     text(count)
                         .truncate()
                         .font(gpui_text_style(COUNT_SIZE, 400.0, scale))
-                        .color(palette.muted_text.into()),
+                        .color(count_color.into()),
                 ),
         );
     if selected {
