@@ -38,4 +38,21 @@ class AlbumFeedTest {
         feed.more()
         assertEquals(listOf("1", "2"), feed.ids())
     }
+
+    @Test fun theFirstPageIsKeptForWhenThereIsNoConnection() = runBlocking {
+        var kept: List<Album>? = null
+        fun feed(read: suspend (Int) -> AlbumPage) = AlbumFeed({ it }, { kept }, { kept = it }, read)
+        feed { from -> if (from == 0) page(1, "1") else page(null, "2") }.run { open(); more() }
+        assertEquals(listOf("1"), kept?.map { it.id })
+
+        var broken = true
+        val later = feed { if (broken) throw IOException("no") else page(null, "3") }
+        later.open()
+        assertEquals(listOf("1"), later.ids())
+        assertNotNull(later.albums.value.error)
+        broken = false
+        later.open()
+        assertEquals(listOf("3"), later.ids())
+        assertEquals(listOf("3"), kept?.map { it.id })
+    }
 }

@@ -204,8 +204,9 @@ class Library(private val graph: Engine) {
     suspend fun albums(account: Account, list: AlbumList, size: Int): List<Album> = joinParts(graph.accounts.client(account).albumPage(AlbumSource.Sorted(list), size).albums)
 
     fun feed(source: AlbumSource): AlbumFeed = feeds.getOrPut(source) {
-        val client = client()
-        AlbumFeed(::joinParts) { client.albumPage(source, 100, it) }
+        val account = account
+        val client = graph.accounts.client(account)
+        AlbumFeed(::joinParts, { files.read(account.key, source.key) }, { files.write(account.key, source.key, it) }) { client.albumPage(source, 100, it) }
     }
 
     fun favourites(): Flow<Loaded<SearchResult>> = remembered("favourites") { starred().also { keepStars(it) } }

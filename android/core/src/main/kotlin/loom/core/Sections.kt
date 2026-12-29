@@ -1,9 +1,13 @@
 package loom.core
 
+import java.util.UUID
+
 /** Where a page of albums comes from. */
 sealed interface AlbumSource {
     /** How to ask the server for it. */
     val params: List<Pair<String, String>>
+    /** What to call it in a file, where a genre can have any letter. */
+    val key: String get() = "albums-" + UUID.nameUUIDFromBytes("$params".encodeToByteArray())
 
     data class Sorted(val list: AlbumList) : AlbumSource {
         override val params get() = listOf("type" to list.type)

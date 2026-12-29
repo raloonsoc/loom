@@ -66,4 +66,11 @@ class AlbumsTest {
         assertEquals(2, index.add(index.find("estrella"), SearchResult(album = split)).result.album.size)
         assertEquals(2, Found().plus(SearchResult(album = split)).result.album.size)
     }
+
+    @Test fun everyListOfAlbumsIsKeptUnderItsOwnName() {
+        val sources = AlbumList.entries.map(AlbumSource::Sorted) + listOf("R&B", "R/B", "발라드", "트로트", "1990").map(AlbumSource::Genre) + AlbumSource.Decade(1990)
+        val keys = sources.map { it.key }
+        assertEquals(keys.size, keys.toSet().size)
+        assertEquals(emptyList(), keys.filterNot { it.matches(Regex("[A-Za-z0-9_-]{1,100}")) })
+    }
 }
