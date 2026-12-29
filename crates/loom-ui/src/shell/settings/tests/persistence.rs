@@ -4,9 +4,9 @@ use loom_audio::Command;
 use loom_cache::Database;
 use loom_domain::{
     AccentColor, AlbumLayout, AlbumSort, Bitrate, ContrastPreference, Decibels, HexColor,
-    HistoryRecording, ModeMemory, MotionPreference, Normalization, NormalizationMode, RepeatMode,
-    Settings, ShuffleMode, SidebarMode, SpatialAudio, StartView, StreamFormat, StreamQuality,
-    Theme, UpdateChannel, Volume, WindowMaterial,
+    HistoryRecording, ModeMemory, MotionPreference, Normalization, NormalizationMode, PanelShare,
+    RepeatMode, Settings, ShuffleMode, SidebarMode, SpatialAudio, StartView, StreamFormat,
+    StreamQuality, Theme, UpdateChannel, Volume, WindowMaterial,
 };
 
 use super::super::SettingsSection;
@@ -56,6 +56,7 @@ fn full_settings() -> Settings {
         history_recording: HistoryRecording::Off,
         sidebar: SidebarMode::Compact,
         contrast: ContrastPreference::Standard,
+        now_playing_panel: PanelShare::try_from(0.4).ok(),
     }
 }
 

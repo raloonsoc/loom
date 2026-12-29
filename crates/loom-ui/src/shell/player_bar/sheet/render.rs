@@ -8,7 +8,8 @@ use loom_domain::Track;
 use super::super::stream_status::{self, SHEET_STREAM_STATUS_KEY, StatusPlacement};
 use super::super::view::{self, ControlSizes, PROGRESS_KEY, TABULAR_FEATURES, VOLUME_KEY};
 use super::super::{Player, Sheet};
-use super::scale::SheetScale;
+use super::divider;
+use super::scale::{PanelLimits, SheetScale};
 use super::{
     COLLAPSE_KEY, PLAYING_COLUMN_KEY, SHEET_COVER_KEY, SHEET_KEY, TRACK_REVEAL, TRACK_REVEAL_KEY,
 };
@@ -68,10 +69,13 @@ pub(in crate::shell) fn render(
     if player.sheet == Sheet::Closed {
         return None;
     }
-    let scale = SheetScale::for_area(shell.page_width(cx), page_height(cx), scale);
-    Some(render_sheet(
-        shell, browser, player, cx, theme, scale, immersion,
-    ))
+    let (width, height) = (shell.page_width(cx), page_height(cx));
+    let chosen = player.panel_draft.or(shell.settings.now_playing_panel);
+    let scale = SheetScale::for_area(width, height, chosen, scale);
+    let sheet = render_sheet(shell, browser, player, cx, theme, scale, immersion);
+    let palette = &immersion.theme(theme).palette;
+    let limits = PanelLimits::for_area(width, height);
+    Some(sheet.child(divider::render(player, palette, scale, limits)))
 }
 
 fn render_sheet(

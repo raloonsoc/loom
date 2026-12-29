@@ -29,7 +29,7 @@ use std::time::{Duration, SystemTime};
 
 use loom_audio::Command;
 use loom_domain::{
-    AlbumId, DecodedFormat, HistoryRecording, ModeMemory, Normalization, PlaybackEvent,
+    AlbumId, DecodedFormat, HistoryRecording, ModeMemory, Normalization, PanelShare, PlaybackEvent,
     PlaybackQueue, PlaybackState, RepeatMode, Settings, ShuffleMode, ShuffleSeed, SpatialAudio,
     StreamQuality, Track, TrackId, Volume,
 };
@@ -180,6 +180,7 @@ pub(super) struct Player {
     restore_task: Option<Task>,
     periodic_queue_task: Option<Task>,
     panel: side_panel::PanelTab,
+    panel_draft: Option<PanelShare>,
 }
 
 impl Player {
@@ -258,6 +259,7 @@ impl Player {
             restore_task: None,
             periodic_queue_task: None,
             panel: side_panel::PanelTab::default(),
+            panel_draft: None,
         };
         if volume != Volume::default() {
             player.send(Command::SetVolume(volume));

@@ -1,4 +1,4 @@
-use loom_domain::{Decibels, Normalization, Settings, Volume};
+use loom_domain::{Decibels, Normalization, PanelShare, Settings, Volume};
 use rusqlite::OptionalExtension;
 
 use crate::database::Database;
@@ -6,14 +6,15 @@ use crate::error::{CacheError, InvalidRow};
 
 const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view, \
      window_material, accent, motion, album_sort, album_layout, stream_quality, normalization, \
-     preamp, update_channel, spatial_audio, history_recording, sidebar, contrast \
+     preamp, update_channel, spatial_audio, history_recording, sidebar, contrast, \
+     now_playing_panel \
      FROM settings WHERE id = 1";
 const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material, accent, \
      motion, album_sort, album_layout, stream_quality, normalization, preamp, update_channel, \
-     spatial_audio, history_recording, sidebar, contrast) \
+     spatial_audio, history_recording, sidebar, contrast, now_playing_panel) \
      VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, \
-     ?19) \
+     ?19, ?20) \
      ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume, \
      mode_memory = excluded.mode_memory, shuffle = excluded.shuffle, \
      repeat = excluded.repeat, start_view = excluded.start_view, \
@@ -23,7 +24,7 @@ const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      normalization = excluded.normalization, preamp = excluded.preamp, \
      update_channel = excluded.update_channel, spatial_audio = excluded.spatial_audio, \
      history_recording = excluded.history_recording, sidebar = excluded.sidebar, \
-     contrast = excluded.contrast";
+     contrast = excluded.contrast, now_playing_panel = excluded.now_playing_panel";
 
 struct SettingsRow {
     theme: String,
@@ -45,6 +46,7 @@ struct SettingsRow {
     history_recording: String,
     sidebar: String,
     contrast: String,
+    now_playing_panel: Option<f32>,
 }
 
 impl TryFrom<SettingsRow> for Settings {
@@ -73,6 +75,10 @@ impl TryFrom<SettingsRow> for Settings {
             history_recording: row.history_recording.parse()?,
             sidebar: row.sidebar.parse()?,
             contrast: row.contrast.parse()?,
+            now_playing_panel: row
+                .now_playing_panel
+                .map(PanelShare::try_from)
+                .transpose()?,
         })
     }
 }
@@ -107,6 +113,7 @@ impl Database {
                     history_recording: row.get(16)?,
                     sidebar: row.get(17)?,
                     contrast: row.get(18)?,
+                    now_playing_panel: row.get(19)?,
                 })
             })
             .optional()?;
@@ -144,6 +151,9 @@ impl Database {
                 settings.history_recording.to_string(),
                 settings.sidebar.to_string(),
                 settings.contrast.to_string(),
+                settings
+                    .now_playing_panel
+                    .map(|share| f64::from(share.fraction())),
             ],
         )?;
 
@@ -158,8 +168,8 @@ mod tests {
     use loom_domain::{
         AccentColor, AlbumLayout, AlbumSort, Bitrate, ContrastPreference, Decibels, HexColor,
         HistoryRecording, ModeMemory, MotionPreference, Normalization, NormalizationMode,
-        RepeatMode, Settings, ShuffleMode, SidebarMode, SpatialAudio, StartView, StreamFormat,
-        StreamQuality, Theme, UpdateChannel, Volume, WindowMaterial,
+        PanelShare, RepeatMode, Settings, ShuffleMode, SidebarMode, SpatialAudio, StartView,
+        StreamFormat, StreamQuality, Theme, UpdateChannel, Volume, WindowMaterial,
     };
     use rusqlite::Connection;
 
@@ -189,6 +199,7 @@ mod tests {
     const SCHEMA_BEFORE_HISTORY_RECORDING: usize = 17;
     const SCHEMA_BEFORE_SIDEBAR: usize = 18;
     const SCHEMA_BEFORE_CONTRAST: usize = 19;
+    const SCHEMA_BEFORE_PANEL_SHARE: usize = 20;
     const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
@@ -219,7 +230,26 @@ mod tests {
             history_recording: HistoryRecording::Off,
             sidebar: SidebarMode::Compact,
             contrast: ContrastPreference::Increased,
+            now_playing_panel: Some(PanelShare::try_from(0.4)?),
         })
+    }
+
+    #[test]
+    fn settings_saved_before_the_panel_could_be_resized_keep_it_automatic()
+    -> Result<(), Box<dyn Error>> {
+        let temporary = TemporaryDatabase::new();
+        {
+            let mut connection = Connection::open(&temporary.path)?;
+            migrate(&mut connection, &MIGRATIONS[..SCHEMA_BEFORE_PANEL_SHARE])?;
+            connection.execute(INSERT_ALBUMS_START_VIEW, [])?;
+        }
+
+        let upgraded = Database::open(&temporary.path)?;
+
+        assert_eq!(upgraded.settings()?.now_playing_panel, None);
+        assert_eq!(upgraded.settings()?.start_view, StartView::Albums);
+
+        Ok(())
     }
 
     #[test]
