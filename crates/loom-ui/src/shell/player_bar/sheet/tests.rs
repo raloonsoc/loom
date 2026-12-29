@@ -26,6 +26,7 @@ use crate::shell::title_bar::BREADCRUMB_ROOT_ID;
 
 const NARROW_WINDOW: (f32, f32) = (960.0, 800.0);
 const FULL_SCREEN: (f32, f32) = (1920.0, 1080.0);
+const WIDE: (f32, f32) = (1600.0, 900.0);
 const ULTRAWIDE: (f32, f32) = (3440.0, 1440.0);
 const TALL: (f32, f32) = (1280.0, 1600.0);
 const NOTICEABLE_GROWTH: f32 = 1.2;
@@ -397,10 +398,34 @@ fn now_playing_grows_with_a_full_screen_window() -> Result<(), Box<dyn std::erro
 }
 
 #[test]
+fn a_wide_window_goes_to_the_side_panel_and_not_to_the_margins()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (mut runtime, _executor, _connector) = expanded_with_a_queue()?;
+    let parts = |runtime: &Runtime<Shell>| {
+        let column = drawn(runtime, PLAYING_COLUMN_KEY);
+        let cover = drawn(runtime, SHEET_COVER_KEY);
+        let panel = drawn(runtime, SIDE_PANEL_KEY);
+        (cover[0] - column[0], panel[2])
+    };
+    let (usual_margin, usual_panel) = parts(&runtime);
+
+    runtime.set_viewport(WIDE, 1.0);
+    settle(&mut runtime);
+    let (margin, panel) = parts(&runtime);
+
+    assert!(panel / usual_panel > NOTICEABLE_GROWTH, "{panel}");
+    assert!(
+        panel - usual_panel > 2.0 * (margin - usual_margin),
+        "{margin} beside the cover and {panel} for the panel"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_grown_now_playing_still_fits_the_window() -> Result<(), Box<dyn std::error::Error>> {
     let (mut runtime, _executor, _connector) = expanded_with_a_queue()?;
 
-    for window in [FULL_SCREEN, ULTRAWIDE, TALL] {
+    for window in [WIDE, FULL_SCREEN, ULTRAWIDE, TALL] {
         runtime.set_viewport(window, 1.0);
         settle(&mut runtime);
 

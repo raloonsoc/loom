@@ -8,7 +8,7 @@ use loom_domain::Track;
 use super::super::stream_status::{self, SHEET_STREAM_STATUS_KEY, StatusPlacement};
 use super::super::view::{self, ControlSizes, PROGRESS_KEY, TABULAR_FEATURES, VOLUME_KEY};
 use super::super::{Player, Sheet};
-use super::scale::{COLUMN_PADDING_Y, SheetScale};
+use super::scale::SheetScale;
 use super::{
     COLLAPSE_KEY, PLAYING_COLUMN_KEY, SHEET_COVER_KEY, SHEET_KEY, TRACK_REVEAL, TRACK_REVEAL_KEY,
 };
@@ -31,7 +31,6 @@ const TRACK_RISE_BEATS: [Beat; 2] = rise(TRACK_REVEAL, TRACK_RISE);
 const ARTIST_SEPARATOR: &str = " · ";
 const CONTROL_ICON_SIZE: f32 = 20.0;
 const TOGGLE_SIZE: f32 = 56.0;
-const COLUMN_WIDTH: f32 = 400.0;
 const COVER_RADIUS: f32 = 20.0;
 const COVER_SHADOW_OFFSET_Y: f32 = 24.0;
 const COVER_SHADOW_BLUR: f32 = 48.0;
@@ -49,6 +48,7 @@ const TIME_SIZE: f32 = 11.0;
 const CONTROLS_TOP: f32 = 24.0;
 const CONTROLS_PADDING_X: f32 = 20.0;
 const VOLUME_TOP: f32 = 28.0;
+pub(super) const STACK_GAPS: f32 = TITLE_TOP + PROGRESS_TOP + CONTROLS_TOP + VOLUME_TOP;
 const VOLUME_GAP: f32 = 12.0;
 const VOLUME_ICON_SIZE: f32 = 16.0;
 const COLLAPSE_INSET: f32 = 16.0;
@@ -161,7 +161,7 @@ fn render_playing_column(
         .w_full()
         .transition(Transition::none())
         .child(sheet_cover(player, track, cover, palette, scale))
-        .child(el().pt(scale.px(TITLE_TOP)).w_full().child(title))
+        .child(el().pt(scale.gap(TITLE_TOP)).w_full().child(title))
         .child(el().pt(scale.px(SUBTITLE_TOP)).w_full().child(subtitle));
     let reveal = entrance(
         format!("{TRACK_REVEAL_KEY}-{}", track.id),
@@ -186,7 +186,7 @@ fn render_playing_column(
             .children(stream_status)
     });
     let controls = el()
-        .pt(scale.px(CONTROLS_TOP))
+        .pt(scale.gap(CONTROLS_TOP))
         .px(scale.px(CONTROLS_PADDING_X))
         .w_full()
         .child(view::render_controls(
@@ -200,13 +200,13 @@ fn render_playing_column(
         col()
             .min_h_frac(1.0)
             .w_full()
-            .py(COLUMN_PADDING_Y)
+            .py(scale.column_padding())
             .items_center()
             .justify_center()
             .transition(Transition::none())
             .child(
                 col()
-                    .w(scale.px(COLUMN_WIDTH))
+                    .w(scale.column_width())
                     .max_w_full()
                     .transition(Transition::none())
                     .child(reveal)
@@ -329,7 +329,7 @@ fn render_progress(player: &Player, palette: &Palette, scale: SheetScale) -> El 
     let elapsed = player.elapsed.get();
     let remaining = player.remaining.get();
     col()
-        .pt(scale.px(PROGRESS_TOP))
+        .pt(scale.gap(PROGRESS_TOP))
         .w_full()
         .transition(Transition::none())
         .child(el().w_full().children(slider))
@@ -366,7 +366,7 @@ fn render_volume(shell: &Shell, player: &Player, theme: &ActiveTheme, scale: She
         .wheel_passes_below()
     });
     row()
-        .pt(scale.px(VOLUME_TOP))
+        .pt(scale.gap(VOLUME_TOP))
         .w_full()
         .items_center()
         .gap(scale.px(VOLUME_GAP))

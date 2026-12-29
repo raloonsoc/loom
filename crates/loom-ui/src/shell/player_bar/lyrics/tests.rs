@@ -40,6 +40,8 @@ const LATE_LINE: u64 = 25;
 const SETTLE_TIME: Duration = Duration::from_secs(2);
 const FOCUS_TOLERANCE: f32 = 1.0;
 const MID_SCROLL: f32 = 200.0;
+const WIDE_WINDOW: (f32, f32) = (1600.0, 900.0);
+const NOTICEABLE_GROWTH: f32 = 1.2;
 
 type LyricsRuntime = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
@@ -685,4 +687,21 @@ fn lines_fade_when_the_song_moves_on() {
     assert_ne!(fading_layers(&runtime), Vec::<f32>::new());
     run_for(&mut runtime, SETTLE_TIME);
     assert_eq!(fading_layers(&runtime), Vec::<f32>::new());
+}
+
+#[test]
+fn lyrics_get_bigger_in_a_wide_window() {
+    let (mut runtime, _executor, _connector) = lyrics_open(Some(synced()));
+    let line_height = |runtime: &Runtime<Shell>| {
+        let Some(([_, _, _, height], _)) = runtime.presented(&lyrics_line(0)) else {
+            unreachable!("the first line is on screen");
+        };
+        height
+    };
+    let usual = line_height(&runtime);
+
+    runtime.set_viewport(WIDE_WINDOW, 1.0);
+    settle(&mut runtime);
+
+    assert!(line_height(&runtime) > usual * NOTICEABLE_GROWTH);
 }
