@@ -28,6 +28,10 @@ Virtual Cargo workspace: the root `Cargo.toml` has no `[package]`, only `[worksp
 - **No `gpui` crate may appear anywhere in the dependency graph; `rune` is only allowed in `loom-ui` and `loom-app`.** No other crate may import it.
 - No extra edges, no dependency cycles.
 
+### Android App
+
+`android/` holds the Android app (phone, Android Auto and Wear OS), an independent Gradle project in Kotlin that shares no code with the Cargo workspace (see [ADR 0010](docs/adr/0010-android-app.md)). The Rust rules below do not apply to it; [Android App Rules](#android-app-rules) do.
+
 ### Internal Structure of `loom-ui`
 
 The root view lives in `shell.rs` and each functional concern is a child module in `shell/` with its own `impl Shell` block (sidebar, title bar, player bar, album grid/page, artist grid/page, playlists, favorites, folders, radio, podcasts, command palette, settings, connect, scrobble sync, media bridge, update pill, window close). Children see the shell's private fields; widen visibility only to `pub(super)` for items called by sibling modules.
@@ -191,6 +195,24 @@ After modifying any `Cargo.toml`, run `taplo fmt` and `just gpui-boundary` to co
 - [ ] No magic numbers/strings or `#[allow(dead_code)]`
 - [ ] No comments except `// SAFETY:` and `# Errors` / `# Panics` / `# Safety`
 - [ ] No temporary files or debug code
+
+---
+
+## Android App Rules
+
+- **Module boundaries:** `core` is plain Kotlin with no Android dependency; `player` depends on `core` and has no screens; `app` (phone) and `wear` (watch) depend on `player` and never on each other.
+- **Only the library:** the app shows and plays what the server has in its library. Filter answers with `inLibrary` in `SubsonicClient`, and never filter a page before using its size as an offset or a position the server will receive.
+- **Style:** official Kotlin style. Short comments are allowed when they say why, not what. Identifiers and user-facing strings are in English.
+- **Errors and threads:** no `!!` without a proven invariant, and no network, disk or database work on the main thread.
+- **Dependencies:** declared once in `android/gradle/libs.versions.toml`. Ask before adding, removing or upgrading one.
+- **Secrets:** keystores, passwords and `local.properties` never enter the repository.
+- **Tests:** same Red → Green → Refactor cycle. Logic that can be tested without a device belongs in `core`.
+
+After modifying anything under `android/`, run from that folder:
+
+```bash
+./gradlew :core:test :player:testDebugUnitTest :app:assembleDebug :wear:assembleDebug
+```
 
 ---
 

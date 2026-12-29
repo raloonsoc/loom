@@ -1,0 +1,337 @@
+package bloom.data
+
+import bloom.Engine
+import bloom.core.Album
+import bloom.core.Artist
+import bloom.core.Catalog
+import bloom.core.CatalogIndex
+import bloom.core.Found
+import bloom.core.Lyrics
+import bloom.core.Playlist
+import bloom.core.PlaylistOrder
+import bloom.core.SearchResult
+import bloom.core.ServerException
+import bloom.core.Song
+import bloom.core.SubsonicClient
+import bloom.core.SubsonicClient.StarKind
+import bloom.core.joined
+import bloom.core.wholeAlbum
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** [error] can come with data: what is shown is then the last known answer. */
+data class Loaded<T>(val data: T? = null, val error: IOException? = null, val loading: Boolean = true)
+
+sealed interface AddResult {
+    data object Added : AddResult
+    data class Duplicates(val songs: List<Song>) : AddResult
+}
+
+class Library(private val graph: Engine) {
+    private val files get() = graph.files
+    private val account get() = graph.accounts.current.value ?: throw IOException("No account")
+    private fun client(): SubsonicClient = graph.accounts.client(account)
+
+    private val lists = MutableStateFlow<Loaded<List<Playlist>>>(Loaded())
+    private val stars = MutableStateFlow<Set<String>>(emptySet())
+    private val coverSupport = MutableStateFlow(false)
+    private val mixSupport = MutableStateFlow(false)
+    private val order = MutableStateFlow(PlaylistOrder())
+    private var listsFor: String? = null
+    private val catalog = MutableStateFlow<CatalogIndex?>(null)
+    private val catalogTurn = Mutex()
+    private var catalogReadAt = 0L
+    /** For each album the server has split, the ids of all its parts. */
+    private val albumParts = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+
+    val playlists: StateFlow<Loaded<List<Playlist>>> get() = lists
+    val playlistOrder: StateFlow<PlaylistOrder> get() = order
+    /** Ids of favourite songs, albums and artists together. */
+    val starredIds: StateFlow<Set<String>> get() = stars
+    val canChangeCovers: StateFlow<Boolean> get() = coverSupport
+    /** Whether the server can join songs like a DJ. */
+    val canMix: StateFlow<Boolean> get() = mixSupport
+    /** Null until [openCatalog] has read it. */
+    val searchable: StateFlow<CatalogIndex?> get() = catalog
+
+    fun switchTo(account: Account) {
+        if (listsFor == account.key) return
+        listsFor = account.key
+        stars.value = emptySet()
+        coverSupport.value = false
+        mixSupport.value = files.readNow(account.key, "canMix", kotlinx.serialization.serializer<Boolean>()) == true
+        catalog.value = null
+        catalogReadAt = 0
+        albumParts.value = files.readNow(account.key, "albumParts", PARTS).orEmpty()
+        // Small files, read now so the first frame already has the playlists.
+        order.value = files.readNow(account.key, "order", kotlinx.serialization.serializer()) ?: PlaylistOrder()
+        lists.value = Loaded(files.readNow(account.key, "playlists", LISTS)?.let(order.value::arrange))
+        graph.scope.launch {
+            files.read<Set<String>>(account.key, "stars")?.let { stars.value = it }
+            refresh()
+        }
+    }
+
+    suspend fun refresh() {
+        val account = account
+        lists.update { it.copy(loading = true) }
+        try {
+            val fresh = graph.accounts.client(account).playlists()
+            if (account.key != listsFor) return
+            lists.value = Loaded(order.value.arrange(fresh), loading = false)
+            files.write(account.key, "playlists", fresh)
+        } catch (error: IOException) {
+            lists.update { it.copy(error = error, loading = false) }
+            return
+        }
+        try {
+            if (!coverSupport.value) coverSupport.value = graph.accounts.client(account).canChangeCovers()
+            if (!mixSupport.value && graph.accounts.client(account).canMix()) {
+                mixSupport.value = true
+                files.write(account.key, "canMix", true)
+            }
+            keepStars(graph.accounts.client(account).starred())
+        } catch (_: IOException) {
+            // Neither is needed to use the app; the next refresh tries again.
+        }
+    }
+
+    fun setOrder(new: PlaylistOrder) {
+        order.value = new
+        lists.update { it.copy(data = it.data?.let(new::arrange)) }
+        val key = account.key
+        graph.scope.launch { files.write(key, "order", new) }
+    }
+
+    private inline fun <reified T : Any> remembered(name: String, crossinline load: suspend SubsonicClient.() -> T): Flow<Loaded<T>> = flow {
+        val account = account
+        val old = files.read<T>(account.key, name)
+        if (old != null) emit(Loaded(old))
+        try {
+            val fresh = graph.accounts.client(account).load()
+            emit(Loaded(fresh, loading = false))
+            if (fresh != old) files.write(account.key, name, fresh)
+        } catch (error: IOException) {
+            emit(Loaded(old, error, loading = false))
+        }
+    }
+
+    fun playlist(id: String): Flow<Loaded<Playlist>> = remembered("playlist-$id") { playlist(id) }
+
+    fun album(id: String): Flow<Loaded<Album>> = remembered("album-$id") { whole(id) }
+
+    fun artist(id: String): Flow<Loaded<Artist>> = remembered("artist-$id") { artist(id) }
+        .map { it.copy(data = it.data?.run { copy(album = joinParts(album)) }) }
+
+    /** The id an album is shown with, which is the same for all its parts. */
+    fun albumOf(id: String): String = albumParts.value[id]?.first() ?: id
+
+    private suspend fun SubsonicClient.whole(id: String): Album = coroutineScope {
+        val pages = albumParts.value[id].orEmpty().filter { it != id }.map { part ->
+            async {
+                try {
+                    album(part)
+                } catch (_: ServerException) {
+                    null // It is no longer there.
+                }
+            }
+        }
+        wholeAlbum(listOf(album(id)) + pages.awaitAll().filterNotNull())
+    }
+
+    /** Puts split albums together, and remembers their parts for when they are opened. */
+    private fun joinParts(albums: List<Album>): List<Album> = albums.joined().also { joined ->
+        val known = albumParts.value
+        // What is known from the whole library is never cut down to the parts of a shorter list.
+        val new = joined.filter { it.parts.size > 1 && it.parts.any { id -> known[id]?.containsAll(it.parts) != true } }
+        if (new.isNotEmpty()) albumParts.update { old ->
+            old + new.flatMap { album ->
+                val all = (album.parts + album.parts.flatMap { old[it].orEmpty() }).distinct()
+                all.map { it to all }
+            }
+        }
+    }
+
+    fun topSongs(artist: Artist): Flow<Loaded<List<Song>>> = remembered("top-${artist.id}") { topSongs(artist.name, 5) }
+
+    private suspend fun SubsonicClient.allAlbums(): List<Album> = buildList {
+        while (true) {
+            val page = albums("alphabeticalByName", 500, size)
+            addAll(page)
+            if (page.size < 500) break
+        }
+    }
+
+    fun favourites(): Flow<Loaded<SearchResult>> = remembered("favourites") { starred().also { keepStars(it) } }
+        .map { it.copy(data = it.data?.run { copy(album = joinParts(album)) }) }
+
+    suspend fun knownPlaylist(id: String): Playlist? = files.read(account.key, "playlist-$id")
+
+    /** The current songs of a playlist, from the server if it answers. */
+    suspend fun songsOf(id: String): List<Song> = try {
+        client().playlist(id).also { files.write(account.key, "playlist-$id", it) }.entry
+    } catch (error: IOException) {
+        knownPlaylist(id)?.entry ?: throw error
+    }
+
+    suspend fun songsOfAlbum(id: String): List<Song> = client().whole(id).song
+
+    /** Gets the library ready to be searched on the phone, and reads it again if it is old. */
+    suspend fun openCatalog() = catalogTurn.withLock {
+        val account = account
+        val saved = if (catalog.value == null) files.read<Catalog>(account.key, "catalog") else null
+        if (saved != null) show(account, saved)
+        val age = System.currentTimeMillis() - catalogReadAt
+        if (age in 0..(if (graph.network.link.value == Link.Metered) 6 * HOUR else HOUR / 6)) return@withLock
+        try {
+            val client = graph.accounts.client(account)
+            val fresh = Catalog(client.allSongs(MOST_SONGS), client.allAlbums(), client.artists(), System.currentTimeMillis())
+            show(account, fresh)
+            files.write(account.key, "catalog", fresh)
+        } catch (_: IOException) {
+            // What was saved is still good; the next time the search opens it tries again.
+        }
+    }
+
+    private suspend fun show(account: Account, new: Catalog) {
+        val index = withContext(Dispatchers.Default) { CatalogIndex(new) }
+        if (account.key != listsFor) return
+        catalogReadAt = new.readAt
+        if (index.parts != albumParts.value) {
+            albumParts.value = index.parts
+            files.write(account.key, "albumParts", index.parts)
+        }
+        catalog.value = index
+    }
+
+    suspend fun search(query: String): SearchResult = client().search(query).also { joinParts(it.album) }
+
+    /** One complete answer, for places that can't show it growing. The server only gets a moment to add to it. */
+    suspend fun searchOnce(query: String): Found {
+        graph.scope.launch { openCatalog() }
+        withTimeoutOrNull(PATIENCE) { catalog.first { it != null } }
+        val index = catalog.value
+        val here = withContext(Dispatchers.Default) { index?.find(query) } ?: Found()
+        val more = try {
+            withTimeoutOrNull(PATIENCE) { search(query) }
+        } catch (error: IOException) {
+            if (index == null) throw error
+            null
+        } ?: return here
+        return index?.add(here, more) ?: here.plus(more)
+    }
+
+    suspend fun createPlaylist(name: String, songs: List<Song> = emptyList()) {
+        client().createPlaylist(name, songs.map { it.id })
+        refresh()
+    }
+
+    suspend fun renamePlaylist(id: String, name: String) {
+        client().renamePlaylist(id, name)
+        refresh()
+    }
+
+    suspend fun deletePlaylist(id: String) {
+        client().deletePlaylist(id)
+        graph.downloads.remove(id)
+        files.drop(account.key, "playlist-$id")
+        lists.update { it.copy(data = it.data?.filterNot { list -> list.id == id }) }
+        refresh()
+    }
+
+    suspend fun addToPlaylist(id: String, songs: List<Song>, evenIfThere: Boolean = false): AddResult {
+        if (!evenIfThere) {
+            val there = client().playlist(id).entry.mapTo(HashSet()) { it.id }
+            val repeated = songs.filter { it.id in there }
+            if (repeated.isNotEmpty()) return AddResult.Duplicates(repeated)
+        }
+        client().addToPlaylist(id, songs.map { it.id })
+        afterChange(id)
+        return AddResult.Added
+    }
+
+    suspend fun removeFromPlaylist(id: String, song: Song, index: Int) {
+        client().removeFromPlaylist(id, song.id, index)
+        afterChange(id)
+    }
+
+    private suspend fun afterChange(id: String) {
+        val fresh = client().playlist(id)
+        files.write(account.key, "playlist-$id", fresh)
+        graph.downloads.playlistChanged(fresh)
+        refresh()
+    }
+
+    suspend fun setCover(id: String, image: ByteArray?) {
+        client().setPlaylistCover(id, image)
+        refresh()
+    }
+
+    suspend fun setStarred(id: String, kind: StarKind, on: Boolean) {
+        stars.update { if (on) it + id else it - id }
+        try {
+            client().setStarred(id, kind, on)
+            files.write(account.key, "stars", stars.value)
+        } catch (error: Exception) {
+            stars.update { if (on) it - id else it + id }
+            if (error is CancellationException) throw error
+            throw error as? IOException ?: IOException(error)
+        }
+    }
+
+    /** A heart another device has already told the server about. */
+    fun starChanged(id: String, on: Boolean) = stars.update { if (on) it + id else it - id }
+
+    private suspend fun keepStars(found: SearchResult) {
+        val ids = (found.song.map { it.id } + found.album.map { it.id } + found.artist.map { it.id }).toSet()
+        stars.value = ids
+        files.write(account.key, "stars", ids)
+    }
+
+    /** Lyrics on the phone, without asking the server. */
+    suspend fun savedLyrics(song: Song): Lyrics? = files.read<Lyrics>(account.key, "lyrics-${song.id}")
+
+    /**
+     * Only a definite answer is remembered, so a failed request is tried again next time.
+     * Lyrics without the time of each word are asked for again now and then: the server may have found it since.
+     */
+    suspend fun lyrics(song: Song): Lyrics? {
+        val key = account.key
+        val name = "lyrics-${song.id}"
+        val saved = files.read<Lyrics>(key, name)
+        if (saved != null && (saved.hasWords || graph.network.link.value == Link.None || files.age(key, name) < LYRICS_AGE)) return saved
+        val found = try {
+            graph.accounts.client(account).lyrics(song)
+        } catch (error: IOException) {
+            return saved ?: throw error
+        }
+        val best = if (found == null || found.isEmpty) saved ?: found else found
+        if (best != null) files.write(key, name, best)
+        return best
+    }
+
+    private companion object {
+        const val HOUR = 3_600_000L
+        const val PATIENCE = 4_000L
+        const val LYRICS_AGE = 6 * HOUR
+        const val MOST_SONGS = 30_000
+        val PARTS = kotlinx.serialization.serializer<Map<String, List<String>>>()
+        val LISTS = kotlinx.serialization.serializer<List<Playlist>>()
+    }
+}

@@ -209,6 +209,8 @@ Loom is a virtual Cargo workspace with one responsibility per crate. No `gpui` c
 | `loom-ui` | Rune views, themes, keymap, virtualized lists and the persistent player bar. |
 | `loom-app` | The `loom` binary: bootstrap, dependency wiring, logging and window creation. |
 
+An Android app is being developed in [`android/`](android/) as an independent Kotlin project. It is not published yet.
+
 Architectural decisions are recorded in [`docs/adr/`](docs/adr/).
 
 ## Roadmap
