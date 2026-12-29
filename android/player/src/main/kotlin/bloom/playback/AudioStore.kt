@@ -1,0 +1,116 @@
+package bloom.playback
+
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.FileDataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheWriter
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import bloom.Engine
+import bloom.core.Song
+import bloom.data.Link
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+
+/** Where a song's audio comes from: a downloaded file, the cache, or the server. */
+@OptIn(UnstableApi::class)
+class AudioStore(private val graph: Engine, private val route: (DataSource.Factory) -> DataSource.Factory = { it }) {
+    private val folder = graph.app.filesDir.resolve("stream")
+    private val cache by lazy {
+        SimpleCache(
+            folder,
+            LeastRecentlyUsedCacheEvictor(graph.settings.cacheMb.value * 1024L * 1024L),
+            StandaloneDatabaseProvider(graph.app),
+        )
+    }
+    // A song starts at once; silence means trouble.
+    private val http by lazy { graph.http.newBuilder().readTimeout(12, TimeUnit.SECONDS).build() }
+
+    val source: CacheDataSource.Factory by lazy {
+        CacheDataSource.Factory().setCache(cache)
+            .setUpstreamDataSourceFactory(DefaultDataSource.Factory(graph.app, route(AudioOnly.Factory(OkHttpDataSource.Factory(http)))))
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR or CacheDataSource.FLAG_BLOCK_ON_CACHE)
+    }
+
+    private fun bitRate() =
+        if (graph.network.link.value == Link.Metered) graph.settings.mobileBitRate.value else graph.settings.wifiBitRate.value
+
+    private fun key(song: Song, bitRate: Int) = "${graph.accounts.current.value?.key}/${song.id}/$bitRate"
+
+    private fun length(key: String) = ContentMetadata.getContentLength(cache.getContentMetadata(key))
+
+    private fun cached(key: String): Boolean {
+        val length = length(key)
+        return length > 0 && cache.isCached(key, 0, length)
+    }
+
+    /** Prefers a copy already on the phone, whatever its quality. */
+    private fun bestKey(song: Song): String {
+        val wanted = key(song, bitRate())
+        if (cached(wanted)) return wanted
+        return listOf(0, graph.settings.wifiBitRate.value, graph.settings.mobileBitRate.value)
+            .map { key(song, it) }.firstOrNull(::cached) ?: wanted
+    }
+
+    fun onPhone(song: Song) = graph.downloads.fileOf(song.id) != null || cached(bestKey(song))
+
+    fun item(song: Song, uid: Long): MediaItem {
+        val file = graph.downloads.fileOf(song.id)?.takeIf { it.exists() }
+        val builder = MediaItem.Builder().setMediaId("$uid")
+        if (file != null) return builder.setUri(Uri.fromFile(file)).build()
+        val key = bestKey(song)
+        return builder.setUri(url(song, key)).setCustomCacheKey(key).build()
+    }
+
+    private fun url(song: Song, key: String): String {
+        val account = graph.accounts.current.value ?: return "http://localhost/"
+        return graph.accounts.client(account).streamUrl(song.id, key.substringAfterLast('/').toInt())
+    }
+
+    /** For the watch: the song at [bitRate], or a copy already here if it is about as light. Returns its bytes from [from] on. */
+    fun open(song: Song, bitRate: Int, from: Long): Pair<DataSource, Long> {
+        val most = song.duration * bitRate * 1000L / 8 * 3 / 2
+        val file = graph.downloads.fileOf(song.id)?.takeIf { it.exists() && it.length() < most }
+        val key = bestKey(song).takeIf { cached(it) && length(it) < most } ?: key(song, bitRate)
+        val spec = DataSpec.Builder().setPosition(from)
+            .apply { if (file != null) setUri(Uri.fromFile(file)) else setUri(url(song, key)).setKey(key) }.build()
+        val source = if (file != null) FileDataSource() else source.createDataSource()
+        return source to source.open(spec)
+    }
+
+    suspend fun preload(song: Song) {
+        if (onPhone(song)) return
+        val key = bestKey(song)
+        val spec = DataSpec.Builder().setUri(url(song, key)).setKey(key).build()
+        val writer = CacheWriter(source.createDataSourceForDownloading(), spec, null, null)
+        withContext(Dispatchers.IO) {
+            try {
+                runInterruptible { writer.cache() }
+            } catch (_: IOException) {
+                // Only a head start; the player asks again when it needs the song.
+            }
+        }
+    }
+
+    /** What was kept of [song] cannot be played: the next time it is asked for again. */
+    suspend fun forget(song: Song) = withContext(Dispatchers.IO) { cache.removeResource(bestKey(song)) }
+
+    suspend fun cacheBytes(): Long = withContext(Dispatchers.IO) { cache.cacheSpace }
+
+    suspend fun clearCache() = withContext(Dispatchers.IO) {
+        cache.keys.toList().forEach(cache::removeResource)
+    }
+}
