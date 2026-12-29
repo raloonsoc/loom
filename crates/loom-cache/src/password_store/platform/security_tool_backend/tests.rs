@@ -6,6 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::security_tool::{CommandOutput, CommandRunner, SecurityTool};
 use super::{CredentialStoreError, KeyringBackend, SecretBackend, SecurityToolBackend};
+use crate::data_scope::DataScope;
 use crate::test_support::UnavailableBackend;
 
 const NEW: &str = "test.new";
@@ -26,6 +27,10 @@ const AWKWARD_SECRETS: [&str; 7] = [
     "",
     "loom-hex:41",
 ];
+const INSTALLED: &str = "io.github.raloonsoc.loom";
+const INSTALLED_OLD: &str = "loom";
+const DEVELOPMENT: &str = "io.github.raloonsoc.loom.dev";
+const DEVELOPMENT_OLD: &str = "loom-dev";
 const LONG_SECRET_BYTES: usize = 1_500;
 const OVERSIZED_SECRET_BYTES: usize = 8_192;
 
@@ -110,6 +115,42 @@ fn backend(script: &Script, legacy: Option<&'static str>) -> SecurityToolBackend
         secret: legacy,
     };
     SecurityToolBackend::new(script.clone(), NEW, OLD, legacy)
+}
+
+fn commands_of_a_session(scope: DataScope) -> Result<Vec<String>, Box<dyn Error>> {
+    let script = Script::replying(&[
+        (NOT_FOUND, ""),
+        (OK, ""),
+        (OK, STORED),
+        (OK, ""),
+        (NOT_FOUND, ""),
+    ]);
+    let legacy = Legacy {
+        script: script.clone(),
+        secret: None,
+    };
+    let backend = SecurityToolBackend::scoped(scope, script.clone(), legacy);
+
+    backend.get(ACCOUNT)?;
+    backend.set(ACCOUNT, SECRET)?;
+    backend.delete(ACCOUNT)?;
+
+    Ok(script
+        .calls()
+        .into_iter()
+        .map(|(call, input)| input.unwrap_or(call))
+        .collect())
+}
+
+fn session_on(service: &str, legacy_service: &str) -> Vec<String> {
+    vec![
+        find(service),
+        LEGACY_READ.to_owned(),
+        format!("add-generic-password -U -s {service} -a {ACCOUNT} -w {STORED}"),
+        find(service),
+        remove(service),
+        remove(legacy_service),
+    ]
 }
 
 fn find(service: &str) -> String {
@@ -297,6 +338,27 @@ fn sign_out_deletes_the_old_item_even_when_the_new_one_cannot_be_deleted() {
 
     assert!(matches!(result, Err(CredentialStoreError::Unavailable)));
     assert_eq!(script.commands(), vec![remove(NEW), remove(OLD)]);
+}
+
+#[test]
+fn the_installed_app_keeps_its_keychain_items() -> Result<(), Box<dyn Error>> {
+    assert_eq!(
+        commands_of_a_session(DataScope::Installed)?,
+        session_on(INSTALLED, INSTALLED_OLD)
+    );
+
+    Ok(())
+}
+
+#[test]
+fn development_builds_never_touch_the_keychain_items_of_the_installed_app()
+-> Result<(), Box<dyn Error>> {
+    assert_eq!(
+        commands_of_a_session(DataScope::Development)?,
+        session_on(DEVELOPMENT, DEVELOPMENT_OLD)
+    );
+
+    Ok(())
 }
 
 #[test]

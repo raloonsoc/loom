@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use loom_domain::{CredentialKind, Credentials, Server, ServerId};
 
+use crate::data_scope::DataScope;
 use crate::error::CacheError;
 
 mod file_backend;
@@ -39,8 +40,11 @@ pub struct PasswordStore {
 
 impl PasswordStore {
     #[must_use]
-    pub fn new(fallback_directory: PathBuf) -> Self {
-        Self::with_backends(platform::backend(), FileBackend::new(fallback_directory))
+    pub fn new(scope: DataScope, fallback_directory: PathBuf) -> Self {
+        Self::with_backends(
+            platform::backend(scope),
+            FileBackend::new(fallback_directory),
+        )
     }
 
     #[must_use]

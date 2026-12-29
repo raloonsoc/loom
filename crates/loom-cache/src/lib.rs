@@ -1,4 +1,5 @@
 mod cover_art_store;
+mod data_scope;
 mod database;
 mod error;
 mod listens;
@@ -15,6 +16,7 @@ mod settings;
 mod test_support;
 
 pub use cover_art_store::CoverArtStore;
+pub use data_scope::DataScope;
 pub use database::Database;
 pub use error::{CacheError, InvalidRow};
 pub use lyrics_cache::LyricsMatch;

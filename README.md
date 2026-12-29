@@ -172,6 +172,8 @@ Play/pause, next and previous also work from your keyboard's media keys and the 
 | Passwords | The OS keyring (on macOS, the keychain through the system `security` tool) |
 | Logs | `logs/` in the same folder, rotated daily; set `LOOM_LOG=debug` for more detail |
 
+Debug builds use a separate `loom-dev` folder and keyring entry; see [`CONTRIBUTING.md`](CONTRIBUTING.md#development-data).
+
 ## How it works
 
 ```mermaid

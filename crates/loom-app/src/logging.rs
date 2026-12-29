@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use loom_cache::DataScope;
 use tracing::Subscriber;
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_appender::{non_blocking, rolling};
@@ -10,15 +11,14 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::{self, MakeWriter};
 
 const LOG_FILTER_ENV: &str = "LOOM_LOG";
-pub(crate) const APP_DIRECTORY: &str = "loom";
 const LOG_DIRECTORY: &str = "logs";
 const LOG_FILE_PREFIX: &str = "loom";
 const DEFAULT_LOG_FILTER: &str = "info";
 
-pub(crate) fn logs_directory() -> Result<PathBuf> {
+pub(crate) fn logs_directory(scope: DataScope) -> Result<PathBuf> {
     let config_directory =
         dirs::config_dir().context("the configuration directory is unavailable")?;
-    logs_directory_under(&config_directory)
+    logs_directory_under(scope, &config_directory)
 }
 
 pub(crate) fn init(logs_directory: &Path) -> Result<WorkerGuard> {
@@ -32,8 +32,10 @@ pub(crate) fn init(logs_directory: &Path) -> Result<WorkerGuard> {
     Ok(guard)
 }
 
-fn logs_directory_under(config_directory: &Path) -> Result<PathBuf> {
-    let directory = config_directory.join(APP_DIRECTORY).join(LOG_DIRECTORY);
+fn logs_directory_under(scope: DataScope, config_directory: &Path) -> Result<PathBuf> {
+    let directory = config_directory
+        .join(scope.folder_name())
+        .join(LOG_DIRECTORY);
     fs::create_dir_all(&directory).context("failed to create the log directory")?;
     Ok(directory)
 }
@@ -66,12 +68,10 @@ where
 #[cfg(test)]
 mod tests {
     use std::ffi::OsStr;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::*;
+    use crate::test_support::temporary_directory;
 
-    const TEST_DIRECTORY_PREFIX: &str = "loom-logging-test";
     const DATE_SUFFIX_LENGTH: usize = "YYYY-MM-DD".len();
     const DEBUG_MESSAGE: &str = "debug message";
     const INFO_MESSAGE: &str = "info message";
@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn writes_debug_lines_to_a_dated_file_in_the_logs_directory() -> Result<()> {
         let config_directory = temporary_directory()?;
-        let logs_directory = logs_directory_under(&config_directory)?;
+        let logs_directory = logs_directory_under(DataScope::Installed, &config_directory)?;
         let contents = capture_logs(&logs_directory, Some("debug"))?;
         fs::remove_dir_all(&config_directory)?;
         assert!(contents.contains(DEBUG_MESSAGE));
@@ -104,9 +104,11 @@ mod tests {
     #[test]
     fn creates_the_logs_directory_inside_the_config_folder() -> Result<()> {
         let config_directory = temporary_directory()?;
-        let logs_directory = logs_directory_under(&config_directory)?;
-        assert!(logs_directory.is_dir());
-        assert!(logs_directory.ends_with(Path::new(APP_DIRECTORY).join(LOG_DIRECTORY)));
+        for scope in [DataScope::Installed, DataScope::Development] {
+            let logs_directory = logs_directory_under(scope, &config_directory)?;
+            assert!(logs_directory.is_dir());
+            assert!(logs_directory.ends_with(Path::new(scope.folder_name()).join(LOG_DIRECTORY)));
+        }
         fs::remove_dir_all(&config_directory)?;
         Ok(())
     }
@@ -148,15 +150,5 @@ mod tests {
             "the log file name must end with a date"
         );
         Ok(fs::read_to_string(path)?)
-    }
-
-    fn temporary_directory() -> Result<PathBuf> {
-        static SEQUENCE: AtomicU64 = AtomicU64::new(0);
-        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        Ok(std::env::temp_dir().join(format!(
-            "{TEST_DIRECTORY_PREFIX}-{}-{timestamp}-{sequence}",
-            std::process::id()
-        )))
     }
 }

@@ -1,6 +1,15 @@
 use super::{CredentialStoreError, SecretBackend};
+use crate::data_scope::DataScope;
 
-pub(crate) const SERVICE: &str = "loom";
+const INSTALLED_SERVICE: &str = "loom";
+const DEVELOPMENT_SERVICE: &str = "loom-dev";
+
+pub(crate) const fn service(scope: DataScope) -> &'static str {
+    match scope {
+        DataScope::Installed => INSTALLED_SERVICE,
+        DataScope::Development => DEVELOPMENT_SERVICE,
+    }
+}
 
 pub(crate) struct KeyringBackend {
     service: String,
@@ -48,5 +57,21 @@ fn map_error(error: &keyring::Error) -> CredentialStoreError {
         | keyring::Error::NoStorageAccess(_)
         | keyring::Error::PlatformFailure(_) => CredentialStoreError::Unavailable,
         _ => CredentialStoreError::Keyring,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::service;
+    use crate::data_scope::DataScope;
+
+    #[test]
+    fn the_installed_app_keeps_its_keyring_service() {
+        assert_eq!(service(DataScope::Installed), "loom");
+    }
+
+    #[test]
+    fn development_builds_use_their_own_keyring_service() {
+        assert_eq!(service(DataScope::Development), "loom-dev");
     }
 }
