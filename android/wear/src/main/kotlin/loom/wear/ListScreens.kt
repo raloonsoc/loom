@@ -108,10 +108,11 @@ fun HomeScreen(graph: Graph, nav: Nav, entry: Entry, active: Boolean) {
     val place by stage.place.collectAsState()
     val linked by stage.linked.collectAsState()
     val home by graph.lists.home.collectAsState()
+    val account by graph.accounts.current.collectAsState()
     val context = LocalContext.current
     val now = seen?.now
     if (now?.signedIn == false && place == Place.Phone) return Message("Open Loom on your phone to sign in")
-    if (linked == false && home == null && graph.accounts.current.value == null) return Message("Bring your phone closer. Loom has to be on it too.")
+    if (linked == false && home == null && account == null) return Message("Bring your phone closer. Loom has to be on it too.")
     val time = remember(seen) { DateFormat.getTimeFormat(context).format(Date()) }
     val state = entry.list
     LaunchedEffect(state) { snapshotFlow { state.isScrollInProgress }.collect { if (it) entry.touched = true } }
