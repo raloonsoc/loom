@@ -130,12 +130,12 @@ jobs:
           fi
       - if: steps.changes.outputs.ios == 'true'
         working-directory: ios
-        run: xcrun swift-format lint --strict --recursive Loom LoomCore/Package.swift LoomCore/Sources LoomCore/Tests
+        run: xcrun swift-format lint --strict --recursive Loom LoomTests LoomCore/Package.swift LoomCore/Sources LoomCore/Tests
       - if: ${{ !cancelled() && steps.changes.outputs.ios == 'true' }}
         working-directory: ios
         run: swift test --package-path LoomCore
       - if: ${{ !cancelled() && steps.changes.outputs.ios == 'true' }}
         working-directory: ios
         run: |
-          xcodebuild -project Loom.xcodeproj -scheme Loom -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO SWIFT_TREAT_WARNINGS_AS_ERRORS=YES build
+          xcodebuild -project Loom.xcodeproj -scheme Loom -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -derivedDataPath build SWIFT_TREAT_WARNINGS_AS_ERRORS=YES test
