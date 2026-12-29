@@ -5,6 +5,7 @@ use loom_audio::Command;
 use loom_domain::{PlaybackState, StreamHealth, StreamInterruption};
 use rune::{Cursor, El, Spring, Tx, el, icon, row, text};
 
+use super::sheet::SheetScale;
 use super::{Player, Shell};
 use crate::background::Change;
 use crate::shell::PageId;
@@ -38,10 +39,10 @@ const MEDIUM: f32 = 500.0;
 const HOVER_OPACITY: f32 = 0.85;
 const HALF: f32 = 0.5;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum StatusPlacement {
     Bar,
-    Sheet,
+    Sheet(SheetScale),
 }
 
 const BUFFERING_LABEL: &str = "Buffering…";
@@ -84,7 +85,7 @@ struct PillMetrics {
 }
 
 impl PillMetrics {
-    const fn for_placement(placement: StatusPlacement) -> Self {
+    fn for_placement(placement: StatusPlacement) -> Self {
         match placement {
             StatusPlacement::Bar => Self {
                 height: BAR_PILL_HEIGHT,
@@ -94,13 +95,13 @@ impl PillMetrics {
                 marker_size: BAR_MARKER_SIZE,
                 retry_icon_size: BAR_RETRY_ICON_SIZE,
             },
-            StatusPlacement::Sheet => Self {
-                height: SHEET_PILL_HEIGHT,
-                padding_x: SHEET_PILL_PADDING_X,
-                gap: SHEET_PILL_GAP,
-                text_size: SHEET_PILL_TEXT_SIZE,
-                marker_size: SHEET_MARKER_SIZE,
-                retry_icon_size: SHEET_RETRY_ICON_SIZE,
+            StatusPlacement::Sheet(scale) => Self {
+                height: scale.px(SHEET_PILL_HEIGHT),
+                padding_x: scale.px(SHEET_PILL_PADDING_X),
+                gap: scale.px(SHEET_PILL_GAP),
+                text_size: scale.px(SHEET_PILL_TEXT_SIZE),
+                marker_size: scale.px(SHEET_MARKER_SIZE),
+                retry_icon_size: scale.px(SHEET_RETRY_ICON_SIZE),
             },
         }
     }

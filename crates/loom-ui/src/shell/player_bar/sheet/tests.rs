@@ -9,10 +9,12 @@ use rune::Runtime;
 
 use super::super::format_badge::FORMAT_BADGE_KEY;
 use super::super::output_picker::{OUTPUT_CHIP_KEY, OUTPUT_MENU_KEY, OUTPUT_OPTION_PREFIX};
+use super::super::side_panel::SIDE_PANEL_KEY;
 use super::super::tests::{
     FIRST_TRACK, SECOND_TRACK, advance, clocked_runtime, default_tracks, last_command, start_track,
     tick,
 };
+use super::super::up_next::row_key;
 use super::super::view::{BAR_KEY, TOGGLE_KEY};
 use super::*;
 use crate::background::manual::ManualExecutor;
@@ -23,6 +25,10 @@ use crate::shell::test_support::{click, pump, settle};
 use crate::shell::title_bar::BREADCRUMB_ROOT_ID;
 
 const NARROW_WINDOW: (f32, f32) = (960.0, 800.0);
+const FULL_SCREEN: (f32, f32) = (1920.0, 1080.0);
+const ULTRAWIDE: (f32, f32) = (3440.0, 1440.0);
+const TALL: (f32, f32) = (1280.0, 1600.0);
+const NOTICEABLE_GROWTH: f32 = 1.2;
 
 type SheetRuntime = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
@@ -327,6 +333,106 @@ fn the_sheet_title_stays_inside_a_narrow_playing_column() {
     }
 }
 
+fn drawn(runtime: &Runtime<Shell>, key: &str) -> [f32; 4] {
+    let Some((rect, _)) = runtime.presented(key) else {
+        unreachable!("{key} is drawn");
+    };
+    rect
+}
+
+fn expanded_with_a_queue() -> Result<SheetRuntime, Box<dyn std::error::Error>> {
+    let (mut runtime, executor, connector) = expanded();
+    let track = TrackId::try_from(FIRST_TRACK)?;
+    deliver(
+        &mut runtime,
+        &executor,
+        &connector,
+        vec![
+            PlaybackEvent::QueueChanged {
+                current: Some(track.clone()),
+                played: Vec::new(),
+                upcoming: vec![TrackId::try_from(SECOND_TRACK)?],
+            },
+            PlaybackEvent::StreamFormat {
+                track,
+                format: DecodedFormat {
+                    codec: Some(AudioCodec::Flac),
+                    sample_rate: Some(Hertz::try_from(44_100)?),
+                    bit_depth: Some(BitDepth::try_from(16)?),
+                    surround: None,
+                },
+            },
+        ],
+    );
+    Ok((runtime, executor, connector))
+}
+
+fn sheet_parts(runtime: &Runtime<Shell>) -> [[f32; 4]; 4] {
+    [
+        drawn(runtime, SHEET_COVER_KEY),
+        drawn(runtime, TOGGLE_KEY),
+        drawn(runtime, SIDE_PANEL_KEY),
+        drawn(runtime, &row_key(0)),
+    ]
+}
+
+#[test]
+fn now_playing_grows_with_a_full_screen_window() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut runtime, _executor, _connector) = expanded_with_a_queue()?;
+    let usual = sheet_parts(&runtime);
+
+    runtime.set_viewport(FULL_SCREEN, 1.0);
+    settle(&mut runtime);
+    let grown = sheet_parts(&runtime);
+
+    for (usual, grown) in usual.into_iter().zip(grown) {
+        let growth = grown[3] / usual[3];
+        assert!(
+            growth > NOTICEABLE_GROWTH,
+            "{usual:?} only became {grown:?}"
+        );
+    }
+    assert!(grown[2][2] / usual[2][2] > NOTICEABLE_GROWTH);
+    Ok(())
+}
+
+#[test]
+fn a_grown_now_playing_still_fits_the_window() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut runtime, _executor, _connector) = expanded_with_a_queue()?;
+
+    for window in [FULL_SCREEN, ULTRAWIDE, TALL] {
+        runtime.set_viewport(window, 1.0);
+        settle(&mut runtime);
+
+        let column = drawn(&runtime, PLAYING_COLUMN_KEY);
+        let cover = drawn(&runtime, SHEET_COVER_KEY);
+        let chip = drawn(&runtime, OUTPUT_CHIP_KEY);
+        assert!(runtime.presented(FORMAT_BADGE_KEY).is_some());
+        assert!(cover[1] >= column[1], "{window:?}: {cover:?} in {column:?}");
+        assert!(chip[1] + chip[3] <= window.1, "{window:?}: {chip:?}");
+        assert!(
+            cover[0] >= column[0] && cover[0] + cover[2] <= column[0] + column[2],
+            "{window:?}: {cover:?} in {column:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn now_playing_keeps_its_size_in_a_window_smaller_than_usual()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (mut runtime, _executor, _connector) = expanded_with_a_queue()?;
+    let usual = drawn(&runtime, SHEET_COVER_KEY);
+
+    runtime.set_viewport(NARROW_WINDOW, 1.0);
+    settle(&mut runtime);
+    let row = drawn(&runtime, &row_key(0));
+
+    assert_eq!([usual[2], usual[3]], [400.0, 400.0]);
+    assert_eq!(row[3], 50.0);
+    Ok(())
+}
+
 #[test]
 fn the_sheet_cover_keeps_its_shadow_and_rounded_corners() -> Result<(), Box<dyn std::error::Error>>
 {
@@ -345,7 +451,11 @@ fn the_sheet_cover_keeps_its_shadow_and_rounded_corners() -> Result<(), Box<dyn 
             .h_full()
             .fill(Color::WHITE)
             .padding(COVER_MARGIN)
-            .child(super::render::render_cover(state.0.as_ref(), &crate::LIGHT))
+            .child(super::render::render_cover(
+                state.0.as_ref(),
+                &crate::LIGHT,
+                SheetScale::usual(1.0),
+            ))
     }
 
     let png = encode_png_rgba8(1, 1, &[20, 120, 200, 255])?;

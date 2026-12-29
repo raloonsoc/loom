@@ -11,6 +11,7 @@ use super::super::output_picker::{
     FAILED_LABEL, LOADING_LABEL, OUTPUT_CHIP_KEY, OUTPUT_MENU_KEY, OUTPUT_OPTION_PREFIX,
     OUTPUT_TASK,
 };
+use super::super::sheet::SheetScale;
 use super::{FIRST_TRACK, play_first, player, text_present, tick};
 use crate::ServerConnector;
 use crate::SettingsStore;
@@ -33,8 +34,8 @@ fn overlay_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .key("overlay-root")
         .w_full()
         .h_full()
-        .children(shell.render_playback_output(&theme))
-        .children(shell.render_playback_format(&theme, scale, false))
+        .children(shell.render_playback_output(&theme, SheetScale::usual(scale)))
+        .children(shell.render_playback_format(&theme, SheetScale::usual(scale), false))
         .children(shell.render_playback_output_menu(&theme, scale))
 }
 

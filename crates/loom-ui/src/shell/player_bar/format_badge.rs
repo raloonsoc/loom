@@ -1,9 +1,10 @@
 use rune::{El, row, text};
 
 use super::Shell;
+use super::sheet::SheetScale;
 use crate::ActiveTheme;
 use crate::playback_format::format_badge;
-use crate::theme::{Veil, gpui_text_style, veil};
+use crate::theme::{Veil, veil};
 
 pub(super) const FORMAT_BADGE_KEY: &str = "now-playing-format";
 const BADGE_HEIGHT: f32 = 22.0;
@@ -16,10 +17,10 @@ const MEDIUM: f32 = 500.0;
 
 impl Shell {
     #[must_use]
-    pub fn render_playback_format(
+    pub(in crate::shell) fn render_playback_format(
         &self,
         theme: &ActiveTheme,
-        scale: f32,
+        scale: SheetScale,
         backdrop: bool,
     ) -> Option<El> {
         let player = self.player()?;
@@ -40,20 +41,20 @@ impl Shell {
         Some(
             row()
                 .key(FORMAT_BADGE_KEY)
-                .h(BADGE_HEIGHT)
-                .px(BADGE_PADDING_X)
+                .h(scale.px(BADGE_HEIGHT))
+                .px(scale.px(BADGE_PADDING_X))
                 .items_center()
-                .gap(BADGE_GAP)
-                .radius(BADGE_RADIUS)
+                .gap(scale.px(BADGE_GAP))
+                .radius(scale.px(BADGE_RADIUS))
                 .fill(surface.into())
                 .child(
                     text(badge.playing)
-                        .font(gpui_text_style(BADGE_TEXT_SIZE, MEDIUM, scale))
+                        .font(scale.text(BADGE_TEXT_SIZE, MEDIUM))
                         .color(palette.text.into()),
                 )
                 .children(badge.source.map(|source| {
                     text(source)
-                        .font(gpui_text_style(BADGE_TEXT_SIZE, NORMAL, scale))
+                        .font(scale.text(BADGE_TEXT_SIZE, NORMAL))
                         .color(palette.muted_text.into())
                 })),
         )

@@ -7,9 +7,9 @@ use rune::{Cursor, Cx, El, GrowthSpec, ScrollSpec, Spring, SurfaceFit, Tx, col, 
 
 use super::super::library::Browser;
 use super::super::row_drag::{ReorderableRows, RowsShown};
+use super::sheet::SheetScale;
 use super::{Player, Shell, format_duration};
 use crate::keymap::{ADD_TO_QUEUE_KEYS, FOCUS_SEARCH_KEYS, shortcut_label};
-use crate::theme::gpui_text_style;
 use crate::visual::fade_edges;
 use crate::visual::playing_mark;
 use crate::visual::truncated_text;
@@ -64,7 +64,7 @@ pub(super) fn render(
     player: &Player,
     cx: &Cx<Shell>,
     palette: &Palette,
-    scale: f32,
+    scale: SheetScale,
 ) -> El {
     let count = player.upcoming.len();
     let palette = *palette;
@@ -89,7 +89,7 @@ pub(super) fn render(
         .growth(GrowthSpec::default())
         .virtual_rows::<Shell>(
             count,
-            ROW_HEIGHT,
+            scale.px(ROW_HEIGHT),
             move |_, index| Cow::Owned(format!("{LIST_ID}-{index}")),
             move |shell, index| render_row(shell, index, &palette, scale),
         )
@@ -128,34 +128,34 @@ pub(super) fn render(
     content.child(viewport)
 }
 
-fn empty_state(palette: &Palette, scale: f32) -> El {
+fn empty_state(palette: &Palette, scale: SheetScale) -> El {
     col()
-        .px(ROW_PADDING_X)
-        .gap(EMPTY_HINT_GAP)
+        .px(scale.px(ROW_PADDING_X))
+        .gap(scale.px(EMPTY_HINT_GAP))
         .child(
             text(EMPTY_LABEL)
                 .w_full()
                 .wrap()
-                .font(gpui_text_style(ARTIST_SIZE, NORMAL, scale))
+                .font(scale.text(ARTIST_SIZE, NORMAL))
                 .color(palette.muted_text.into()),
         )
         .child(
             text(empty_hint())
                 .w_full()
                 .wrap()
-                .font(gpui_text_style(ARTIST_SIZE, NORMAL, scale))
+                .font(scale.text(ARTIST_SIZE, NORMAL))
                 .color(palette.muted_text.into()),
         )
 }
 
-fn heading(label: &str, palette: &Palette, scale: f32) -> El {
+fn heading(label: &str, palette: &Palette, scale: SheetScale) -> El {
     text(label.to_owned())
         .w_full()
-        .pt(HEADING_TOP)
-        .pb(HEADING_BOTTOM)
-        .px(ROW_PADDING_X)
+        .pt(scale.px(HEADING_TOP))
+        .pb(scale.px(HEADING_BOTTOM))
+        .px(scale.px(ROW_PADDING_X))
         .truncate()
-        .font(gpui_text_style(HEADING_SIZE, MEDIUM, scale))
+        .font(scale.text(HEADING_SIZE, MEDIUM))
         .color(palette.muted_text.into())
 }
 
@@ -180,21 +180,21 @@ fn playing_card(
     track: &Track,
     cx: &Cx<Shell>,
     palette: &Palette,
-    scale: f32,
+    scale: SheetScale,
 ) -> El {
     let border = Rgba {
         a: CARD_BORDER_ALPHA,
         ..palette.playing_accent
     };
     track_row(browser, track, palette, scale)
-        .radius(CARD_RADIUS)
+        .radius(scale.px(CARD_RADIUS))
         .border_layout()
         .border(CARD_BORDER, border.into())
         .fill(palette.positive_surface.into())
         .child(playing_mark("playing-mark", player.state, palette, cx))
 }
 
-fn render_row(shell: &Shell, index: usize, palette: &Palette, scale: f32) -> El {
+fn render_row(shell: &Shell, index: usize, palette: &Palette, scale: SheetScale) -> El {
     let Some(player) = shell.player() else {
         return el();
     };
@@ -212,7 +212,7 @@ fn render_row(shell: &Shell, index: usize, palette: &Palette, scale: f32) -> El 
         line = line.child(
             text(duration)
                 .shrink_by(0.0)
-                .font(gpui_text_style(DURATION_SIZE, NORMAL, scale))
+                .font(scale.text(DURATION_SIZE, NORMAL))
                 .font_features(TABULAR_FEATURES)
                 .color(palette.muted_text.into()),
         );
@@ -230,14 +230,14 @@ fn render_row(shell: &Shell, index: usize, palette: &Palette, scale: f32) -> El 
         },
         count: player.upcoming.len(),
         palette: *palette,
-        scale,
+        scale: scale.device(),
     }
     .attach(line, index, track.title.clone(), |shell, from, to, _| {
         shell.move_upcoming(from, to);
     });
     let clickable = draggable
         .key(row_key(index))
-        .radius(ROW_RADIUS)
+        .radius(scale.px(ROW_RADIUS))
         .cursor(Cursor::Pointer)
         .motion(Spring::NONE)
         .focusable(false)
@@ -245,34 +245,34 @@ fn render_row(shell: &Shell, index: usize, palette: &Palette, scale: f32) -> El 
     row().w_full().child(clickable)
 }
 
-fn track_row(browser: &Browser, track: &Track, palette: &Palette, scale: f32) -> El {
+fn track_row(browser: &Browser, track: &Track, palette: &Palette, scale: SheetScale) -> El {
     let mut info = col()
         .grow(1.0)
         .min_w(0.0)
-        .child(truncated_text(&track.title).font(gpui_text_style(TITLE_SIZE, MEDIUM, scale)));
+        .child(truncated_text(&track.title).font(scale.text(TITLE_SIZE, MEDIUM)));
     if let Some(artist) = track.artists.display.as_deref() {
         info = info.child(
             truncated_text(artist)
-                .font(gpui_text_style(ARTIST_SIZE, NORMAL, scale))
+                .font(scale.text(ARTIST_SIZE, NORMAL))
                 .color(palette.muted_text.into()),
         );
     }
     row()
         .w_full()
-        .h(ROW_HEIGHT)
-        .px(ROW_PADDING_X)
+        .h(scale.px(ROW_HEIGHT))
+        .px(scale.px(ROW_PADDING_X))
         .items_center()
-        .gap(ROW_GAP)
+        .gap(scale.px(ROW_GAP))
         .motion(Spring::NONE)
-        .child(cover_frame(browser, track, palette))
+        .child(cover_frame(browser, track, palette, scale))
         .child(info)
 }
 
-fn cover_frame(browser: &Browser, track: &Track, palette: &Palette) -> El {
+fn cover_frame(browser: &Browser, track: &Track, palette: &Palette, scale: SheetScale) -> El {
     let frame = el()
-        .size(THUMB_SIZE, THUMB_SIZE)
+        .size(scale.px(THUMB_SIZE), scale.px(THUMB_SIZE))
         .shrink_by(0.0)
-        .radius(THUMB_RADIUS)
+        .radius(scale.px(THUMB_RADIUS))
         .fill(palette.icon_surface.into());
     let Some(id) = track.cover_art.clone() else {
         return frame;

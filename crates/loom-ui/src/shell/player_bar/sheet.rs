@@ -1,9 +1,11 @@
 use std::time::Duration;
 
 mod render;
+mod scale;
 mod state;
 
 pub(super) use render::render;
+pub(in crate::shell) use scale::SheetScale;
 
 pub(in crate::shell) const SHEET_KEY: &str = "now-playing-sheet";
 pub(in crate::shell) const COLLAPSE_KEY: &str = "now-playing-collapse";
