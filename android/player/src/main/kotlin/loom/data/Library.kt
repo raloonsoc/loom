@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import loom.Engine
 import loom.core.Album
+import loom.core.AlbumList
 import loom.core.Artist
 import loom.core.Catalog
 import loom.core.CatalogIndex
@@ -57,6 +58,7 @@ class Library(private val graph: Engine) {
     private val catalog = MutableStateFlow<CatalogIndex?>(null)
     private val catalogTurn = Mutex()
     private var catalogReadAt = 0L
+    private val feeds = HashMap<AlbumList, AlbumFeed>()
     /** For each album the server has split, the ids of all its parts. */
     private val albumParts = MutableStateFlow<Map<String, List<String>>>(emptyMap())
 
@@ -78,6 +80,7 @@ class Library(private val graph: Engine) {
         mixSupport.value = files.readNow(account.key, "canMix", kotlinx.serialization.serializer<Boolean>()) == true
         catalog.value = null
         catalogReadAt = 0
+        feeds.clear()
         albumParts.value = files.readNow(account.key, "albumParts", PARTS).orEmpty()
         // Small files, read now so the first frame already has the playlists.
         order.value = files.readNow(account.key, "order", kotlinx.serialization.serializer()) ?: PlaylistOrder()
@@ -171,11 +174,20 @@ class Library(private val graph: Engine) {
     fun topSongs(artist: Artist): Flow<Loaded<List<Song>>> = remembered("top-${artist.id}") { topSongs(artist.name, 5) }
 
     private suspend fun SubsonicClient.allAlbums(): List<Album> = buildList {
-        while (true) {
-            val page = albums("alphabeticalByName", 500, size)
-            addAll(page)
-            if (page.size < 500) break
+        var next: Int? = 0
+        while (next != null) {
+            val page = albumPage(AlbumList.Name, 500, next)
+            addAll(page.albums)
+            next = page.next
         }
+    }
+
+    /** The first albums of a list. */
+    suspend fun albums(account: Account, list: AlbumList, size: Int): List<Album> = joinParts(graph.accounts.client(account).albumPage(list, size).albums)
+
+    fun feed(list: AlbumList): AlbumFeed = feeds.getOrPut(list) {
+        val client = client()
+        AlbumFeed(::joinParts) { client.albumPage(list, 100, it) }
     }
 
     fun favourites(): Flow<Loaded<SearchResult>> = remembered("favourites") { starred().also { keepStars(it) } }
@@ -192,13 +204,13 @@ class Library(private val graph: Engine) {
 
     suspend fun songsOfAlbum(id: String): List<Song> = client().whole(id).song
 
-    /** Gets the library ready to be searched on the phone, and reads it again if it is old. */
-    suspend fun openCatalog() = catalogTurn.withLock {
+    /** Gets the library ready to be searched on the phone, and reads it again if it is older than [lasts]. */
+    suspend fun openCatalog(lasts: Long = if (graph.network.link.value == Link.Metered) 6 * HOUR else HOUR / 6) = catalogTurn.withLock {
         val account = account
         val saved = if (catalog.value == null) files.read<Catalog>(account.key, "catalog") else null
         if (saved != null) show(account, saved)
         val age = System.currentTimeMillis() - catalogReadAt
-        if (age in 0..(if (graph.network.link.value == Link.Metered) 6 * HOUR else HOUR / 6)) return@withLock
+        if (age in 0..lasts) return@withLock
         try {
             val client = graph.accounts.client(account)
             val fresh = Catalog(client.allSongs(MOST_SONGS), client.allAlbums(), client.artists(), System.currentTimeMillis())

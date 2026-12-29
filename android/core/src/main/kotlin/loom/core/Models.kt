@@ -64,6 +64,10 @@ fun List<Song>.inLibrary() = filter { inLibrary(it.id) }
 @Serializable
 data class ReplayGain(val trackGain: Float? = null, val trackPeak: Float? = null)
 
+/** Servers often only know the year. */
+@Serializable
+data class ItemDate(val year: Int? = null, val month: Int? = null, val day: Int? = null)
+
 @Serializable
 data class Album(
     val id: String,
@@ -76,6 +80,9 @@ data class Album(
     val year: Int? = null,
     val starred: String? = null,
     val releaseTypes: List<String> = emptyList(),
+    val played: String? = null,
+    val userRating: Int = 0,
+    val originalReleaseDate: ItemDate? = null,
     val song: List<Song> = emptyList(),
     /** The ids of the albums of the server that make this one, if they are several: see [joined]. */
     val parts: List<String> = emptyList(),

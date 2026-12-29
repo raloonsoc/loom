@@ -23,6 +23,12 @@ class AlbumsTest {
         assertEquals(joined, joined.joined())
     }
 
+    @Test fun aSplitAlbumWasPlayedWhenItsLastPartWas() {
+        val (a, b) = split
+        val whole = listOf(a.copy(played = "2026-01-02T00:00:00Z", userRating = 2), b.copy(played = "2026-03-04T00:00:00Z", originalReleaseDate = ItemDate(2024))).joined().single()
+        assertEquals(Triple("2026-03-04T00:00:00Z", 2, ItemDate(2024)), Triple(whole.played, whole.userRating, whole.originalReleaseDate))
+    }
+
     @Test fun namedAfterTheArtistTheyShare() {
         assertEquals("Mora", split.take(2).joined().single().artist)
         assertEquals("Tyler, The Creator", listOf(album("1", "Tyler, The Creator & A"), album("2", "Tyler, The Creator & B")).joined().single().artist)

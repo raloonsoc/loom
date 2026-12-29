@@ -128,8 +128,10 @@ fun Root(graph: Graph, actions: Actions, askForNotifications: () -> Unit) {
 
 @Composable
 private fun Screen(graph: Graph, route: Route) = when (route) {
-    Route.Home -> PlaylistsScreen(graph)
-    Route.ForYou -> ForYouScreen(graph)
+    Route.Home -> HomeScreen(graph)
+    Route.Library -> LibraryScreen()
+    Route.Playlists -> PlaylistsScreen(graph)
+    is Route.Albums -> AlbumsScreen(graph, route.list)
     Route.Favorites -> FavoritesScreen(graph)
     is Route.MixPage -> MixScreen(graph, route.id)
     Route.NotInterested -> NotInterestedScreen(graph)

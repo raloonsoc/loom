@@ -7,12 +7,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import loom.R
 import loom.core.Album
+import loom.core.AlbumList
 import loom.core.Playlist
 import loom.core.Song
 
 enum class Tab(val label: String, val icon: Int) {
+    Home("Listen now", R.drawable.ic_home_01),
+    Library("Library", R.drawable.ic_disc_3),
     Playlists("Playlists", R.drawable.ic_playlist_01),
-    ForYou("For you", R.drawable.ic_disc_3),
     Search("Search", R.drawable.ic_search_01),
 }
 
@@ -20,7 +22,9 @@ sealed interface Route {
     val key: String get() = toString()
 
     data object Home : Route
-    data object ForYou : Route
+    data object Library : Route
+    data object Playlists : Route
+    data class Albums(val list: AlbumList) : Route
     data object Favorites : Route
     data class MixPage(val id: String) : Route
     data object NotInterested : Route
@@ -48,11 +52,12 @@ sealed interface Sheet {
 }
 
 class Nav {
-    var tab by mutableStateOf(Tab.Playlists)
+    var tab by mutableStateOf(Tab.Home)
         private set
     private val stacks = mapOf(
-        Tab.Playlists to mutableStateListOf<Route>(Route.Home),
-        Tab.ForYou to mutableStateListOf<Route>(Route.ForYou),
+        Tab.Home to mutableStateListOf<Route>(Route.Home),
+        Tab.Library to mutableStateListOf<Route>(Route.Library),
+        Tab.Playlists to mutableStateListOf<Route>(Route.Playlists),
         Tab.Search to mutableStateListOf<Route>(Route.Search),
     )
     var player by mutableStateOf<PlayerPage?>(null)
@@ -70,7 +75,7 @@ class Nav {
 
     val stack: List<Route> get() = stacks.getValue(tab)
     val route get() = stack.last()
-    val canGoBack get() = stack.size > 1 || tab != Tab.Playlists
+    val canGoBack get() = stack.size > 1 || tab != Tab.Home
 
     fun open(route: Route) {
         player = null
@@ -89,7 +94,7 @@ class Nav {
     }
 
     fun back() {
-        if (stack.size > 1) stacks.getValue(tab).run { removeAt(lastIndex) } else tab = Tab.Playlists
+        if (stack.size > 1) stacks.getValue(tab).run { removeAt(lastIndex) } else tab = Tab.Home
         forgetSearches()
     }
 
@@ -98,7 +103,7 @@ class Nav {
     fun reset() {
         stacks.values.forEach { it.removeRange(1, it.size) }
         searches.clear()
-        tab = Tab.Playlists
+        tab = Tab.Home
         player = null
         sheet = null
         recap = false
