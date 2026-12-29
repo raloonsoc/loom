@@ -32,6 +32,10 @@ Virtual Cargo workspace: the root `Cargo.toml` has no `[package]`, only `[worksp
 
 `android/` holds the Android app (phone, Android Auto and Wear OS), an independent Gradle project in Kotlin that shares no code with the Cargo workspace (see [ADR 0010](docs/adr/0010-android-app.md)). The Rust rules below do not apply to it; [Android App Rules](#android-app-rules) do.
 
+### iPhone App
+
+`ios/` holds the iPhone app, an independent Xcode project in Swift that shares no code with the Cargo workspace or the Android app (see [ADR 0011](docs/adr/0011-iphone-app.md)). The Rust rules below do not apply to it; [iPhone App Rules](#iphone-app-rules) do.
+
 ### Internal Structure of `loom-ui`
 
 The root view lives in `shell.rs` and each functional concern is a child module in `shell/` with its own `impl Shell` block (sidebar, title bar, player bar, album grid/page, artist grid/page, playlists, favorites, folders, radio, podcasts, command palette, settings, connect, scrobble sync, media bridge, update pill, window close). Children see the shell's private fields; widen visibility only to `pub(super)` for items called by sibling modules.
@@ -212,6 +216,27 @@ After modifying anything under `android/`, run from that folder:
 
 ```bash
 ./gradlew :core:test :player:testDebugUnitTest :app:assembleDebug :wear:assembleDebug :app:lintDebug :wear:lintDebug
+```
+
+---
+
+## iPhone App Rules
+
+- **Module boundaries:** `LoomCore` is plain Swift and imports no UIKit, SwiftUI or AVFoundation; the `Loom` app depends on it and holds the screens and the player.
+- **Same behavior as Android:** the Android `core` and its tests are the reference for the queue, shuffle, lyrics, search and Listen now. A rule changed in one app is changed in both, or the difference is stated in the issue.
+- **Only the library:** the app shows and plays what the server has in its library, and never filters a page before using its size as an offset or a position the server will receive.
+- **Style:** `swift-format` with its default configuration. Short comments are allowed when they say why, not what. Identifiers and user-facing strings are in English.
+- **Errors and threads:** no `try!`, `as!` or `!` without a proven invariant, and no network or disk work on the main actor.
+- **Dependencies:** Apple's frameworks only. Ask before adding a package.
+- **Secrets:** certificates, profiles, passwords and `Signing.local.xcconfig` never enter the repository.
+- **Tests:** same Red → Green → Refactor cycle. Logic that can be tested without a simulator belongs in `LoomCore`.
+
+After modifying anything under `ios/`, run from that folder:
+
+```bash
+xcrun swift-format lint --strict --recursive Loom LoomCore/Package.swift LoomCore/Sources LoomCore/Tests
+swift test --package-path LoomCore
+xcodebuild -project Loom.xcodeproj -scheme Loom -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO SWIFT_TREAT_WARNINGS_AS_ERRORS=YES build
 ```
 
 ---

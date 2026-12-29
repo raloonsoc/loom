@@ -111,3 +111,31 @@ jobs:
       - if: steps.changes.outputs.android == 'true'
         working-directory: android
         run: ./gradlew --continue :core:test :player:testDebugUnitTest :app:assembleDebug :wear:assembleDebug :app:lintDebug :wear:lintDebug
+
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Look for iPhone changes in a step, since a job skipped by a path filter stays pending
+        id: changes
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- ios .github/workflows/ci.yml; then
+            echo "ios=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ios=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changes.outputs.ios == 'true'
+        working-directory: ios
+        run: xcrun swift-format lint --strict --recursive Loom LoomCore/Package.swift LoomCore/Sources LoomCore/Tests
+      - if: ${{ !cancelled() && steps.changes.outputs.ios == 'true' }}
+        working-directory: ios
+        run: swift test --package-path LoomCore
+      - if: ${{ !cancelled() && steps.changes.outputs.ios == 'true' }}
+        working-directory: ios
+        run: |
+          xcodebuild -project Loom.xcodeproj -scheme Loom -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO SWIFT_TREAT_WARNINGS_AS_ERRORS=YES build

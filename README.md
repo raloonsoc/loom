@@ -213,6 +213,8 @@ Loom is a virtual Cargo workspace with one responsibility per crate. No `gpui` c
 
 An Android app is being developed in [`android/`](android/) as an independent Kotlin project. It is not published yet.
 
+An iPhone app is being developed in [`ios/`](ios/) as an independent Swift project. It is not published yet.
+
 Architectural decisions are recorded in [`docs/adr/`](docs/adr/).
 
 ## Roadmap
