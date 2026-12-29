@@ -3,7 +3,7 @@ use rune::{Color, Cursor, El, Spring, Transition, Tx, icon, row};
 
 use super::{LibraryView, Page, Screen, Shell};
 use crate::shell::library::{ShownPage, ViewPage};
-use crate::visual::button_press;
+use crate::visual::{button_press, outline_selected};
 use crate::{ActiveTheme, IconName};
 
 const TOGGLE_ID: &str = "album-layout";
@@ -70,6 +70,11 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> Option<El> {
             .on_press(move |shell: &mut Shell, tx: &mut Tx| shell.set_album_layout(layout, tx))
             .focusable(false)
             .child(icon(glyph.icon(), ICON_SIZE).color(tint.into()));
+        let button = if active {
+            outline_selected(button, palette)
+        } else {
+            button
+        };
         button_press(button)
     };
     Some(

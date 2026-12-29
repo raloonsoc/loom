@@ -13,7 +13,7 @@ use crate::shell::library::PageId;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
 use crate::visual::truncated_text;
 use crate::visual::{button_press, surface_press};
-use crate::{ActiveTheme, CoverCache, IconName};
+use crate::{ActiveTheme, ButtonColors, CoverCache, IconName};
 
 pub(super) const FEATURED_ID: &str = "home-featured";
 pub(super) const FEATURED_PLAY_ID: &str = "home-featured-play";
@@ -48,8 +48,6 @@ const BUTTON_PADDING_X: f32 = 10.0;
 const BUTTON_RADIUS: f32 = 6.0;
 const BUTTON_GAP: f32 = 8.0;
 const BUTTON_BORDER: f32 = 1.0;
-const OUTLINE_HOVER_ALPHA: f32 = 0.5;
-const OUTLINE_ACTIVE_ALPHA: f32 = 0.7;
 const BUTTON_ICON_SIZE: f32 = 16.0;
 const BUTTON_FONT_SIZE: f32 = 14.0;
 const BUTTON_LINE_FACTOR: f32 = 1.25;
@@ -225,14 +223,7 @@ fn action_button(primary: bool, theme: &ActiveTheme, scale: f32) -> El {
             .on_press(|shell: &mut Shell, _: &mut Tx| shell.play_featured(false))
     } else {
         let input = theme.input_colors();
-        let hover = crate::Rgba {
-            a: input.border.a * OUTLINE_HOVER_ALPHA,
-            ..input.border
-        };
-        let active = crate::Rgba {
-            a: input.border.a * OUTLINE_ACTIVE_ALPHA,
-            ..input.border
-        };
+        let ButtonColors { hover, active, .. } = theme.outline_button_colors();
         base.border_layout()
             .border(BUTTON_BORDER, input.border.into())
             .fill(input.background.into())

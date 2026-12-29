@@ -12,6 +12,7 @@ use super::playlist_button::{Look, Variant, button};
 use super::sidebar::rail;
 use crate::text_field::text_field_opt;
 use crate::theme::{FOCUS_RING_WIDTH, Rgba, gpui_text_style, mix};
+use crate::visual::outline_selected;
 use crate::visual::truncated_text;
 use crate::{ActiveTheme, CoverArea, IconName};
 
@@ -284,7 +285,7 @@ fn entry(
         }));
     let element = rail::named(element, mode, &playlist.name);
     if selected {
-        element.fill(palette.selected_background.into())
+        outline_selected(element.fill(palette.selected_background.into()), palette)
     } else {
         element.hover_fill(palette.hover_background.into())
     }

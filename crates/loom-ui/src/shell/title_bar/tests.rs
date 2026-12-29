@@ -334,6 +334,7 @@ fn translucent_windows_keep_the_theme_tint_over_the_material() {
             Appearance::Dark,
             crate::window_material::usable_material(material),
             AccentColor::Theme,
+            crate::ContrastLevel::Standard,
         );
         let tint = theme.palette.page_background.into();
         let mut runtime = runtime_in(startup, Env::new(true, 1.0));

@@ -26,7 +26,7 @@ thread_local! {
 
 fn table_and_grid_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     record_view();
-    let theme = shell.active_theme(cx.system_dark());
+    let theme = shell.theme_for(cx);
     let scale = cx.env().scale;
     TABLE.with_borrow_mut(|table| {
         if let Some(table) = table.as_mut() {

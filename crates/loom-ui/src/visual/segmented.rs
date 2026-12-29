@@ -1,5 +1,6 @@
 use rune::{Cursor, El, Spring, Tx, row, text};
 
+use super::selection::outline_selected;
 use super::shadow::shadow_layer;
 use crate::Palette;
 use crate::theme::gpui_text_style;
@@ -15,6 +16,7 @@ const SEGMENT_SELECTED_WEIGHT: f32 = 500.0;
 const SEGMENT_SHADOW_SIGMA: f32 = 2.0;
 const SEGMENT_SHADOW_OFFSET_Y: f32 = 1.0;
 const SEGMENT_SHADOW_SPREAD: f32 = 0.0;
+const DISABLED_OPACITY: f32 = 0.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Choice<T> {
@@ -30,6 +32,32 @@ pub fn segmented<S: 'static, T: Copy + PartialEq + 'static>(
     palette: &Palette,
     scale: f32,
     on_select: fn(&mut S, T, &mut Tx),
+) -> El {
+    segments(choices, selected, palette, scale, |segment, value| {
+        segment
+            .cursor(Cursor::Pointer)
+            .on_press(move |state: &mut S, tx: &mut Tx| on_select(state, value, tx))
+    })
+}
+
+pub(crate) fn disabled_segmented<T: Copy + PartialEq>(
+    choices: impl IntoIterator<Item = Choice<T>>,
+    selected: T,
+    palette: &Palette,
+    scale: f32,
+) -> El {
+    segments(choices, selected, palette, scale, |segment, _| {
+        segment.aria_disabled(true)
+    })
+    .opacity(DISABLED_OPACITY)
+}
+
+fn segments<T: Copy + PartialEq>(
+    choices: impl IntoIterator<Item = Choice<T>>,
+    selected: T,
+    palette: &Palette,
+    scale: f32,
+    behave: impl Fn(El, T) -> El,
 ) -> El {
     row()
         .padding(SEGMENTED_PADDING)
@@ -59,15 +87,12 @@ pub fn segmented<S: 'static, T: Copy + PartialEq + 'static>(
                 .px(SEGMENT_PADDING_X)
                 .items_center()
                 .radius(SEGMENT_RADIUS)
-                .cursor(Cursor::Pointer)
                 .hover_group()
                 .motion(Spring::NONE)
-                .child(label)
-                .on_press(move |state: &mut S, tx: &mut Tx| {
-                    on_select(state, choice.value, tx);
-                });
+                .child(label);
+            let segment = behave(segment, choice.value);
             if is_selected {
-                segment
+                outline_selected(segment, palette)
                     .fill(palette.raised_surface.into())
                     .box_shadow(shadow_layer(
                         SEGMENT_SHADOW_OFFSET_Y,

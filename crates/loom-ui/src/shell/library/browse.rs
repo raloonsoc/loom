@@ -10,10 +10,10 @@ use crate::background::{Change, Task};
 use crate::shell::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, grid_layout};
 use crate::shell::albums::{HEADER_BOTTOM, heading};
 use crate::shell::{LibraryView, PageScroll, Shell};
-use crate::theme::gpui_text_style;
+use crate::theme::{WHITE, gpui_text_style, hex, readable_under_white};
 use crate::visual::fade_edges;
 use crate::visual::surface_press;
-use crate::{ActiveTheme, status_text};
+use crate::{ActiveTheme, ContrastLevel, Rgba, status_text};
 
 const GENRES_TASK: &str = "loom-genres";
 const GENRES_TITLE: &str = "Genres";
@@ -39,7 +39,9 @@ const DETAIL_WEIGHT: f32 = 400.0;
 const GRADIENT_ANGLE: f32 = 135.0;
 const HOVER_OPACITY: f32 = 0.88;
 const HASH_MULTIPLIER: usize = 31;
-const TILE_DETAIL_TEXT: u32 = 0xffff_ffcc;
+const TILE_DETAIL_TEXT: Rgba = hex(0xffff_ffcc);
+const TILE_ALPHA_BITS: u32 = 8;
+const TILE_OPAQUE: u32 = 0xff;
 const TILE_COLORS: [(u32, u32); 12] = [
     (0x007b_8cff, 0x004b_4fd8),
     (0x002f_6f86, 0x0016_3847),
@@ -210,9 +212,9 @@ impl BrowseTile {
         }
     }
 
-    fn render(&self, width: f32, scale: f32) -> El {
+    fn render(&self, width: f32, contrast: ContrastLevel, scale: f32) -> El {
         let filter = self.filter.clone();
-        let (start, end) = tile_colors(&self.title);
+        let look = TileLook::new(tile_colors(&self.title), contrast);
         let body = col()
             .size(width, width * TILE_ASPECT)
             .shrink_by(0.0)
@@ -222,9 +224,9 @@ impl BrowseTile {
             .motion(Spring::NONE)
             .linear_gradient(
                 GRADIENT_ANGLE.to_radians(),
-                [(0.0, Color::srgb(start)), (1.0, Color::srgb(end))],
+                [(0.0, look.start.into()), (1.0, look.end.into())],
             )
-            .group_opacity(1.0, HOVER_OPACITY)
+            .group_opacity(1.0, look.hover_opacity)
             .child(
                 text(self.title.clone())
                     .w_full()
@@ -236,7 +238,7 @@ impl BrowseTile {
             .child(
                 text(self.detail.clone())
                     .font(gpui_text_style(DETAIL_SIZE, DETAIL_WEIGHT, scale))
-                    .color(Color::srgba(TILE_DETAIL_TEXT)),
+                    .color(look.detail.into()),
             );
         let card = col()
             .key(self.title.as_str())
@@ -248,6 +250,33 @@ impl BrowseTile {
             .focusable(false)
             .child(body);
         surface_press(card)
+    }
+}
+
+struct TileLook {
+    start: Rgba,
+    end: Rgba,
+    detail: Rgba,
+    hover_opacity: f32,
+}
+
+impl TileLook {
+    fn new((start, end): (u32, u32), contrast: ContrastLevel) -> Self {
+        let [start, end] = [start, end].map(|color| hex((color << TILE_ALPHA_BITS) | TILE_OPAQUE));
+        if contrast.is_increased() {
+            return Self {
+                start: readable_under_white(start),
+                end: readable_under_white(end),
+                detail: WHITE,
+                hover_opacity: 1.0,
+            };
+        }
+        Self {
+            start,
+            end,
+            detail: TILE_DETAIL_TEXT,
+            hover_opacity: HOVER_OPACITY,
+        }
     }
 }
 
@@ -294,7 +323,7 @@ pub(super) fn render(
     let (summary, body) = match result {
         Ok(tiles) => (
             counted(tiles.len(), nouns),
-            grid(tiles, scroll, page_width, scale),
+            grid(tiles, scroll, page_width, palette.contrast, scale),
         ),
         Err(message) => (String::new(), status_text(message, palette, scale)),
     };
@@ -308,7 +337,13 @@ pub(super) fn render(
         .child(body)
 }
 
-fn grid(tiles: Arc<[BrowseTile]>, scroll: &PageScroll, width: f32, scale: f32) -> El {
+fn grid(
+    tiles: Arc<[BrowseTile]>,
+    scroll: &PageScroll,
+    width: f32,
+    contrast: ContrastLevel,
+    scale: f32,
+) -> El {
     let (columns, width) = grid_layout(width, MIN_TILE_WIDTH);
     let columns = usize::from(columns);
     let rows = tiles.len().div_ceil(columns);
@@ -341,7 +376,7 @@ fn grid(tiles: Arc<[BrowseTile]>, scroll: &PageScroll, width: f32, scale: f32) -
                                 .children(
                                     tiles[start..end]
                                         .iter()
-                                        .map(|tile| tile.render(width, scale)),
+                                        .map(|tile| tile.render(width, contrast, scale)),
                                 )
                         },
                     )
@@ -355,7 +390,23 @@ fn grid(tiles: Arc<[BrowseTile]>, scroll: &PageScroll, width: f32, scale: f32) -
 mod tests {
     use std::collections::HashSet;
 
-    use super::{TILE_COLORS, tile_colors};
+    use super::{TILE_COLORS, TileLook, tile_colors};
+    use crate::theme::WHITE;
+    use crate::{ContrastLevel, contrast};
+
+    const READABLE: f32 = 7.0;
+
+    #[test]
+    fn tiles_keep_their_text_readable_with_increased_contrast() {
+        for colors in TILE_COLORS {
+            let look = TileLook::new(colors, ContrastLevel::Increased);
+            for fill in [look.start, look.end] {
+                assert!(contrast(WHITE, fill) >= READABLE);
+                assert!(contrast(look.detail, fill) >= READABLE);
+            }
+            assert!((look.hover_opacity - 1.0).abs() < f32::EPSILON);
+        }
+    }
 
     #[test]
     fn tile_colors_are_stable_for_a_title_and_spread_across_titles() {

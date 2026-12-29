@@ -9,6 +9,7 @@ use crate::shell::Shell;
 use crate::shell::annotation_sync::{favorite_label, heart_icon};
 use crate::shell::library::{Browser, PageId};
 use crate::theme::gpui_text_style;
+use crate::visual::outline_selected;
 use crate::visual::{playing_mark, rating_stars, truncated_text};
 use crate::{ActiveTheme, IconName, Palette};
 
@@ -230,7 +231,7 @@ fn render_row(
         })
         .focusable(false);
     if playing {
-        line = line.fill(palette.positive_surface.into());
+        line = outline_selected(line.fill(palette.positive_surface.into()), palette);
     } else {
         line = line.hover_fill(palette.hover_background.into());
     }

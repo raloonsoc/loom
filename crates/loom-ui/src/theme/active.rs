@@ -3,6 +3,7 @@ use loom_domain::{AccentColor, Theme, WindowMaterial};
 use super::accent::with_accent;
 use super::color::{Rgba, TRANSPARENT};
 use super::contrast::{darken, lighten};
+use super::increased_contrast::ContrastLevel;
 use super::palette::{DARK, LIGHT, Palette, hex};
 
 const PRESS_SHADE: f32 = 0.1;
@@ -26,6 +27,8 @@ const DARK_INPUT_FOREGROUND: Rgba = hex(0xfafa_faff);
 const DARK_INPUT_PLACEHOLDER: Rgba = hex(0xa3a3_a3ff);
 const DARK_INPUT_RING: Rgba = hex(0x7373_73ff);
 
+const OUTLINE_HOVER_SHARE: f32 = 0.5;
+const OUTLINE_ACTIVE_SHARE: f32 = 0.7;
 const DISABLED_INPUT_OPACITY: f32 = 0.4;
 const DISABLED_TEXT_OPACITY: f32 = 0.5;
 
@@ -87,12 +90,27 @@ pub struct ActiveTheme {
 
 impl ActiveTheme {
     #[must_use]
-    pub fn new(appearance: Appearance, material: WindowMaterial, accent: AccentColor) -> Self {
+    pub fn new(
+        appearance: Appearance,
+        material: WindowMaterial,
+        accent: AccentColor,
+        contrast: ContrastLevel,
+    ) -> Self {
+        let material = if contrast.is_increased() {
+            WindowMaterial::Opaque
+        } else {
+            material
+        };
+        let palette = with_accent(material_palette(material, appearance), accent);
         Self {
             appearance,
             material,
             accent,
-            palette: with_accent(material_palette(material, appearance), accent),
+            palette: if contrast.is_increased() {
+                palette.with_increased_contrast(appearance)
+            } else {
+                palette
+            },
         }
     }
 
@@ -108,11 +126,45 @@ impl ActiveTheme {
     #[must_use]
     pub fn button_colors(&self) -> ButtonColors {
         let accent = self.palette.accent;
+        if self.palette.contrast.is_increased() {
+            let shade = match self.appearance {
+                Appearance::Light => darken,
+                Appearance::Dark => lighten,
+            };
+            return ButtonColors {
+                base: accent,
+                hover: shade(accent, PRESS_SHADE),
+                active: shade(accent, 2.0 * PRESS_SHADE),
+                label: self.palette.on_accent,
+            };
+        }
         ButtonColors {
             base: accent,
             hover: lighten(accent, PRESS_SHADE),
             active: darken(accent, PRESS_SHADE),
             label: self.palette.on_accent,
+        }
+    }
+
+    #[must_use]
+    pub fn outline_button_colors(&self) -> ButtonColors {
+        let input = self.input_colors();
+        let (hover, active) = if self.palette.contrast.is_increased() {
+            (
+                self.palette.hover_background,
+                self.palette.selected_background,
+            )
+        } else {
+            (
+                faded(input.border, OUTLINE_HOVER_SHARE),
+                faded(input.border, OUTLINE_ACTIVE_SHARE),
+            )
+        };
+        ButtonColors {
+            base: input.background,
+            hover,
+            active,
+            label: input.foreground,
         }
     }
 
@@ -128,14 +180,27 @@ impl ActiveTheme {
     }
 
     pub(crate) const fn focus_ring(&self) -> Rgba {
+        let ring = self.input_colors().ring;
+        if self.palette.contrast.is_increased() {
+            return ring;
+        }
         Rgba {
             a: FOCUS_RING_OPACITY,
-            ..self.input_colors().ring
+            ..ring
         }
     }
 
     #[must_use]
     pub const fn input_colors(&self) -> InputColors {
+        if self.palette.contrast.is_increased() {
+            return InputColors {
+                background: self.palette.surface,
+                border: self.palette.border,
+                foreground: self.palette.text,
+                placeholder: self.palette.muted_text,
+                ring: self.palette.text,
+            };
+        }
         match self.appearance {
             Appearance::Light => InputColors {
                 background: LIGHT_INPUT_BACKGROUND,
@@ -218,7 +283,12 @@ mod tests {
         ];
 
         for (material, appearance, palette) in cases {
-            let active = ActiveTheme::new(appearance, material, AccentColor::Theme);
+            let active = ActiveTheme::new(
+                appearance,
+                material,
+                AccentColor::Theme,
+                ContrastLevel::Standard,
+            );
 
             assert_eq!(active.appearance, appearance);
             assert_eq!(active.material, material);
@@ -245,13 +315,24 @@ mod tests {
 
     #[test]
     fn translucent_materials_let_the_window_show_through() {
-        let opaque = ActiveTheme::new(Appearance::Dark, WindowMaterial::Opaque, AccentColor::Theme);
+        let opaque = ActiveTheme::new(
+            Appearance::Dark,
+            WindowMaterial::Opaque,
+            AccentColor::Theme,
+            ContrastLevel::Standard,
+        );
         let blurred = ActiveTheme::new(
             Appearance::Dark,
             WindowMaterial::Blurred,
             AccentColor::Theme,
+            ContrastLevel::Standard,
         );
-        let glass = ActiveTheme::new(Appearance::Dark, WindowMaterial::Glass, AccentColor::Theme);
+        let glass = ActiveTheme::new(
+            Appearance::Dark,
+            WindowMaterial::Glass,
+            AccentColor::Theme,
+            ContrastLevel::Standard,
+        );
 
         assert_eq!(opaque.kit_background(), DARK.page_background);
         assert_eq!(blurred.kit_background(), TRANSPARENT);
@@ -260,7 +341,12 @@ mod tests {
 
     #[test]
     fn a_disabled_input_dims_like_gpui() {
-        let theme = ActiveTheme::new(Appearance::Dark, WindowMaterial::Opaque, AccentColor::Theme);
+        let theme = ActiveTheme::new(
+            Appearance::Dark,
+            WindowMaterial::Opaque,
+            AccentColor::Theme,
+            ContrastLevel::Standard,
+        );
         let colors = theme.disabled_input_colors();
 
         assert_eq!(colors.background, faded(DARK_INPUT_BORDER, 0.4));
@@ -274,6 +360,7 @@ mod tests {
             Appearance::Dark,
             WindowMaterial::Opaque,
             AccentColor::Swatch(Hue::Blue),
+            ContrastLevel::Standard,
         );
         let accent = active.palette.accent;
         let colors = active.button_colors();

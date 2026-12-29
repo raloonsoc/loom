@@ -2,7 +2,7 @@ use rune::Color;
 
 use super::contrast::linear;
 
-pub(super) const TRANSPARENT: Rgba = Rgba {
+pub(crate) const TRANSPARENT: Rgba = Rgba {
     r: 0.0,
     g: 0.0,
     b: 0.0,

@@ -9,7 +9,7 @@ use crate::shell::Shell;
 use crate::theme::gpui_text_style;
 use crate::{IconName, Palette};
 
-const UNAVAILABLE_LABEL: &str = "Not downloaded";
+pub(super) const UNAVAILABLE_LABEL: &str = "Not downloaded";
 const DETAIL_SEPARATOR: &str = " · ";
 const DATE_FORMAT: &str = "%b %-d, %Y";
 const SECONDS_PER_MINUTE: u64 = 60;
@@ -115,9 +115,10 @@ pub(super) fn render_episode(
             scale,
         ));
     if !downloaded {
-        line = line
-            .opacity(UNAVAILABLE_OPACITY)
-            .child(badge(palette, scale));
+        line = line.child(badge(palette, scale));
+        if !palette.contrast.is_increased() {
+            line = line.opacity(UNAVAILABLE_OPACITY);
+        }
     }
     line
 }

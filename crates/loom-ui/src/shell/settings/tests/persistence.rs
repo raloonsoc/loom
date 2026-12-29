@@ -3,10 +3,10 @@ use std::sync::{Arc, Mutex};
 use loom_audio::Command;
 use loom_cache::Database;
 use loom_domain::{
-    AccentColor, AlbumLayout, AlbumSort, Bitrate, Decibels, HexColor, HistoryRecording, ModeMemory,
-    MotionPreference, Normalization, NormalizationMode, RepeatMode, Settings, ShuffleMode,
-    SidebarMode, SpatialAudio, StartView, StreamFormat, StreamQuality, Theme, UpdateChannel,
-    Volume, WindowMaterial,
+    AccentColor, AlbumLayout, AlbumSort, Bitrate, ContrastPreference, Decibels, HexColor,
+    HistoryRecording, ModeMemory, MotionPreference, Normalization, NormalizationMode, RepeatMode,
+    Settings, ShuffleMode, SidebarMode, SpatialAudio, StartView, StreamFormat, StreamQuality,
+    Theme, UpdateChannel, Volume, WindowMaterial,
 };
 
 use super::super::SettingsSection;
@@ -55,6 +55,7 @@ fn full_settings() -> Settings {
         spatial_audio: SpatialAudio::Always,
         history_recording: HistoryRecording::Off,
         sidebar: SidebarMode::Compact,
+        contrast: ContrastPreference::Standard,
     }
 }
 
@@ -99,11 +100,11 @@ fn settings_written_by_gpui_store_are_read_identically_by_rune() -> TestResult {
         ))
     );
     assert_eq!(
-        runtime.state.active_theme(false).appearance,
+        runtime.state.active_theme(false, false).appearance,
         crate::Appearance::Dark
     );
     assert_eq!(
-        runtime.state.active_theme(false).palette.accent,
+        runtime.state.active_theme(false, false).palette.accent,
         crate::accent_color(written.accent).unwrap_or_else(|| unreachable!("custom color"))
     );
     let commands = connector.player.commands();
@@ -216,7 +217,7 @@ fn live_changes_apply_without_restart_or_save_delay() {
     opened.open_section(SettingsSection::Appearance);
     opened.click(DARK_THEME_ID);
     assert_eq!(
-        opened.runtime.state.active_theme(false).appearance,
+        opened.runtime.state.active_theme(false, false).appearance,
         crate::Appearance::Dark
     );
 }

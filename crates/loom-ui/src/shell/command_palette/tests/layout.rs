@@ -1,8 +1,10 @@
+use loom_domain::ContrastPreference;
 use rune::{Key, Mods};
 
+use super::super::rows::TOP_RESULT_ID;
 use super::super::view::PALETTE_ID;
-use super::{open, press, search};
-use crate::shell::test_support::require_fixture;
+use super::{EXACT_TITLE, open, press, search, search_for};
+use crate::shell::test_support::{border_color, require_fixture, settle};
 
 const SMALL_WIDTH: f32 = 480.0;
 const SMALL_HEIGHT: f32 = 400.0;
@@ -53,4 +55,21 @@ fn the_palette_keeps_the_footer_on_screen_with_results_in_a_short_window() {
         panel_height <= SMALL_HEIGHT,
         "the panel cannot grow past the window"
     );
+}
+
+#[test]
+fn the_selected_result_has_a_border_only_with_increased_contrast() {
+    for contrast in [ContrastPreference::Standard, ContrastPreference::Increased] {
+        let mut opened = open();
+        opened
+            .0
+            .update(move |shell, _| shell.settings.contrast = contrast);
+        search_for(&mut opened, EXACT_TITLE);
+        settle(&mut opened.0);
+
+        assert_eq!(
+            border_color(&opened.0, TOP_RESULT_ID).is_some(),
+            contrast == ContrastPreference::Increased
+        );
+    }
 }

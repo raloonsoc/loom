@@ -1,9 +1,9 @@
-use rune::{Color, Cursor, El, Spring, Tx, icon, row, text};
+use rune::{Cursor, El, Spring, Tx, icon, row, text};
 
 use super::Shell;
-use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style};
+use crate::theme::{FOCUS_RING_WIDTH, TRANSPARENT, gpui_scaled_text_style, hex};
 use crate::visual::button_press;
-use crate::{ActiveTheme, IconName};
+use crate::{ActiveTheme, IconName, Rgba};
 
 const HEIGHT_MEDIUM: f32 = 32.0;
 const HEIGHT_SMALL: f32 = 20.0;
@@ -22,14 +22,12 @@ const LINE_HEIGHT_FACTOR: f32 = 1.25;
 const DANGER_REST: f32 = 0.2;
 const DANGER_HOVER: f32 = 0.3;
 const DANGER_ACTIVE: f32 = 0.4;
-const OUTLINE_HOVER: f32 = 0.5;
-const OUTLINE_ACTIVE: f32 = 0.7;
-const LIGHT_GHOST_FOREGROUND: u32 = 0x1717_17ff;
-const DARK_GHOST_FOREGROUND: u32 = 0xfafa_faff;
-const LIGHT_GHOST_HOVER: u32 = 0xf5f5_f5ff;
-const DARK_GHOST_HOVER: u32 = 0x2626_2680;
-const LIGHT_GHOST_ACTIVE: u32 = 0xe5e5_e5b3;
-const DARK_GHOST_ACTIVE: u32 = 0x2f2f_2fb3;
+const LIGHT_GHOST_FOREGROUND: Rgba = hex(0x1717_17ff);
+const DARK_GHOST_FOREGROUND: Rgba = hex(0xfafa_faff);
+const LIGHT_GHOST_HOVER: Rgba = hex(0xf5f5_f5ff);
+const DARK_GHOST_HOVER: Rgba = hex(0x2626_2680);
+const LIGHT_GHOST_ACTIVE: Rgba = hex(0xe5e5_e5b3);
+const DARK_GHOST_ACTIVE: Rgba = hex(0x2f2f_2fb3);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Variant {
@@ -49,11 +47,11 @@ pub(super) struct Look<'a> {
 }
 
 struct Colors {
-    base: Color,
-    hover: Color,
-    active: Color,
-    foreground: Color,
-    border: Option<Color>,
+    base: Rgba,
+    hover: Rgba,
+    active: Rgba,
+    foreground: Rgba,
+    border: Option<Rgba>,
 }
 
 fn colors(variant: Variant, theme: &ActiveTheme) -> Colors {
@@ -61,30 +59,36 @@ fn colors(variant: Variant, theme: &ActiveTheme) -> Colors {
         Variant::Primary => {
             let colors = theme.button_colors();
             Colors {
-                base: colors.base.into(),
-                hover: colors.hover.into(),
-                active: colors.active.into(),
-                foreground: colors.label.into(),
+                base: colors.base,
+                hover: colors.hover,
+                active: colors.active,
+                foreground: colors.label,
                 border: None,
             }
         }
         Variant::Outline => {
-            let colors = theme.input_colors();
-            let border: Color = colors.border.into();
+            let colors = theme.outline_button_colors();
             Colors {
-                base: colors.background.into(),
-                hover: border.alpha(OUTLINE_HOVER),
-                active: border.alpha(OUTLINE_ACTIVE),
-                foreground: colors.foreground.into(),
-                border: Some(border),
+                base: colors.base,
+                hover: colors.hover,
+                active: colors.active,
+                foreground: colors.label,
+                border: Some(theme.input_colors().border),
             }
         }
+        Variant::Danger if theme.palette.contrast.is_increased() => Colors {
+            base: theme.palette.surface,
+            hover: theme.palette.danger_surface,
+            active: theme.palette.danger_surface,
+            foreground: theme.palette.danger_text,
+            border: Some(theme.palette.danger_border),
+        },
         Variant::Danger => {
-            let danger: Color = theme.palette.danger.into();
+            let danger = theme.palette.danger;
             Colors {
-                base: danger.alpha(DANGER_REST),
-                hover: danger.alpha(DANGER_HOVER),
-                active: danger.alpha(DANGER_ACTIVE),
+                base: see_through(danger, DANGER_REST),
+                hover: see_through(danger, DANGER_HOVER),
+                active: see_through(danger, DANGER_ACTIVE),
                 foreground: danger,
                 border: None,
             }
@@ -101,14 +105,18 @@ fn colors(variant: Variant, theme: &ActiveTheme) -> Colors {
                 )
             };
             Colors {
-                base: Color::TRANSPARENT,
-                hover: Color::srgba(hover),
-                active: Color::srgba(active),
-                foreground: Color::srgba(foreground),
+                base: TRANSPARENT,
+                hover,
+                active,
+                foreground,
                 border: None,
             }
         }
     }
+}
+
+const fn see_through(color: Rgba, alpha: f32) -> Rgba {
+    Rgba { a: alpha, ..color }
 }
 
 pub(super) fn button(
@@ -142,9 +150,9 @@ pub(super) fn button(
         .items_center()
         .justify_center()
         .radius(RADIUS)
-        .fill(colors.base)
-        .hover_fill(colors.hover)
-        .press_fill(colors.active)
+        .fill(colors.base.into())
+        .hover_fill(colors.hover.into())
+        .press_fill(colors.active.into())
         .cursor(Cursor::Default)
         .motion(Spring::NONE)
         .focusable(true)
@@ -157,7 +165,7 @@ pub(super) fn button(
         .on_press(on_press);
     element = button_press(element);
     if let Some(border) = colors.border {
-        element = element.border_layout().border(BORDER, border);
+        element = element.border_layout().border(BORDER, border.into());
     }
     if let Some(label) = look.label {
         element = element.label(label);
@@ -168,7 +176,7 @@ pub(super) fn button(
         element = element.px(padding).gap(gap);
     }
     if let Some(icon_name) = look.icon {
-        element = element.child(icon(icon_name.icon(), icon_size).color(colors.foreground));
+        element = element.child(icon(icon_name.icon(), icon_size).color(colors.foreground.into()));
     }
     if let Some(label) = look.label {
         element = element.child(
@@ -180,8 +188,49 @@ pub(super) fn button(
                     LINE_HEIGHT_FACTOR,
                     scale,
                 ))
-                .color(colors.foreground),
+                .color(colors.foreground.into()),
         );
     }
     element
+}
+
+#[cfg(test)]
+mod tests {
+    use loom_domain::{AccentColor, WindowMaterial};
+
+    use super::{Variant, colors};
+    use crate::{ActiveTheme, Appearance, ContrastLevel, Rgba, contrast, mix};
+
+    const READABLE: f32 = 7.0;
+
+    fn painted(fill: Rgba, surface: Rgba) -> Rgba {
+        mix(surface, Rgba { a: 1.0, ..fill }, fill.a)
+    }
+
+    #[test]
+    fn every_button_label_stays_readable_with_increased_contrast() {
+        for appearance in [Appearance::Light, Appearance::Dark] {
+            let theme = ActiveTheme::new(
+                appearance,
+                WindowMaterial::Opaque,
+                AccentColor::Theme,
+                ContrastLevel::Increased,
+            );
+            for variant in [
+                Variant::Primary,
+                Variant::Outline,
+                Variant::Danger,
+                Variant::Ghost,
+            ] {
+                let colors = colors(variant, &theme);
+                for fill in [colors.base, colors.hover, colors.active] {
+                    let reached = contrast(colors.foreground, painted(fill, theme.palette.surface));
+                    assert!(
+                        reached >= READABLE,
+                        "{variant:?} in {appearance:?} only reaches {reached}"
+                    );
+                }
+            }
+        }
+    }
 }

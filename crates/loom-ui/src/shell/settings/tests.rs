@@ -1,5 +1,6 @@
 mod appearance;
 mod cards;
+mod contrast;
 mod history;
 mod library;
 mod navigation;

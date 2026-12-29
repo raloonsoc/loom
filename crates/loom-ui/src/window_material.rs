@@ -165,12 +165,12 @@ mod tests {
             shell.settings.window_material = WindowMaterial::Blurred;
         });
         runtime.frame(0.0);
-        let blurred = runtime.state.active_theme(true);
+        let blurred = runtime.state.active_theme(true, false);
         assert!(blurred.palette.page_background.a < 1.0);
 
         runtime.update(|shell, tx| shell.set_material(WindowMaterial::Opaque, tx));
         runtime.frame(0.0);
-        let opaque = runtime.state.active_theme(true);
+        let opaque = runtime.state.active_theme(true, false);
         assert!((opaque.palette.page_background.a - 1.0).abs() < f32::EPSILON);
         assert_eq!(
             usable_material(WindowMaterial::Glass),

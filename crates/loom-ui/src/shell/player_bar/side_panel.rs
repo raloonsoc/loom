@@ -3,6 +3,7 @@ use rune::{Cursor, Cx, El, Spring, Tx, col, row, text};
 use super::super::library::Browser;
 use super::sheet::SheetScale;
 use super::{Shell, lyrics, up_next};
+use crate::visual::outline_selected;
 use crate::{ActiveTheme, Palette, Rgba, Veil, veil};
 
 pub(in crate::shell) const UP_NEXT_TAB_ID: &str = "sheet-tab-up-next";
@@ -113,8 +114,7 @@ fn render_tab(
         .items_center()
         .radius(scale.px(TAB_RADIUS));
     if selected {
-        element
-            .fill(selected_surface.into())
+        outline_selected(element.fill(selected_surface.into()), palette)
             .child(label.color(palette.text.into()))
     } else {
         element

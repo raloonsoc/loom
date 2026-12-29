@@ -58,7 +58,7 @@ fn own_controls_frame_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
 }
 
 fn frame_view(shell: &Shell, cx: &mut Cx<Shell>, frame: WindowFrame) -> El {
-    let theme = shell.active_theme(cx.system_dark());
+    let theme = shell.theme_for(cx);
     let scale = cx.env().scale;
     cx.foreground(theme.palette.text.into());
     col()
@@ -185,6 +185,15 @@ pub(crate) fn backdrop_blur(runtime: &Runtime<Shell>, key: &str) -> f32 {
         .into_iter()
         .find(|element| element.key.as_deref() == Some(key))
         .map_or(0.0, |element| element.backdrop_blur)
+}
+
+pub(crate) fn border_color(runtime: &Runtime<Shell>, key: &str) -> Option<rune::Color> {
+    runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(key))
+        .unwrap_or_else(|| unreachable!("{key} is on screen"))
+        .border_color
 }
 
 pub(crate) fn settle(runtime: &mut Runtime<Shell>) {

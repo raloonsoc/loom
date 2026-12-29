@@ -11,6 +11,7 @@ use super::sheet::SheetScale;
 use super::{Player, Shell, format_duration};
 use crate::keymap::{ADD_TO_QUEUE_KEYS, FOCUS_SEARCH_KEYS, shortcut_label};
 use crate::visual::fade_edges;
+use crate::visual::outline_selected;
 use crate::visual::playing_mark;
 use crate::visual::truncated_text;
 use crate::{CoverArea, Palette, Rgba};
@@ -219,7 +220,7 @@ fn render_row(shell: &Shell, index: usize, palette: &Palette, scale: SheetScale)
     }
     let jump = id.clone();
     let line = if shell.row_drop_hover == Some((LIST_ID, index)) {
-        line.fill(palette.selected_background.into())
+        outline_selected(line.fill(palette.selected_background.into()), palette)
     } else {
         line.hover_fill(palette.hover_background.into())
     };

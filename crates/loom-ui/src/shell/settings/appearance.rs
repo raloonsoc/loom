@@ -1,9 +1,12 @@
-use loom_domain::{AccentColor, Hue, MotionPreference, Settings, Theme, WindowMaterial};
+use loom_domain::{
+    AccentColor, ContrastPreference, Hue, MotionPreference, Settings, Theme, WindowMaterial,
+};
 use rune::{Align, Cursor, El, Spring, TextEdit, TextStyle, Tx, el, row};
 
 use super::controls::{card, row as setting_row};
 use crate::text_field::text_field;
 use crate::theme::{FOCUS_RING_WIDTH, accent_color};
+use crate::visual::disabled_segmented;
 use crate::window_material::{offered_materials, usable_material};
 use crate::{ActiveTheme, Choice, Palette, Rgba, Shell, hue_color, segmented};
 
@@ -22,6 +25,24 @@ const THEMES: [Choice<Theme>; 3] = [
         value: Theme::System,
         id: "theme-system",
         label: "System",
+    },
+];
+
+const CONTRASTS: [Choice<ContrastPreference>; 3] = [
+    Choice {
+        value: ContrastPreference::System,
+        id: "contrast-system",
+        label: "System",
+    },
+    Choice {
+        value: ContrastPreference::Standard,
+        id: "contrast-standard",
+        label: "Standard",
+    },
+    Choice {
+        value: ContrastPreference::Increased,
+        id: "contrast-increased",
+        label: "Increased",
     },
 ];
 
@@ -63,6 +84,8 @@ const MOTIONS: [Choice<MotionPreference>; 3] = [
 
 const THEME_LABEL: &str = "Appearance";
 const THEME_DESCRIPTION: &str = "Applies to every window. System follows your operating system";
+const CONTRAST_LABEL: &str = "Contrast";
+const CONTRAST_DESCRIPTION: &str = "System follows your accessibility settings";
 const MATERIAL_LABEL: &str = "Window";
 const MOTION_LABEL: &str = "Animations";
 const MOTION_DESCRIPTION: &str = "System follows your accessibility settings";
@@ -72,6 +95,7 @@ const CUSTOM_DESCRIPTION: &str = "Any #rrggbb color, labels on it stay readable"
 const MATERIAL_DESCRIPTION_NATIVE: &str = "Let the desktop show through";
 const MATERIAL_DESCRIPTION_OPAQUE: &str =
     "Transparency is off on this system, so Loom stays opaque";
+const MATERIAL_DESCRIPTION_CONTRAST: &str = "Contrast is increased, so Loom stays opaque";
 const MATERIAL_DESCRIPTION_BLUR: &str = "Not available on this system, so Loom blurs instead";
 const ACCENT_THEME_ID: &str = "accent-theme";
 const CUSTOM_ACCENT_INPUT_ID: &str = "accent-custom";
@@ -111,20 +135,19 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
                 scale,
             ),
             setting_row(
-                MATERIAL_LABEL,
-                Some(material_description(settings.window_material)),
+                CONTRAST_LABEL,
+                Some(CONTRAST_DESCRIPTION),
                 segmented(
-                    MATERIALS
-                        .into_iter()
-                        .filter(|choice| offered_materials().contains(&choice.value)),
-                    settings.window_material,
+                    CONTRASTS,
+                    settings.contrast,
                     palette,
                     scale,
-                    on_select_material,
+                    on_select_contrast,
                 ),
                 palette,
                 scale,
             ),
+            material_row(settings.window_material, palette, scale),
             setting_row(
                 MOTION_LABEL,
                 Some(MOTION_DESCRIPTION),
@@ -149,6 +172,28 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
         ],
         palette,
     )
+}
+
+fn material_row(chosen: WindowMaterial, palette: &Palette, scale: f32) -> El {
+    let offered = MATERIALS
+        .into_iter()
+        .filter(|choice| offered_materials().contains(&choice.value));
+    let (description, control) = if palette.contrast.is_increased() {
+        (
+            MATERIAL_DESCRIPTION_CONTRAST,
+            disabled_segmented(offered, chosen, palette, scale),
+        )
+    } else {
+        (
+            material_description(chosen),
+            segmented(offered, chosen, palette, scale, on_select_material),
+        )
+    };
+    setting_row(MATERIAL_LABEL, Some(description), control, palette, scale)
+}
+
+fn on_select_contrast(shell: &mut Shell, contrast: ContrastPreference, _: &mut Tx) {
+    shell.change_settings(|settings: &mut Settings| settings.contrast = contrast);
 }
 
 fn on_select_theme(shell: &mut Shell, theme: Theme, tx: &mut Tx) {

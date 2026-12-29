@@ -6,12 +6,14 @@ use crate::error::{CacheError, InvalidRow};
 
 const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view, \
      window_material, accent, motion, album_sort, album_layout, stream_quality, normalization, \
-     preamp, update_channel, spatial_audio, history_recording, sidebar FROM settings WHERE id = 1";
+     preamp, update_channel, spatial_audio, history_recording, sidebar, contrast \
+     FROM settings WHERE id = 1";
 const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material, accent, \
      motion, album_sort, album_layout, stream_quality, normalization, preamp, update_channel, \
-     spatial_audio, history_recording, sidebar) \
-     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18) \
+     spatial_audio, history_recording, sidebar, contrast) \
+     VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, \
+     ?19) \
      ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume, \
      mode_memory = excluded.mode_memory, shuffle = excluded.shuffle, \
      repeat = excluded.repeat, start_view = excluded.start_view, \
@@ -20,7 +22,8 @@ const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      album_layout = excluded.album_layout, stream_quality = excluded.stream_quality, \
      normalization = excluded.normalization, preamp = excluded.preamp, \
      update_channel = excluded.update_channel, spatial_audio = excluded.spatial_audio, \
-     history_recording = excluded.history_recording, sidebar = excluded.sidebar";
+     history_recording = excluded.history_recording, sidebar = excluded.sidebar, \
+     contrast = excluded.contrast";
 
 struct SettingsRow {
     theme: String,
@@ -41,6 +44,7 @@ struct SettingsRow {
     spatial_audio: String,
     history_recording: String,
     sidebar: String,
+    contrast: String,
 }
 
 impl TryFrom<SettingsRow> for Settings {
@@ -68,6 +72,7 @@ impl TryFrom<SettingsRow> for Settings {
             spatial_audio: row.spatial_audio.parse()?,
             history_recording: row.history_recording.parse()?,
             sidebar: row.sidebar.parse()?,
+            contrast: row.contrast.parse()?,
         })
     }
 }
@@ -101,6 +106,7 @@ impl Database {
                     spatial_audio: row.get(15)?,
                     history_recording: row.get(16)?,
                     sidebar: row.get(17)?,
+                    contrast: row.get(18)?,
                 })
             })
             .optional()?;
@@ -137,6 +143,7 @@ impl Database {
                 settings.spatial_audio.to_string(),
                 settings.history_recording.to_string(),
                 settings.sidebar.to_string(),
+                settings.contrast.to_string(),
             ],
         )?;
 
@@ -149,10 +156,10 @@ mod tests {
     use std::error::Error;
 
     use loom_domain::{
-        AccentColor, AlbumLayout, AlbumSort, Bitrate, Decibels, HexColor, HistoryRecording,
-        ModeMemory, MotionPreference, Normalization, NormalizationMode, RepeatMode, Settings,
-        ShuffleMode, SidebarMode, SpatialAudio, StartView, StreamFormat, StreamQuality, Theme,
-        UpdateChannel, Volume, WindowMaterial,
+        AccentColor, AlbumLayout, AlbumSort, Bitrate, ContrastPreference, Decibels, HexColor,
+        HistoryRecording, ModeMemory, MotionPreference, Normalization, NormalizationMode,
+        RepeatMode, Settings, ShuffleMode, SidebarMode, SpatialAudio, StartView, StreamFormat,
+        StreamQuality, Theme, UpdateChannel, Volume, WindowMaterial,
     };
     use rusqlite::Connection;
 
@@ -181,6 +188,7 @@ mod tests {
     const SCHEMA_BEFORE_SPATIAL_AUDIO: usize = 15;
     const SCHEMA_BEFORE_HISTORY_RECORDING: usize = 17;
     const SCHEMA_BEFORE_SIDEBAR: usize = 18;
+    const SCHEMA_BEFORE_CONTRAST: usize = 19;
     const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
@@ -210,7 +218,25 @@ mod tests {
             spatial_audio: SpatialAudio::Off,
             history_recording: HistoryRecording::Off,
             sidebar: SidebarMode::Compact,
+            contrast: ContrastPreference::Increased,
         })
+    }
+
+    #[test]
+    fn settings_saved_before_contrast_existed_follow_the_system() -> Result<(), Box<dyn Error>> {
+        let temporary = TemporaryDatabase::new();
+        {
+            let mut connection = Connection::open(&temporary.path)?;
+            migrate(&mut connection, &MIGRATIONS[..SCHEMA_BEFORE_CONTRAST])?;
+            connection.execute(INSERT_ALBUMS_START_VIEW, [])?;
+        }
+
+        let upgraded = Database::open(&temporary.path)?;
+
+        assert_eq!(upgraded.settings()?.contrast, ContrastPreference::System);
+        assert_eq!(upgraded.settings()?.start_view, StartView::Albums);
+
+        Ok(())
     }
 
     #[test]

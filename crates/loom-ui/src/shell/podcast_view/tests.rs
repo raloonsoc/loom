@@ -1,7 +1,10 @@
 use loom_audio::Command;
-use loom_domain::{PlaybackQueue, PodcastChannel, PodcastChannelId, PodcastEpisode, Settings};
+use loom_domain::{
+    ContrastPreference, PlaybackQueue, PodcastChannel, PodcastChannelId, PodcastEpisode, Settings,
+};
 use rune::Runtime;
 
+use super::rows::UNAVAILABLE_LABEL;
 use super::{BACK_ID, Load, NOT_DOWNLOADED, OpenChannel, channel_row_id, episode_row_id};
 use crate::Shell;
 use crate::background::manual::ManualExecutor;
@@ -223,4 +226,29 @@ fn a_late_episode_list_after_going_back_is_ignored() {
             .browser()
             .is_some_and(|browser| browser.extras.podcasts.open.is_none())
     );
+}
+
+#[test]
+fn an_unavailable_episode_only_fades_with_standard_contrast() {
+    for contrast in [ContrastPreference::Standard, ContrastPreference::Increased] {
+        let (mut runtime, executor, _connector) = require_fixture(open_library(
+            FakeLibrary::default(),
+            Settings {
+                contrast,
+                ..Settings::default()
+            },
+        ));
+        open_channel(&mut runtime, &executor);
+        let unavailable = episode_row_id(PENDING_EPISODE_INDEX);
+        let faded = runtime.elements().iter().any(|element| {
+            element.key.as_deref() == Some(unavailable.as_str()) && element.opacity < 1.0
+        });
+        assert_eq!(faded, contrast == ContrastPreference::Standard);
+        assert!(
+            runtime
+                .elements()
+                .iter()
+                .any(|element| element.text.as_deref() == Some(UNAVAILABLE_LABEL))
+        );
+    }
 }
