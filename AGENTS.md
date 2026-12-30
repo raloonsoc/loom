@@ -234,9 +234,9 @@ After modifying anything under `android/`, run from that folder:
 After modifying anything under `ios/`, run from that folder:
 
 ```bash
-xcrun swift-format lint --strict --recursive Loom LoomCore/Package.swift LoomCore/Sources LoomCore/Tests
+xcrun swift-format lint --strict --recursive Loom LoomTests LoomCore/Package.swift LoomCore/Sources LoomCore/Tests
 swift test --package-path LoomCore
-xcodebuild -project Loom.xcodeproj -scheme Loom -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO SWIFT_TREAT_WARNINGS_AS_ERRORS=YES build
+xcodebuild -project Loom.xcodeproj -scheme Loom -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build SWIFT_TREAT_WARNINGS_AS_ERRORS=YES test
 ```
 
 ---
