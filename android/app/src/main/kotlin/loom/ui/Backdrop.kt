@@ -29,20 +29,16 @@ import coil3.SingletonImageLoader
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import loom.core.Drift
 import loom.data.CoverSize
 import loom.data.coverRequest
 
 private const val FADE = 900
-private const val PERIOD_MS = 36_000f
 /** The colours move so little in this time that no step can be seen. */
-private const val FRAME_MS = 200L
+private const val FRAME_MS = 66L
 private const val SHRINK = 8
-private val anchors = listOf(Offset(0.12f, 0.12f), Offset(0.9f, 0.32f), Offset(0.45f, 0.88f))
 
 /**
  * The cover's colours drifting slowly, like in Loom. Drawn as three soft gradients, which is far
@@ -74,21 +70,21 @@ fun Backdrop(cover: String?, moving: Boolean, modifier: Modifier = Modifier) {
         }
     }
     Canvas(modifier.fillMaxSize().then(small)) {
-        val turn = time.value % PERIOD_MS / PERIOD_MS
+        val turn = (time.value % Drift.PERIOD_MS).toDouble() / Drift.PERIOD_MS
         val a = c0.value
         val b = c1.value
         val c = c2.value
         drawRect(lerp(a, p.page, if (p.dark) 0.64f else 0.76f))
         val radius = size.maxDimension * 0.52f
         val baseStrength = if (p.dark) 0.42f else 0.40f
-        for (i in 0..2) {
+        for (i in Drift.colors) {
             val color = when (i) {
                 0 -> a
                 1 -> b
                 else -> c
             }
-            val angle = (turn + i / 3f) * 2 * PI.toFloat()
-            val center = Offset((anchors[i].x + 0.12f * sin(angle)) * size.width, (anchors[i].y + 0.09f * cos(angle)) * size.height)
+            val (x, y) = Drift.center(i, turn)
+            val center = Offset(x.toFloat() * size.width, y.toFloat() * size.height)
             val strength = if (i == 1) baseStrength * 0.75f else baseStrength
             drawCircle(
                 Brush.radialGradient(
