@@ -31,6 +31,19 @@ struct ServerContentTests {
     #expect(request.value("id") == "1")
   }
 
+  @Test func songsSayTheQualityOfTheirFile() async throws {
+    server.ok(
+      #"""
+      "directory":{"id":"1","child":[
+      {"id":"1","suffix":"flac","bitRate":2800,"bitDepth":24,"samplingRate":96000},
+      {"id":"2","suffix":"mp3","bitRate":null}]}
+      """#)
+    let songs = try await client.folder("1").songs
+    #expect(songs.map(\.bitRate) == [2_800, nil])
+    #expect(songs.map(\.bitDepth) == [24, nil])
+    #expect(songs.map(\.samplingRate) == [96_000, nil])
+  }
+
   @Test func sectionsAreOnlyOfferedWhenTheServerHasThem() async throws {
     let answers: [LibrarySection: String] = [
       .folders: #""indexes":{"index":[]}"#, .radio: #""internetRadioStations":{}"#,

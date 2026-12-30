@@ -15,8 +15,11 @@ extension Color {
   init(rgb: UInt32) { self.init(uiColor: UIColor(RGB(hex: rgb))) }
 
   init(light: RGB, dark: RGB) {
+    // SwiftUI may ask for it away from the main thread.
     self.init(
-      uiColor: UIColor { traits in UIColor(traits.userInterfaceStyle == .dark ? dark : light) })
+      uiColor: UIColor { @Sendable traits in
+        UIColor(traits.userInterfaceStyle == .dark ? dark : light)
+      })
   }
 
   private init(light: UInt32, dark: UInt32) {

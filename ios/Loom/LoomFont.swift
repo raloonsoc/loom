@@ -15,6 +15,13 @@ extension Font {
     custom(weight.rawValue, size: style.size, relativeTo: style)
   }
 
+  /// For the sizes that iOS has no style for. It grows like the style.
+  static func loom(
+    _ size: CGFloat, relativeTo style: TextStyle, _ weight: LoomFont = .regular
+  ) -> Font {
+    custom(weight.rawValue, size: size, relativeTo: style)
+  }
+
   /// Always of the same size, for what is drawn as a picture.
   static func loom(fixed size: CGFloat, _ weight: LoomFont) -> Font {
     custom(weight.rawValue, fixedSize: size)

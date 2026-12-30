@@ -70,6 +70,13 @@ final class Playback {
   /// It should sound but does not yet.
   var isWaiting: Bool { isPlaying && (trouble != nil || !player.isPlaying || player.isWaiting) }
   var position: TimeInterval { player.current == nil ? resting : player.position }
+  /// Of the file that is heard. Nil when it is not known, or when a lighter copy is heard instead.
+  var fileQuality: String? {
+    guard let item = queue.current, let track = player.current ?? track(for: item),
+      !track.isConverted
+    else { return nil }
+    return item.song.quality(heard: player.heard)
+  }
   /// Zero when it has none.
   var duration: TimeInterval {
     current?.isLive == true ? 0 : player.duration ?? TimeInterval(current?.duration ?? 0)
@@ -317,6 +324,7 @@ final class Playback {
       Track(
         id: String(id), url: $0, suffix: kbps == nil ? song.suffix : "opus",
         duration: TimeInterval(song.duration), volume: song.volume,
+        isLive: song.isLive, isConverted: kbps != nil,
         startsAnywhere: kbps != nil && startsAnywhere == true)
     }
   }

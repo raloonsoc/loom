@@ -118,9 +118,61 @@ extension Color {
   static let soft = Color.primary.opacity(0.76)
 }
 
+/// A round button of glass. Its icon says what it does.
+struct GlassCircle: ButtonStyle {
+  var size: CGFloat = 44
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .labelStyle(.iconOnly)
+      .frame(width: size, height: size)
+      .contentShape(.circle)
+      .glassEffect(.regular.interactive(), in: .circle)
+  }
+}
+
+extension TimeInterval {
+  /// Like "3:05" or "1:02:03".
+  var clock: String {
+    let pattern = Duration.TimeFormatStyle.Pattern.self
+    return Duration.seconds(max(self, 0).rounded(.down)).formatted(
+      .time(
+        pattern: self >= 3600
+          ? pattern.hourMinuteSecond(padHourToLength: 1)
+          : pattern.minuteSecond(padMinuteToLength: 1)))
+  }
+}
+
+/// Of the file that is heard, when it is known.
+private struct QualityMark: View {
+  @Environment(Playback.self) private var playback
+
+  var body: some View {
+    let quality = playback.fileQuality
+    ZStack {
+      if let quality {
+        Text(quality).font(.loom(.caption, .semibold)).foregroundStyle(Color.soft)
+          .lineLimit(1)
+          // Large text shrinks before it is cut.
+          .minimumScaleFactor(0.5)
+          .padding(.horizontal, 10)
+          .padding(.vertical, 3)
+          .background(Color.primary.opacity(0.08), in: .rect(cornerRadius: 9))
+          .id(quality)
+          .transition(.opacity)
+      }
+    }
+    .animation(.easeInOut(duration: 0.2), value: quality)
+  }
+}
+
 struct SeekBar: View {
+  var showsQuality = false
   @Environment(Playback.self) private var playback
   @State private var dragged: Double?
+  /// What each time takes, with and without hours.
+  @ScaledMetric(relativeTo: .footnote) private var longTime = 62.0
+  @ScaledMetric(relativeTo: .footnote) private var shortTime = 44.0
 
   var body: some View {
     // As tall as the bar, so the buttons do not move with a station.
@@ -158,27 +210,33 @@ struct SeekBar: View {
       .frame(height: 32)
       .animation(.easeOut(duration: 0.15), value: dragged == nil)
       HStack {
-        Text(Self.clock(part * total))
+        Text((part * total).clock)
         Spacer()
-        Text("-" + Self.clock(total - (part * total).rounded(.down)))
+        Text("-" + (total - (part * total).rounded(.down)).clock)
       }
-      .font(.loom(.caption, .medium).monospacedDigit())
+      .font(Self.timeFont)
       .foregroundStyle(Color.soft)
     }
     .accessibilityElement()
     .accessibilityLabel("Position")
-    .accessibilityValue("\(Self.clock(part * total)) of \(Self.clock(total))")
+    .accessibilityValue("\((part * total).clock) of \(total.clock)")
     .accessibilityAdjustableAction { direction in
       playback.seek(to: playback.position + (direction == .increment ? 10 : -10))
     }
+    .overlay(alignment: .bottom) {
+      if showsQuality { quality(total) }
+    }
   }
 
-  private static func clock(_ seconds: TimeInterval) -> String {
-    let pattern = Duration.TimeFormatStyle.Pattern.self
-    return Duration.seconds(max(seconds, 0).rounded(.down)).formatted(
-      .time(
-        pattern: seconds >= 3600
-          ? pattern.hourMinuteSecond(padHourToLength: 1)
-          : pattern.minuteSecond(padMinuteToLength: 1)))
+  /// Between the two times. It takes no room of its own, so nothing moves when it comes or goes.
+  private func quality(_ total: TimeInterval) -> some View {
+    Text(verbatim: "0:00").font(Self.timeFont).hidden()
+      .frame(maxWidth: .infinity)
+      .overlay {
+        QualityMark().fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, total >= 3600 ? longTime : shortTime)
+      }
   }
+
+  private static let timeFont = Font.loom(.footnote, .medium).monospacedDigit()
 }

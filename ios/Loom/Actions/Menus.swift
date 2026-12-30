@@ -171,9 +171,12 @@ struct StarButton: View {
   @Environment(\.self) private var values
 
   private var filled: UIImage {
-    UIImage(resource: .favouriteFilled)
+    let heart = UIImage(resource: .favouriteFilled)
       .withTintColor(
         UIColor(Color(Color.heart.resolve(in: values))), renderingMode: .alwaysOriginal)
+    // SwiftUI would draw the file of the icon, which is black, so it gets a picture of it.
+    return UIGraphicsImageRenderer(size: heart.size).image { _ in heart.draw(at: .zero) }
+      .withRenderingMode(.alwaysOriginal)
   }
 
   var body: some View {

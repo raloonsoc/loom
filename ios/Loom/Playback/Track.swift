@@ -8,6 +8,10 @@ struct Track: Hashable, Sendable {
   var suffix: String?
   var duration: TimeInterval?
   var volume: Float = 1
+  /// A radio station.
+  var isLive = false
+  /// It is not the file that the server keeps, but a lighter copy.
+  var isConverted = false
   /// The server converts it while it is heard. It cannot jump within what it sends, but it can start
   /// from any second.
   var startsAnywhere = false
