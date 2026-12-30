@@ -61,10 +61,8 @@ final class Playback {
   // MARK: - Accounts
 
   /// Brings back what was playing with that account. Nil when nobody is signed in.
-  func use(
-    _ client: SubsonicClient?, savedIn saved: SavedQueue?, erasingTheOld isOver: Bool = false
-  ) {
-    leave(erasing: isOver)
+  func use(_ client: SubsonicClient?, savedIn saved: SavedQueue?) {
+    leave()
     self.client = client
     self.saved = saved
     guard let saved else { return }
@@ -74,10 +72,9 @@ final class Playback {
     }
   }
 
-  private func leave(erasing isOver: Bool) {
+  private func leave() {
     if let saved, let id = queue.current?.id {
       Task { [queue, position] in
-        if isOver { return await saved.erase() }
         await saved.write(queue)
         await saved.write(position, of: id)
       }

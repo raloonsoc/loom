@@ -7,6 +7,9 @@ public struct Mix: Hashable, Codable, Identifiable, Sendable {
   /// The picture of its main artist, or of one of its songs.
   public var cover: String?
   public var songs: [Song] = []
+
+  public static let onRepeat = "repeat"
+  public static let forgotten = "forgotten"
 }
 
 private let between = Pattern(#"[,;/•]|\s[&+]\s|\s(?:feat|ft)\.?\s"#)

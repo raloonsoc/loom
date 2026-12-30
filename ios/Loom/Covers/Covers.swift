@@ -8,6 +8,7 @@ final class Covers {
   /// In pixels.
   enum Size: Int {
     case small = 200
+    case medium = 500
     case large = 1000
   }
 

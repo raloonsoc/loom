@@ -17,6 +17,18 @@ extension Taste {
     return maker.found
   }
 
+  /// All that is suggested for a day, in the order it is shown. Those without enough to go on have no songs.
+  public func lists(seed: Int, pictures: [String: String]) -> [Mix] {
+    mixes(seed: seed, pictures: pictures) + [
+      Mix(id: Mix.onRepeat, name: "On repeat", note: "What you play most", songs: onRepeat()),
+      Mix(
+        id: Mix.forgotten, name: "Forgotten", note: "Not played in a while",
+        songs: forgotten(seed: seed) { song in
+          date(song.starred).map { Int($0.timeIntervalSince1970 * 1000) }
+        }),
+    ]
+  }
+
   private func offered(_ song: Song) -> Bool {
     !hidden.contains(song.id) && likes(song) > Self.disliked
   }

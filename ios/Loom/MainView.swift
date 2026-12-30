@@ -14,16 +14,15 @@ struct MainView: View {
     TabView(selection: $tab) {
       Tab("Listen now", systemImage: "house", value: .home) {
         NavigationStack {
-          page("Listen now") {
-            // Until the home screen comes, there is no other way to start the music.
-            NewestAlbumsButton(accounts: accounts)
-          }.toolbar {
-            NavigationLink {
-              SettingsView(accounts: accounts)
-            } label: {
-              Label("Settings", systemImage: "gearshape")
+          HomeScreen()
+            .toolbar {
+              NavigationLink {
+                SettingsView(accounts: accounts)
+              } label: {
+                Label("Settings", systemImage: "gearshape")
+              }
             }
-          }
+            .pages()
         }
       }
       Tab("Library", systemImage: "square.stack", value: .library) {
@@ -51,15 +50,11 @@ struct MainView: View {
     Binding(get: { playback.problem != nil }, set: { if !$0 { playback.problem = nil } })
   }
 
-  private func page(
-    _ title: LocalizedStringKey, @ViewBuilder actions: () -> some View = { EmptyView() }
-  ) -> some View {
+  private func page(_ title: LocalizedStringKey) -> some View {
     ContentUnavailableView {
       Label("Not ready yet", systemImage: "hammer")
     } description: {
       Text("This page comes in a later version of Loom.")
-    } actions: {
-      actions()
     }
     .background(Color.page)
     .navigationTitle(title)
