@@ -173,6 +173,11 @@ public struct Episode: Hashable, Codable, Identifiable, Sendable {
   }
 }
 
+extension Playlist {
+  /// What is known of a downloaded one, enough to open it.
+  public static func named(_ name: String, id: String) -> Playlist { Playlist(id: id, name: name) }
+}
+
 public struct Playlist: Hashable, Identifiable, Sendable {
   public var id: String
   public var name = ""

@@ -4,6 +4,7 @@ import SwiftUI
 struct LyricsView: View {
   let song: Song
   @Environment(Playback.self) private var playback
+  @Environment(Library.self) private var library
   @State private var lyrics: Lyrics?
   @State private var problem: String?
   @State private var isLoaded = false
@@ -37,7 +38,7 @@ struct LyricsView: View {
   private func load() async {
     problem = nil
     do {
-      lyrics = try await playback.lyrics(of: song)
+      lyrics = try await library.lyrics(of: song)
       isLoaded = true
     } catch {
       if !Task.isCancelled { problem = error.friendly }

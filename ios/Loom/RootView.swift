@@ -8,9 +8,11 @@ struct RootView: View {
     let suggestions: ForYou
     let playlists: Playlists
     let actions: Actions
+    let downloads: Downloads
   }
 
   let accounts: Accounts
+  let transfers: Transfers
   @Environment(Playback.self) private var playback
   @Environment(Covers.self) private var covers
   @Environment(\.scenePhase) private var phase
@@ -25,6 +27,7 @@ struct RootView: View {
           .environment(shown.library)
           .environment(shown.playlists)
           .environment(shown.actions)
+          .environment(shown.downloads)
           .environment(shown.home)
           .environment(shown.suggestions)
           // Another account starts again from the first page.
@@ -35,7 +38,13 @@ struct RootView: View {
         Color.page.ignoresSafeArea()
       }
     }
-    .task(id: phase) { await accounts.load() }
+    .task(id: phase) {
+      await accounts.load()
+      if phase == .active, let shown {
+        await shown.downloads.open()
+        await shown.downloads.catchUp(shown.playlists)
+      }
+    }
     .onChange(of: accounts.current) { old, new in
       if old != new { use(new) }
     }
@@ -48,15 +57,27 @@ struct RootView: View {
     let client = account.flatMap(accounts.client)
     let files = account.map(files(of:))
     covers.use(client, account: account?.id)
-    playback.use(client, savedIn: files.map(SavedQueue.init))
+    shown?.downloads.close()
     shown = nil
     if let account, let client, let files {
       let library = Library(client, files)
       let playlists = Playlists(client, files)
+      let downloads = Downloads(
+        client, files, transfers, Extras(library, covers), account: account.id)
+      playlists.onRead = { list in Task { await downloads.update(list) } }
+      playback.use(client, savedIn: SavedQueue(files)) { [weak downloads] in
+        downloads?.file(of: $0)
+      }
+      Task {
+        await downloads.open()
+        await downloads.catchUp(playlists)
+      }
       shown = Shown(
         library: library, home: HomePage(library, account: account.id),
         suggestions: ForYou(library), playlists: playlists,
-        actions: Actions(playback, library, playlists))
+        actions: Actions(playback, library, playlists, downloads), downloads: downloads)
+    } else {
+      playback.use(nil, savedIn: nil)
     }
   }
 
@@ -69,6 +90,7 @@ struct RootView: View {
 
   private func forget(_ account: Account) {
     covers.forget(account.id)
+    Task { await transfers.cancel(account.id) }
     let old = files(of: account)
     files[account.id] = nil
     Task { await old.erase() }

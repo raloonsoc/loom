@@ -2,6 +2,8 @@ import SwiftUI
 
 struct SettingsView: View {
   @Environment(Accounts.self) private var accounts
+  @Environment(Downloads.self) private var downloads
+  @AppStorage(Downloads.mobileData) private var usesMobileData = false
   @State private var leaving: Account?
   @State private var problem: String?
 
@@ -16,7 +18,16 @@ struct SettingsView: View {
         }
       }
       .listRowBackground(Color.surface)
+      Section {
+        Toggle("Use mobile data", isOn: $usesMobileData)
+      } header: {
+        Text("Downloads")
+      } footer: {
+        Text("When off, downloads wait for Wi-Fi.")
+      }
+      .listRowBackground(Color.surface)
     }
+    .onChange(of: usesMobileData) { Task { await downloads.mobileDataChanged() } }
     .scrollContentBackground(.hidden)
     .background(Color.page)
     .navigationTitle("Settings")

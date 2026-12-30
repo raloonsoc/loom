@@ -14,6 +14,8 @@ enum Page: Hashable {
   case years
   /// Nil for the folders everything else is in.
   case folder(Folder?)
+  case downloads
+  case downloadedSongs
   case settings
 }
 
@@ -31,6 +33,8 @@ extension View {
       case .genres: GenresScreen()
       case .years: YearsScreen()
       case .folder(let folder): FolderScreen(folder: folder)
+      case .downloads: DownloadsScreen()
+      case .downloadedSongs: DownloadedSongsScreen()
       case .settings: SettingsView()
       }
     }

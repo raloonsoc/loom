@@ -14,6 +14,9 @@ struct AlbumScreen: View {
       let album = whole ?? album
       SongsPage(
         title: album.name, facts: facts(of: album), songs: album.songs, isAlbum: true,
+        download: DownloadButton(key: .init(kind: .album, id: album.id)) {
+          actions.download(album)
+        },
         gap: gap ?? .empty("This album has no songs.")
       ) {
         CoverView(id: album.coverArt, size: .large, corner: 16)

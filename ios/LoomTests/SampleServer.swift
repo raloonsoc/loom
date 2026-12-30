@@ -109,7 +109,12 @@ final class SampleServer: Sendable {
 
   private static func response(to request: String) -> Data {
     if request.contains("/rest/getCoverArt?") { return ok(cover) }
-    if !request.contains("/rest/stream?") { return ping(request) }
+    if request.contains("/rest/download?"), request.contains("id=refused") {
+      return typed("application/json", Data(no.utf8))
+    }
+    if !request.contains("/rest/stream?"), !request.contains("/rest/download?") {
+      return ping(request)
+    }
     let name = request.firstMatch(of: /[?&]id=(\w+)/)?.1 ?? ""
     let format = request.firstMatch(of: /format=(\w+)/)?.1 ?? (name == "third" ? "opus" : "flac")
     guard
@@ -148,6 +153,11 @@ final class SampleServer: Sendable {
 
   private static func success(_ body: String) -> String {
     #"{"subsonic-response":{"status":"ok",\#(body)}}"#
+  }
+
+  private static func typed(_ type: String, _ body: Data) -> Data {
+    Data("HTTP/1.1 200 OK\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\n\r\n".utf8)
+      + body
   }
 
   private static func ok(_ body: Data) -> Data {

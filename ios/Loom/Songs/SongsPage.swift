@@ -10,6 +10,8 @@ struct SongsPage<Cover: View, Options: View>: View {
   var isAlbum = false
   /// The one they are in, whose songs can be moved and removed.
   var playlist: Playlist?
+  /// To have all of them on the phone.
+  var download: DownloadButton?
   /// Shown after the songs.
   var others: SearchResult?
   /// Shown while there is nothing.
@@ -115,8 +117,11 @@ struct SongsPage<Cover: View, Options: View>: View {
       Text(title).font(.title2.bold()).padding(.top, 14).accessibilityAddTraits(.isHeader)
       Text(facts.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted)
         .padding(.top, 2)
-      PlayButtons(songs: songs, source: title)
-        .padding(.top, 16)
+      HStack(spacing: 10) {
+        PlayButtons(songs: songs, source: title)
+        if !songs.isEmpty { download }
+      }
+      .padding(.top, 16)
     }
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)
@@ -135,6 +140,7 @@ struct SongRow: View {
   let play: () -> Void
   @Environment(Playback.self) private var playback
   @Environment(Actions.self) private var actions
+  @Environment(Downloads.self) private var downloads
   @Environment(\.editMode) private var mode
 
   var body: some View {
@@ -166,7 +172,12 @@ struct SongRow: View {
       VStack(alignment: .leading, spacing: 1) {
         Text(song.title).font(.body.weight(.medium))
           .foregroundStyle(isCurrent ? Color.accentColor : .primary)
-        Text(note ?? song.subtitle).font(.subheadline).foregroundStyle(Color.muted)
+        HStack(spacing: 4) {
+          if downloads.has(song) { DownloadedMark() }
+          Text(note ?? song.subtitle)
+        }
+        .font(.subheadline)
+        .foregroundStyle(Color.muted)
       }
       .lineLimit(1)
       Spacer(minLength: 0)

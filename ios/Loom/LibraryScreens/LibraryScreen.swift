@@ -5,23 +5,28 @@ struct LibraryScreen: View {
   @Environment(Library.self) private var library
 
   var body: some View {
-    List(LibrarySection.offered(library.sections), id: \.self) { section in
-      if let look = section.look {
-        NavigationLink(value: look.page) {
-          Label {
-            Text(look.name).font(.body.weight(.medium))
-          } icon: {
-            Image(systemName: look.icon).foregroundStyle(Color.accentColor)
-          }
-          .padding(.vertical, 6)
-        }
-        .listRowBackground(Color.clear)
-        .listRowSeparatorTint(Color.border)
+    List {
+      ForEach(LibrarySection.offered(library.sections), id: \.self) { section in
+        if let look = section.look { row(look.name, look.icon, look.page) }
       }
+      row("Downloads", "arrow.down.circle", .downloads)
     }
     .bareList()
     .navigationTitle("Library")
     .task { await library.openSections() }
+  }
+
+  private func row(_ name: String, _ icon: String, _ page: Page) -> some View {
+    NavigationLink(value: page) {
+      Label {
+        Text(name).font(.body.weight(.medium))
+      } icon: {
+        Image(systemName: icon).foregroundStyle(Color.accentColor)
+      }
+      .padding(.vertical, 6)
+    }
+    .listRowBackground(Color.clear)
+    .listRowSeparatorTint(Color.border)
   }
 }
 

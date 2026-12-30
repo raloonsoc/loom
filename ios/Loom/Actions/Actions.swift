@@ -37,11 +37,15 @@ final class Actions {
   @ObservationIgnored private let playback: Playback
   @ObservationIgnored private let library: Library
   @ObservationIgnored private let playlists: Playlists
+  @ObservationIgnored private let downloads: Downloads
 
-  init(_ playback: Playback, _ library: Library, _ playlists: Playlists) {
+  init(
+    _ playback: Playback, _ library: Library, _ playlists: Playlists, _ downloads: Downloads
+  ) {
     self.playback = playback
     self.library = library
     self.playlists = playlists
+    self.downloads = downloads
     playback.onLoss = { [weak self] old in self?.offerToUndo("Queue replaced", old) }
   }
 
@@ -112,6 +116,58 @@ final class Actions {
     }
   }
 
+  // MARK: - Downloads
+
+  func download(_ album: Album) {
+    attempt { [self] in
+      let whole = DownloadList(try await library.keep(album))
+      if whole.songs.isEmpty { return say("This album has no songs") }
+      await download(whole)
+    }
+  }
+
+  func download(_ list: Playlist) {
+    attempt { [self] in
+      var whole = list
+      whole.songs = try await playlists.songs(of: list.id)
+      if whole.songs.isEmpty { return say("This playlist is empty") }
+      await download(DownloadList(whole))
+    }
+  }
+
+  func download(_ song: Song) {
+    attempt { [self] in
+      await downloads.add(song)
+      await sayDownloading(song.title)
+    }
+  }
+
+  private func download(_ list: DownloadList) async {
+    await downloads.add(list)
+    await sayDownloading(list.title)
+  }
+
+  private func sayDownloading(_ name: String) async {
+    let isExpensive = await Connection.current().isExpensive
+    let waits = isExpensive && !Downloads.usesMobileData
+    say(waits ? "\(name) will download on Wi-Fi" : "Downloading \(name)")
+  }
+
+  func removeDownload(_ key: DownloadList.Key) {
+    guard let list = downloads.wanted[key] else { return }
+    attempt { [self] in
+      await downloads.remove(key)
+      say("Download removed", button: "Undo") { [downloads] in Task { await downloads.add(list) } }
+    }
+  }
+
+  func removeDownload(_ song: Song) {
+    attempt { [self] in
+      await downloads.removeSong(song.id)
+      say("Download removed", button: "Undo") { [downloads] in Task { await downloads.add(song) } }
+    }
+  }
+
   // MARK: - Hearts
 
   func toggleStar(_ song: Song) { toggleStar(song.id, .song) }
@@ -145,6 +201,7 @@ final class Actions {
   func delete(_ list: Playlist) {
     attempt { [self] in
       try await playlists.delete(list.id)
+      await downloads.remove(.init(kind: .playlist, id: list.id))
       for tab in paths.keys { paths[tab]?.removeAll { $0.isOf(list) } }
       say("\(list.name) deleted")
     }

@@ -25,6 +25,8 @@ final class Playback {
   }
   @ObservationIgnored private var client: SubsonicClient?
   @ObservationIgnored private var saved: SavedQueue?
+  /// The song on the phone, if it is there.
+  @ObservationIgnored private var file: (Song) -> URL? = { _ in nil }
   @ObservationIgnored private var restoring: Task<Void, Never>?
   @ObservationIgnored private var saving: Task<Void, Never>?
   @ObservationIgnored private var beating: Task<Void, Never>?
@@ -63,8 +65,12 @@ final class Playback {
   // MARK: - Accounts
 
   /// Brings back what was playing with that account. Nil when nobody is signed in.
-  func use(_ client: SubsonicClient?, savedIn saved: SavedQueue?) {
+  func use(
+    _ client: SubsonicClient?, savedIn saved: SavedQueue?,
+    file: @escaping (Song) -> URL? = { _ in nil }
+  ) {
     leave()
+    self.file = file
     self.client = client
     self.saved = saved
     guard let saved else { return }
@@ -218,8 +224,6 @@ final class Playback {
     load(before.queue, at: before.position, play: isPlaying)
   }
 
-  func lyrics(of song: Song) async throws -> Lyrics? { try await client?.lyrics(of: song) }
-
   // MARK: - Playing
 
   private func load(_ new: PlayQueue, at seconds: TimeInterval = 0, play: Bool) {
@@ -243,7 +247,9 @@ final class Playback {
 
   private func track(for item: QueueItem) -> Track? {
     let song = item.song
-    let stream = song.stream.flatMap { URL(string: $0) } ?? client?.streamURL(song.id)
+    // A file that has just failed gives way to the server.
+    let file = secondChance == song.id ? nil : file(song)
+    let stream = file ?? song.stream.flatMap { URL(string: $0) } ?? client?.streamURL(song.id)
     return stream.map {
       Track(
         id: String(item.id), url: $0, suffix: song.suffix, duration: TimeInterval(song.duration),
