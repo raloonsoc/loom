@@ -7,6 +7,8 @@ import OSLog
 final class Player {
   private(set) var current: Track?
   private(set) var isPlaying = false
+  /// It should sound, but there is nothing to play yet.
+  private(set) var isWaiting = false
   /// Seconds that two songs sound together. Zero joins them without a gap.
   @ObservationIgnored var crossfade: TimeInterval = 0 {
     didSet { if crossfade != oldValue { planNext() } }
@@ -24,7 +26,20 @@ final class Player {
   @ObservationIgnored private var farewell: Task<Void, Never>?
   @ObservationIgnored private var watches: [NSKeyValueObservation] = []
   @ObservationIgnored private var ticks: Any?
+  @ObservationIgnored private var health: NSKeyValueObservation?
+  @ObservationIgnored private var broken: (any NSObjectProtocol)?
+  /// Where the song was the last time it was known.
+  @ObservationIgnored private var lastPosition: TimeInterval = 0
   @ObservationIgnored private let following: (Track) -> Track?
+  @ObservationIgnored var on: (Event) -> Void = { _ in }
+
+  enum Event {
+    /// The next song has started by itself. What follows it is asked for right after this.
+    case advanced
+    case ended
+    case failed(any Error)
+    case sounding(Bool)
+  }
 
   private struct Loaded {
     let track: Track
@@ -66,12 +81,7 @@ final class Player {
 
   init(following: @escaping (Track) -> Track?) {
     self.following = following
-    do {
-      try AVAudioSession.sharedInstance().setCategory(
-        .playback, mode: .default, policy: .longFormAudio)
-    } catch {
-      Self.log.error("The music will stop in the background: \(error)")
-    }
+    prepareSession()
     watch()
   }
 
@@ -79,16 +89,64 @@ final class Player {
     farewell?.cancel()
     measuring?.cancel()
     unwatch()
+    forgetHealth()
   }
 
-  func play(_ track: Track) {
+  private func prepareSession() {
+    do {
+      try AVAudioSession.sharedInstance().setCategory(
+        .playback, mode: .default, policy: .longFormAudio)
+    } catch {
+      Self.log.error("The music will stop in the background: \(error)")
+    }
+  }
+
+  var position: TimeInterval {
+    guard let item = playing?.item, item.status == .readyToPlay, deck.currentItem === item else {
+      return lastPosition
+    }
+    return max(deck.currentTime().seconds, 0)
+  }
+
+  /// Nil until the song says it.
+  var duration: TimeInterval? {
+    playing.flatMap { $0.item.duration.isNumeric ? $0.item.duration.seconds : nil }
+  }
+
+  func play(_ track: Track, at seconds: TimeInterval = 0) {
     sayGoodbye()
     dropNext()
     let song = Loaded(track)
+    if seconds > 0 {
+      song.item.seek(
+        to: Self.time(seconds), toleranceBefore: .zero, toleranceAfter: .zero,
+        completionHandler: nil)
+    }
     deck.removeAllItems()
     deck.insert(song.item, after: nil)
-    started(song)
+    started(song, at: seconds)
+    planNext()
     deck.play()
+  }
+
+  func stop() {
+    sayGoodbye()
+    dropNext()
+    forgetHealth()
+    current = nil
+    playing = nil
+    deck.pause()
+    deck.removeAllItems()
+    changed()
+  }
+
+  /// iOS has restarted its audio, and nothing made before it works anymore.
+  func rebuild() {
+    stop()
+    unwatch()
+    deck = AVQueuePlayer()
+    prepareSession()
+    watch()
   }
 
   func pause() {
@@ -105,9 +163,12 @@ final class Player {
   func seek(to seconds: TimeInterval) {
     sayGoodbye()
     unschedule()
-    deck.seek(
-      to: CMTime(seconds: seconds, preferredTimescale: 1000), toleranceBefore: .zero,
-      toleranceAfter: .zero)
+    lastPosition = seconds
+    deck.seek(to: Self.time(seconds), toleranceBefore: .zero, toleranceAfter: .zero)
+  }
+
+  private static func time(_ seconds: TimeInterval) -> CMTime {
+    CMTime(seconds: seconds, preferredTimescale: 1000)
   }
 
   /// Asks again what follows, for when the queue has changed.
@@ -143,24 +204,64 @@ final class Player {
     if spare?.step == .scheduled { planNext() }
   }
 
-  private func started(_ song: Loaded) {
+  /// The song after the last one starts without anyone asking for it.
+  private func advanced(to song: Loaded) {
+    started(song)
+    on(.advanced)
+    planNext()
+  }
+
+  private func started(_ song: Loaded, at seconds: TimeInterval = 0) {
+    lastPosition = seconds
     current = song.track
     playing = song
     flacLength = nil
     next = nil
     spare = nil
     deck.volume = song.track.volume
-    planNext()
+    watchHealth(of: song.item)
+  }
+
+  private func watchHealth(of item: AVPlayerItem) {
+    forgetHealth()
+    let check = { @Sendable [weak self] in _ = Task { @MainActor in self?.checkHealth() } }
+    health = item.observe(\.status, options: .initial) { _, _ in check() }
+    broken = NotificationCenter.default.addObserver(
+      forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: nil
+    ) { [weak self] note in
+      let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? any Error
+      Task { @MainActor in self?.failed(item, error) }
+    }
+  }
+
+  private func forgetHealth() {
+    health = nil
+    if let broken { NotificationCenter.default.removeObserver(broken) }
+    broken = nil
+  }
+
+  private func checkHealth() {
+    guard let item = playing?.item, item.status == .failed else { return }
+    failed(item, item.error)
+  }
+
+  private func failed(_ item: AVPlayerItem, _ error: (any Error)?) {
+    guard item === playing?.item else { return }
+    let position = position
+    stop()
+    lastPosition = position
+    on(.failed(error ?? CocoaError(.fileReadUnknown)))
   }
 
   private func moved() {
     guard let playing, deck.currentItem !== playing.item else { return }
+    // It leaves by itself a song that it cannot play.
+    if playing.item.status == .failed { return checkHealth() }
     guard let next else {
-      current = nil
-      self.playing = nil
-      return changed()
+      stop()
+      return on(.ended)
     }
-    if deck.currentItem === next.item { return started(next) }
+    if deck.currentItem === next.item { return advanced(to: next) }
     guard deck.currentItem == nil else { return }
     if let spare {
       let scheduled = spare.step == .scheduled
@@ -170,7 +271,7 @@ final class Player {
       deck.insert(next.item, after: nil)
       deck.play()
     }
-    started(next)
+    advanced(to: next)
   }
 
   private func watch() {
@@ -182,7 +283,11 @@ final class Player {
     ]
     let often = CMTime(value: 1, timescale: 10)
     ticks = deck.addPeriodicTimeObserver(forInterval: often, queue: .main) { [weak self] _ in
-      MainActor.assumeIsolated { self?.checkEnd() }
+      MainActor.assumeIsolated {
+        guard let self else { return }
+        self.lastPosition = self.position
+        self.checkEnd()
+      }
     }
   }
 
@@ -194,6 +299,8 @@ final class Player {
 
   private func changed() {
     isPlaying = current != nil && deck.timeControlStatus != .paused
+    isWaiting = isPlaying && deck.timeControlStatus != .playing
+    on(.sounding(isPlaying && !isWaiting))
     // If the song stops to load, the next one would come in too early.
     if deck.currentItem === playing?.item, deck.timeControlStatus != .playing { unschedule() }
   }
@@ -241,7 +348,7 @@ final class Player {
     sayGoodbye()
     leaving = deck
     take(spare)
-    started(next)
+    advanced(to: next)
     farewell = Task { [weak self] in
       // What is left may still be on its way to wireless headphones.
       try? await Task.sleep(for: Self.lastSound)
@@ -256,7 +363,7 @@ final class Player {
     let to = next.track.volume
     leaving = old
     take(spare)
-    started(next)
+    advanced(to: next)
     deck.volume = 0
     deck.play()
     farewell = Task { [weak self, deck] in

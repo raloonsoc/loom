@@ -1,0 +1,223 @@
+import AVFoundation
+import LoomCore
+import Testing
+
+@testable import Loom
+
+extension AppTests {
+  /// "first" lasts 7.9 seconds and "second" 2.9.
+  @MainActor
+  final class PlaybackTests {
+    private let server: SampleServer
+    private let client: SubsonicClient
+    private let folder = URL.temporaryDirectory.appending(component: UUID().uuidString)
+    private let account = UUID()
+    private let playback = Playback()
+
+    init() async throws {
+      server = try SampleServer()
+      let port = try await server.start().port ?? 0
+      let address = try #require(ServerAddress("127.0.0.1:\(port)"))
+      client = SubsonicClient(server: address, user: "me", password: "secret")
+      playback.use(client, savedIn: saved)
+    }
+
+    isolated deinit {
+      playback.use(nil, savedIn: nil, erasingTheOld: true)
+      server.stop()
+    }
+
+    private var saved: SavedQueue { SavedQueue(account, in: folder) }
+
+    private func song(_ id: String, _ duration: Int) throws -> Song {
+      // They are heard on the Mac that runs the simulator.
+      let json = """
+        {"id":"\(id)","title":"\(id)","duration":\(duration),"replayGain":{"trackGain":-20}}
+        """
+      return try JSONDecoder().decode(Song.self, from: Data(json.utf8))
+    }
+
+    private func songs() throws -> [Song] { [try song("first", 8), try song("second", 3)] }
+
+    private func until(
+      _ met: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws {
+      let limit = ContinuousClock.now + .seconds(60)
+      while !met() {
+        try #require(
+          ContinuousClock.now < limit, "It never happened", sourceLocation: sourceLocation)
+        try await Task.sleep(for: .milliseconds(20))
+      }
+    }
+
+    private func sounds(after seconds: TimeInterval = 0.2) -> Bool {
+      playback.isPlaying && !playback.isWaiting && playback.position > seconds
+    }
+
+    private func notify(_ name: Notification.Name, _ info: [String: UInt]) {
+      NotificationCenter.default.post(
+        name: name, object: AVAudioSession.sharedInstance(), userInfo: info)
+    }
+
+    private func call(
+      _ type: AVAudioSession.InterruptionType, _ options: AVAudioSession.InterruptionOptions = []
+    ) {
+      notify(
+        AVAudioSession.interruptionNotification,
+        [
+          AVAudioSessionInterruptionTypeKey: type.rawValue,
+          AVAudioSessionInterruptionOptionKey: options.rawValue,
+        ])
+    }
+
+    // MARK: - The queue
+
+    @Test func theQueueGoesOnByItself() async throws {
+      playback.play(try songs())
+      try await until { sounds() }
+      #expect(playback.current?.id == "first")
+      playback.seek(to: 6)
+      try await until { playback.current?.id == "second" && sounds() }
+      #expect(playback.queue.cursor == 1)
+      try await until { !playback.isPlaying }
+      // It stays on the last song, ready to be heard again.
+      #expect(playback.current?.id == "second" && playback.position == 0)
+      playback.resume()
+      try await until { sounds() }
+    }
+
+    @Test func aSongCanRepeat() async throws {
+      playback.play(try songs(), from: 1)
+      playback.cycleRepeat()
+      playback.cycleRepeat()
+      #expect(playback.queue.repeats == .one)
+      try await until { sounds(after: 2) }
+      try await until { playback.position < 1 }
+      try await until { sounds() }
+      #expect(playback.current?.id == "second")
+    }
+
+    @Test func nextAndPreviousMoveThroughTheQueue() async throws {
+      playback.play(try songs())
+      playback.next()
+      #expect(playback.current?.id == "second")
+      try await until { sounds() }
+      playback.previous()
+      #expect(playback.current?.id == "first")
+      try await until { sounds() }
+      playback.seek(to: 5)
+      playback.previous()
+      #expect(playback.current?.id == "first" && playback.position < 1)
+      playback.pause()
+      playback.next()
+      #expect(playback.current?.id == "second" && !playback.isPlaying)
+    }
+
+    @Test func whatFollowsChangesWithTheQueue() async throws {
+      playback.play(try songs())
+      try await until { sounds() }
+      let added = try song("first", 8)
+      playback.edit { $0.playNext([added]) }
+      playback.seek(to: 6.5)
+      try await until { playback.queue.cursor == 1 }
+      #expect(playback.current?.id == "first")
+    }
+
+    // MARK: - Interruptions
+
+    @Test func aCallGivesTheSongBack() async throws {
+      playback.play(try songs())
+      try await until { sounds() }
+      call(.began)
+      try await until { !playback.isPlaying }
+      let left = playback.position
+      call(.ended, .shouldResume)
+      try await until { sounds() }
+      #expect(playback.current?.id == "first" && playback.position >= left - 0.1)
+    }
+
+    @Test func aCallDoesNotStartWhatWasPaused() async throws {
+      playback.play(try songs())
+      try await until { sounds() }
+      playback.pause()
+      call(.began)
+      call(.ended, .shouldResume)
+      try await Task.sleep(for: .milliseconds(300))
+      #expect(!playback.isPlaying)
+    }
+
+    @Test func losingTheHeadphonesPauses() async throws {
+      playback.play(try songs())
+      try await until { sounds() }
+      notify(
+        AVAudioSession.routeChangeNotification,
+        [
+          AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason
+            .oldDeviceUnavailable.rawValue
+        ])
+      try await until { !playback.isPlaying }
+    }
+
+    // MARK: - Trouble
+
+    @Test func goesOnWhenTheServerIsBack() async throws {
+      server.goDown(true)
+      playback.play(try songs())
+      try await until { playback.trouble == .reconnecting }
+      #expect(playback.isPlaying && playback.isWaiting)
+      server.goDown(false)
+      try await until { sounds() }
+      #expect(playback.trouble == nil && playback.current?.id == "first")
+    }
+
+    @Test func aBadSongIsSkipped() async throws {
+      server.goDown(false)
+      playback.play([try song("broken", 5), try song("second", 3)])
+      try await until { playback.current?.id == "second" && sounds() }
+      #expect(playback.problem == "Couldn't play “broken”")
+    }
+
+    // MARK: - What the server and the next start know
+
+    @Test func theServerHearsAboutIt() async throws {
+      playback.play(try songs())
+      try await until { sounds(after: 5.2) }
+      #expect(server.requests(to: "scrobble").map(\.["submission"]) == ["false"])
+      playback.next()
+      try await until { server.requests(to: "scrobble").count == 3 }
+      let told = server.requests(to: "scrobble").dropFirst()
+      #expect(told.contains { $0["id"] == "first" && $0["submission"] == "true" })
+      #expect(told.contains { $0["id"] == "second" && $0["submission"] == "false" })
+    }
+
+    @Test func theQueueIsBackAfterRestarting() async throws {
+      playback.play(try songs(), source: "Tests")
+      try await until { sounds() }
+      try await Task.sleep(for: .milliseconds(600))
+      playback.seek(to: 4)
+      playback.pause()
+      try await Task.sleep(for: .milliseconds(300))
+      let asked = server.requests(to: "stream").count
+      let later = Playback()
+      defer { later.use(nil, savedIn: nil) }
+      later.use(client, savedIn: saved)
+      try await until { later.current != nil }
+      #expect(later.queue == playback.queue && abs(later.position - 4) < 0.5)
+      #expect(!later.isPlaying)
+      try await Task.sleep(for: .milliseconds(300))
+      #expect(server.requests(to: "stream").count == asked)
+      later.resume()
+      try await until { later.position > 4.2 }
+    }
+
+    @Test func signingOutForgetsTheQueue() async throws {
+      playback.play(try songs())
+      try await Task.sleep(for: .milliseconds(600))
+      #expect(await saved.read() != nil)
+      playback.use(nil, savedIn: nil, erasingTheOld: true)
+      #expect(playback.queue.isEmpty && !playback.isPlaying)
+      try await Task.sleep(for: .milliseconds(600))
+      #expect(await saved.read() == nil)
+    }
+  }
+}
