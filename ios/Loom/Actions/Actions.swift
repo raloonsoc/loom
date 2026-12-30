@@ -18,7 +18,8 @@ final class Actions {
   }
 
   enum Naming {
-    case new([Song])
+    /// With a name to begin with.
+    case new([Song], named: String = "")
     case old(Playlist)
   }
 
@@ -38,14 +39,17 @@ final class Actions {
   @ObservationIgnored private let library: Library
   @ObservationIgnored private let playlists: Playlists
   @ObservationIgnored private let downloads: Downloads
+  @ObservationIgnored private let suggestions: ForYou
 
   init(
-    _ playback: Playback, _ library: Library, _ playlists: Playlists, _ downloads: Downloads
+    _ playback: Playback, _ library: Library, _ playlists: Playlists, _ downloads: Downloads,
+    _ suggestions: ForYou
   ) {
     self.playback = playback
     self.library = library
     self.playlists = playlists
     self.downloads = downloads
+    self.suggestions = suggestions
     playback.onLoss = { [weak self] old in self?.offerToUndo("Queue replaced", old) }
   }
 
@@ -183,6 +187,17 @@ final class Actions {
     let on = !library.isStarred(album)
     attempt { [library] in try await library.setStarred(album, on) }
   }
+
+  // MARK: - Suggestions
+
+  func hide(_ song: Song) {
+    suggestions.hide(song)
+    say("\(song.title) won't be suggested", button: "Undo") { [suggestions] in
+      suggestions.hide(song, false)
+    }
+  }
+
+  func suggestAgain(_ song: Song) { suggestions.hide(song, false) }
 
   // MARK: - Playlists
 

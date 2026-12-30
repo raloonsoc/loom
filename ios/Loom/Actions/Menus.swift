@@ -13,6 +13,7 @@ struct SongMenu: View {
   @Environment(Actions.self) private var actions
   @Environment(Library.self) private var library
   @Environment(Downloads.self) private var downloads
+  @Environment(ForYou.self) private var suggestions
 
   var body: some View {
     if song.isMusic {
@@ -40,6 +41,14 @@ struct SongMenu: View {
     if let id = song.artistPage {
       Button("Go to artist", systemImage: "music.microphone") {
         actions.open(.artist(.named(song.artist ?? "", id: id)))
+      }
+    }
+    if song.isMusic {
+      Divider()
+      if suggestions.hidden.contains(where: { $0.id == song.id }) {
+        Button("Suggest again", systemImage: "hand.thumbsup") { actions.suggestAgain(song) }
+      } else {
+        Button("Not interested", systemImage: "hand.thumbsdown") { actions.hide(song) }
       }
     }
     if let place, !place.list.isReadOnly {

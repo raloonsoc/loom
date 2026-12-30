@@ -59,7 +59,11 @@ private struct NamingAlert: ViewModifier {
         Button("Cancel", role: .cancel) {}
       }
       .onChange(of: naming != nil) {
-        if case .old(let list) = naming { name = list.name } else if naming != nil { name = "" }
+        switch naming {
+        case .old(let list): name = list.name
+        case .new(_, let usual): name = usual
+        case nil: break
+        }
       }
   }
 
@@ -71,7 +75,7 @@ private struct NamingAlert: ViewModifier {
 
   private func save(_ naming: Actions.Naming) {
     switch naming {
-    case .new(let songs): actions.create(written, with: songs)
+    case .new(let songs, _): actions.create(written, with: songs)
     case .old(let list): actions.rename(list, to: written)
     }
     done()

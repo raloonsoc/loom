@@ -46,9 +46,9 @@ public struct LocalDate: Hashable, Comparable, Codable, Sendable {
   /// Sunday is 0.
   var weekday: Int { (sinceEpoch + 4).remainder(dividingBy: 7) }
 
-  func adding(days: Int) -> LocalDate { LocalDate(sinceEpoch: sinceEpoch + days) }
+  public func adding(days: Int) -> LocalDate { LocalDate(sinceEpoch: sinceEpoch + days) }
 
-  func start(in timeZone: TimeZone) -> Date {
+  public func start(in timeZone: TimeZone) -> Date {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = timeZone
     let parts = DateComponents(year: year, month: month, day: day)

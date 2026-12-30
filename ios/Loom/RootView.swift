@@ -70,6 +70,7 @@ struct RootView: View {
       let downloads = Downloads(
         client, files, transfers, Extras(library, covers), settings, account: account.id)
       let plays = Plays(client, files)
+      let suggestions = ForYou(library, plays)
       playlists.onRead = { list in Task { await downloads.update(list) } }
       playback.use(client, savedIn: SavedQueue(files), plays: plays) { [weak downloads] in
         downloads?.file(of: $0)
@@ -81,9 +82,9 @@ struct RootView: View {
       }
       shown = Shown(
         library: library, home: HomePage(library, account: account.id),
-        suggestions: ForYou(library), playlists: playlists,
-        actions: Actions(playback, library, playlists, downloads), downloads: downloads,
-        plays: plays)
+        suggestions: suggestions, playlists: playlists,
+        actions: Actions(playback, library, playlists, downloads, suggestions),
+        downloads: downloads, plays: plays)
     } else {
       playback.use(nil, savedIn: nil)
     }

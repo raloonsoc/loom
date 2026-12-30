@@ -37,16 +37,31 @@ struct AlbumScreen: View {
 
 struct MixScreen: View {
   let mix: Mix
+  @Environment(ForYou.self) private var suggestions
+  @Environment(Actions.self) private var actions
 
   var body: some View {
+    let songs = mix.songs.filter { song in !suggestions.hidden.contains { $0.id == song.id } }
     SongsPage(
-      title: mix.name, facts: [mix.note, count(mix.songs.count, "song")], songs: mix.songs,
+      title: mix.name, facts: [mix.note, count(songs.count, "song")], songs: songs,
       gap: .empty("Nothing here for now.")
     ) {
       MixCover(mix: mix, size: .large, corner: 16)
     } options: {
+      if !songs.isEmpty {
+        Button("Save as playlist", systemImage: "text.badge.plus") {
+          actions.naming = .new(songs, named: "\(mix.name) · \(Self.day.string(from: .now))")
+        }
+      }
     }
   }
+
+  private static let day = {
+    let format = DateFormatter()
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.dateFormat = "d MMM"
+    return format
+  }()
 }
 
 struct FavoritesScreen: View {

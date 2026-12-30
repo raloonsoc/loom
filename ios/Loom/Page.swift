@@ -20,6 +20,8 @@ enum Page: Hashable {
   case downloads
   case downloadedSongs
   case settings
+  case statistics
+  case notInterested
 }
 
 extension View {
@@ -42,6 +44,8 @@ extension View {
       case .downloads: DownloadsScreen()
       case .downloadedSongs: DownloadedSongsScreen()
       case .settings: SettingsView()
+      case .statistics: StatisticsScreen()
+      case .notInterested: NotInterestedScreen()
       }
     }
   }

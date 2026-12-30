@@ -224,7 +224,8 @@ extension AppTests {
       let downloads = Downloads(
         client, files, Transfers(.ephemeral, in: folder), Extras(library, Covers()),
         Settings(MemoryDefaults()), account: UUID(), in: folder)
-      return Actions(playback, library, playlists, downloads)
+      return Actions(
+        playback, library, playlists, downloads, ForYou(library, Plays(client, files)))
     }
 
     @Test func addingToTheQueueCanBeUndone() async throws {

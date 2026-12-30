@@ -131,7 +131,9 @@ final class Downloads {
   /// The server has another version of a playlist.
   func update(_ list: Playlist) async {
     let key = DownloadList.Key(kind: .playlist, id: list.id)
-    guard settings.updatesDownloads, let old = wanted[key], old.songs != list.songs || old.title != list.name else { return }
+    guard settings.updatesDownloads, let old = wanted[key],
+      old.songs != list.songs || old.title != list.name
+    else { return }
     await add(DownloadList(list))
   }
 
