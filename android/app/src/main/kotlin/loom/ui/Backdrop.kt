@@ -5,6 +5,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -12,10 +15,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+import loom.Graph
 import loom.core.Drift
+import loom.core.Ground
+import loom.core.glowOf
 
 /** How long the colours of one cover take to become those of the next. */
 internal const val FADE = 900
@@ -77,4 +85,24 @@ fun Backdrop(cover: String?, moving: Boolean, modifier: Modifier = Modifier) {
         // Keeps white text readable over bright covers.
         if (p.dark) drawRect(p.page.copy(alpha = 0.28f))
     }
+}
+
+/** The colours of the current song at the top of a page. Without a song or a cover there are none. */
+@Composable
+fun Glow(graph: Graph) {
+    val queue = graph.playback.queue.collectAsState()
+    val cover by remember { derivedStateOf { queue.value.current?.song?.coverArt } }
+    val ground = if (palette.dark) Ground.Dark else Ground.Light
+    val colors = rememberCoverColors(cover).orEmpty()
+    fun tone(i: Int) = Color(colors.getOrNull(i)?.let { glowOf(it, ground) } ?: ground.page)
+    val left = animateColorAsState(tone(0), tween(FADE), label = "left")
+    val right = animateColorAsState(tone(1), tween(FADE), label = "right")
+    Canvas(Modifier.fillMaxSize()) {
+        light(left.value, Offset(0.12f * size.width, 0f), 0.86f * size.width, 0.37f * size.height)
+        light(right.value.copy(alpha = 0.85f), Offset(size.width, 0.34f * size.height), 0.67f * size.width, 0.34f * size.height)
+    }
+}
+
+private fun DrawScope.light(color: Color, center: Offset, wide: Float, high: Float) = scale(1f, high / wide, center) {
+    drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), center, wide), wide, center)
 }

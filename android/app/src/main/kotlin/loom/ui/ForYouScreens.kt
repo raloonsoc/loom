@@ -4,7 +4,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -105,7 +104,7 @@ fun FavoritesScreen(graph: Graph) {
     val songs = remember(all, stars) { all?.song.orEmpty().filter { it.id in stars } }
     Column(Modifier.fillMaxSize()) {
         TopBar(actions.nav::back)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
             item {
                 Head(
                     null, "Favorites", if (all == null) "" else count(songs.size, "song"), R.drawable.ic_favourite, songs.isNotEmpty(),

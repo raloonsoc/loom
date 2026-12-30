@@ -7,7 +7,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +52,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
@@ -87,7 +87,7 @@ fun Segments(
 
 @Composable
 fun AlbumGrid(albums: List<Album>, short: List<Album> = emptyList(), state: LazyGridState = rememberLazyGridState(), head: (@Composable () -> Unit)? = null) = LazyVerticalGrid(
-    GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
+    GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state, contentPadding = pagePadding(20.dp, 8.dp),
     horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
 ) {
     if (head != null) item("head", { GridItemSpan(maxLineSpan) }) { Column { head() } }
@@ -114,14 +114,14 @@ fun AlbumTile(album: Album, modifier: Modifier = Modifier, withYear: Boolean = f
     ) { CoverBox(album.coverArt, it, TILE, R.drawable.ic_disc_3, large = true) }
 }
 
-val TILE = RoundedCornerShape(14.dp)
+val TILE = RoundedCornerShape(18.dp)
 
 /** A square picture with two lines under it. */
 @Composable
 fun Tile(title: String, note: String, modifier: Modifier = Modifier, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, cover: @Composable (Modifier) -> Unit) =
-    Column(modifier.clip(RoundedCornerShape(14.dp, 14.dp, 2.dp, 2.dp)).combinedClickable(onLongClick = onLongClick, onClick = onClick)) {
+    Column(modifier.clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 4.dp)).combinedClickable(onLongClick = onLongClick, onClick = onClick)) {
         cover(Modifier.fillMaxWidth().aspectRatio(1f))
-        Line(title, modifier = Modifier.padding(top = 8.dp))
+        Line(title, Type.item.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(top = 9.dp))
         Line(note, Type.small, palette.muted)
     }
 
@@ -132,13 +132,12 @@ fun ArtistRow(artist: Artist, subtitle: String? = artist.albumCount.takeIf { it 
 }
 
 @Composable
-fun AlbumRow(album: Album, note: String? = null) {
+fun AlbumRow(album: Album) {
     val nav = LocalActions.current.nav
     ItemRow(
         album.name, album.artist, onClick = { nav.open(Route.AlbumPage(album.id)) }, onLongClick = { nav.sheet = Sheet.OfAlbum(album) },
         cover = { Cover(album.coverArt, 44.dp, icon = R.drawable.ic_disc_3) },
     ) {
-        if (note != null) Text(note, style = Type.label, color = palette.muted)
         IconAction(R.drawable.ic_more_horizontal, "More options", size = 20.dp, tint = palette.muted) { nav.sheet = Sheet.OfAlbum(album) }
     }
 }
@@ -229,7 +228,7 @@ fun SearchScreen(graph: Graph) {
         LaunchedEffect(text) { list.requestScrollToItem(0) }
         LaunchedEffect(local) { if (!list.isScrollInProgress) list.requestScrollToItem(0) }
         LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) focus.clearFocus() }
-        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = pagePadding()) {
             when {
                 text.isEmpty() -> Unit
                 result.isEmpty -> if (error != null) item { Failed(error) { attempt++ } } else if (!busy) item { Notice("Nothing found for “$text”.") }
@@ -260,7 +259,7 @@ fun AlbumScreen(graph: Graph, id: String) {
             }
         }
         if (album == null) return@Column if (loaded.error != null) Failed(loaded.error) { attempt++ } else Busy()
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
             item("head") {
                 val facts = listOfNotNull(album.artist, album.year?.takeIf { it > 0 }?.toString(), count(album.song.size, "song"), clockLong(album.song.sumOf { it.duration }))
                 Head(

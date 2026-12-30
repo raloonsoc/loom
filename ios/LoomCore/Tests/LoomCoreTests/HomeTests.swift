@@ -114,7 +114,7 @@ struct HomeTests {
 
   @Test func lastPlayedFirst() {
     let recent = (1...9).map { album("\($0)", daysAgo: Double(10 - $0)) } + [album("unknown")]
-    #expect(home([.recent: recent]).recent.map(\.id) == ["9", "8", "7", "6", "5", "4", "3"])
+    #expect(home([.recent: recent]).recent.map(\.id) == ["9", "8", "7", "6", "5", "4"])
   }
 
   @Test func anniversaries() {

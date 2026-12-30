@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,7 +70,7 @@ fun LibraryScreen(graph: Graph) {
     Column(Modifier.fillMaxSize()) {
         AppBar()
         Title("Library", Modifier.padding(top = 8.dp))
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
             items(LibrarySection.offered(found)) { section ->
                 ItemRow(
                     section.name, null, onClick = { nav.open(section.look.route) },
@@ -145,7 +144,7 @@ fun <T : Any> LibraryPage(title: String, empty: String, load: () -> Flow<Loaded<
 fun ArtistsScreen(graph: Graph) = LibraryPage("Artists", "No artists yet.", graph.library::artists, { it.isEmpty() }) { artists ->
     val state = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 12.dp)) { items(artists, { it.id }) { ArtistRow(it) } }
+        LazyColumn(Modifier.fillMaxSize(), state, contentPadding = pagePadding()) { items(artists, { it.id }) { ArtistRow(it) } }
         FastScroll(state, header = false)
     }
 }
@@ -192,7 +191,7 @@ private fun colorsOf(name: String) =
 
 @Composable
 private fun <T> ColorTiles(all: List<T>, name: (T) -> String, albums: (T) -> Int, open: (T) -> Unit) = LazyVerticalGrid(
-    GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
+    GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = pagePadding(20.dp, 4.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
 ) {
     items(all) { one ->
@@ -212,7 +211,7 @@ fun FolderScreen(graph: Graph, id: String?, name: String) {
     val actions = LocalActions.current
     LibraryPage(name, "This folder is empty.", { graph.library.folder(id) }, { it.isEmpty }) { inside ->
         val songs = inside.songs
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
             if (songs.isNotEmpty()) item("play") {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BigButton("Play", Modifier.weight(1f), R.drawable.ic_play) { actions.play(songs, 0, name) }

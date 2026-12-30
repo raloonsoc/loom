@@ -11,16 +11,13 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -47,7 +44,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -84,17 +80,22 @@ fun Root(graph: Graph, actions: Actions, askForNotifications: () -> Unit) {
             val drag = remember { mutableFloatStateOf(0f) }
             var opened by remember { mutableStateOf(false) }
             CompositionLocalProvider(LocalInView provides (nav.player == null && !nav.recap)) {
-                Column(Modifier.fillMaxSize().drawWithContent { if (!opened || drag.floatValue > 0f) drawContent() }) {
+                val covered = remember { Covered() }
+                val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                UnderBars(covered, Modifier.fillMaxSize().drawWithContent { if (!opened || drag.floatValue > 0f) drawContent() }, {
                     val holder = rememberSaveableStateHolder()
-                    Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
-                        key(current.key) {
-                            val route = nav.route
-                            holder.SaveableStateProvider("${current.key}/${nav.tab}/${nav.stack.size}/${route.key}") { Screen(graph, route) }
+                    if (nav.route == Route.Home) Glow(graph)
+                    CompositionLocalProvider(LocalCovered provides covered) {
+                        Box(Modifier.fillMaxSize().statusBarsPadding().besideButtons()) {
+                            key(current.key) {
+                                val route = nav.route
+                                holder.SaveableStateProvider("${current.key}/${nav.tab}/${nav.stack.size}/${route.key}") { Screen(graph, route) }
+                            }
+                            Messages(actions, Modifier.align(Alignment.BottomCenter).padding(pagePadding(free = 0.dp)))
                         }
-                        Messages(actions, Modifier.align(Alignment.BottomCenter))
                     }
-                    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                    if (!typing) Column(Modifier.navigationBarsPadding()) {
+                }) {
+                    if (!typing) {
                         MiniPlayer(graph) { nav.player = PlayerPage.Cover }
                         Tabs(nav)
                     }
@@ -152,22 +153,6 @@ private fun Screen(graph: Graph, route: Route) = when (route) {
     Route.AddAccount -> {
         val nav = LocalActions.current.nav
         Login(graph, first = false) { nav.reset() }
-    }
-}
-
-@Composable
-private fun Tabs(nav: Nav) = Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-    Tab.entries.forEach { tab ->
-        val on = nav.tab == tab
-        val color = if (on) palette.text else palette.muted
-        Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Tab) { nav.select(tab) }
-                .semantics { selected = on }.heightIn(min = 52.dp).padding(vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
-        ) {
-            Glyph(tab.icon, tint = color)
-            Text(tab.label, style = Type.label, color = color)
-        }
     }
 }
 

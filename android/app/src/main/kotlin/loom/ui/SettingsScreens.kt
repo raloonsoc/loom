@@ -58,7 +58,7 @@ import loom.data.ThemeMode
 @Composable
 private fun Page(title: String, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
     TopBar(LocalActions.current.nav::back)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding())) {
         Text(title, Modifier.padding(start = 20.dp, bottom = 8.dp), style = Type.title)
         content()
     }

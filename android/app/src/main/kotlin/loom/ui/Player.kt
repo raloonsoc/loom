@@ -77,7 +77,9 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -161,35 +163,54 @@ fun MiniPlayer(graph: Graph, onOpen: () -> Unit) {
     val status by playback.status.collectAsState()
     val song = queue.current?.song ?: return
     val p = palette
-    val shape = RoundedCornerShape(16.dp)
-    Box(
-        Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp).fillMaxWidth().shadow(if (p.dark) 0.dp else 6.dp, shape).clip(shape)
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        Modifier.fadeBehind().besideButtons().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).fillMaxWidth().shadow(if (p.dark) 0.dp else 6.dp, shape).clip(shape)
             .background(p.raised).border(1.dp, p.border, shape).clickable(onClickLabel = "Open player", onClick = onOpen)
-            .pointerInput(Unit) { detectVerticalDragGestures { _, amount -> if (amount < -12) onOpen() } },
+            .pointerInput(Unit) { detectVerticalDragGestures { _, amount -> if (amount < -12) onOpen() } }
+            .heightIn(min = 62.dp).padding(start = 9.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(song.coverArt, 42.dp, shape = RoundedCornerShape(9.dp), icon = song.icon)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                SlidingLine(song.title, playing)
-                Line(statusText(status) ?: song.subtitle, Type.small, if (statusText(status) != null) p.accent else p.muted)
-            }
-            MixMark(playback, named = false)
-            PlayButton(playback, playing, status, 24)
-            IconAction(R.drawable.ic_next, "Next") { playback.next() }
+        Cover(song.coverArt, 44.dp, shape = RoundedCornerShape(13.dp), icon = song.icon)
+        Column(Modifier.weight(1f).padding(start = 11.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+            SlidingLine(song.title, playing, Type.item.copy(fontWeight = FontWeight.SemiBold))
+            Line(statusText(status) ?: song.subtitle, Type.small, if (statusText(status) != null) p.accent else p.muted)
         }
-        val at by position(playback, 1000)
-        val total = playback.duration
-        Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp).height(2.dp)) {
-            drawRect(p.track)
-            if (total > 0) drawRect(p.text, size = Size(size.width * (at.toFloat() / total).coerceIn(0f, 1f), size.height))
+        MixMark(playback, named = false)
+        RingPlay(playback, playing, status, song.live)
+        IconAction(R.drawable.ic_next, "Next", size = 20.dp, still = true) { playback.next() }
+    }
+}
+
+/** Play with the position of the song around it. A radio station has none. */
+@Composable
+private fun RingPlay(playback: Playback, playing: Boolean, status: Status, live: Boolean) {
+    val p = palette
+    val slow = slow(playing, status)
+    val at = position(playback, 1000)
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { playback.toggle() }, contentAlignment = Alignment.Center) {
+        if (slow) Spinner(size = RING, color = p.text)
+        else if (!live) Canvas(Modifier.size(RING)) {
+            val total = playback.duration
+            val width = 2.dp.toPx()
+            val box = Size(size.width - width, size.height - width)
+            val corner = Offset(width / 2, width / 2)
+            drawArc(p.text.copy(alpha = 0.24f), 0f, 360f, false, corner, box, style = Stroke(width))
+            val part = if (total > 0) (at.value.toFloat() / total).coerceIn(0f, 1f) else 0f
+            if (part > 0) drawArc(p.text, -90f, 360 * part, false, corner, box, style = Stroke(width, cap = StrokeCap.Round))
+        }
+        Box(Modifier.size(34.dp).background(p.text, CircleShape), contentAlignment = Alignment.Center) {
+            Glyph(if (playing) R.drawable.ic_pause else R.drawable.ic_play, size = 16.dp, tint = p.page, label = if (playing) "Pause" else "Play")
         }
     }
 }
 
+private val RING = 41.dp
+
+/** Most songs start at once: a spinner for a blink would only flicker. */
 @Composable
-private fun PlayButton(playback: Playback, playing: Boolean, status: Status, icon: Int, modifier: Modifier = Modifier, tint: Color = palette.text) {
+private fun slow(playing: Boolean, status: Status): Boolean {
     val waiting = playing && status != Status.Ready
-    // Most songs start at once; a spinner for a blink would only flicker.
     var slow by remember { mutableStateOf(false) }
     LaunchedEffect(waiting) {
         slow = false
@@ -198,6 +219,12 @@ private fun PlayButton(playback: Playback, playing: Boolean, status: Status, ico
             slow = true
         }
     }
+    return slow
+}
+
+@Composable
+private fun PlayButton(playback: Playback, playing: Boolean, status: Status, icon: Int, modifier: Modifier = Modifier, tint: Color = palette.text) {
+    val slow = slow(playing, status)
     Box(modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { playback.toggle() }, contentAlignment = Alignment.Center) {
         if (slow) Spinner(size = icon.dp, color = tint)
         Glyph(if (playing) R.drawable.ic_pause else R.drawable.ic_play, size = if (slow) (icon / 2).dp else icon.dp, tint = tint, label = if (playing) "Pause" else "Play")
@@ -314,15 +341,14 @@ private fun SongTitle(graph: Graph, song: Song, panel: PanelColors) {
     }
 }
 
-private class PanelColors(private val back: State<Color>, private val front: State<Color>) {
+class PanelColors(private val back: State<Color>, private val front: State<Color>) {
     val color get() = back.value
     val chosen get() = front.value
 }
 
 /** Takes the tone of the cover as slowly as the background does. */
 @Composable
-private fun rememberPanel(cover: String?): PanelColors {
-    val ground = if (palette.dark) Ground.Dark else Ground.Light
+fun rememberPanel(cover: String?, ground: Ground = if (palette.dark) Ground.Dark else Ground.Light): PanelColors {
     val colors = rememberCoverColors(cover)
     val panel = remember(colors, ground) { panelOf(colors.orEmpty(), ground) }
     val back = animateColorAsState(Color(panel.color), tween(FADE), label = "panel")
@@ -330,16 +356,9 @@ private fun rememberPanel(cover: String?): PanelColors {
     return remember(back, front) { PanelColors(back, front) }
 }
 
-private val Palette.panelEdge get() = text.copy(alpha = 0.08f)
-
-/** A round button on a panel. Its touch area is of at least 48 dp. */
 @Composable
 private fun PanelAction(icon: Int, label: String, panel: PanelColors, side: Dp = 44.dp, size: Dp = 22.dp, tint: Color = palette.text, onClick: () -> Unit) =
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(side).background(panel.color, CircleShape).border(1.dp, palette.panelEdge, CircleShape), contentAlignment = Alignment.Center) {
-            Glyph(icon, size = size, tint = tint, label = label)
-        }
-    }
+    RoundAction(icon, label, side = side, size = size, tint = tint, back = panel.color, onClick = onClick)
 
 @Composable
 private fun PanelHeart(on: Boolean, panel: PanelColors, side: Dp = 44.dp, onClick: () -> Unit) = PanelAction(
@@ -444,9 +463,9 @@ private fun Controls(graph: Graph, playing: Boolean, small: Boolean = false) {
     val status by playback.status.collectAsState()
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (small) 4.dp else 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Mode(R.drawable.ic_shuffle, if (queue.shuffled) "Turn shuffle off" else "Turn shuffle on", queue.shuffled, onClick = playback::toggleShuffle)
-        IconAction(R.drawable.ic_previous, "Previous", size = 28.dp, onClick = playback::previous)
+        IconAction(R.drawable.ic_previous, "Previous", size = 28.dp, still = true, onClick = playback::previous)
         PlayButton(playback, playing, status, 26, Modifier.size(if (small) 56.dp else 68.dp).background(palette.text, CircleShape), palette.page)
-        IconAction(R.drawable.ic_next, "Next", size = 28.dp, onClick = playback::next)
+        IconAction(R.drawable.ic_next, "Next", size = 28.dp, still = true, onClick = playback::next)
         val repeat = when (queue.repeat) {
             Repeat.Off -> "Repeat is off"
             Repeat.All -> "Repeating all"
@@ -459,7 +478,7 @@ private fun Controls(graph: Graph, playing: Boolean, small: Boolean = false) {
 /** On is shown with a dot as well, not only by colour. */
 @Composable
 private fun Mode(icon: Int, label: String, on: Boolean, badge: String? = null, onClick: () -> Unit) = Box(contentAlignment = Alignment.Center) {
-    IconAction(icon, label, tint = if (on) palette.text else soft().copy(alpha = 0.6f), onClick = onClick)
+    IconAction(icon, label, tint = if (on) palette.text else soft().copy(alpha = 0.6f), still = true, onClick = onClick)
     if (badge != null) Text(badge, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp), style = Type.label.copy(fontSize = Type.label.fontSize * 0.85f))
     if (on) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(4.dp).background(palette.text, CircleShape))
 }
@@ -487,7 +506,7 @@ private fun WordsOrQueue(
     val pages = listOf(PlayerPage.Lyrics, PlayerPage.Queue)
     Segments(
         listOf("Lyrics", "Up next"), pages.indexOf(page),
-        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).border(1.dp, palette.panelEdge, RoundedCornerShape(24.dp)),
+        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).border(1.dp, palette.edge, RoundedCornerShape(24.dp)),
         corner = 24.dp, back = panel.color, chosen = panel.chosen, rest = palette.text,
     ) { onPage(pages[it]) }
     Box(Modifier.weight(1f).fillMaxWidth()) { if (page == PlayerPage.Lyrics) LyricsPage(graph, song) else QueuePage(graph, panel.color) }

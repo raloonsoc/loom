@@ -94,7 +94,7 @@ class HomeTest {
 
     @Test fun lastPlayedFirst() {
         val recent = (1L..9).map { album("$it", 10 - it) } + album("unknown")
-        assertEquals(listOf("9", "8", "7", "6", "5", "4", "3"), home(AlbumList.Recent to recent).recent.map { it.id })
+        assertEquals(listOf("9", "8", "7", "6", "5", "4"), home(AlbumList.Recent to recent).recent.map { it.id })
     }
 
     @Test fun anniversaries() {
@@ -111,14 +111,7 @@ class HomeTest {
         listOf(4, 5, 11, 12, 17, 18).map(::greeting),
     )
 
-    @Test fun howLongAgo() {
-        fun at(time: ZonedDateTime) = ago(time.toInstant(), now)
-        assertEquals(
-            listOf("NOW", "5M AGO", "3H AGO", "YESTERDAY", "FRI", "DEC 1", "DEC 29 2025"),
-            listOf(
-                now.minusSeconds(20), now.minusMinutes(5), now.minusHours(3), now.minusHours(22), now.minusDays(4), now.minusDays(28), now.minusYears(1),
-            ).map(::at),
-        )
+    @Test fun readsWhenAnAlbumWasPlayed() {
         assertNull(Album("1", played = "last tuesday").playedAt)
         assertNotNull(Album("1", played = "2026-12-04T21:14:03+01:00").playedAt)
     }

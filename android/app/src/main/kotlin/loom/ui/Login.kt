@@ -78,7 +78,7 @@ fun Login(graph: Graph, first: Boolean, onDone: () -> Unit) {
         val nav = LocalActions.current.nav
         if (!first) TopBar(nav::back)
         Column(
-            Modifier.weight(1f).widthIn(max = 440.dp).verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.weight(1f).widthIn(max = 440.dp).verticalScroll(rememberScrollState()).padding(pagePadding(24.dp, 24.dp)),
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
         ) {
             Glyph(R.drawable.ic_logo, size = 52.dp, tint = Green)

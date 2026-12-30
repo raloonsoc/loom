@@ -59,12 +59,12 @@ val Green = Color(0xFF8BD14A)
 private fun paletteOf(ground: Ground, lit: State<Color>) = when (ground) {
     Ground.Dark -> Palette(
         dark = true, page = Color(ground.page), surface = Color(ground.surface), raised = Color(ground.raised), border = Color(0xFF26262B),
-        text = Color(0xFFF5F5F7), muted = Color(0xFFA8A8B1), track = Color(0x26FFFFFF), veil = Color(0x14F5F5F7), veilStrong = Color(0x29F5F5F7),
+        text = Color(0xFFF5F5F7), muted = Color(ground.muted), track = Color(0x26FFFFFF), veil = Color(0x14F5F5F7), veilStrong = Color(0x29F5F5F7),
         danger = Color(0xFFFCA5A5), heart = Color(0xFFFF4B5F), ground = ground, lit = lit,
     )
     Ground.Light -> Palette(
         dark = false, page = Color(ground.page), surface = Color(ground.surface), raised = Color(ground.raised), border = Color(0xFFE4E4E4),
-        text = Color(0xFF18181B), muted = Color(0xFF5F5F66), track = Color(0x1F18181B), veil = Color(0x1418181B), veilStrong = Color(0x2218181B),
+        text = Color(0xFF18181B), muted = Color(ground.muted), track = Color(0x1F18181B), veil = Color(0x1418181B), veilStrong = Color(0x2218181B),
         danger = Color(0xFFB91C1C), heart = Color(0xFFE0243C), ground = ground, lit = lit,
     )
 }
@@ -81,7 +81,9 @@ val Inter = FontFamily(
 object Type {
     private val base = TextStyle(fontFamily = Inter)
     val title = base.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em)
+    val greeting = base.copy(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.028).em)
     val heading = base.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em)
+    val shelf = base.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em)
     val lyric = base.copy(fontSize = 31.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.025).em)
     /** What plays, in the player. */
     val song = base.copy(fontSize = 27.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.025).em)
