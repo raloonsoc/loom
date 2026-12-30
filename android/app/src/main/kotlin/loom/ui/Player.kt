@@ -160,7 +160,7 @@ fun MiniPlayer(graph: Graph, onOpen: () -> Unit) {
         Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(song.coverArt, 42.dp, shape = RoundedCornerShape(9.dp), icon = song.icon)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Line(song.title)
+                SlidingLine(song.title, playing)
                 Line(statusText(status) ?: song.subtitle, Type.small, if (statusText(status) != null) p.accent else p.muted)
             }
             MixMark(playback, named = false)
@@ -291,11 +291,13 @@ private fun SongTitle(graph: Graph, song: Song) {
     val actions = LocalActions.current
     val stars by graph.library.starredIds.collectAsState()
     val status by graph.playback.status.collectAsState()
+    val playing by graph.playback.playing.collectAsState()
     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Line(song.title, Type.heading)
+            SlidingLine(song.title, playing, Type.heading)
             val problem = statusText(status)
-            Line(problem ?: listOfNotNull(song.subtitle.takeIf { it.isNotBlank() }, song.album?.takeIf { it.isNotBlank() }).distinct().joinToString(" · "), Type.body, if (problem != null) palette.text else soft())
+            if (problem != null) Line(problem, Type.body, palette.text)
+            else SlidingLine(listOfNotNull(song.subtitle.takeIf { it.isNotBlank() }, song.album?.takeIf { it.isNotBlank() }).distinct().joinToString(" · "), playing, Type.body, soft())
         }
         if (song.music) Heart(song.id in stars, 24.dp) { actions.star(song.id, StarKind.Song) }
     }
@@ -403,8 +405,8 @@ private fun Panel(graph: Graph, song: Song, page: PlayerPage, playing: Boolean, 
         Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Show cover") { onPage(PlayerPage.Cover) }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(song.coverArt, 40.dp, icon = song.icon)
             Column(Modifier.padding(start = 12.dp)) {
-                Line(song.title)
-                Line(song.subtitle, Type.small, soft())
+                SlidingLine(song.title, playing)
+                SlidingLine(song.subtitle, playing, Type.small, soft())
             }
         }
         if (song.music) Heart(song.id in stars) { actions.star(song.id, StarKind.Song) }
@@ -468,7 +470,7 @@ private fun LyricsPage(graph: Graph, song: Song) {
         ) {
             Spacer(Modifier.height(48.dp))
             lyrics.lines.forEachIndexed { i, text ->
-                Line(text, i == line, Lyrics.strength(i, line), now, Modifier.onPlaced { tops[i] = it.positionInParent().y }) {
+                LyricRow(text, i == line, Lyrics.strength(i, line), now, Modifier.onPlaced { tops[i] = it.positionInParent().y }) {
                     touched = 0
                     graph.playback.seekTo(text.startMs ?: 0)
                 }
@@ -484,7 +486,7 @@ private val glide = spring<Float>(Spring.DampingRatioNoBouncy, (2 * PI / 0.25).p
 private val fade = tween<Float>(250, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
 
 @Composable
-private fun Line(line: LyricLine, sings: Boolean, strength: Float, now: State<Double>, modifier: Modifier, onClick: () -> Unit) {
+private fun LyricRow(line: LyricLine, sings: Boolean, strength: Float, now: State<Double>, modifier: Modifier, onClick: () -> Unit) {
     val alpha by animateFloatAsState(strength, fade, label = "line")
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
     val sung = remember(line, layout, sings) { layout?.takeIf { sings && line.words.isNotEmpty() }?.let { SungLine(it, line, now) } }
