@@ -61,7 +61,7 @@ struct PlayerView: View {
       }
       .padding(.horizontal, 8)
       Spacer(minLength: 8)
-      CoverView(id: song.coverArt, size: .large, corner: 20)
+      CoverView(id: song.coverArt, size: .large, corner: 20, icon: song.icon)
         .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
         .scaleEffect(playback.isPlaying ? 1 : 0.94)
         .animation(.easeInOut(duration: 0.35), value: playback.isPlaying)
@@ -138,7 +138,7 @@ struct PlayerView: View {
           page = .cover
         } label: {
           HStack(spacing: 12) {
-            CoverView(id: song.coverArt, corner: 6).frame(width: 40, height: 40)
+            CoverView(id: song.coverArt, corner: 6, icon: song.icon).frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 0) {
               MarqueeText(song.title).font(.subheadline.weight(.semibold))
               MarqueeText(song.subtitle).font(.caption).foregroundStyle(Color.soft)

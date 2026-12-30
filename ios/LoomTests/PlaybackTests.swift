@@ -13,11 +13,13 @@ extension AppTests {
     private let folder = URL.temporaryDirectory.appending(component: UUID().uuidString)
     private let files: AccountFiles
     private let playback = Playback()
+    private let radio: String
 
     init() async throws {
       files = AccountFiles(UUID(), in: folder)
       server = try SampleServer()
       let port = try await server.start().port ?? 0
+      radio = "http://127.0.0.1:\(port)"
       let address = try #require(ServerAddress("127.0.0.1:\(port)"))
       client = SubsonicClient(server: address, user: "me", password: "secret")
       playback.use(client, savedIn: saved)
@@ -185,6 +187,66 @@ extension AppTests {
       playback.play([try song("third", 3, "opus")])
       try await until { playback.problem != nil || sounds() }
       #expect(playback.problem == nil)
+    }
+
+    // MARK: - Radio
+
+    private func station(_ name: String = "jazz") throws -> Song {
+      // They are heard on the Mac that runs the simulator.
+      let json = """
+        {"id":"station:1","title":"Jazz","stream":"\(radio)/live/\(name)",
+        "replayGain":{"trackGain":-20}}
+        """
+      return try JSONDecoder().decode(Song.self, from: Data(json.utf8))
+    }
+
+    @Test(arguments: ["jazz", "jazz.pls", "jazz.m3u"])
+    func aStationSounds(name: String) async throws {
+      playback.play([try station(name)], source: "Radio")
+      try await until { sounds(after: 1) }
+      #expect(playback.duration == 0 && playback.problem == nil)
+      #expect(server.requests(to: "scrobble").isEmpty)
+      playback.seek(to: 60)
+      #expect(playback.position < 30)
+    }
+
+    @Test(arguments: [SampleServer.Radio.closing, .silent])
+    func aStationComesBack(after end: SampleServer.Radio) async throws {
+      playback.play([try station()])
+      try await until { sounds(after: 0.5) }
+      server.radio(end)
+      try await until { playback.trouble != nil }
+      #expect(playback.isPlaying && playback.isWaiting)
+      server.radio(.onAir)
+      try await until { sounds() && playback.trouble == nil }
+    }
+
+    /// It goes on without its listeners.
+    @Test func aPausedStationIsTunedInAgain() async throws {
+      playback.play([try station()])
+      try await until { sounds() }
+      let before = server.listeners
+      playback.pause()
+      try await Task.sleep(for: .milliseconds(300))
+      #expect(!playback.isPlaying && server.listeners == before)
+      playback.resume()
+      try await until { sounds() }
+      #expect(server.listeners > before)
+    }
+
+    @Test func aStationSilencesTheSongAtOnce() async throws {
+      playback.play(try songs())
+      try await until { sounds() }
+      playback.play([try station("jazz.pls")])
+      #expect(!playback.player.isPlaying && playback.isWaiting)
+      try await until { sounds() }
+    }
+
+    @Test func aStationAfterASongWaitsForItsTurn() async throws {
+      playback.play([try song("second", 3), try station("jazz.pls")])
+      try await until { sounds(after: 1) }
+      #expect(server.listeners == 0)
+      try await until { playback.current?.isLive == true && sounds(after: 0.5) }
     }
 
     // MARK: - What the server and the next start know

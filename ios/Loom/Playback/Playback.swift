@@ -31,6 +31,10 @@ final class Playback {
   @ObservationIgnored private var saving: Task<Void, Never>?
   @ObservationIgnored private var beating: Task<Void, Never>?
   @ObservationIgnored private var trying: Task<Void, Never>?
+  /// Looks for where a station is really heard.
+  @ObservationIgnored private var tuning: Task<Void, Never>?
+  /// A station has gone quiet.
+  @ObservationIgnored private var stalling: Task<Void, Never>?
   @ObservationIgnored private var watching: [Task<Void, Never>] = []
   /// What plays when this song ends. Kept, because shuffling again gives another order.
   @ObservationIgnored private var planned: PlayQueue?
@@ -50,7 +54,7 @@ final class Playback {
 
   isolated deinit {
     for task in watching { task.cancel() }
-    for task in [restoring, saving, beating, trying] { task?.cancel() }
+    for task in [restoring, saving, beating, trying, tuning, stalling] { task?.cancel() }
   }
 
   var current: Song? { queue.current?.song }
@@ -149,7 +153,8 @@ final class Playback {
   func pause() {
     isPlaying = false
     isInterrupted = false
-    if trouble != nil {
+    if trouble != nil || current?.isLive == true {
+      // A station is not taken up where it was left: it goes on without its listeners.
       endTrouble()
       player.stop()
     } else {
@@ -242,7 +247,18 @@ final class Playback {
   /// Without this, nothing of the song is asked of the server.
   private func start() {
     guard let item = queue.current, let track = track(for: item) else { return }
-    player.play(track, at: item.song.isLive ? 0 : resting)
+    if !item.song.isLive { return player.play(track, at: resting) }
+    tuning?.cancel()
+    tuning = nil
+    // Finding the station takes a while.
+    player.stop()
+    tuning = Task { [weak self] in
+      let found = await track.tuned()
+      if Task.isCancelled { return }
+      self?.player.play(found)
+      self?.tuning = nil
+    }
+    waitForStation()
   }
 
   private func track(for item: QueueItem) -> Track? {
@@ -258,8 +274,9 @@ final class Playback {
   }
 
   private func following(_ track: Track) -> Track? {
-    guard queue.current?.song.isLive == false else { return nil }
-    return planned?.current.flatMap { self.track(for: $0) }
+    guard queue.current?.song.isLive == false, let next = planned?.current, !next.song.isLive
+    else { return nil }
+    return self.track(for: next)
   }
 
   private func queueChanged() {
@@ -290,6 +307,9 @@ final class Playback {
       songStarted(isSounding: player.isPlaying && !player.isWaiting)
       saveSoon()
     case .ended:
+      // Only the connection of a station ends.
+      if current?.isLive == true { return reconnect() }
+      if let planned, planned.current?.song.isLive == true { return load(planned, play: true) }
       endListen()
       isPlaying = false
       resting = 0
@@ -299,7 +319,7 @@ final class Playback {
     case .failed(let error): failed(error)
     case .sounding(let on):
       listen?.running(on)
-      if on, trouble != nil { endTrouble() }
+      if on { endTrouble() } else { waitForStation() }
       if on { unplayable = 0 }
     }
   }
@@ -327,14 +347,40 @@ final class Playback {
     }
   }
 
+  /// A connection may be lost without anyone saying so. A song asks again by itself for what is
+  /// missing, and a station cannot.
+  private func waitForStation() {
+    guard current?.isLive == true, isPlaying, stalling == nil,
+      player.current != nil || tuning != nil
+    else { return }
+    stalling = Task { [weak self] in
+      await Self.awake { try? await Task.sleep(for: Self.longestSilence) }
+      if !Task.isCancelled { self?.loseStation() }
+    }
+  }
+
+  private func loseStation() {
+    stalling = nil
+    tuning?.cancel()
+    tuning = nil
+    player.stop()
+    if trouble == nil { reconnect() } else { retry() }
+  }
+
+  /// Without sound, iOS would suspend the app at once.
+  private static func awake(_ work: () async -> Void) async {
+    let more = UIApplication.shared.beginBackgroundTask()
+    await work()
+    UIApplication.shared.endBackgroundTask(more)
+  }
+
   private func reconnect() {
+    stalling?.cancel()
+    stalling = nil
     if trouble != nil { return }
     trouble = .reconnecting
     trying = Task { [weak self] in
-      // Without sound, iOS would suspend the app at once.
-      let more = UIApplication.shared.beginBackgroundTask()
-      await self?.retry(every: Self.retryEvery, for: Self.patience)
-      UIApplication.shared.endBackgroundTask(more)
+      await Self.awake { await self?.retry(every: Self.retryEvery, for: Self.patience) }
       if Task.isCancelled { return }
       self?.trouble = .offline
       // A server that was down does not say when it is back.
@@ -352,13 +398,13 @@ final class Playback {
   }
 
   private func retry() {
-    if trouble != nil, isPlaying, player.current == nil { start() }
+    if trouble != nil, isPlaying, player.current == nil, tuning == nil { start() }
   }
 
   private func endTrouble() {
     trouble = nil
-    trying?.cancel()
-    trying = nil
+    for task in [trying, tuning, stalling] { task?.cancel() }
+    (trying, tuning, stalling) = (nil, nil, nil)
   }
 
   // MARK: - The rest of the iPhone
@@ -388,7 +434,12 @@ final class Playback {
         { self?.keepPosition() }
       },
       Task { [weak self] in
-        for await path in NWPathMonitor() where path.status == .satisfied { self?.retry() }
+        for await path in NWPathMonitor() where path.status == .satisfied {
+          guard let self else { return }
+          // The connection of a quiet station was on the network that is gone.
+          if self.stalling != nil, self.player.current != nil { self.loseStation() }
+          self.retry()
+        }
       },
     ]
   }
@@ -482,6 +533,7 @@ final class Playback {
   private static let startsAgainAfter: TimeInterval = 3
   private static let mostUnplayable = 4
   private static let patience = Duration.seconds(15)
+  private static let longestSilence = Duration.seconds(8)
   private static let retryEvery = Duration.seconds(2)
   private static let lookAgainEvery = Duration.seconds(30)
   private static let keepEvery = Duration.seconds(30)

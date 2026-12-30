@@ -18,6 +18,17 @@ final class SampleServer: Sendable {
     var answers: [String: Answer] = [:]
     var refused: Set<String> = []
     var requests: [String] = []
+    var radio = Radio.onAir
+  }
+
+  /// What a station does with who listens to it.
+  enum Radio { case onAir, closing, silent }
+
+  func radio(_ radio: Radio) { state.withLock { $0.radio = radio } }
+
+  /// How many times someone has tuned in to the station.
+  var listeners: Int {
+    state.withLock(\.requests).count { $0.hasPrefix("GET /live/jazz ") }
   }
 
   /// It hangs up without an answer.
@@ -93,6 +104,17 @@ final class SampleServer: Sendable {
         return ($0.isDown, $0.answers, $0.refused)
       }
       if isDown { return connection.cancel() }
+      if request.contains(" /live/jazz ") { return self.broadcast(to: connection) }
+      if let kind = request.firstMatch(of: /\/live\/jazz\.(pls|m3u)/)?.1 {
+        let host = request.firstMatch(of: /(?i)host: (\S+)/)?.1 ?? ""
+        let stream = "http://\(host)/live/jazz\n"
+        let list =
+          kind == "pls"
+          ? Self.typed("audio/x-scpls", Data("[playlist]\nFile1=\(stream)".utf8))
+          : Self.typed("audio/x-mpegurl", Data("#EXTM3U\n#EXTINF:-1,Jazz\n\(stream)".utf8))
+        connection.send(content: list, completion: .contentProcessed { _ in })
+        return self.answer(connection)
+      }
       let asked = Self.asked(request)
       if let asked, refused.contains(asked.endpoint) {
         connection.send(
@@ -104,6 +126,34 @@ final class SampleServer: Sendable {
         content: body.map { Self.ok(Data(Self.success($0).utf8)) } ?? Self.response(to: request),
         completion: .contentProcessed { _ in })
       self.answer(connection)
+    }
+  }
+
+  /// Like the usual servers of stations: some seconds at once, and then as they are heard, without
+  /// saying how long it is. A request for a part gets everything.
+  private func broadcast(to connection: NWConnection) {
+    let head = "HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\nicy-name: Jazz\r\n\r\n"
+    connection.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
+    guard
+      let file = Bundle(for: SampleServer.self).url(forResource: "first", withExtension: "mp3"),
+      let song = try? Data(contentsOf: file)
+    else { return connection.cancel() }
+    send(song, from: 0, count: song.count / 2, to: connection)
+  }
+
+  private func send(_ song: Data, from start: Int, count: Int, to connection: NWConnection) {
+    let radio = state.withLock(\.radio)
+    if radio == .closing { return connection.cancel() }
+    let end = min(start + count, song.count)
+    if radio == .onAir {
+      connection.send(
+        content: song[start..<end],
+        completion: .contentProcessed { error in if error != nil { connection.cancel() } })
+    }
+    if case .cancelled = connection.state { return }
+    queue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+      // A second lasts about 12 KB.
+      self?.send(song, from: end == song.count ? 0 : end, count: 3_200, to: connection)
     }
   }
 

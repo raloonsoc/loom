@@ -73,7 +73,8 @@ struct QueueView: View {
         playback.jump(to: item.id)
       } label: {
         HStack(spacing: 12) {
-          CoverView(id: item.song.coverArt, corner: 6).frame(width: 44, height: 44)
+          CoverView(id: item.song.coverArt, corner: 6, icon: item.song.icon).frame(
+            width: 44, height: 44)
           VStack(alignment: .leading, spacing: 1) {
             Text(item.song.title).font(.body.weight(.medium))
             Text(item.song.subtitle).font(.subheadline).foregroundStyle(Color.soft)

@@ -162,15 +162,23 @@ extension AppTests {
       #expect(shown.map(\.name) == ["Rock"])
     }
 
-    @Test func foldersAreOnlyOfferedIfTheServerHasThem() async throws {
+    @Test func someSectionsAreOnlyOfferedIfTheServerHasThem() async throws {
       server.answer("getIndexes") { _ in #""indexes":{"index":[]}"# }
-      #expect(!library.sections.contains(.folders))
+      server.answer("getInternetRadioStations") { _ in #""internetRadioStations":{}"# }
+      server.refuse("getPodcasts")
+      #expect(library.sections.isEmpty)
       await library.openSections()
-      #expect(library.sections == [.folders])
+      #expect(library.sections == [.folders, .radio])
       server.goDown(true)
       let later = restarted()
       await later.openSections()
-      #expect(later.sections == [.folders])
+      #expect(later.sections == [.folders, .radio])
+      server.goDown(false)
+      server.refuse("getPodcasts", false)
+      server.answer("getPodcasts") { _ in #""podcasts":{}"# }
+      await later.openSections()
+      #expect(later.sections == [.folders, .radio, .podcasts])
+      #expect(server.requests(to: "getIndexes").count == 1)
     }
 
     // MARK: - Search
