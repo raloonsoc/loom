@@ -26,6 +26,8 @@ final class Actions {
 
   var tab = AppTab.home
   var paths: [AppTab: [Page]] = [:]
+  /// The one that is open in Library.
+  var section = LibrarySection.albums
   var isPlayerOpen = false
   /// The search has to be ready to type in.
   var wantsSearch = false

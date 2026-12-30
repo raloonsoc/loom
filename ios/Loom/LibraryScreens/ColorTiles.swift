@@ -1,7 +1,7 @@
 import LoomCore
 import SwiftUI
 
-struct GenresScreen: View {
+struct GenreTiles: View {
   @Environment(Library.self) private var library
 
   var body: some View {
@@ -13,11 +13,10 @@ struct GenresScreen: View {
           ColorTiles.Tile(name: $0.name, albums: $0.albumCount, source: .genre($0.name))
         }, gap: gap ?? .empty("No genres yet."))
     }
-    .navigationTitle("Genres")
   }
 }
 
-struct YearsScreen: View {
+struct DecadeTiles: View {
   @Environment(Library.self) private var library
   @State private var isRead = false
   @State private var attempt = 0
@@ -29,7 +28,6 @@ struct YearsScreen: View {
           name: "\(String($0.first))s", albums: $0.albums, source: .decade($0.first))
       }, gap: gap
     )
-    .navigationTitle("Years")
     .task(id: attempt) {
       isRead = false
       await library.openCatalog()
@@ -66,8 +64,6 @@ private struct ColorTiles: View {
       .padding(.vertical, 8)
       if tiles.isEmpty { GapView(gap: gap) }
     }
-    .background(Color.page)
-    .navigationBarTitleDisplayMode(.inline)
   }
 
   private func look(_ tile: Tile) -> some View {

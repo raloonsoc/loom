@@ -34,10 +34,29 @@ struct Accent: Equatable {
   static let loom = Accent(nil)
 
   init(_ cover: CoverColors?) {
-    let light = cover?.accent(on: .light) ?? Ground.light.green
-    let dark = cover?.accent(on: .dark) ?? Ground.dark.green
-    color = Color(light: light, dark: dark)
-    row = Color(light: Ground.light.row(light), dark: Ground.dark.row(dark))
+    self.init(cover, light: Ground.light.page, dark: Ground.dark.page)
+  }
+
+  /// For another page on each theme.
+  fileprivate init(_ cover: CoverColors?, light: RGB, dark: RGB) {
+    let onLight = cover?.accent(on: .light, page: light) ?? Ground.light.green
+    let onDark = cover?.accent(on: .dark, page: dark) ?? Ground.dark.green
+    color = Color(light: onLight, dark: onDark)
+    row = Color(
+      light: Ground.light.row(onLight, on: light), dark: Ground.dark.row(onDark, on: dark))
+  }
+}
+
+/// A page with the tone of a cover, and the accent that can be read on it.
+struct Tint: Equatable {
+  let page: Color
+  let accent: Accent
+
+  init(_ cover: CoverColors?) {
+    let light = cover?.page(on: .light) ?? Ground.light.page
+    let dark = cover?.page(on: .dark) ?? Ground.dark.page
+    page = Color(light: light, dark: dark)
+    accent = Accent(cover, light: light, dark: dark)
   }
 }
 

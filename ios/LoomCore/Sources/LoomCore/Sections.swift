@@ -10,6 +10,10 @@ public enum AlbumList: String, CaseIterable, Codable, CodingKeyRepresentable, Se
   case random
   case starred
   case name = "alphabeticalByName"
+  case artist = "alphabeticalByArtist"
+
+  /// The ones Listen now does not show.
+  static let onlyInLibrary: Set = [name, artist]
 }
 
 /// Where a page of albums comes from.
@@ -50,7 +54,7 @@ public struct AlbumPage: Sendable {
 
 /// What Library offers, in the order of the desktop's sidebar.
 public enum LibrarySection: String, CaseIterable, Codable, Sendable {
-  case albums, artists, genres, years, favorites, folders, radio, podcasts
+  case albums, artists, genres, years, favorites, folders, radio, podcasts, downloads
 
   /// What not every server has.
   public static let optional: Set = [folders, radio, podcasts]

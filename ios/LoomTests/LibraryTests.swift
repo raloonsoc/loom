@@ -62,7 +62,8 @@ extension AppTests {
       let window = UIWindow(windowScene: scene)
       window.rootViewController = UIHostingController(
         rootView: NavigationStack { AlbumsScreen(source: .sorted(.name)) }
-          .environment(library).environment(Covers()))
+          .environment(library).environment(Covers())
+          .environment(Playback(Settings(MemoryDefaults()))))
       window.makeKeyAndVisible()
       defer { window.isHidden = true }
       let feed = library.feed(.sorted(.name))
@@ -98,6 +99,22 @@ extension AppTests {
       await feed.more()
       #expect(feed.albums.map(\.id) == ["1", "2", "3"])
       #expect(!feed.hasMore)
+    }
+
+    @Test func albumsAreCountedOnlyWhenAllAreKnown() async throws {
+      let feed = feed { [self] in try $0 == 0 ? page(2, "1", "2") : page(nil, "2", "3") }
+      #expect(feed.total == nil)
+      await feed.open()
+      #expect(feed.total == nil)
+      await feed.more()
+      #expect(feed.total == 3)
+    }
+
+    @Test func whatWasKeptIsNotCounted() async throws {
+      await feed { [self] _ in try page(nil, "1") }.open()
+      let later = feed { _ in throw URLError(.timedOut) }
+      await later.open()
+      #expect(later.albums.map(\.id) == ["1"] && later.total == nil)
     }
 
     @Test func aPageWithNothingToShowIsSkipped() async throws {

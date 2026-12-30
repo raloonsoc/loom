@@ -41,6 +41,12 @@ struct HomeTests {
     #expect(some.featured == nil)
   }
 
+  @Test func theListsOfLibraryAreNotAskedFor() async throws {
+    let lists = try await HomeLists().refreshed(today: 1) { [self] in [album($0.rawValue)] }.lists
+    #expect(lists.lists[.name] == nil && lists.lists[.artist] == nil)
+    #expect(lists.lists[.added] != nil)
+  }
+
   @Test func shelvesKeepTheOrderOfTheDesktop() {
     let all = home([
       .random: [album("r")], .starred: [album("s1"), album("s2")], .mostPlayed: [album("m")],

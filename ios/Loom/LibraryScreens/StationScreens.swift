@@ -1,7 +1,7 @@
 import LoomCore
 import SwiftUI
 
-struct RadioScreen: View {
+struct StationList: View {
   @Environment(\.accent) private var accent
   @Environment(Library.self) private var library
   @Environment(Playback.self) private var playback
@@ -34,14 +34,12 @@ struct RadioScreen: View {
         }
         .bareRow()
       }
-      .bareList()
+      .bareList(on: .clear)
     }
-    .navigationTitle("Radio")
-    .navigationBarTitleDisplayMode(.inline)
   }
 }
 
-struct PodcastsScreen: View {
+struct ShowList: View {
   @Environment(Library.self) private var library
   @State private var newest: [Episode] = []
 
@@ -74,10 +72,8 @@ struct PodcastsScreen: View {
         }
         .bareRow()
       }
-      .bareList()
+      .bareList(on: .clear)
     }
-    .navigationTitle("Podcasts")
-    .navigationBarTitleDisplayMode(.inline)
     // The shows are enough without them.
     .task { try? await library.openNewEpisodes { self.newest = $0 } }
   }

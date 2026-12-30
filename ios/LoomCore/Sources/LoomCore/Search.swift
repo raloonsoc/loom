@@ -157,6 +157,14 @@ private func isAlike(_ asked: Word, _ there: Word) -> Bool {
   return previous.contains { $0 <= slips }
 }
 
+private let release = Pattern(#"\s+-\s+(single|ep)$"#)
+
+func albumIndex(_ albums: [Album]) -> SearchIndex<Album> {
+  SearchIndex(albums) { [release.replaced(in: $0.name), $0.artist] }
+}
+
+func artistIndex(_ artists: [Artist]) -> SearchIndex<Artist> { SearchIndex(artists) { [$0.name] } }
+
 public func songIndex(_ songs: [Song]) -> SearchIndex<Song> { songIndex(songs) { $0 } }
 
 /// Finds things by the song each one has.

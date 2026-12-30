@@ -16,7 +16,7 @@ public struct HomeLists: Hashable, Codable, Sendable {
     today: Int, all: Bool = false, ask: @escaping @Sendable (AlbumList) async throws -> [Album]
   ) async throws -> (lists: HomeLists, error: (any Error)?) {
     let wanted = AlbumList.allCases.filter { list in
-      list != .name && (all || list != .random || day != today)
+      !AlbumList.onlyInLibrary.contains(list) && (all || list != .random || day != today)
     }
     var answers: [AlbumList: Result<[Album], any Error>] = [:]
     await withTaskGroup { group in

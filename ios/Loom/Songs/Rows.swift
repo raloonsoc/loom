@@ -43,11 +43,13 @@ struct PlaylistLabel: View {
 
   var body: some View {
     let key = DownloadList.Key(kind: .playlist, id: list.id)
+    let length = list.duration > 0 ? hours(list.duration) : nil
     RowLabel(
-      title: list.name, note: count(list.songCount, "song"),
-      isDownloaded: downloads.progress[key]?.isComplete ?? false
+      title: list.name,
+      note: [count(list.songCount, "song"), length].compactMap(\.self).joined(separator: " · "),
+      isDownloaded: downloads.progress[key]?.isComplete ?? false, side: 56
     ) {
-      CoverView(id: list.coverArt, corner: 8, icon: .playlist01)
+      CoverView(id: list.coverArt, corner: 10, icon: .playlist01)
     }
   }
 }
@@ -58,11 +60,12 @@ struct RowLabel<Cover: View>: View {
   var isDownloaded = false
   /// At its end.
   var end: String?
+  var side: CGFloat = 44
   @ViewBuilder let cover: Cover
 
   var body: some View {
     HStack(spacing: 12) {
-      cover.frame(width: 44, height: 44)
+      cover.frame(width: side, height: side)
       VStack(alignment: .leading, spacing: 1) {
         Text(title).font(.loom(.body, .medium))
         if let note {
@@ -74,7 +77,7 @@ struct RowLabel<Cover: View>: View {
           .foregroundStyle(Color.muted)
         }
       }
-      .lineLimit(1)
+      .rowLines()
       Spacer(minLength: 0)
       if let end {
         Text(end).font(.loom(.caption, .semibold)).foregroundStyle(Color.muted).lineLimit(1)
@@ -121,7 +124,11 @@ struct PlayButtons: View {
       Button {
         playback.play(songs, source: source)
       } label: {
-        Label("Play", icon: .play).frame(maxWidth: .infinity)
+        ViewThatFits(in: .horizontal) {
+          Label("Play", icon: .play)
+          Label("Play", icon: .play).labelStyle(.iconOnly)
+        }
+        .frame(maxWidth: .infinity)
       }
       .buttonStyle(.glassProminent)
       .tint(.primary)
@@ -148,7 +155,18 @@ struct PlayButtons: View {
   }
 }
 
+private struct RowLines: ViewModifier {
+  @Environment(\.dynamicTypeSize) private var type
+
+  func body(content: Content) -> some View {
+    content.lineLimit(type.isAccessibilitySize ? 2 : 1).multilineTextAlignment(.leading)
+  }
+}
+
 extension View {
+  /// One line for each text of a row, or two when only a few letters fit.
+  func rowLines() -> some View { modifier(RowLines()) }
+
   /// A link in a row, without the look of one.
   func rowLink() -> some View {
     buttonStyle(.plain).navigationLinkIndicatorVisibility(.hidden)
@@ -161,7 +179,10 @@ extension View {
       .listRowInsets(.init(top: 5, leading: 20, bottom: 5, trailing: 20))
   }
 
-  func bareList() -> some View {
-    listStyle(.plain).scrollContentBackground(.hidden).background(Color.page)
+  /// A row that decides its own margins, from edge to edge.
+  func wideRow() -> some View { listRowInsets(.init()) }
+
+  func bareList(on page: Color = .page) -> some View {
+    listStyle(.plain).scrollContentBackground(.hidden).background(page)
   }
 }

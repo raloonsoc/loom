@@ -1,7 +1,7 @@
 import LoomCore
 import SwiftUI
 
-struct DownloadsScreen: View {
+struct DownloadedLists: View {
   @Environment(Downloads.self) private var downloads
   @Environment(Actions.self) private var actions
 
@@ -19,9 +19,7 @@ struct DownloadsScreen: View {
       }
       .bareRow()
     }
-    .bareList()
-    .navigationTitle("Downloads")
-    .navigationBarTitleDisplayMode(.inline)
+    .bareList(on: .clear)
   }
 
   private func row(_ list: DownloadList) -> some View {
@@ -61,11 +59,13 @@ struct DownloadedSongsScreen: View {
 
   var body: some View {
     let songs = downloads.wanted[.songs]?.songs ?? []
+    let title = "Downloaded songs"
     SongsPage(
-      title: "Downloaded songs", facts: [count(songs.count, "song")], songs: songs,
-      gap: .empty("Songs you download one by one appear here.")
+      title: title, songs: songs, gap: .empty("Songs you download one by one appear here.")
     ) {
-      CoverView(id: songs.first?.coverArt, size: .large, corner: 16)
+      SongsHead(title: title, facts: [count(songs.count, "song")], songs: songs) {
+        CoverView(id: songs.first?.coverArt, size: .large, corner: 16)
+      }
     } options: {
     }
   }

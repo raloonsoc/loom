@@ -62,6 +62,7 @@ struct ServerContentTests {
     #expect(
       LibrarySection.offered([]) == LibrarySection.allCases.filter { answers[$0] == nil })
     #expect(LibrarySection.offered(Set(answers.keys)) == LibrarySection.allCases)
+    #expect(LibrarySection.offered([]).last == .downloads)
   }
 
   @Test func stationsThatCannotBePlayedAreLeftOut() async throws {
