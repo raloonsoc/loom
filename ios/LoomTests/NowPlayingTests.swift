@@ -31,13 +31,28 @@ extension AppTests {
     private var info: [String: Any] { MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:] }
     private var rate: Double? { info[MPNowPlayingInfoPropertyPlaybackRate] as? Double }
 
+    /// What is shown next to what is true.
+    private var state: String {
+      let cover = info[MPMediaItemPropertyArtwork] == nil ? "no cover" : "cover"
+      return """
+        \(info[MPMediaItemPropertyTitle] ?? "nothing"), rate \(rate ?? -1), \(cover); really \
+        \(playback.current?.title ?? "nothing"), playing \(playback.isPlaying), waiting \
+        \(playback.isWaiting), trouble \(playback.trouble.map { "\($0)" } ?? "none")
+        """
+    }
+
     private func until(
       _ met: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation
     ) async throws {
-      let limit = ContinuousClock.now + .seconds(60)
+      let start = ContinuousClock.now
+      var past: [(state: String, since: Duration)] = []
       while !met() {
+        let time = ContinuousClock.now - start
+        if past.last?.state != state { past.append((state, time)) }
         try #require(
-          ContinuousClock.now < limit, "It never happened", sourceLocation: sourceLocation)
+          time < .seconds(60),
+          "It never happened: \(past.map { "\($0.since): \($0.state)" }.joined(separator: "\n"))",
+          sourceLocation: sourceLocation)
         try await Task.sleep(for: .milliseconds(20))
       }
     }
