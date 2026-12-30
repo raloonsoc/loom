@@ -16,6 +16,8 @@ Loom runs on desktops and is being prepared for Android. People with an iPhone c
 - It uses Apple's frameworks and no external libraries.
 - It plays through AVFoundation, once a test on a real iPhone shows that consecutive songs play without a gap.
 - It follows the same rules as the Android app: only what the server has in its library is shown and played, and Swift code may carry short comments that say why something is done.
+- It may connect to servers over plain HTTP, because many people run theirs at home without a certificate. The sign-in screen says when a connection is not encrypted.
+- Accounts are kept only in the Keychain of that iPhone.
 - It is released separately from the other apps.
 
 ### Rejected alternatives
