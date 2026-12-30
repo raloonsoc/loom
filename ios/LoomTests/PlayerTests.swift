@@ -30,9 +30,9 @@ extension AppTests {
 
     deinit { server.stop() }
 
-    @Test(arguments: Format.allCases)
-    func consecutiveSongsLeaveNoGap(format: Format) async throws {
-      let (first, second) = songs(format)
+    @Test(arguments: Format.allCases, [false, true])
+    func consecutiveSongsLeaveNoGap(format: Format, isDownloaded: Bool) async throws {
+      let (first, second) = try songs(format, isDownloaded: isDownloaded)
       let player = player([first, second])
       player.play(first)
       let firstStart = try await start(of: first, in: player)
@@ -43,9 +43,9 @@ extension AppTests {
       #expect(!player.isPlaying)
     }
 
-    @Test(arguments: Format.allCases)
-    func seekingLeavesNoGap(format: Format) async throws {
-      let (first, second) = songs(format)
+    @Test(arguments: Format.allCases, [false, true])
+    func seekingLeavesNoGap(format: Format, isDownloaded: Bool) async throws {
+      let (first, second) = try songs(format, isDownloaded: isDownloaded)
       let player = player([first, second])
       player.play(first)
       _ = try await start(of: first, in: player)
@@ -58,7 +58,7 @@ extension AppTests {
 
     @Test(arguments: Format.allCases)
     func seekingWhilePausedStaysPaused(format: Format) async throws {
-      let (first, _) = songs(format)
+      let (first, _) = try songs(format)
       let player = player([first])
       player.play(first)
       _ = try await start(of: first, in: player)
@@ -74,7 +74,7 @@ extension AppTests {
     }
 
     @Test func pausingJustBeforeTheEndHoldsTheNextSong() async throws {
-      let (first, second) = songs(.flac)
+      let (first, second) = try songs(.flac)
       let player = player([first, second])
       player.play(first)
       _ = try await start(of: first, in: player)
@@ -91,7 +91,7 @@ extension AppTests {
     }
 
     @Test func whatFollowsCanChangeUntilTheEnd() async throws {
-      let (first, second) = songs(.flac)
+      let (first, second) = try songs(.flac)
       var following: Track? = first
       let player = Player { _ in following }
       player.play(first)
@@ -105,7 +105,7 @@ extension AppTests {
 
     @Test(arguments: Format.allCases)
     func crossfadeOverlapsBothSongs(format: Format) async throws {
-      let (first, second) = songs(format)
+      let (first, second) = try songs(format)
       let player = player([first, second])
       player.crossfade = 0.8
       player.play(first)
@@ -128,15 +128,22 @@ extension AppTests {
       #expect(AVAudioSession.sharedInstance().category == .playback)
     }
 
-    private func songs(_ format: Format) -> (Track, Track) {
-      func track(_ name: String, _ duration: TimeInterval) -> Track {
-        let url = base.appending(queryItems: [
-          .init(name: "id", value: name), .init(name: "format", value: format.rawValue),
-        ])
+    private func songs(
+      _ format: Format, isDownloaded: Bool = false
+    ) throws -> (Track, Track) {
+      func track(_ name: String, _ duration: TimeInterval) throws -> Track {
+        let url =
+          isDownloaded
+          ? try #require(
+            Bundle(for: SampleServer.self)
+              .url(forResource: name, withExtension: format.rawValue))
+          : base.appending(queryItems: [
+            .init(name: "id", value: name), .init(name: "format", value: format.rawValue),
+          ])
         return Track(
           id: name, url: url, suffix: format.rawValue, duration: duration, volume: Self.quiet)
       }
-      return (track("first", Self.firstLasts), track("second", Self.secondLasts))
+      return (try track("first", Self.firstLasts), try track("second", Self.secondLasts))
     }
 
     private func player(_ songs: [Track]) -> Player {

@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore
-import Network
 
 /// The music of an account: what the server says, and what is kept of it on the phone.
 @Observable
@@ -95,6 +94,13 @@ final class Library {
     }
   }
 
+  /// An album with its songs, that can then be opened without connection.
+  func keep(_ album: Album) async throws -> Album {
+    let whole = try await self.album(album)
+    await files.write(whole, to: "album-\(album.id)")
+    return whole
+  }
+
   private func remember<Content: Codable & Equatable & Sendable>(
     _ name: String, _ show: (Content) -> Void, _ ask: () async throws -> Content
   ) async throws {
@@ -115,6 +121,28 @@ final class Library {
       guard (try? await client.has(.folders)) == true else { return }
       sections.insert(.folders)
       await files.write(sections, to: Self.sections)
+    }
+  }
+
+  // MARK: - Lyrics
+
+  /// Those kept on the phone are asked for again now and then if they lack the time of each word: the
+  /// server may have found it since. Having none is not remembered.
+  func lyrics(of song: Song) async throws -> Lyrics? {
+    if !song.isMusic { return nil }
+    let name = "lyrics-\(song.id)"
+    let kept: Lyrics? = await files.read(name)
+    if let kept {
+      let age = await files.age(of: name) ?? .infinity
+      if kept.hasWords || age < 6 * Self.hour { return kept }
+    }
+    do {
+      guard let new = try await client.lyrics(of: song), !new.isEmpty else { return kept }
+      await files.write(new, to: name)
+      return new
+    } catch {
+      if let kept { return kept }
+      throw error
     }
   }
 
@@ -187,7 +215,9 @@ final class Library {
       if index == nil, let kept: Catalog = await files.read(Self.catalog) {
         index = await Self.indexed(kept)
       }
-      let usual = await Self.isExpensive() ? 6 * Self.hour : Self.hour / 6
+      let connection = await Connection.current()
+      let isDear = connection.isExpensive || connection.isConstrained
+      let usual = isDear ? 6 * Self.hour : Self.hour / 6
       let age = age ?? usual
       let now = Self.now
       if let index, (0...Int(age * 1000)).contains(now - index.catalog.readAt) { return }
@@ -200,12 +230,6 @@ final class Library {
       index = await Self.indexed(new)
       await files.write(new, to: Self.catalog)
     }
-  }
-
-  /// On mobile data, or when little of it should be used.
-  private static func isExpensive() async -> Bool {
-    for await path in NWPathMonitor() { return path.isExpensive || path.isConstrained }
-    return false
   }
 
   // MARK: - Search

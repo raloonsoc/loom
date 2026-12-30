@@ -8,7 +8,18 @@ actor AccountFiles {
   private var isErased = false
 
   init(_ account: UUID, in root: URL = .applicationSupportDirectory) {
-    folder = root.appending(components: "Accounts", account.uuidString)
+    folder = Self.folder(of: account, in: root)
+  }
+
+  static func folder(of account: UUID, in root: URL) -> URL {
+    root.appending(components: "Accounts", account.uuidString)
+  }
+
+  /// In seconds. Nil if there is nothing.
+  func age(of name: String) -> TimeInterval? {
+    let path = file(name).path(percentEncoded: false)
+    let facts = try? FileManager.default.attributesOfItem(atPath: path)
+    return (facts?[.modificationDate] as? Date).map { -$0.timeIntervalSinceNow }
   }
 
   func read<Content: Decodable & Sendable>(_ name: String) -> Content? {

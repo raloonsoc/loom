@@ -12,6 +12,7 @@ struct SongMenu: View {
   var place: PlaylistPlace?
   @Environment(Actions.self) private var actions
   @Environment(Library.self) private var library
+  @Environment(Downloads.self) private var downloads
 
   var body: some View {
     if song.isMusic {
@@ -23,6 +24,11 @@ struct SongMenu: View {
     if song.isMusic {
       Button("Add to playlist", systemImage: "music.note.list") {
         actions.picked = .init(songs: [song])
+      }
+      if downloads.wanted[.songs]?.songs.contains(where: { $0.id == song.id }) == true {
+        RemoveDownloadButton { actions.removeDownload(song) }
+      } else if !downloads.has(song) {
+        Button("Download", systemImage: "arrow.down.circle") { actions.download(song) }
       }
     }
     if song.albumPage != nil || song.artistPage != nil { Divider() }
@@ -58,6 +64,7 @@ struct AlbumMenu: View {
     Button("Add to playlist", systemImage: "music.note.list") {
       actions.with(album) { actions.picked = .init(songs: $0) }
     }
+    DownloadItem(key: .init(kind: .album, id: album.id)) { actions.download(album) }
     if let id = album.artistId {
       Divider()
       Button("Go to artist", systemImage: "music.microphone") {
@@ -74,6 +81,7 @@ struct PlaylistMenu: View {
   var body: some View {
     Button("Play next", systemImage: "text.insert") { actions.with(list, actions.playNext) }
     Button("Add to queue", systemImage: "text.append") { actions.with(list, actions.addToQueue) }
+    DownloadItem(key: .init(kind: .playlist, id: list.id)) { actions.download(list) }
     if !list.isReadOnly {
       Button("Add songs", systemImage: "plus") { actions.findSongs() }
       Divider()
@@ -82,6 +90,30 @@ struct PlaylistMenu: View {
         actions.deleting = list
       }
     }
+  }
+}
+
+/// Brings a list to the phone or takes it away.
+private struct DownloadItem: View {
+  let key: DownloadList.Key
+  let start: () -> Void
+  @Environment(Actions.self) private var actions
+  @Environment(Downloads.self) private var downloads
+
+  var body: some View {
+    if downloads.progress[key] == nil {
+      Button("Download", systemImage: "arrow.down.circle", action: start)
+    } else {
+      RemoveDownloadButton { actions.removeDownload(key) }
+    }
+  }
+}
+
+struct RemoveDownloadButton: View {
+  let remove: () -> Void
+
+  var body: some View {
+    Button("Remove download", systemImage: "xmark.circle", action: remove)
   }
 }
 

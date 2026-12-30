@@ -61,6 +61,13 @@ final class Covers {
     return image
   }
 
+  /// Makes sure that it can be shown without connection.
+  func keep(_ id: String, _ size: Size) async throws {
+    guard let client, let folder else { return }
+    let url = client.coverURL(id, size: size.rawValue)
+    try await Self.keep(url, in: folder.appending(component: Self.name(id, size)))
+  }
+
   private static func name(_ id: String, _ size: Size) -> String {
     SHA256.hash(data: Data("\(size.rawValue)/\(id)".utf8)).map { String(format: "%02x", $0) }
       .joined()
@@ -72,10 +79,20 @@ final class Covers {
     }
     guard let (data, _) = try? await session.data(from: url), let image = UIImage(data: data)
     else { return nil }
+    write(data, to: file)
+    return await image.byPreparingForDisplay()
+  }
+
+  @concurrent private static func keep(_ url: URL, in file: URL) async throws {
+    if FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) { return }
+    let (data, _) = try await session.data(from: url)
+    if UIImage(data: data) != nil { write(data, to: file) }
+  }
+
+  private nonisolated static func write(_ data: Data, to file: URL) {
     try? FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try? data.write(to: file, options: .atomic)
-    return await image.byPreparingForDisplay()
   }
 
   @concurrent private static func erase(_ folder: URL) async {

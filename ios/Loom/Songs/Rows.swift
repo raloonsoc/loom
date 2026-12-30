@@ -19,11 +19,16 @@ struct AlbumRow: View {
   let album: Album
   /// At its end.
   var note: String?
+  @Environment(Downloads.self) private var downloads
 
   var body: some View {
+    let key = DownloadList.Key(kind: .album, id: album.id)
     HStack(spacing: 0) {
       NavigationLink(value: Page.album(album)) {
-        RowLabel(title: album.name, note: album.artist, end: note) {
+        RowLabel(
+          title: album.name, note: album.artist,
+          isDownloaded: downloads.progress[key]?.isComplete ?? false, end: note
+        ) {
           CoverView(id: album.coverArt, corner: 6)
         }
       }
@@ -36,17 +41,23 @@ struct AlbumRow: View {
 
 struct PlaylistLabel: View {
   let list: Playlist
+  @Environment(Downloads.self) private var downloads
 
   var body: some View {
-    RowLabel(title: list.name, note: count(list.songCount, "song")) {
+    let key = DownloadList.Key(kind: .playlist, id: list.id)
+    RowLabel(
+      title: list.name, note: count(list.songCount, "song"),
+      isDownloaded: downloads.progress[key]?.isComplete ?? false
+    ) {
       CoverView(id: list.coverArt, corner: 8, icon: "music.note.list")
     }
   }
 }
 
-private struct RowLabel<Cover: View>: View {
+struct RowLabel<Cover: View>: View {
   let title: String
   let note: String?
+  var isDownloaded = false
   /// At its end.
   var end: String?
   @ViewBuilder let cover: Cover
@@ -56,7 +67,14 @@ private struct RowLabel<Cover: View>: View {
       cover.frame(width: 44, height: 44)
       VStack(alignment: .leading, spacing: 1) {
         Text(title).font(.body.weight(.medium))
-        if let note { Text(note).font(.subheadline).foregroundStyle(Color.muted) }
+        if let note {
+          HStack(spacing: 4) {
+            if isDownloaded { DownloadedMark() }
+            Text(note)
+          }
+          .font(.subheadline)
+          .foregroundStyle(Color.muted)
+        }
       }
       .lineLimit(1)
       Spacer(minLength: 0)
@@ -112,7 +130,11 @@ struct PlayButtons: View {
       Button {
         playback.shuffle(songs, source: source)
       } label: {
-        Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity)
+        ViewThatFits(in: .horizontal) {
+          Label("Shuffle", systemImage: "shuffle")
+          Label("Shuffle", systemImage: "shuffle").labelStyle(.iconOnly)
+        }
+        .frame(maxWidth: .infinity)
       }
       .buttonStyle(.glass)
     }

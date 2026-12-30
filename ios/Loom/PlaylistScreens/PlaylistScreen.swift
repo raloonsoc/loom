@@ -5,6 +5,7 @@ struct PlaylistScreen: View {
   /// As it came in a list, without its songs.
   let playlist: Playlist
   @Environment(Playlists.self) private var playlists
+  @Environment(Actions.self) private var actions
   @State private var problem: String?
   @State private var attempt = 0
 
@@ -21,6 +22,9 @@ struct PlaylistScreen: View {
     let songs = inside?.songs ?? []
     SongsPage(
       title: list.name, facts: facts(list, songs), songs: songs, playlist: list,
+      download: DownloadButton(key: .init(kind: .playlist, id: list.id)) {
+        actions.download(list)
+      },
       gap: inside == nil ? gap : .empty("This playlist is empty.")
     ) {
       CoverView(id: list.coverArt, size: .large, corner: 16, icon: "music.note.list")

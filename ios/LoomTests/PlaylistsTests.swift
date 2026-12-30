@@ -219,9 +219,17 @@ extension AppTests {
 
     // MARK: - Actions
 
+    private func actions(_ playback: Playback) -> Actions {
+      let library = Library(client, files)
+      let downloads = Downloads(
+        client, files, Transfers(.ephemeral, in: folder), Extras(library, Covers()),
+        account: UUID(), in: folder)
+      return Actions(playback, library, playlists, downloads)
+    }
+
     @Test func addingToTheQueueCanBeUndone() async throws {
       let playback = Playback()
-      let actions = Actions(playback, Library(client, files), playlists)
+      let actions = actions(playback)
       playback.edit { [a = try song("a"), b = try song("b")] _ in PlayQueue([a, b]) }
       let before = playback.queue
       actions.addToQueue([try song("c")])
@@ -238,7 +246,7 @@ extension AppTests {
     }
 
     @Test func aDeletedPlaylistClosesItsPage() async throws {
-      let actions = Actions(Playback(), Library(client, files), playlists)
+      let actions = actions(Playback())
       await playlists.open()
       let list = try #require(playlists.all?.first)
       actions.tab = .playlists

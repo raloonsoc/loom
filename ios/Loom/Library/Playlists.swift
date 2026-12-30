@@ -13,6 +13,9 @@ final class Playlists {
   /// Those that have been opened, with their songs.
   private(set) var opened: [String: Playlist] = [:]
 
+  /// Told each time the songs of one come from the server.
+  @ObservationIgnored var onRead: ((Playlist) -> Void)?
+
   @ObservationIgnored private let client: SubsonicClient
   @ObservationIgnored private let files: AccountFiles
   @ObservationIgnored private let listTurn = Turn()
@@ -94,6 +97,7 @@ final class Playlists {
   private func read(_ id: String) async throws {
     let fresh = try await client.playlist(id)
     show(fresh)
+    onRead?(fresh)
     await files.write(fresh, to: Self.file(id))
   }
 
