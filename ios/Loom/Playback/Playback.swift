@@ -302,8 +302,10 @@ final class Playback {
     waitForStation()
   }
 
-  private func track(for item: QueueItem) -> Track? {
-    let song = item.song
+  private func track(for item: QueueItem) -> Track? { track(of: item.song, id: item.id) }
+
+  /// A song to be heard, at the quality that was chosen.
+  func track(of song: Song, id: Int = 0) -> Track? {
     // What has just failed gives way to the original of the server.
     let hasFailed = secondChance == song.id
     let file = hasFailed ? nil : file(song)
@@ -313,7 +315,7 @@ final class Playback {
       ?? kbps.flatMap { client?.streamURL(song.id, kbps: $0) } ?? client?.streamURL(song.id)
     return stream.map {
       Track(
-        id: String(item.id), url: $0, suffix: kbps == nil ? song.suffix : "opus",
+        id: String(id), url: $0, suffix: kbps == nil ? song.suffix : "opus",
         duration: TimeInterval(song.duration), volume: song.volume,
         startsAnywhere: kbps != nil && startsAnywhere == true)
     }

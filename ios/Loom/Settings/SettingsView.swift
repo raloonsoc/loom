@@ -22,11 +22,16 @@ struct SettingsView: View {
       }
       .listRowBackground(Color.surface)
       Section("Playback") {
-        Picker(selection: $settings.crossfade) {
-          Text("Off").tag(0)
-          ForEach(1..<13) { Text("\($0) s").tag($0) }
-        } label: {
+        // With its note, the label of a picker leaves no room for the value at its side.
+        HStack {
           SettingLabel("Crossfade", note: "Overlaps the end of a song with the next one")
+          Spacer()
+          Picker("Crossfade", selection: $settings.crossfade) {
+            Text("Off").tag(0)
+            ForEach(1..<13) { Text("\($0) s").tag($0) }
+          }
+          .labelsHidden()
+          .fixedSize()
         }
         Toggle(isOn: $settings.balancesShuffle) {
           SettingLabel(
@@ -87,6 +92,7 @@ struct SettingsView: View {
     }
     .onChange(of: settings.downloadsOnMobile) { Task { await downloads.mobileDataChanged() } }
     .onChange(of: settings.updatesDownloads) { Task { await downloads.catchUp(playlists) } }
+    .tint(.accentColor)
     .scrollContentBackground(.hidden)
     .background(Color.page)
     .navigationTitle("Settings")

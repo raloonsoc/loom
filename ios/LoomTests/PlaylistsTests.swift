@@ -2,6 +2,7 @@ import Foundation
 import LoomCore
 import Synchronization
 import Testing
+import UIKit
 
 @testable import Loom
 
@@ -215,6 +216,35 @@ extension AppTests {
       await on.value
       await off.value
       #expect(library.starred == ["a", "1"])
+    }
+
+    // MARK: - Covers
+
+    @Test func theCoverCanBeChosen() async throws {
+      await playlists.open()
+      #expect(!playlists.canChangeCovers)
+      server.acceptCovers()
+      await playlists.open()
+      #expect(playlists.canChangeCovers)
+      let picture = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 600)).pngData {
+        UIColor.red.setFill()
+        $0.fill(CGRect(x: 0, y: 0, width: 900, height: 600))
+      }
+      try await playlists.setCover("p", picture)
+      try await playlists.setCover("p", nil)
+      #expect(server.covers == ["POST JPEG", "DELETE"])
+      await #expect(throws: CoverPicture.Unreadable.self) {
+        try await playlists.setCover("p", Data("text".utf8))
+      }
+    }
+
+    @Test func largePicturesAreMadeSmaller() async throws {
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      let size = CGSize(width: 2800, height: 1400)
+      let picture = UIGraphicsImageRenderer(size: size, format: format).pngData { _ in }
+      let small = try #require(UIImage(data: try await CoverPicture.jpeg(from: picture)))
+      #expect(small.size == CGSize(width: 1400, height: 700))
     }
 
     // MARK: - Actions

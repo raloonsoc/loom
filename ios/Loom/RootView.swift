@@ -10,6 +10,7 @@ struct RootView: View {
     let actions: Actions
     let downloads: Downloads
     let plays: Plays
+    let recaps: Recaps
   }
 
   let accounts: Accounts
@@ -33,6 +34,7 @@ struct RootView: View {
           .environment(shown.home)
           .environment(shown.suggestions)
           .environment(shown.plays)
+          .environment(shown.recaps)
           // Another account starts again from the first page.
           .id(ObjectIdentifier(shown.library))
       } else if accounts.isLoaded, accounts.current == nil {
@@ -84,7 +86,7 @@ struct RootView: View {
         library: library, home: HomePage(library, account: account.id),
         suggestions: suggestions, playlists: playlists,
         actions: Actions(playback, library, playlists, downloads, suggestions),
-        downloads: downloads, plays: plays)
+        downloads: downloads, plays: plays, recaps: Recaps(library, plays))
     } else {
       playback.use(nil, savedIn: nil)
     }

@@ -1,6 +1,8 @@
 /// What was played most in some time.
 public struct Stats: Hashable, Sendable {
   public let minutes: Int
+  /// Nothing was heard, not even for a moment.
+  public let isEmpty: Bool
   /// Only the songs heard for long enough.
   public let plays: Int
   public let songs: [Ranked]
@@ -19,6 +21,7 @@ public struct Stats: Hashable, Sendable {
   /// `albumOf` says the album that a part belongs to, as the server may have split it.
   public init(_ plays: [PlayRecord], albumOf: (String) -> String = { $0 }) {
     minutes = Self.minutes(plays)
+    isEmpty = plays.isEmpty
     self.plays = plays.count(where: \.done)
     songs = Self.top(plays, id: \.song, title: \.title, subtitle: \.artist)
     artists = Self.top(plays, id: \.artistId, title: { $0.artist ?? "" }, subtitle: { _ in nil })

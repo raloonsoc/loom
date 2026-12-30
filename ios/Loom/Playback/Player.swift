@@ -266,7 +266,7 @@ final class Player {
     watchHealth(of: song.item)
   }
 
-  private func volume(of track: Track) -> Float { levelsVolume ? track.volume : 1 }
+  func volume(of track: Track) -> Float { levelsVolume ? track.volume : 1 }
 
   private func watchHealth(of item: AVPlayerItem) {
     forgetHealth()

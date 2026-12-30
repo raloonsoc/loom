@@ -1,4 +1,5 @@
 import LoomCore
+import PhotosUI
 import SwiftUI
 
 extension View {
@@ -12,10 +13,23 @@ extension View {
 private struct Questions: ViewModifier {
   let isOnTop: Bool
   @Environment(Actions.self) private var actions
+  /// The one whose cover is being chosen, which goes on after the photos are closed.
+  @State private var covering: Playlist?
+  @State private var picture: PhotosPickerItem?
 
   func body(content: Content) -> some View {
     @Bindable var actions = actions
     content
+      .photosPicker(
+        isPresented: Binding(
+          get: { isOnTop && actions.covering != nil }, set: { if !$0 { actions.covering = nil } }),
+        selection: $picture, matching: .images
+      )
+      .onChange(of: actions.covering) { if let list = actions.covering { covering = list } }
+      .onChange(of: picture) {
+        if let picture, let covering { actions.setCover(of: covering, to: picture) }
+        picture = nil
+      }
       .sheet(item: isOnTop ? $actions.picked : .constant(nil)) { PlaylistPicker(songs: $0.songs) }
       .naming(isOnTop ? $actions.naming : .constant(nil))
       .alert(

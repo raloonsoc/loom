@@ -98,7 +98,12 @@ extension Album {
 }
 
 func count(_ number: Int, _ thing: String) -> String {
-  "\(number) \(thing)\(number == 1 ? "" : "s")"
+  "\(written(number)) \(thing)\(number == 1 ? "" : "s")"
+}
+
+/// With commas, like the rest of the app, whatever the language of the iPhone.
+func written(_ number: Int) -> String {
+  number.formatted(.number.locale(Locale(identifier: "en_US")))
 }
 
 func hours(_ seconds: Int) -> String {

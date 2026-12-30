@@ -5,13 +5,19 @@ struct HomeScreen: View {
   @Environment(HomePage.self) private var page
   @Environment(ForYou.self) private var suggestions
   @Environment(Library.self) private var library
+  @Environment(Recaps.self) private var recaps
   @Environment(\.scenePhase) private var phase
+  /// It does not change halfway through.
+  @State private var story: Recap?
 
   var body: some View {
     let home = page.home
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         greeting
+        if let recap = recaps.current {
+          RecapCard(recap: recap) { story = recap }.padding(.horizontal, 20).padding(.bottom, 24)
+        }
         if let album = home.featured { FeaturedAlbum(album: album) }
         if !home.recent.isEmpty {
           Heading(title: "Jump back in")
@@ -46,6 +52,7 @@ struct HomeScreen: View {
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(removing: .title)
     .toolbar { logo }
+    .fullScreenCover(item: $story) { RecapStory(recap: $0) }
     .refreshable {
       async let hearts: Void = library.openStars(again: true)
       await page.refresh()
@@ -55,8 +62,9 @@ struct HomeScreen: View {
       if phase == .background { return }
       async let mixes: Void = suggestions.open()
       async let hearts: Void = library.openStars()
+      async let recap: Void = recaps.open()
       await page.open()
-      _ = await (mixes, hearts)
+      _ = await (mixes, hearts, recap)
     }
   }
 

@@ -40,13 +40,13 @@ struct StatisticsScreen: View {
         }
         .pickerStyle(.segmented)
         if let stats {
-          if stats.minutes == 0, stats.plays == 0 {
+          if stats.isEmpty {
             GapView(gap: .empty("Nothing yet. What you play in Loom will be counted here."))
           } else {
             HStack(spacing: 12) {
               figure(hours(stats.minutes * 60), "listened")
               figure(
-                stats.plays.formatted(), stats.plays == 1 ? "song played" : "songs played")
+                written(stats.plays), stats.plays == 1 ? "song played" : "songs played")
             }
             ranking("Top songs", stats.songs, icon: "music.note")
             ranking("Top artists", stats.artists, icon: "person.fill", corner: 22) {

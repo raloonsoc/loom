@@ -21,6 +21,8 @@ final class SampleServer: Sendable {
     var refused: [String: Int] = [:]
     /// Nil when it does not keep the history of anyone.
     var history: [PlayRecord]?
+    /// Nil when it does not let anyone change them.
+    var covers: [String]?
     var requests: [String] = []
     var radio = Radio.onAir
     var cutsConverted = false
@@ -56,6 +58,23 @@ final class SampleServer: Sendable {
   var history: [PlayRecord]? {
     get { state.withLock(\.history) }
     set { state.withLock { $0.history = newValue } }
+  }
+
+  /// It lets anyone choose the covers of their playlists.
+  func acceptCovers() { state.withLock { $0.covers = [] } }
+
+  /// What has been asked for about covers, like "POST" with a picture.
+  var covers: [String] { state.withLock(\.covers) ?? [] }
+
+  private func cover(for request: String) -> Data? {
+    state.withLock { state in
+      guard let old = state.covers else { return nil }
+      if request.contains("/hub/api/health") { return Self.ok(Data(#"{"ok":true}"#.utf8)) }
+      guard request.contains("/playlists/p/cover") else { return nil }
+      let method = request.prefix { $0 != " " }
+      state.covers = old + [request.contains("JFIF") ? "\(method) JPEG" : String(method)]
+      return Self.ok(Data())
+    }
   }
 
   private struct Copy: Encodable {
@@ -134,13 +153,14 @@ final class SampleServer: Sendable {
 
   private func answer(_ connection: NWConnection, after start: Data = Data()) {
     connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, _, _ in
-      guard let data, let request = String(data: start + data, encoding: .utf8) else {
-        return connection.cancel()
-      }
+      guard let data else { return connection.cancel() }
+      let all = start + data
+      // Pictures are not text.
+      let request = String(decoding: all, as: UTF8.self)
       // What is sent may come later than the request.
       let length = request.firstMatch(of: /(?i)content-length: (\d+)/).flatMap { Int($0.1) } ?? 0
-      let sent = request.firstRange(of: "\r\n\r\n").map { request[$0.upperBound...].utf8.count }
-      if sent ?? 0 < length { return self.answer(connection, after: start + data) }
+      let sent = all.firstRange(of: Data("\r\n\r\n".utf8)).map { all.endIndex - $0.upperBound }
+      if sent ?? 0 < length { return self.answer(connection, after: all) }
       let (isDown, answers, refused) = self.state.withLock {
         $0.requests.append(request)
         return ($0.isDown, $0.answers, $0.refused)
@@ -165,6 +185,10 @@ final class SampleServer: Sendable {
         return self.answer(connection)
       }
       let asked = Self.asked(request)
+      if let cover = self.cover(for: request) {
+        connection.send(content: cover, completion: .contentProcessed { _ in })
+        return self.answer(connection)
+      }
       if let history = self.history(for: request) {
         connection.send(content: history, completion: .contentProcessed { _ in })
         return self.answer(connection)

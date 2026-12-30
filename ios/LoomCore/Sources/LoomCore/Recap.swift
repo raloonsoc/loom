@@ -1,8 +1,9 @@
 import Foundation
 
 /// The year in music, from January to the end of November. What there was too little of is nil and is not shown.
-public struct Recap: Hashable, Sendable {
+public struct Recap: Hashable, Identifiable, Sendable {
   public let year: Int
+  public var id: Int { year }
   public let minutes: Int
   /// Minutes of each day since 1 January.
   public let days: [Double]
