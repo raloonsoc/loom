@@ -37,16 +37,31 @@ struct AlbumScreen: View {
 
 struct MixScreen: View {
   let mix: Mix
+  @Environment(ForYou.self) private var suggestions
+  @Environment(Actions.self) private var actions
 
   var body: some View {
+    let songs = mix.songs.filter { song in !suggestions.hidden.contains { $0.id == song.id } }
     SongsPage(
-      title: mix.name, facts: [mix.note, count(mix.songs.count, "song")], songs: mix.songs,
+      title: mix.name, facts: [mix.note, count(songs.count, "song")], songs: songs,
       gap: .empty("Nothing here for now.")
     ) {
       MixCover(mix: mix, size: .large, corner: 16)
     } options: {
+      if !songs.isEmpty {
+        Button("Save as playlist", systemImage: "text.badge.plus") {
+          actions.naming = .new(songs, named: "\(mix.name) · \(Self.day.string(from: .now))")
+        }
+      }
     }
   }
+
+  private static let day = {
+    let format = DateFormatter()
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.dateFormat = "d MMM"
+    return format
+  }()
 }
 
 struct FavoritesScreen: View {
@@ -83,7 +98,12 @@ extension Album {
 }
 
 func count(_ number: Int, _ thing: String) -> String {
-  "\(number) \(thing)\(number == 1 ? "" : "s")"
+  "\(written(number)) \(thing)\(number == 1 ? "" : "s")"
+}
+
+/// With commas, like the rest of the app, whatever the language of the iPhone.
+func written(_ number: Int) -> String {
+  number.formatted(.number.locale(Locale(identifier: "en_US")))
 }
 
 func hours(_ seconds: Int) -> String {

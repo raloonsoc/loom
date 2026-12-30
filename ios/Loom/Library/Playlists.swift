@@ -12,6 +12,8 @@ final class Playlists {
   private(set) var error: (any Error)?
   /// Those that have been opened, with their songs.
   private(set) var opened: [String: Playlist] = [:]
+  /// Only some servers let anyone choose their covers.
+  private(set) var canChangeCovers = false
 
   /// Told each time the songs of one come from the server.
   @ObservationIgnored var onRead: ((Playlist) -> Void)?
@@ -47,6 +49,7 @@ final class Playlists {
         all = order.arrange(fresh)
         error = nil
         await files.write(fresh, to: Self.lists)
+        if !canChangeCovers { canChangeCovers = (try? await client.canChangeCovers()) ?? false }
       } catch {
         self.error = error
       }
@@ -66,6 +69,14 @@ final class Playlists {
 
   func rename(_ id: String, to name: String) async throws {
     try await client.renamePlaylist(id, to: name)
+    await open()
+  }
+
+  /// Without a picture, it gets its usual cover back.
+  func setCover(_ id: String, _ picture: Data?) async throws {
+    var jpeg: Data?
+    if let picture { jpeg = try await CoverPicture.jpeg(from: picture) }
+    try await client.setPlaylistCover(id, image: jpeg)
     await open()
   }
 

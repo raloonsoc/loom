@@ -4,11 +4,14 @@ import OSLog
 /// What is kept on the phone for an account. There must be only one for each, so that nothing is
 /// written after erasing it.
 actor AccountFiles {
-  private let folder: URL
+  nonisolated let folder: URL
+  /// Inside the same folder, so it goes away with the rest.
+  nonisolated let plays: PlayStore
   private var isErased = false
 
   init(_ account: UUID, in root: URL = .applicationSupportDirectory) {
     folder = Self.folder(of: account, in: root)
+    plays = PlayStore(folder.appending(component: "plays.sqlite"))
   }
 
   static func folder(of account: UUID, in root: URL) -> URL {
@@ -30,7 +33,7 @@ actor AccountFiles {
   func write(_ content: some Encodable & Sendable, to name: String) {
     if isErased { return }
     do {
-      try makeFolder()
+      try Self.make(folder)
       try JSONEncoder().encode(content).write(to: file(name), options: .atomic)
     } catch {
       Self.log.error("A file of the account cannot be saved: \(error)")
@@ -39,15 +42,16 @@ actor AccountFiles {
 
   func erase(_ name: String) { try? FileManager.default.removeItem(at: file(name)) }
 
-  func erase() {
+  func erase() async {
     isErased = true
+    await plays.close()
     try? FileManager.default.removeItem(at: folder)
   }
 
-  private func makeFolder() throws {
+  static func make(_ folder: URL) throws {
     if FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) { return }
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    // All of it comes from the server or can be done again.
+    // Most of it comes from the server, and the accounts do not go to another phone either.
     var values = URLResourceValues()
     values.isExcludedFromBackup = true
     var folder = folder

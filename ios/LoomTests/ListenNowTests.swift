@@ -13,6 +13,7 @@ extension AppTests {
     private let account = UUID()
     private let files: AccountFiles
     private let library: Library
+    private let plays: Plays
 
     init() async throws {
       server = try SampleServer()
@@ -21,6 +22,7 @@ extension AppTests {
       client = SubsonicClient(server: address, user: "me", password: "secret")
       files = AccountFiles(account, in: folder)
       library = Library(client, files)
+      plays = Plays(client, files)
     }
 
     deinit {
@@ -132,7 +134,7 @@ extension AppTests {
 
     @Test func theMixesLastAllDay() async throws {
       serve([:], starred: ["s1", "s2", "s3"])
-      let suggestions = ForYou(library)
+      let suggestions = ForYou(library, plays)
       await suggestions.open()
       let mixes = suggestions.mixes
       #expect(mixes.first?.name == "Mix 1")
@@ -140,9 +142,40 @@ extension AppTests {
       #expect(mixes.map(\.id).suffix(1) == [Mix.forgotten])
       #expect(mixes.last.map { Set($0.songs.map(\.id)) } == ["s1", "s2", "s3"])
       server.goDown(true)
-      let later = ForYou(Library(client, files))
+      let later = ForYou(Library(client, files), plays)
       await later.open()
       #expect(later.mixes == mixes)
+    }
+
+    @Test func whatIsHeardAgainAndAgainIsSuggested() async throws {
+      serve([:])
+      let now = Int(Date.now.timeIntervalSince1970 * 1000)
+      for (song, ago) in [("s1", 1), ("s1", 2), ("s2", 3)] {
+        await plays.record(
+          PlayRecord(
+            song: song, title: song, artist: "Artist", started: now - ago * 3_600_000,
+            listened: 100_000, done: true, length: 100_000, ended: Left.finished.rawValue))
+      }
+      let suggestions = ForYou(library, plays)
+      await suggestions.open()
+      let repeated = suggestions.mixes.first { $0.id == Mix.onRepeat }
+      #expect(repeated?.songs.map(\.id) == ["s1"])
+    }
+
+    @Test func whatNobodyWantsLeavesTheLists() async throws {
+      serve([:], starred: ["s1", "s2", "s3"])
+      let suggestions = ForYou(library, plays)
+      await suggestions.open()
+      let before = suggestions.mixes
+      let song = try #require(before.last?.songs.first)
+      await suggestions.hide(song).value
+      #expect(!suggestions.mixes.contains { $0.songs.contains { $0.id == song.id } })
+      #expect(suggestions.hidden == [song])
+      let later = ForYou(Library(client, files), plays)
+      await later.open()
+      #expect(later.hidden == [song] && later.mixes == suggestions.mixes)
+      later.hide(song, false)
+      #expect(later.hidden.isEmpty && later.mixes == before)
     }
 
     @Test func aHeartGivenElsewhereComesWhenPulling() async throws {

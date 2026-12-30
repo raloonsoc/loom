@@ -1,8 +1,9 @@
 import Foundation
 
 /// The year in music, from January to the end of November. What there was too little of is nil and is not shown.
-public struct Recap: Hashable, Sendable {
+public struct Recap: Hashable, Identifiable, Sendable {
   public let year: Int
+  public var id: Int { year }
   public let minutes: Int
   /// Minutes of each day since 1 January.
   public let days: [Double]
@@ -195,12 +196,11 @@ public struct Recap: Hashable, Sendable {
       let last = some[some.count - 1]
       let play = last.play
       if let song = byId[play.song], song.sameKey == last.song { return song }
-      return byKey[last.song]
-        ?? Song(
-          id: play.song, title: play.title, artist: play.artist, album: play.album,
-          albumId: play.albumId, artistId: play.artistId,
-          coverArt: some.last { $0.play.cover != nil }?.play.cover, duration: play.length / 1000,
-          isGone: true)
+      if let song = byKey[last.song] { return song }
+      var gone = Song(play)
+      gone.coverArt = some.last { $0.play.cover != nil }?.play.cover
+      gone.isGone = true
+      return gone
     }
 
     /// The first one of a song with several, unless together they are someone's name.

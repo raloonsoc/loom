@@ -29,6 +29,11 @@ public struct Song: Hashable, Identifiable, Sendable {
   public var isMusic: Bool { !isLive && !isEpisode }
   public var albumPage: String? { albumId.flatMap { isInLibrary($0) ? $0 : nil } }
   public var artistPage: String? { artistId.flatMap { isInLibrary($0) ? $0 : nil } }
+  /// Nil if the server does not say enough to know.
+  public var kbps: Int? {
+    guard let size, size > 0, duration > 0 else { return nil }
+    return size * 8 / duration / 1000
+  }
   public var number: Int? { track.flatMap { $0 > 0 ? $0 : nil } }
   public var disc: Int { max(discNumber ?? 1, 1) }
   public var subtitle: String {

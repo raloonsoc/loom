@@ -2,6 +2,7 @@ import Foundation
 import LoomCore
 import Synchronization
 import Testing
+import UIKit
 
 @testable import Loom
 
@@ -217,18 +218,48 @@ extension AppTests {
       #expect(library.starred == ["a", "1"])
     }
 
+    // MARK: - Covers
+
+    @Test func theCoverCanBeChosen() async throws {
+      await playlists.open()
+      #expect(!playlists.canChangeCovers)
+      server.acceptCovers()
+      await playlists.open()
+      #expect(playlists.canChangeCovers)
+      let picture = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 600)).pngData {
+        UIColor.red.setFill()
+        $0.fill(CGRect(x: 0, y: 0, width: 900, height: 600))
+      }
+      try await playlists.setCover("p", picture)
+      try await playlists.setCover("p", nil)
+      #expect(server.covers == ["POST JPEG", "DELETE"])
+      await #expect(throws: CoverPicture.Unreadable.self) {
+        try await playlists.setCover("p", Data("text".utf8))
+      }
+    }
+
+    @Test func largePicturesAreMadeSmaller() async throws {
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      let size = CGSize(width: 2800, height: 1400)
+      let picture = UIGraphicsImageRenderer(size: size, format: format).pngData { _ in }
+      let small = try #require(UIImage(data: try await CoverPicture.jpeg(from: picture)))
+      #expect(small.size == CGSize(width: 1400, height: 700))
+    }
+
     // MARK: - Actions
 
     private func actions(_ playback: Playback) -> Actions {
       let library = Library(client, files)
       let downloads = Downloads(
         client, files, Transfers(.ephemeral, in: folder), Extras(library, Covers()),
-        account: UUID(), in: folder)
-      return Actions(playback, library, playlists, downloads)
+        Settings(MemoryDefaults()), account: UUID(), in: folder)
+      return Actions(
+        playback, library, playlists, downloads, ForYou(library, Plays(client, files)))
     }
 
     @Test func addingToTheQueueCanBeUndone() async throws {
-      let playback = Playback()
+      let playback = Playback(Settings(MemoryDefaults()))
       let actions = actions(playback)
       playback.edit { [a = try song("a"), b = try song("b")] _ in PlayQueue([a, b]) }
       let before = playback.queue
@@ -246,7 +277,7 @@ extension AppTests {
     }
 
     @Test func aDeletedPlaylistClosesItsPage() async throws {
-      let actions = actions(Playback())
+      let actions = actions(Playback(Settings(MemoryDefaults())))
       await playlists.open()
       let list = try #require(playlists.all?.first)
       actions.tab = .playlists

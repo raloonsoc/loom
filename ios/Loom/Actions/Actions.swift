@@ -1,4 +1,5 @@
 import LoomCore
+import PhotosUI
 import SwiftUI
 
 /// What the buttons and menus do, the same from every page, and where the app is.
@@ -18,7 +19,8 @@ final class Actions {
   }
 
   enum Naming {
-    case new([Song])
+    /// With a name to begin with.
+    case new([Song], named: String = "")
     case old(Playlist)
   }
 
@@ -33,19 +35,24 @@ final class Actions {
   var picked: Picked?
   var naming: Naming?
   var deleting: Playlist?
+  /// The one that needs a picture.
+  var covering: Playlist?
 
   @ObservationIgnored private let playback: Playback
   @ObservationIgnored private let library: Library
   @ObservationIgnored private let playlists: Playlists
   @ObservationIgnored private let downloads: Downloads
+  @ObservationIgnored private let suggestions: ForYou
 
   init(
-    _ playback: Playback, _ library: Library, _ playlists: Playlists, _ downloads: Downloads
+    _ playback: Playback, _ library: Library, _ playlists: Playlists, _ downloads: Downloads,
+    _ suggestions: ForYou
   ) {
     self.playback = playback
     self.library = library
     self.playlists = playlists
     self.downloads = downloads
+    self.suggestions = suggestions
     playback.onLoss = { [weak self] old in self?.offerToUndo("Queue replaced", old) }
   }
 
@@ -149,7 +156,7 @@ final class Actions {
 
   private func sayDownloading(_ name: String) async {
     let isExpensive = await Connection.current().isExpensive
-    let waits = isExpensive && !Downloads.usesMobileData
+    let waits = isExpensive && !downloads.usesMobileData
     say(waits ? "\(name) will download on Wi-Fi" : "Downloading \(name)")
   }
 
@@ -184,6 +191,17 @@ final class Actions {
     attempt { [library] in try await library.setStarred(album, on) }
   }
 
+  // MARK: - Suggestions
+
+  func hide(_ song: Song) {
+    suggestions.hide(song)
+    say("\(song.title) won't be suggested", button: "Undo") { [suggestions] in
+      suggestions.hide(song, false)
+    }
+  }
+
+  func suggestAgain(_ song: Song) { suggestions.hide(song, false) }
+
   // MARK: - Playlists
 
   func create(_ name: String, with songs: [Song]) {
@@ -196,6 +214,19 @@ final class Actions {
   func rename(_ list: Playlist, to name: String) {
     if name == list.name { return }
     attempt { [playlists] in try await playlists.rename(list.id, to: name) }
+  }
+
+  /// Nil for the usual one.
+  func setCover(of list: Playlist, to picture: PhotosPickerItem?) {
+    attempt { [self] in
+      var data: Data?
+      if let picture {
+        data = try await picture.loadTransferable(type: Data.self)
+        if data == nil { throw CoverPicture.Unreadable() }
+      }
+      try await playlists.setCover(list.id, data)
+      say(picture == nil ? "Using the automatic cover" : "Cover changed")
+    }
   }
 
   func delete(_ list: Playlist) {

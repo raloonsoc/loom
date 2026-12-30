@@ -25,6 +25,7 @@ final class Downloads {
   @ObservationIgnored private let files: AccountFiles
   @ObservationIgnored private let transfers: Transfers
   @ObservationIgnored private let extras: Extras
+  @ObservationIgnored private let settings: Settings
   @ObservationIgnored private let folder: URL
   /// Each wanted song once, by its id.
   @ObservationIgnored private var songs: [String: Song] = [:]
@@ -38,13 +39,14 @@ final class Downloads {
 
   init(
     _ client: SubsonicClient, _ files: AccountFiles, _ transfers: Transfers, _ extras: Extras,
-    account: UUID, in root: URL = .applicationSupportDirectory
+    _ settings: Settings, account: UUID, in root: URL = .applicationSupportDirectory
   ) {
     self.account = account
     self.client = client
     self.files = files
     self.transfers = transfers
     self.extras = extras
+    self.settings = settings
     folder = Self.folder(of: account, in: root)
     transfers.on = { [weak self] in self?.happened($0) }
   }
@@ -55,6 +57,8 @@ final class Downloads {
   }
 
   // MARK: - What there is
+
+  var usesMobileData: Bool { settings.downloadsOnMobile }
 
   var bytes: Int { ready.values.reduce(0, +) }
 
@@ -84,6 +88,7 @@ final class Downloads {
 
   /// Asks for the downloaded playlists that nobody has read for a while, in case they have changed.
   func catchUp(_ playlists: Playlists) async {
+    if !settings.updatesDownloads { return }
     for list in wanted.lists where list.kind == .playlist {
       if isClosed { return }
       if let last = checked[list.id], last.duration(to: .now) < Self.patience { continue }
@@ -126,7 +131,9 @@ final class Downloads {
   /// The server has another version of a playlist.
   func update(_ list: Playlist) async {
     let key = DownloadList.Key(kind: .playlist, id: list.id)
-    guard let old = wanted[key], old.songs != list.songs || old.title != list.name else { return }
+    guard settings.updatesDownloads, let old = wanted[key],
+      old.songs != list.songs || old.title != list.name
+    else { return }
     await add(DownloadList(list))
   }
 
@@ -154,7 +161,7 @@ final class Downloads {
     let new = missing.map {
       (Transfer(account: account, song: $0.id, file: $0.fileName), client.downloadURL($0.id))
     }
-    await transfers.start(new, usesMobileData: Self.usesMobileData)
+    await transfers.start(new, usesMobileData: settings.downloadsOnMobile)
   }
 
   /// Starts again, since what is on its way keeps the old choice.
@@ -200,9 +207,6 @@ final class Downloads {
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   }
 
-  /// Off until someone wants it: music is a lot of data.
-  static var usesMobileData: Bool { UserDefaults.standard.bool(forKey: mobileData) }
-  static let mobileData = "downloadsUseMobileData"
   private static let name = "downloads"
   private static let patience = Duration.seconds(15 * 60)
 }

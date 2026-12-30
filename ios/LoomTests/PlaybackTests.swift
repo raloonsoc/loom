@@ -12,7 +12,9 @@ extension AppTests {
     private let client: SubsonicClient
     private let folder = URL.temporaryDirectory.appending(component: UUID().uuidString)
     private let files: AccountFiles
-    private let playback = Playback()
+    private let settings = Settings(MemoryDefaults())
+    private let playback: Playback
+    private let plays: Plays
     private let radio: String
 
     init() async throws {
@@ -22,7 +24,9 @@ extension AppTests {
       radio = "http://127.0.0.1:\(port)"
       let address = try #require(ServerAddress("127.0.0.1:\(port)"))
       client = SubsonicClient(server: address, user: "me", password: "secret")
-      playback.use(client, savedIn: saved)
+      plays = Plays(client, files)
+      playback = Playback(settings)
+      playback.use(client, savedIn: saved, plays: plays)
     }
 
     isolated deinit {
@@ -249,7 +253,121 @@ extension AppTests {
       try await until { playback.current?.isLive == true && sounds(after: 0.5) }
     }
 
+    // MARK: - Settings
+
+    private func convertsFromAnywhere() {
+      server.answer("getOpenSubsonicExtensions") { _ in
+        #""openSubsonicExtensions":[{"name":"transcodeOffset","versions":[1]}]"#
+      }
+      playback.use(client, savedIn: nil, plays: plays)
+    }
+
+    private var streams: [[String: String]] { server.requests(to: "stream") }
+
+    @Test func theCrossfadeChangesAtOnce() async throws {
+      playback.play(try songs())
+      try await until { sounds() }
+      settings.crossfade = 2
+      playback.seek(to: 5)
+      try await until { playback.current?.id == "second" }
+      #expect(playback.player.leaving != nil)
+    }
+
+    @Test func theVolumeChangesAtOnce() async throws {
+      playback.play(try songs())
+      try await until { sounds() }
+      #expect(abs(playback.player.deck.volume - 0.1) < 0.01)
+      settings.levelsVolume = false
+      try await until { playback.player.deck.volume == 1 }
+    }
+
+    @Test func theNextSongHasTheNewQuality() async throws {
+      playback.play(try songs())
+      try await until { sounds() }
+      #expect(streams.allSatisfy { $0["maxBitRate"] == nil })
+      settings.wifiQuality = 128
+      settings.mobileQuality = 128
+      try await until { streams.contains { $0["id"] == "second" && $0["maxBitRate"] == "128" } }
+      playback.seek(to: 6)
+      try await until { playback.current?.id == "second" && sounds() }
+      #expect(playback.problem == nil && !streams.contains { $0["maxBitRate"] == "0" })
+    }
+
+    private func convert() {
+      settings.wifiQuality = 128
+      settings.mobileQuality = 128
+      convertsFromAnywhere()
+    }
+
+    @Test func aConvertedSongStartsAtAnySecond() async throws {
+      convert()
+      try await until { !server.requests(to: "getOpenSubsonicExtensions").isEmpty }
+      try await Task.sleep(for: .milliseconds(300))
+      playback.play(try songs())
+      try await until { sounds() }
+      #expect(playback.duration == 8)
+      playback.seek(to: 5.4)
+      #expect(abs(playback.position - 5) < 0.5)
+      try await until { sounds(after: 5.5) }
+      #expect(streams.contains { $0["id"] == "first" && $0["timeOffset"] == "5" })
+      playback.seek(to: 0)
+      try await until { sounds() && playback.position < 2 }
+      playback.seek(to: 6)
+      try await until { playback.current?.id == "second" && sounds() }
+    }
+
+    /// AVFoundation takes it for the end of the song.
+    @Test func aConvertedSongGoesOnAfterACut() async throws {
+      convert()
+      try await until { !server.requests(to: "getOpenSubsonicExtensions").isEmpty }
+      try await Task.sleep(for: .milliseconds(300))
+      server.cutConverted(true)
+      playback.play([try song("first", 12), try song("second", 3)])
+      try await until { playback.trouble != nil }
+      let left = playback.position
+      #expect(playback.current?.id == "first" && left > 2)
+      try await until { streams.contains { $0["timeOffset"] == String(Int(left)) } }
+      try await until { sounds(after: left) }
+      try await until { playback.current?.id == "second" }
+    }
+
+    /// Some servers cannot convert.
+    @Test func theOriginalPlaysWhenItCannotBeConverted() async throws {
+      settings.wifiQuality = 128
+      settings.mobileQuality = 128
+      playback.play([try song("broken", 5), try song("second", 3)])
+      try await until { streams.contains { $0["id"] == "broken" && $0["maxBitRate"] == nil } }
+    }
+
+    @Test func aDownloadedSongFollowsWhenThereIsNoConnection() async throws {
+      let bundle = Bundle(for: SampleServer.self)
+      let file = try #require(bundle.url(forResource: "second", withExtension: "flac"))
+      settings.patience = 1
+      server.goDown(true)
+      playback.use(client, savedIn: nil, plays: plays) { $0.id == "second" ? file : nil }
+      playback.play(try songs())
+      try await until { playback.current?.id == "second" && sounds() }
+      settings.skipsWhenOffline = false
+      playback.previous()
+      try await until { playback.trouble == .offline }
+      #expect(playback.current?.id == "first")
+    }
+
     // MARK: - What the server and the next start know
+
+    @Test func theHistoryKnowsHowItWasHeard() async throws {
+      playback.play(try songs())
+      try await until { sounds(after: 1.5) }
+      playback.next()
+      try await until { sounds(after: 1) }
+      playback.seek(to: 0)
+      try await until { !playback.isPlaying }
+      try await until { plays.changes >= 1 }
+      let heard = await plays.since(0)
+      #expect(heard.first?.song == "first" && heard.first?.done == false)
+      #expect(heard.first?.came == Came.chosen.rawValue)
+      #expect(heard.first?.ended == Left.skipped.rawValue)
+    }
 
     @Test func theServerHearsAboutIt() async throws {
       playback.play(try songs())
@@ -270,9 +388,9 @@ extension AppTests {
       playback.pause()
       try await Task.sleep(for: .milliseconds(300))
       let asked = server.requests(to: "stream").count
-      let later = Playback()
+      let later = Playback(Settings(MemoryDefaults()))
       defer { later.use(nil, savedIn: nil) }
-      later.use(client, savedIn: saved)
+      later.use(client, savedIn: saved, plays: plays)
       try await until { later.current != nil }
       #expect(later.queue == playback.queue && abs(later.position - 4) < 0.5)
       #expect(!later.isPlaying)

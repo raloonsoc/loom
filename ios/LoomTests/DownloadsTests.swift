@@ -15,7 +15,8 @@ extension AppTests {
     private let files: AccountFiles
     private let library: Library
     private let transfers: Transfers
-    private let playback = Playback()
+    private let settings = Settings(MemoryDefaults())
+    private let playback = Playback(Settings(MemoryDefaults()))
 
     init() async throws {
       server = try SampleServer()
@@ -39,8 +40,8 @@ extension AppTests {
     /// As when the app opens.
     private func open(_ transfers: Transfers? = nil) async -> Downloads {
       let downloads = Downloads(
-        client, files, transfers ?? self.transfers, Extras(library, Covers()), account: account,
-        in: root)
+        client, files, transfers ?? self.transfers, Extras(library, Covers()), settings,
+        account: account, in: root)
       await downloads.open()
       return downloads
     }

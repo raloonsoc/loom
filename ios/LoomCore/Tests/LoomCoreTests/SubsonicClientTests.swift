@@ -158,6 +158,22 @@ struct SubsonicClientTests {
     #expect(names.subtracting(["u", "t", "s", "v", "c"]) == ["id"])
   }
 
+  @Test func convertedSongsSayHow() {
+    let parts = URLComponents(url: client.streamURL("1", kbps: 128), resolvingAgainstBaseURL: false)
+    let asked = Dictionary(
+      parts?.queryItems?.map { ($0.name, $0.value) } ?? [], uniquingKeysWith: { $1 })
+    #expect(asked["id"] == "1" && asked["format"] == "opus" && asked["maxBitRate"] == "128")
+  }
+
+  @Test func someServersConvertFromAnySecond() async throws {
+    server.ok(#""openSubsonicExtensions":[{"name":"transcodeOffset","versions":[1]}]"#)
+    server.ok(#""openSubsonicExtensions":[{"name":"songLyrics","versions":[1]}]"#)
+    server.refuse()
+    for expected in [true, false, false] {
+      #expect(try await client.canStartAnywhere() == expected)
+    }
+  }
+
   @Test func serverErrorsKeepTheirMessage() async throws {
     server.answer(
       #"{"subsonic-response":{"status":"failed","error":{"code":40,"message":"Wrong username or password"}}}"#

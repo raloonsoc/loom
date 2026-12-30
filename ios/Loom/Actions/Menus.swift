@@ -13,6 +13,7 @@ struct SongMenu: View {
   @Environment(Actions.self) private var actions
   @Environment(Library.self) private var library
   @Environment(Downloads.self) private var downloads
+  @Environment(ForYou.self) private var suggestions
 
   var body: some View {
     if song.isMusic {
@@ -40,6 +41,14 @@ struct SongMenu: View {
     if let id = song.artistPage {
       Button("Go to artist", systemImage: "music.microphone") {
         actions.open(.artist(.named(song.artist ?? "", id: id)))
+      }
+    }
+    if song.isMusic {
+      Divider()
+      if suggestions.hidden.contains(where: { $0.id == song.id }) {
+        Button("Suggest again", systemImage: "hand.thumbsup") { actions.suggestAgain(song) }
+      } else {
+        Button("Not interested", systemImage: "hand.thumbsdown") { actions.hide(song) }
       }
     }
     if let place, !place.list.isReadOnly {
@@ -77,6 +86,7 @@ struct AlbumMenu: View {
 struct PlaylistMenu: View {
   let list: Playlist
   @Environment(Actions.self) private var actions
+  @Environment(Playlists.self) private var playlists
 
   var body: some View {
     Button("Play next", systemImage: "text.insert") { actions.with(list, actions.playNext) }
@@ -85,6 +95,12 @@ struct PlaylistMenu: View {
     if !list.isReadOnly {
       Button("Add songs", systemImage: "plus") { actions.findSongs() }
       Divider()
+      if playlists.canChangeCovers {
+        Button("Change cover", systemImage: "photo") { actions.covering = list }
+        Button("Use automatic cover", systemImage: "arrow.counterclockwise") {
+          actions.setCover(of: list, to: nil)
+        }
+      }
       Button("Rename", systemImage: "pencil") { actions.naming = .old(list) }
       Button("Delete playlist", systemImage: "trash", role: .destructive) {
         actions.deleting = list

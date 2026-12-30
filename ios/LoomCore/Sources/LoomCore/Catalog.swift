@@ -50,6 +50,9 @@ public struct CatalogIndex: Sendable {
     artistIndex = SearchIndex(catalog.artists) { [$0.name] }
   }
 
+  /// The id of the album that a part is shown in.
+  public func albumOf(_ id: String) -> String { whole[id]?.id ?? id }
+
   public func find(_ query: String) -> Found {
     let songs = songIndex.find(query, limit: Self.mostSongs)
     let albums = albumIndex.find(query)
