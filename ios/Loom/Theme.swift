@@ -6,7 +6,7 @@ extension Color {
   static let page = Color(light: Ground.light.page, dark: Ground.dark.page)
   static let surface = Color(light: Ground.light.surface, dark: Ground.dark.surface)
   static let border = Color(light: 0xE4E4E4, dark: 0x26262B)
-  static let muted = Color(light: 0x5F5F66, dark: 0xA8A8B1)
+  static let muted = Color(light: Ground.light.muted, dark: Ground.dark.muted)
   static let heart = Color(light: 0xE0243C, dark: 0xFF4B5F)
   /// Of the logo, whatever plays.
   static let logo = Accent.loom.color

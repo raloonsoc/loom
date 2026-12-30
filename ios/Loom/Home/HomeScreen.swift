@@ -21,14 +21,7 @@ struct HomeScreen: View {
         if let album = home.featured { FeaturedAlbum(album: album) }
         if !home.recent.isEmpty {
           Heading(title: "Jump back in")
-          ForEach(home.recent) { album in
-            AlbumRow(
-              album: album,
-              note: album.playedAt.map { ago($0, now: page.now, timeZone: .current) }
-            )
-            .padding(.horizontal, 20)
-            .padding(.vertical, 6)
-          }
+          RecentAlbums(albums: home.recent)
         }
         madeForYou
         if !home.onThisDay.isEmpty {
@@ -47,7 +40,7 @@ struct HomeScreen: View {
       }
       .padding(.bottom, 20)
     }
-    .background(Color.page)
+    .background { Glow() }
     .navigationTitle("Listen now")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(removing: .title)
@@ -70,14 +63,14 @@ struct HomeScreen: View {
 
   private var greeting: some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(Self.day.string(from: page.now).uppercased(with: Self.english))
-        .font(.loom(.caption, .semibold)).foregroundStyle(Color.muted)
+      Text(Self.day.string(from: page.now))
+        .font(.loom(14, relativeTo: .subheadline, .medium)).foregroundStyle(Color.muted)
       Text(LoomCore.greeting(hour: Calendar.current.component(.hour, from: page.now)))
-        .font(.loom(.largeTitle, .bold)).accessibilityAddTraits(.isHeader)
+        .font(.loom(.largeTitle, .bold)).tracking(-0.95).accessibilityAddTraits(.isHeader)
     }
     .padding(.horizontal, 20)
     .padding(.top, 8)
-    .padding(.bottom, 12)
+    .padding(.bottom, 16)
   }
 
   @ViewBuilder private var madeForYou: some View {
@@ -85,12 +78,12 @@ struct HomeScreen: View {
       TileRow(title: "Made for you") {
         if !library.starred.isEmpty {
           Tile(title: "Favorites", note: "Songs with a heart", page: .favorites) {
-            Picture(.mixFavorites, corner: 14)
+            Picture(.mixFavorites, corner: 18)
           }
         }
         ForEach(suggestions.mixes) { mix in
           Tile(title: mix.name, note: mix.note, page: .mix(mix)) {
-            MixCover(mix: mix, corner: 14)
+            MixCover(mix: mix, corner: 18)
           }
         }
       }
@@ -110,7 +103,7 @@ struct HomeScreen: View {
       HStack(spacing: 8) {
         Image(.logo).resizable().scaledToFit().frame(height: 26)
           .foregroundStyle(Color.logo)
-        Text("Loom").font(.loom(.headline, .semibold))
+        Text("Loom").font(.loom(.headline, .bold))
       }
       .fixedSize()
       .accessibilityElement(children: .ignore)
@@ -119,11 +112,10 @@ struct HomeScreen: View {
     .sharedBackgroundVisibility(.hidden)
   }
 
-  private static let english = Locale(identifier: "en_US_POSIX")
   private static let day = {
     let format = DateFormatter()
-    format.locale = english
-    format.dateFormat = "EEEE · MMM d"
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.dateFormat = "EEEE, MMM d"
     return format
   }()
 }

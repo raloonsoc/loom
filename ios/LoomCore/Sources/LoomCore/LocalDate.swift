@@ -43,9 +43,6 @@ public struct LocalDate: Hashable, Comparable, Codable, Sendable {
     return era * 146_097 + yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear - 719_468
   }
 
-  /// Sunday is 0.
-  var weekday: Int { (sinceEpoch + 4).remainder(dividingBy: 7) }
-
   public func adding(days: Int) -> LocalDate { LocalDate(sinceEpoch: sinceEpoch + days) }
 
   public func start(in timeZone: TimeZone) -> Date {

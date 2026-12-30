@@ -125,22 +125,3 @@ public func greeting(hour: Int) -> String {
   default: "Good evening"
   }
 }
-
-private let weekdays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
-private let months = [
-  "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
-]
-
-public func ago(_ played: Date, now: Date, timeZone: TimeZone) -> String {
-  let then = LocalDate(played, in: timeZone)
-  let today = LocalDate(now, in: timeZone)
-  let minutes = Int(now.timeIntervalSince(played) / 60)
-  switch today.sinceEpoch - then.sinceEpoch {
-  case ...0: return minutes < 1 ? "NOW" : minutes < 60 ? "\(minutes)M AGO" : "\(minutes / 60)H AGO"
-  case 1: return "YESTERDAY"
-  case 2...6: return weekdays[then.weekday]
-  default:
-    let day = "\(months[then.month - 1]) \(then.day)"
-    return then.year == today.year ? day : "\(day) \(then.year)"
-  }
-}
