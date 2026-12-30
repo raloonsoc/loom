@@ -66,6 +66,8 @@ extension AppTests {
             "replayGain":{"trackGain":-20}},
            {"id":"second","title":"Two","duration":3,"replayGain":{"trackGain":-20}}]
           """.utf8))
+      // The first song would be over before a slow machine sees it.
+      playback.edit { _ in PlayQueue(songs, repeats: .one) }
       playback.play(songs)
       try await until { rate == 1 && info[MPMediaItemPropertyArtwork] != nil }
       #expect(info[MPMediaItemPropertyTitle] as? String == "One")
