@@ -307,6 +307,12 @@ class SubsonicClientTest {
         assertEquals(listOf(true, false, false), List(3) { client.canChangeCovers() })
     }
 
+    @Test fun aWebPageDoesNotJoinSongs() = runBlocking {
+        answer("<html></html>")
+        answer("{}")
+        assertEquals(listOf(false, true), List(2) { client.canMix() })
+    }
+
     @Test fun joiningSongs() = runBlocking {
         answer("a and b are needed", 400)
         answer("nope", 404)
