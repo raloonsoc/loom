@@ -9,12 +9,14 @@ struct RootView: View {
     let playlists: Playlists
     let actions: Actions
     let downloads: Downloads
+    let plays: Plays
   }
 
   let accounts: Accounts
   let transfers: Transfers
   @Environment(Playback.self) private var playback
   @Environment(Covers.self) private var covers
+  @Environment(Settings.self) private var settings
   @Environment(\.scenePhase) private var phase
   @State private var shown: Shown?
   @State private var files: [UUID: AccountFiles] = [:]
@@ -30,6 +32,7 @@ struct RootView: View {
           .environment(shown.downloads)
           .environment(shown.home)
           .environment(shown.suggestions)
+          .environment(shown.plays)
           // Another account starts again from the first page.
           .id(ObjectIdentifier(shown.library))
       } else if accounts.isLoaded, accounts.current == nil {
@@ -41,8 +44,10 @@ struct RootView: View {
     .task(id: phase) {
       await accounts.load()
       if phase == .active, let shown {
+        async let told: Void = shown.plays.open()
         await shown.downloads.open()
         await shown.downloads.catchUp(shown.playlists)
+        await told
       }
     }
     .onChange(of: accounts.current) { old, new in
@@ -63,11 +68,13 @@ struct RootView: View {
       let library = Library(client, files)
       let playlists = Playlists(client, files)
       let downloads = Downloads(
-        client, files, transfers, Extras(library, covers), account: account.id)
+        client, files, transfers, Extras(library, covers), settings, account: account.id)
+      let plays = Plays(client, files)
       playlists.onRead = { list in Task { await downloads.update(list) } }
-      playback.use(client, savedIn: SavedQueue(files)) { [weak downloads] in
+      playback.use(client, savedIn: SavedQueue(files), plays: plays) { [weak downloads] in
         downloads?.file(of: $0)
       }
+      Task { await plays.open() }
       Task {
         await downloads.open()
         await downloads.catchUp(playlists)
@@ -75,7 +82,8 @@ struct RootView: View {
       shown = Shown(
         library: library, home: HomePage(library, account: account.id),
         suggestions: ForYou(library), playlists: playlists,
-        actions: Actions(playback, library, playlists, downloads), downloads: downloads)
+        actions: Actions(playback, library, playlists, downloads), downloads: downloads,
+        plays: plays)
     } else {
       playback.use(nil, savedIn: nil)
     }

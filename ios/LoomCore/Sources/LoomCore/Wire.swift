@@ -18,7 +18,10 @@ struct Reply<Answer: Decodable>: DecodableWithConfiguration {
         code: problem?.code ?? 0, message: problem?.message ?? "The server rejected the request")
     }
     let key = Key(stringLiteral: key)
-    guard (try? response.nestedContainer(keyedBy: Key.self, forKey: key)) != nil else {
+    guard
+      (try? response.nestedContainer(keyedBy: Key.self, forKey: key)) != nil
+        || (try? response.nestedUnkeyedContainer(forKey: key)) != nil
+    else {
       answer = nil
       return
     }
@@ -39,6 +42,11 @@ struct Reply<Answer: Decodable>: DecodableWithConfiguration {
 
 /// What the server sends, before turning it into what the app uses.
 enum Wire {
+  /// Something the server can do.
+  struct Extension: Decodable {
+    let name: String
+  }
+
   struct Nothing: Decodable {}
   struct Playlists: Decodable { let playlist: [Playlist]? }
   struct Albums: Decodable { let album: [Album]? }

@@ -223,12 +223,12 @@ extension AppTests {
       let library = Library(client, files)
       let downloads = Downloads(
         client, files, Transfers(.ephemeral, in: folder), Extras(library, Covers()),
-        account: UUID(), in: folder)
+        Settings(MemoryDefaults()), account: UUID(), in: folder)
       return Actions(playback, library, playlists, downloads)
     }
 
     @Test func addingToTheQueueCanBeUndone() async throws {
-      let playback = Playback()
+      let playback = Playback(Settings(MemoryDefaults()))
       let actions = actions(playback)
       playback.edit { [a = try song("a"), b = try song("b")] _ in PlayQueue([a, b]) }
       let before = playback.queue
@@ -246,7 +246,7 @@ extension AppTests {
     }
 
     @Test func aDeletedPlaylistClosesItsPage() async throws {
-      let actions = actions(Playback())
+      let actions = actions(Playback(Settings(MemoryDefaults())))
       await playlists.open()
       let list = try #require(playlists.all?.first)
       actions.tab = .playlists

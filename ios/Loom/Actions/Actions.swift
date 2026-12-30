@@ -149,7 +149,7 @@ final class Actions {
 
   private func sayDownloading(_ name: String) async {
     let isExpensive = await Connection.current().isExpensive
-    let waits = isExpensive && !Downloads.usesMobileData
+    let waits = isExpensive && !downloads.usesMobileData
     say(waits ? "\(name) will download on Wi-Fi" : "Downloading \(name)")
   }
 

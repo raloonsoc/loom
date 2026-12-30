@@ -14,6 +14,15 @@ final class Player {
     didSet { if crossfade != oldValue { planNext() } }
   }
 
+  /// Songs louder than the rest are turned down.
+  @ObservationIgnored var levelsVolume = true {
+    didSet {
+      if levelsVolume == oldValue { return }
+      if leaving == nil, let current { deck.volume = volume(of: current) }
+      if let next { spare?.deck.volume = volume(of: next.track) }
+    }
+  }
+
   @ObservationIgnored private(set) var deck = AVQueuePlayer()
   /// The deck of the previous song while it still sounds.
   @ObservationIgnored private(set) var leaving: AVQueuePlayer?
@@ -58,7 +67,10 @@ final class Player {
     }
 
     /// The song has to be loaded in another way to go to the right place.
-    var isLost: Bool { track.isGuessed && !isPrecise }
+    var isLost: Bool { track.startsAnywhere || track.isGuessed && !isPrecise }
+
+    /// Where the song is. What is loaded may start later.
+    func position(_ time: CMTime) -> TimeInterval { track.start + time.seconds }
 
     /// Nil until the song says it.
     var length: TimeInterval? {
@@ -73,9 +85,9 @@ final class Player {
     let deck: AVQueuePlayer
     var step = Step.loading
 
-    init(_ song: Loaded) {
+    init(_ song: Loaded, volume: Float) {
       deck = AVQueuePlayer(playerItem: song.item)
-      deck.volume = song.track.volume
+      deck.volume = volume
       // A start can only be scheduled on a player that does not wait by itself.
       deck.automaticallyWaitsToMinimizeStalling = false
     }
@@ -117,10 +129,9 @@ final class Player {
 
   var position: TimeInterval {
     if let target { return target }
-    guard let item = playing?.item, item.status == .readyToPlay, deck.currentItem === item else {
-      return lastPosition
-    }
-    return max(deck.currentTime().seconds, 0)
+    guard let playing, playing.item.status == .readyToPlay, deck.currentItem === playing.item
+    else { return lastPosition }
+    return max(playing.position(deck.currentTime()), 0)
   }
 
   /// Nil until the song says it.
@@ -134,8 +145,10 @@ final class Player {
   private func load(_ track: Track, at seconds: TimeInterval) {
     sayGoodbye()
     dropNext()
+    var track = track
+    if track.startsAnywhere { track.start = seconds.rounded(.down) }
     let song = Loaded(track, isPrecise: track.isGuessed && seconds > 0)
-    if seconds > 0 {
+    if seconds > 0, !track.startsAnywhere {
       song.item.seek(
         to: Self.time(seconds), toleranceBefore: .zero, toleranceAfter: .zero,
         completionHandler: nil)
@@ -179,7 +192,9 @@ final class Player {
 
   func seek(to seconds: TimeInterval) {
     // The deck keeps playing, or not, whatever it is given.
-    if let playing, playing.isLost, seconds > 0 { return load(playing.track, at: seconds) }
+    if let playing, playing.isLost, seconds > 0 || playing.track.start > 0 {
+      return load(playing.track, at: seconds)
+    }
     sayGoodbye()
     unschedule()
     lastPosition = seconds
@@ -247,9 +262,11 @@ final class Player {
     flacLength = nil
     next = nil
     spare = nil
-    deck.volume = song.track.volume
+    deck.volume = volume(of: song.track)
     watchHealth(of: song.item)
   }
+
+  private func volume(of track: Track) -> Float { levelsVolume ? track.volume : 1 }
 
   private func watchHealth(of item: AVPlayerItem) {
     forgetHealth()
@@ -286,6 +303,7 @@ final class Player {
     guard let playing, deck.currentItem !== playing.item else { return }
     // It leaves by itself a song that it cannot play.
     if playing.item.status == .failed { return checkHealth() }
+    if isCut(playing) { return failed(playing.item, URLError(.networkConnectionLost)) }
     guard let next else {
       stop()
       return on(.ended)
@@ -301,6 +319,13 @@ final class Player {
       deck.play()
     }
     advanced(to: next)
+  }
+
+  /// Nobody says how long a converted song is, so when the connection is lost it just ends early.
+  private func isCut(_ song: Loaded) -> Bool {
+    guard song.track.startsAnywhere, let length = song.track.duration else { return false }
+    // Unless nothing more has come since the last time.
+    return length - lastPosition > Self.missed && lastPosition - song.track.start > 1
   }
 
   private func watch() {
@@ -347,9 +372,9 @@ final class Player {
     guard let next, let playing, deck.rate > 0, deck.currentItem === playing.item else { return }
     let overlap = overlap
     guard let length = overlap > 0 ? playing.length : flacLength else { return }
-    let left = length - deck.currentTime().seconds
+    let left = length - playing.position(deck.currentTime())
     guard left.isFinite, left <= overlap + Self.headStart else { return }
-    let spare = spare ?? Spare(next)
+    let spare = spare ?? Spare(next, volume: volume(of: next.track))
     self.spare = spare
     spare.warmUp()
     if overlap > 0 {
@@ -389,7 +414,7 @@ final class Player {
     guard let next else { return }
     let old = deck
     let from = old.volume
-    let to = next.track.volume
+    let to = volume(of: next.track)
     leaving = old
     take(spare)
     advanced(to: next)
@@ -415,7 +440,7 @@ final class Player {
     guard let leaving else { return }
     leaving.pause()
     self.leaving = nil
-    if let current { deck.volume = current.volume }
+    if let current { deck.volume = volume(of: current) }
   }
 
   private static let log = Logger(subsystem: "io.github.raloonsoc.loom", category: "Player")
@@ -424,6 +449,8 @@ final class Player {
   /// Seconds before the end when the start of the next song is fixed. The later, the fewer chances of
   /// having to undo it.
   private static let scheduledAhead: TimeInterval = 1
+  /// Seconds that a song may end before what the server says it lasts.
+  private static let missed: TimeInterval = 5
   private static let lastSound = Duration.seconds(1)
   private static let fadeStep = Duration.milliseconds(30)
   private static let fine: CMTimeScale = 1_000_000_000

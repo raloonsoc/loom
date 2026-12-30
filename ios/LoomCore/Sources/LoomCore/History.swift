@@ -33,6 +33,15 @@ public struct Heard: Hashable, Sendable {
   }
 }
 
+extension Heard {
+  public init(_ play: PlayRecord) {
+    self.init(
+      song: play.song, title: play.title, artist: play.artist, startedAt: play.started,
+      listened: play.listened, length: play.length, came: Came(rawValue: play.came) ?? .next,
+      left: Left(rawValue: play.ended) ?? .unknown, again: play.again)
+  }
+}
+
 /// One time a song was heard, as it is kept on the server. Times are in milliseconds, and `came` and `ended` are the
 /// positions of `Came` and `Left`.
 public struct PlayRecord: Hashable, Sendable {
@@ -71,6 +80,16 @@ public struct PlayRecord: Hashable, Sendable {
     self.came = came
     self.ended = ended
     self.again = again
+  }
+}
+
+extension Song {
+  /// As it was when it was heard.
+  public init(_ play: PlayRecord) {
+    self.init(
+      id: play.song, title: play.title, artist: play.artist, album: play.album,
+      albumId: play.albumId, artistId: play.artistId, coverArt: play.cover,
+      duration: play.length / 1000)
   }
 }
 

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LoomCore
 import Network
 import Synchronization
 import Testing
@@ -16,15 +17,22 @@ final class SampleServer: Sendable {
   private struct State {
     var isDown = false
     var answers: [String: Answer] = [:]
-    var refused: Set<String> = []
+    /// The code it says no with at each endpoint.
+    var refused: [String: Int] = [:]
+    /// Nil when it does not keep the history of anyone.
+    var history: [PlayRecord]?
     var requests: [String] = []
     var radio = Radio.onAir
+    var cutsConverted = false
   }
 
   /// What a station does with who listens to it.
   enum Radio { case onAir, closing, silent }
 
   func radio(_ radio: Radio) { state.withLock { $0.radio = radio } }
+
+  /// It hangs up halfway through the songs it converts, unless they start later.
+  func cutConverted(_ isCut: Bool) { state.withLock { $0.cutsConverted = isCut } }
 
   /// How many times someone has tuned in to the station.
   var listeners: Int {
@@ -40,9 +48,39 @@ final class SampleServer: Sendable {
   }
 
   /// It says no at an endpoint, like when a playlist is of someone else.
-  func refuse(_ endpoint: String, _ isRefused: Bool = true) {
-    state.withLock { state in
-      if isRefused { state.refused.insert(endpoint) } else { state.refused.remove(endpoint) }
+  func refuse(_ endpoint: String, _ isRefused: Bool = true, code: Int = 50) {
+    state.withLock { $0.refused[endpoint] = isRefused ? code : nil }
+  }
+
+  /// The copy of what was heard. Nil when it does not keep any.
+  var history: [PlayRecord]? {
+    get { state.withLock(\.history) }
+    set { state.withLock { $0.history = newValue } }
+  }
+
+  private struct Copy: Encodable {
+    var ok = true
+    var plays: [PlayRecord] = []
+    var added = 0
+    var next = 0
+  }
+
+  private func history(for request: String) -> Data? {
+    guard request.contains(" /hub/api/history?") else { return nil }
+    return state.withLock { state in
+      guard let old = state.history else { return Self.missing }
+      var page = Copy()
+      if request.hasPrefix("POST") {
+        let body = request.components(separatedBy: "\r\n\r\n").last ?? ""
+        let new = (try? JSONDecoder().decode(PlayPage.self, from: Data(body.utf8)))?.plays ?? []
+        state.history = old + new
+        page.added = new.count
+      } else {
+        let after = request.firstMatch(of: /after=(\d+)/).flatMap { Int($0.1) } ?? 0
+        page.plays = Array(old.dropFirst(after))
+      }
+      page.next = state.history?.count ?? 0
+      return (try? JSONEncoder().encode(page)).map(Self.ok)
     }
   }
 
@@ -94,16 +132,27 @@ final class SampleServer: Sendable {
 
   func stop() { listener.cancel() }
 
-  private func answer(_ connection: NWConnection) {
+  private func answer(_ connection: NWConnection, after start: Data = Data()) {
     connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, _, _ in
-      guard let data, let request = String(data: data, encoding: .utf8) else {
+      guard let data, let request = String(data: start + data, encoding: .utf8) else {
         return connection.cancel()
       }
+      // What is sent may come later than the request.
+      let length = request.firstMatch(of: /(?i)content-length: (\d+)/).flatMap { Int($0.1) } ?? 0
+      let sent = request.firstRange(of: "\r\n\r\n").map { request[$0.upperBound...].utf8.count }
+      if sent ?? 0 < length { return self.answer(connection, after: start + data) }
       let (isDown, answers, refused) = self.state.withLock {
         $0.requests.append(request)
         return ($0.isDown, $0.answers, $0.refused)
       }
       if isDown { return connection.cancel() }
+      if self.state.withLock(\.cutsConverted), request.contains("maxBitRate="),
+        !request.contains("timeOffset="), request.contains("id=first&")
+      {
+        return connection.send(
+          content: Self.half, isComplete: true,
+          completion: .contentProcessed { _ in connection.cancel() })
+      }
       if request.contains(" /live/jazz ") { return self.broadcast(to: connection) }
       if let kind = request.firstMatch(of: /\/live\/jazz\.(pls|m3u)/)?.1 {
         let host = request.firstMatch(of: /(?i)host: (\S+)/)?.1 ?? ""
@@ -116,9 +165,13 @@ final class SampleServer: Sendable {
         return self.answer(connection)
       }
       let asked = Self.asked(request)
-      if let asked, refused.contains(asked.endpoint) {
+      if let history = self.history(for: request) {
+        connection.send(content: history, completion: .contentProcessed { _ in })
+        return self.answer(connection)
+      }
+      if let code = asked.flatMap({ refused[$0.endpoint] }) {
         connection.send(
-          content: Self.ok(Data(Self.no.utf8)), completion: .contentProcessed { _ in })
+          content: Self.ok(Data(Self.no(code).utf8)), completion: .contentProcessed { _ in })
         return self.answer(connection)
       }
       let body = asked.flatMap { asked in answers[asked.endpoint]?(asked.values) }
@@ -157,21 +210,30 @@ final class SampleServer: Sendable {
     }
   }
 
+  private static var half: Data {
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: audio/ogg\r\nAccept-Ranges: none\r\n\r\n"
+    let song = Bundle(for: SampleServer.self).url(forResource: "first", withExtension: "opus")
+      .flatMap { try? Data(contentsOf: $0) }
+    return Data(head.utf8) + (song.map { $0.prefix($0.count / 2) } ?? Data())
+  }
+
   private static func response(to request: String) -> Data {
     if request.contains("/rest/getCoverArt?") { return ok(cover) }
     if request.contains("/rest/download?"), request.contains("id=refused") {
-      return typed("application/json", Data(no.utf8))
+      return typed("application/json", Data(no(50).utf8))
     }
     if !request.contains("/rest/stream?"), !request.contains("/rest/download?") {
       return ping(request)
     }
-    let name = request.firstMatch(of: /[?&]id=(\w+)/)?.1 ?? ""
+    var name = request.firstMatch(of: /[?&]id=(\w+)/)?.1 ?? ""
+    // What is left of the first one from its fifth second is as long as this.
+    if name == "first", request.contains("timeOffset=") { name = "second" }
     let format = request.firstMatch(of: /format=(\w+)/)?.1 ?? (name == "third" ? "opus" : "flac")
     guard
       let file = Bundle(for: SampleServer.self).url(
         forResource: String(name), withExtension: String(format)),
       let song = try? Data(contentsOf: file)
-    else { return Data("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".utf8) }
+    else { return missing }
     var status = "200 OK"
     var range = 0..<song.count
     var extra = ""
@@ -198,8 +260,11 @@ final class SampleServer: Sendable {
     return ok(Data(body.utf8))
   }
 
-  private static let no =
-    #"{"subsonic-response":{"status":"failed","error":{"code":50,"message":"Not allowed"}}}"#
+  private static let missing = Data("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".utf8)
+
+  private static func no(_ code: Int) -> String {
+    #"{"subsonic-response":{"status":"failed","error":{"code":\#(code),"message":"Not allowed"}}}"#
+  }
 
   private static func success(_ body: String) -> String {
     #"{"subsonic-response":{"status":"ok",\#(body)}}"#

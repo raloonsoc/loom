@@ -195,12 +195,11 @@ public struct Recap: Hashable, Sendable {
       let last = some[some.count - 1]
       let play = last.play
       if let song = byId[play.song], song.sameKey == last.song { return song }
-      return byKey[last.song]
-        ?? Song(
-          id: play.song, title: play.title, artist: play.artist, album: play.album,
-          albumId: play.albumId, artistId: play.artistId,
-          coverArt: some.last { $0.play.cover != nil }?.play.cover, duration: play.length / 1000,
-          isGone: true)
+      if let song = byKey[last.song] { return song }
+      var gone = Song(play)
+      gone.coverArt = some.last { $0.play.cover != nil }?.play.cover
+      gone.isGone = true
+      return gone
     }
 
     /// The first one of a song with several, unless together they are someone's name.

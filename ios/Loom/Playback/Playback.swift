@@ -23,7 +23,9 @@ final class Playback {
   @ObservationIgnored private(set) lazy var player = Player { [weak self] track in
     self?.following(track)
   }
+  @ObservationIgnored private let settings: Settings
   @ObservationIgnored private var client: SubsonicClient?
+  @ObservationIgnored private var plays: Plays?
   @ObservationIgnored private var saved: SavedQueue?
   /// The song on the phone, if it is there.
   @ObservationIgnored private var file: (Song) -> URL? = { _ in nil }
@@ -44,10 +46,17 @@ final class Playback {
   @ObservationIgnored private var isAnnounced = false
   /// A call took the sound away from a song that was playing.
   @ObservationIgnored private var isInterrupted = false
+  /// The phone is on mobile data.
+  @ObservationIgnored private var isExpensive = false
+  /// What the server can send of a song that it converts. Nil until it answers.
+  @ObservationIgnored private var startsAnywhere: Bool?
+  @ObservationIgnored private var quality = 0
   @ObservationIgnored private var unplayable = 0
   @ObservationIgnored private var secondChance: String?
 
-  init() {
+  init(_ settings: Settings) {
+    self.settings = settings
+    follow(settings)
     player.on = { [weak self] event in self?.happened(event) }
     watch()
   }
@@ -70,13 +79,15 @@ final class Playback {
 
   /// Brings back what was playing with that account. Nil when nobody is signed in.
   func use(
-    _ client: SubsonicClient?, savedIn saved: SavedQueue?,
+    _ client: SubsonicClient?, savedIn saved: SavedQueue?, plays: Plays? = nil,
     file: @escaping (Song) -> URL? = { _ in nil }
   ) {
     leave()
     self.file = file
     self.client = client
     self.saved = saved
+    self.plays = plays
+    askServer()
     guard let saved else { return }
     restoring = Task {
       guard let old = await saved.read(), !Task.isCancelled, queue.isEmpty else { return }
@@ -103,6 +114,31 @@ final class Playback {
     resting = 0
     client = nil
     saved = nil
+    plays = nil
+    startsAnywhere = nil
+  }
+
+  private func askServer() {
+    guard startsAnywhere == nil, let client else { return }
+    Task { [weak self] in
+      guard let answer = try? await client.canStartAnywhere(), let self, self.client === client
+      else { return }
+      startsAnywhere = answer
+      // What follows may have been asked for already.
+      if quality > 0, player.current != nil { player.planNext() }
+    }
+  }
+
+  // MARK: - Settings
+
+  private func follow(_ settings: Settings) {
+    player.crossfade = TimeInterval(settings.crossfade)
+    player.levelsVolume = settings.levelsVolume
+    let quality = isExpensive ? settings.mobileQuality : settings.wifiQuality
+    if quality == self.quality { return }
+    self.quality = quality
+    // The song playing goes on as it is.
+    if player.current != nil { player.planNext() }
   }
 
   // MARK: - Orders
@@ -111,7 +147,7 @@ final class Playback {
     if songs.isEmpty { return }
     var new = PlayQueue(songs, start: start, source: source, repeats: queue.repeats)
     if queue.isShuffled { new = new.shuffle(order) }
-    replace(new)
+    replace(new, came: .chosen)
   }
 
   func shuffle(_ songs: [Song], source: String? = nil) {
@@ -119,17 +155,17 @@ final class Playback {
     replace(PlayQueue(shuffling: songs, source: source, repeats: queue.repeats, order: order))
   }
 
-  func jump(to id: Int) { load(anew: queue.jump(to: id)) }
+  func jump(to id: Int) { load(anew: queue.jump(to: id), came: .chosen) }
 
-  private func replace(_ new: PlayQueue) {
+  private func replace(_ new: PlayQueue, came: Came = .next) {
     let old = snapshot
-    load(anew: new)
+    load(anew: new, came: came)
     if old.queue.pendingManual > 0 { onLoss?(old) }
   }
 
-  private func load(anew new: PlayQueue) {
+  private func load(anew new: PlayQueue, came: Came) {
     startAnew()
-    load(new, play: true)
+    load(new, play: true, came: came)
   }
 
   /// Asked for by hand, so songs that failed before are tried again.
@@ -175,13 +211,15 @@ final class Playback {
   }
 
   func next() {
-    if let new = queue.next(order) { load(new, play: isPlaying) }
+    if let new = queue.next(order) { load(new, play: isPlaying, left: .skipped) }
   }
 
   func previous() {
     if let new = queue.previous(), position < Self.startsAgainAfter || current?.isLive == true {
-      load(new, play: isPlaying)
+      listen?.notRestarted()
+      load(new, play: isPlaying, came: .back)
     } else {
+      if position >= Self.wellHeard { listen?.restarted() }
       seek(to: 0)
     }
   }
@@ -226,20 +264,23 @@ final class Playback {
       return edit { _ in before.queue }
     }
     startAnew()
-    load(before.queue, at: before.position, play: isPlaying)
+    load(before.queue, at: before.position, play: isPlaying, came: .chosen)
   }
 
   // MARK: - Playing
 
-  private func load(_ new: PlayQueue, at seconds: TimeInterval = 0, play: Bool) {
+  private func load(
+    _ new: PlayQueue, at seconds: TimeInterval = 0, play: Bool, came: Came = .next,
+    left: Left = .changed
+  ) {
     guard new.current != nil else { return }
-    endListen()
+    endListen(left)
     endTrouble()
     queue = new
     resting = seconds
     isPlaying = play
     plan()
-    songStarted(isSounding: false)
+    songStarted(isSounding: false, came: came)
     if play { start() } else { player.stop() }
     saveSoon()
   }
@@ -263,14 +304,25 @@ final class Playback {
 
   private func track(for item: QueueItem) -> Track? {
     let song = item.song
-    // A file that has just failed gives way to the server.
-    let file = secondChance == song.id ? nil : file(song)
-    let stream = file ?? song.stream.flatMap { URL(string: $0) } ?? client?.streamURL(song.id)
+    // What has just failed gives way to the original of the server.
+    let hasFailed = secondChance == song.id
+    let file = hasFailed ? nil : file(song)
+    let kbps = file == nil && !hasFailed ? conversion(of: song) : nil
+    let stream =
+      file ?? song.stream.flatMap { URL(string: $0) }
+      ?? kbps.flatMap { client?.streamURL(song.id, kbps: $0) } ?? client?.streamURL(song.id)
     return stream.map {
       Track(
-        id: String(item.id), url: $0, suffix: song.suffix, duration: TimeInterval(song.duration),
-        volume: song.volume)
+        id: String(item.id), url: $0, suffix: kbps == nil ? song.suffix : "opus",
+        duration: TimeInterval(song.duration), volume: song.volume,
+        startsAnywhere: kbps != nil && startsAnywhere == true)
     }
+  }
+
+  /// Nil when the original is small enough.
+  private func conversion(of song: Song) -> Int? {
+    guard quality > 0, song.isMusic, song.kbps ?? .max > quality else { return nil }
+    return quality
   }
 
   private func following(_ track: Track) -> Track? {
@@ -293,14 +345,15 @@ final class Playback {
 
   private func order(_ songs: [Song]) -> [Int] {
     var random = SystemRandomNumberGenerator()
-    return Shuffle.balanced(songs, heard: [:], now: Self.now, using: &random)
+    if !settings.balancesShuffle { return Shuffle.pure(songs, using: &random) }
+    return Shuffle.balanced(songs, heard: plays?.heard ?? [:], now: Self.now, using: &random)
   }
 
   private func happened(_ event: Player.Event) {
     switch event {
     case .advanced:
       guard let planned else { return }
-      endListen()
+      endListen(.finished)
       queue = planned
       resting = 0
       plan()
@@ -309,8 +362,10 @@ final class Playback {
     case .ended:
       // Only the connection of a station ends.
       if current?.isLive == true { return reconnect() }
-      if let planned, planned.current?.song.isLive == true { return load(planned, play: true) }
-      endListen()
+      if let planned, planned.current?.song.isLive == true {
+        return load(planned, play: true, left: .finished)
+      }
+      endListen(.finished)
       isPlaying = false
       resting = 0
       beating?.cancel()
@@ -380,12 +435,24 @@ final class Playback {
     if trouble != nil { return }
     trouble = .reconnecting
     trying = Task { [weak self] in
-      await Self.awake { await self?.retry(every: Self.retryEvery, for: Self.patience) }
-      if Task.isCancelled { return }
+      await Self.awake {
+        guard let patience = self?.settings.patience else { return }
+        await self?.retry(every: Self.retryEvery, for: .seconds(patience))
+      }
+      if Task.isCancelled || self?.skipToFile() == true { return }
       self?.trouble = .offline
       // A server that was down does not say when it is back.
       await self?.retry(every: Self.lookAgainEvery, for: .seconds(Int32.max))
     }
+  }
+
+  /// Goes on with the next song if it is on the phone.
+  private func skipToFile() -> Bool {
+    guard settings.skipsWhenOffline, isPlaying, let planned, let next = planned.current,
+      next.id != queue.current?.id, file(next.song) != nil
+    else { return false }
+    load(planned, play: true)
+    return true
   }
 
   private func retry(every pause: Duration, for patience: Duration) async {
@@ -436,12 +503,30 @@ final class Playback {
       Task { [weak self] in
         for await path in NWPathMonitor() where path.status == .satisfied {
           guard let self else { return }
+          self.isExpensive = path.isExpensive
+          self.follow(self.settings)
+          self.askServer()
           // The connection of a quiet station was on the network that is gone.
           if self.stalling != nil, self.player.current != nil { self.loseStation() }
           self.retry()
         }
       },
+      Task { [weak self, settings] in
+        let changes = Observations {
+          Followed(
+            crossfade: settings.crossfade, levelsVolume: settings.levelsVolume,
+            wifiQuality: settings.wifiQuality, mobileQuality: settings.mobileQuality)
+        }
+        for await _ in changes { self?.follow(settings) }
+      },
     ]
+  }
+
+  private nonisolated struct Followed {
+    let crossfade: Int
+    let levelsVolume: Bool
+    let wifiQuality: Int
+    let mobileQuality: Int
   }
 
   private nonisolated struct Interruption {
@@ -475,9 +560,9 @@ final class Playback {
 
   // MARK: - What was heard
 
-  private func songStarted(isSounding: Bool) {
+  private func songStarted(isSounding: Bool, came: Came = .next) {
     isAnnounced = false
-    listen = current.map { Listen($0, startedAt: Self.now) }
+    listen = current.map { Listen($0, startedAt: Self.now, came: came) }
     listen?.running(isSounding)
     if isPlaying { announce() }
   }
@@ -489,10 +574,16 @@ final class Playback {
     tell(current, at: Self.now, isOver: false)
   }
 
-  private func endListen() {
+  private func endListen(_ left: Left = .changed) {
     guard let listen else { return }
     self.listen = nil
-    if listen.isComplete() { tell(listen.song, at: listen.startedAt, isOver: true) }
+    guard let play = listen.record(left), !listen.song.isLive else { return }
+    // The server hears of an episode, but the history is about music.
+    if listen.song.isMusic {
+      Task { [plays] in await plays?.record(play) }
+    } else if play.done {
+      tell(listen.song, at: listen.startedAt, isOver: true)
+    }
   }
 
   private func tell(_ song: Song, at time: Int, isOver: Bool) {
@@ -531,8 +622,9 @@ final class Playback {
 
   private static var now: Int { Int(Date.now.timeIntervalSince1970 * 1000) }
   private static let startsAgainAfter: TimeInterval = 3
+  /// Going back to the start after this is wanting to hear it again.
+  private static let wellHeard: TimeInterval = 20
   private static let mostUnplayable = 4
-  private static let patience = Duration.seconds(15)
   private static let longestSilence = Duration.seconds(8)
   private static let retryEvery = Duration.seconds(2)
   private static let lookAgainEvery = Duration.seconds(30)

@@ -3,14 +3,17 @@ import SwiftUI
 @main
 struct LoomApp: App {
   @State private var accounts = Accounts()
+  @State private var settings: Settings
   @State private var playback: Playback
   @State private var covers: Covers
   @State private var transfers: Transfers
   private let nowPlaying: NowPlaying
 
   init() {
-    let playback = Playback()
+    let settings = Settings()
+    let playback = Playback(settings)
     let covers = Covers()
+    _settings = State(initialValue: settings)
     _playback = State(initialValue: playback)
     _covers = State(initialValue: covers)
     _transfers = State(initialValue: Transfers())
@@ -22,6 +25,8 @@ struct LoomApp: App {
       RootView(accounts: accounts, transfers: transfers)
         .environment(playback)
         .environment(covers)
+        .environment(settings)
+        .preferredColorScheme(settings.appearance.scheme)
     }
     .backgroundTask(.urlSession(URLSessionConfiguration.downloadsName)) { await transfers.finish() }
   }

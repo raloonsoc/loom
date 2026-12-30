@@ -9,7 +9,7 @@ extension AppTests {
   final class NowPlayingTests {
     private let server: SampleServer
     private let client: SubsonicClient
-    private let playback = Playback()
+    private let playback = Playback(Settings(MemoryDefaults()))
     private let covers = Covers(in: .temporaryDirectory.appending(component: UUID().uuidString))
     private let nowPlaying: NowPlaying
 

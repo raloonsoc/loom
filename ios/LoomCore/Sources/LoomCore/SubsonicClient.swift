@@ -55,9 +55,21 @@ public final class SubsonicClient: Sendable, CustomStringConvertible, CustomRefl
 
   // MARK: - Addresses for the player and the pictures
 
-  public func streamURL(_ id: String, maxBitRate: Int = 0) -> URL {
-    let limit = maxBitRate > 0 ? [("maxBitRate", String(maxBitRate))] : []
-    return address("rest/stream", login + [("id", id)] + limit)
+  public func streamURL(_ id: String) -> URL { address("rest/stream", login + [("id", id)]) }
+
+  /// The server converts the song to Opus while it is heard. Many cannot jump within it, and send it from
+  /// another second if they are asked with `timeOffset`, as long as `canStartAnywhere`.
+  public func streamURL(_ id: String, kbps: Int) -> URL {
+    address(
+      "rest/stream",
+      login + [("id", id), ("format", "opus"), ("maxBitRate", String(kbps))])
+  }
+
+  public func canStartAnywhere() async throws -> Bool {
+    let known = try await unlessRefused { () -> [Wire.Extension]? in
+      try await ask("getOpenSubsonicExtensions", for: "openSubsonicExtensions")
+    }
+    return known?.contains { $0.name == "transcodeOffset" } ?? false
   }
 
   public func downloadURL(_ id: String) -> URL { address("rest/download", login + [("id", id)]) }

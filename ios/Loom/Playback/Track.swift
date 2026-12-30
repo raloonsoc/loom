@@ -8,6 +8,11 @@ struct Track: Hashable, Sendable {
   var suffix: String?
   var duration: TimeInterval?
   var volume: Float = 1
+  /// The server converts it while it is heard. It cannot jump within what it sends, but it can start
+  /// from any second.
+  var startsAnywhere = false
+  /// The second it starts from.
+  var start: TimeInterval = 0
 
   /// AVFoundation refuses these files when the server gives them a name it does not know, such as
   /// "audio/opus". Told that they are Ogg, it looks at the content instead, so what the server
@@ -17,7 +22,8 @@ struct Track: Hashable, Sendable {
     if let suffix, Self.misnamed.contains(suffix.lowercased()) {
       options[AVURLAssetOverrideMIMETypeKey] = "audio/ogg"
     }
-    return AVURLAsset(url: url, options: options)
+    let second = URLQueryItem(name: "timeOffset", value: String(Int(start)))
+    return AVURLAsset(url: start > 0 ? url.appending(queryItems: [second]) : url, options: options)
   }
 
   /// AVFoundation guesses where each second of an Ogg file is, and may miss by many, unless it is asked
