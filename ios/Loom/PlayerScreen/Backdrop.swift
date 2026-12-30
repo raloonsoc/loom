@@ -1,3 +1,4 @@
+import LoomCore
 import SwiftUI
 
 /// The colors of the cover, drifting slowly while the music plays.
@@ -18,7 +19,7 @@ struct Backdrop: View {
     func turn(at now: Date, isMoving: Bool) -> Double {
       if let last, isMoving { passed += min(max(now.timeIntervalSince(last), 0), 1) }
       last = now
-      return passed.truncatingRemainder(dividingBy: Backdrop.period) / Backdrop.period
+      return passed.truncatingRemainder(dividingBy: Drift.period) / Drift.period
     }
   }
 
@@ -51,11 +52,9 @@ struct Backdrop: View {
       let whole = Path(CGRect(origin: .zero, size: size))
       context.fill(whole, with: .color(colors.all[0].color.opacity(isDark ? 0.36 : 0.24)))
       let radius = max(size.width, size.height) * 0.52
-      for (i, anchor) in Self.anchors.enumerated() {
-        let angle = (turn + Double(i) / 3) * 2 * .pi
-        let center = CGPoint(
-          x: (anchor.x + 0.12 * sin(angle)) * size.width,
-          y: (anchor.y + 0.09 * cos(angle)) * size.height)
+      for i in Drift.colors {
+        let place = Drift.center(of: i, at: turn)
+        let center = CGPoint(x: place.x * size.width, y: place.y * size.height)
         let color = colors.all[i].color
         let strength = (isDark ? 0.42 : 0.4) * (i == 1 ? 0.75 : 1)
         let gradient = Gradient(stops: [
@@ -73,10 +72,6 @@ struct Backdrop: View {
     }
   }
 
-  private static let period: TimeInterval = 36
   /// The colors move so little in this time that no step can be seen.
-  private static let frame: TimeInterval = 0.2
-  private static let anchors = [
-    CGPoint(x: 0.12, y: 0.12), CGPoint(x: 0.9, y: 0.32), CGPoint(x: 0.45, y: 0.88),
-  ]
+  private static let frame: TimeInterval = 1 / 15
 }
