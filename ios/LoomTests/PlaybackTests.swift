@@ -253,6 +253,13 @@ extension AppTests {
       try await until { playback.current?.isLive == true && sounds(after: 0.5) }
     }
 
+    /// The question would open one more connection to the station.
+    @Test func nobodyAsksWhatAStationSoundsLike() async throws {
+      playback.play([try station()])
+      try await until { sounds(after: 1.5) }
+      #expect(playback.player.hearing == nil && playback.fileQuality == nil)
+    }
+
     // MARK: - Settings
 
     private func convertsFromAnywhere() {
@@ -337,6 +344,32 @@ extension AppTests {
       settings.mobileQuality = 128
       playback.play([try song("broken", 5), try song("second", 3)])
       try await until { streams.contains { $0["id"] == "broken" && $0["maxBitRate"] == nil } }
+    }
+
+    // MARK: - The quality of what is heard
+
+    @Test func theFileThatIsHeardSaysItsQuality() async throws {
+      playback.play([try song("first", 8)])
+      #expect(playback.fileQuality == "FLAC")
+      try await until { playback.player.heard != nil }
+      #expect(playback.player.heard == .flac && playback.fileQuality == "FLAC")
+    }
+
+    @Test func aLighterCopySaysNothing() async throws {
+      convert()
+      try await until { !server.requests(to: "getOpenSubsonicExtensions").isEmpty }
+      try await Task.sleep(for: .milliseconds(300))
+      playback.play([try song("first", 8)])
+      #expect(playback.fileQuality == nil)
+      try await until { sounds() }
+      #expect(playback.player.hearing == nil && playback.fileQuality == nil)
+    }
+
+    /// Some servers convert songs without being asked to.
+    @Test func whatTheServerConvertsByItselfSaysNothing() async throws {
+      playback.play([try song("third", 3)])
+      try await until { playback.player.heard == .opus }
+      #expect(playback.fileQuality == nil)
     }
 
     @Test func aDownloadedSongFollowsWhenThereIsNoConnection() async throws {

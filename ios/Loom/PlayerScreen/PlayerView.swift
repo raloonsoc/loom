@@ -31,10 +31,9 @@ struct PlayerView: View {
     Button {
       dismiss()
     } label: {
-      Icon(.arrowDown01, fixed: 26)
-        .frame(width: 48, height: 48).contentShape(.rect)
+      Icon(.arrowDown01, fixed: 24)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(GlassCircle())
     .accessibilityLabel("Close player")
   }
 
@@ -47,7 +46,9 @@ struct PlayerView: View {
           close
           Spacer()
           if !song.isLive {
-            MoreButton(label: "More options", color: .primary, size: 48) { SongMenu(song: song) }
+            MoreButton(label: "More options", color: .primary, size: 44) { SongMenu(song: song) }
+              .menuStyle(.button)
+              .buttonStyle(GlassCircle())
           }
         }
         if let source = playback.queue.source {
@@ -59,16 +60,17 @@ struct PlayerView: View {
           .padding(.horizontal, 56)
         }
       }
-      .padding(.horizontal, 8)
+      .frame(minHeight: 48)
+      .padding(.horizontal, 20)
       Spacer(minLength: 8)
-      CoverView(id: song.coverArt, size: .large, corner: 20, icon: song.icon)
+      CoverView(id: song.coverArt, size: .large, corner: 34, icon: song.icon)
         .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
         .scaleEffect(playback.isPlaying ? 1 : 0.94)
         .animation(.easeInOut(duration: 0.35), value: playback.isPlaying)
         .padding(.horizontal, 24)
       Spacer(minLength: 8)
       title(song)
-      SeekBar()
+      SeekBar(showsQuality: true).padding(.bottom, 8)
       PlayerControls()
       Spacer(minLength: 0).frame(maxHeight: 40)
       HStack(spacing: 8) {
@@ -81,9 +83,10 @@ struct PlayerView: View {
   }
 
   private func title(_ song: Song) -> some View {
-    HStack(spacing: 8) {
+    HStack(spacing: 12) {
       VStack(alignment: .leading, spacing: 2) {
-        MarqueeText(song.title).font(.loom(.title2, .bold)).accessibilityAddTraits(.isHeader)
+        MarqueeText(song.title).font(.loom(27, relativeTo: .title2, .bold)).tracking(-0.7)
+          .accessibilityAddTraits(.isHeader)
         Group {
           if let trouble = playback.troubleText {
             Text(trouble).foregroundStyle(Color.primary)
@@ -95,19 +98,15 @@ struct PlayerView: View {
       }
       .lineLimit(1)
       .frame(maxWidth: .infinity, alignment: .leading)
-      if song.isMusic { star(song) }
+      if song.isMusic { star(song, size: 48) }
     }
-    .padding(.leading, 24)
-    .padding(.trailing, song.isMusic ? 14 : 24)
+    .padding(.horizontal, 24)
     .padding(.vertical, 8)
   }
 
-  private func star(_ song: Song) -> some View {
+  private func star(_ song: Song, size: CGFloat) -> some View {
     StarButton(isOn: library.starred.contains(song.id)) { actions.toggleStar(song) }
-      .labelStyle(.iconOnly)
-      .buttonStyle(.plain)
-      .frame(width: 44, height: 48)
-      .contentShape(.rect)
+      .buttonStyle(GlassCircle(size: size))
   }
 
   private func subtitle(_ song: Song) -> String {
@@ -132,16 +131,16 @@ struct PlayerView: View {
 
   private func panel(_ song: Song) -> some View {
     VStack(spacing: 4) {
-      HStack(spacing: 0) {
-        close
+      HStack(spacing: 12) {
         Button {
           page = .cover
         } label: {
           HStack(spacing: 12) {
-            CoverView(id: song.coverArt, corner: 6, icon: song.icon).frame(width: 40, height: 40)
+            CoverView(id: song.coverArt, corner: 14, icon: song.icon).frame(width: 46, height: 46)
             VStack(alignment: .leading, spacing: 0) {
-              MarqueeText(song.title).font(.loom(.subheadline, .semibold))
-              MarqueeText(song.subtitle).font(.loom(.caption)).foregroundStyle(Color.soft)
+              MarqueeText(song.title).font(.loom(.headline, .semibold))
+              MarqueeText(song.subtitle).font(.loom(14, relativeTo: .subheadline))
+                .foregroundStyle(Color.soft)
             }
             .lineLimit(1)
             Spacer(minLength: 0)
@@ -150,18 +149,12 @@ struct PlayerView: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Shows the cover")
-        if song.isMusic { star(song) }
+        if song.isMusic { star(song, size: 44) }
+        close
       }
-      .padding(.horizontal, 8)
-      if song.isMusic {
-        Picker("Page", selection: $page) {
-          Text("Lyrics").tag(Page.lyrics)
-          Text("Up next").tag(Page.queue)
-        }
-        .pickerStyle(.segmented)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 4)
-      }
+      .frame(minHeight: 48)
+      .padding(.horizontal, 20)
+      if song.isMusic { PageSwitch(page: $page).padding(.horizontal, 20).padding(.vertical, 8) }
       Group {
         if page == .lyrics, song.isMusic { LyricsView(song: song).id(song.id) } else { QueueView() }
       }
@@ -169,5 +162,41 @@ struct PlayerView: View {
       SeekBar()
       PlayerControls(isSmall: true).padding(.bottom, 12)
     }
+  }
+}
+
+/// Goes from the lyrics to the queue and back.
+private struct PageSwitch: View {
+  @Binding var page: PlayerView.Page
+  @Namespace private var space
+
+  var body: some View {
+    HStack(spacing: 0) {
+      option("Lyrics", .lyrics)
+      option("Up next", .queue)
+    }
+    .padding(4)
+    .glassEffect(.regular.interactive(), in: .capsule)
+    .sensoryFeedback(.selection, trigger: page)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Page")
+  }
+
+  private func option(_ text: LocalizedStringKey, _ option: PlayerView.Page) -> some View {
+    Button {
+      page = option
+    } label: {
+      Text(text).font(.loom(.subheadline, .semibold)).lineLimit(1)
+        .frame(maxWidth: .infinity, minHeight: 40)
+        .background {
+          if page == option {
+            Capsule().fill(Color.primary.opacity(0.14))
+              .matchedGeometryEffect(id: "chosen", in: space)
+          }
+        }
+        .contentShape(.capsule)
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(page == option ? .isSelected : [])
   }
 }

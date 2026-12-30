@@ -9,6 +9,8 @@ final class Player {
   private(set) var isPlaying = false
   /// It should sound, but there is nothing to play yet.
   private(set) var isWaiting = false
+  /// What really sounds. Nil until it is known.
+  private(set) var heard: Codec?
   /// Seconds that two songs sound together. Zero joins them without a gap.
   @ObservationIgnored var crossfade: TimeInterval = 0 {
     didSet { if crossfade != oldValue { planNext() } }
@@ -31,6 +33,8 @@ final class Player {
   @ObservationIgnored private var next: Loaded?
   @ObservationIgnored private var playing: Loaded?
   @ObservationIgnored private var flacLength: TimeInterval?
+  /// Finds out what sounds.
+  @ObservationIgnored private(set) var hearing: Task<Void, Never>?
   @ObservationIgnored private var measuring: Task<Void, Never>?
   @ObservationIgnored private var farewell: Task<Void, Never>?
   @ObservationIgnored private var watches: [NSKeyValueObservation] = []
@@ -113,6 +117,7 @@ final class Player {
 
   isolated deinit {
     farewell?.cancel()
+    hearing?.cancel()
     measuring?.cancel()
     unwatch()
     forgetHealth()
@@ -165,6 +170,8 @@ final class Player {
     forgetHealth()
     current = nil
     playing = nil
+    hearing?.cancel()
+    heard = nil
     deck.pause()
     deck.removeAllItems()
     changed()
@@ -264,6 +271,19 @@ final class Player {
     spare = nil
     deck.volume = volume(of: song.track)
     watchHealth(of: song.item)
+    listen(to: song)
+  }
+
+  private func listen(to song: Loaded) {
+    hearing?.cancel()
+    hearing = nil
+    heard = nil
+    // The question may open one more connection, and only the files of the server need the answer.
+    if song.track.isLive || song.track.isConverted { return }
+    hearing = Task {
+      let codec = await Codec.heard(in: song.asset)
+      if !Task.isCancelled { heard = codec }
+    }
   }
 
   func volume(of track: Track) -> Float { levelsVolume ? track.volume : 1 }

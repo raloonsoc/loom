@@ -62,7 +62,7 @@ struct LyricsView: View {
   private func synced(_ lyrics: Lyrics) -> some View {
     ScrollViewReader { scroll in
       ScrollView {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 20) {
           ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { i, text in
             row(text, isSung: i == line, strength: Lyrics.strength(of: i, whileSinging: line))
               // Its top is what goes to the place of the one being sung, however long it is.
@@ -113,6 +113,7 @@ struct LyricsView: View {
         }
       }
       .font(SungLine.font)
+      .tracking(SungLine.tracking)
       .multilineTextAlignment(.leading)
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(.rect)

@@ -15,6 +15,11 @@ public struct Song: Hashable, Identifiable, Sendable {
   public var suffix: String?
   public var contentType: String?
   public var size: Int?
+  /// In kbps.
+  public var bitRate: Int?
+  public var bitDepth: Int?
+  /// In hertz.
+  public var samplingRate: Int?
   public var starred: String?
   public var replayGain: ReplayGain?
   /// Everyone in the song. Some servers only give the first one as `artist`.
@@ -46,7 +51,8 @@ public struct Song: Hashable, Identifiable, Sendable {
 extension Song: Codable {
   enum CodingKeys: String, CodingKey {
     case id, title, artist, album, albumId, artistId, coverArt, duration, track, discNumber, suffix
-    case contentType, size, starred, replayGain, displayArtist, stream
+    case contentType, size, bitRate, bitDepth, samplingRate, starred, replayGain, displayArtist
+    case stream
     case isGone = "gone"
     case isEpisode = "episode"
   }
@@ -66,6 +72,9 @@ extension Song: Codable {
     suffix = try from.text(.suffix)
     contentType = try from.text(.contentType)
     size = try from.number(.size)
+    bitRate = try from.number(.bitRate)
+    bitDepth = try from.number(.bitDepth)
+    samplingRate = try from.number(.samplingRate)
     starred = try from.text(.starred)
     replayGain = try from.decodeIfPresent(ReplayGain.self, forKey: .replayGain)
     displayArtist = try from.text(.displayArtist)

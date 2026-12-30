@@ -26,10 +26,12 @@ import UIKit
 
   @Test func whatIsMeasuredIsWhatIsDrawn() {
     let drawn = UIHostingController(
-      rootView: Text(verbatim: "Good evening 1:10").font(.loom(.title, .bold))
+      rootView: Text(verbatim: "Good evening 1:10").font(SungLine.font)
         .environment(\.dynamicTypeSize, .large)
     ).sizeThatFits(in: UIView.layoutFittingExpandedSize).width
-    let measured = "Good evening 1:10".size(withAttributes: [.font: UIFont.loom(28, .bold)]).width
+    let measured = "Good evening 1:10".size(withAttributes: [
+      .font: UIFont.loom(SungLine.size, .bold)
+    ]).width
     #expect(abs(drawn - measured) < 1)
   }
 
