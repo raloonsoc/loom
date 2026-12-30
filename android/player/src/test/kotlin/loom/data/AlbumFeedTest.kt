@@ -4,6 +4,7 @@ import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlinx.coroutines.runBlocking
 import loom.core.Album
 import loom.core.AlbumPage
@@ -25,6 +26,21 @@ class AlbumFeedTest {
         val feed = AlbumFeed({ it }) { from -> if (from < 4) page(from + 2) else page(null, "5") }
         feed.open()
         assertEquals(listOf("5"), feed.ids())
+    }
+
+    @Test fun albumsAreCountedOnlyWhenAllAreKnown() = runBlocking {
+        val feed = AlbumFeed({ it }, { listOf(Album("old")) }) { from -> if (from == 0) page(2, "1", "2") else page(null, "2", "3") }
+        assertNull(feed.total.value)
+        feed.open()
+        assertNull(feed.total.value)
+        feed.more()
+        assertEquals(3, feed.total.value)
+    }
+
+    @Test fun aPartOfAnAlbumIsNotCounted() = runBlocking {
+        val feed = AlbumFeed({ it.take(1) }) { page(null, "1", "2") }
+        feed.open()
+        assertEquals(1, feed.total.value)
     }
 
     @Test fun whatWasReadStaysWhenThereIsNoMore() = runBlocking {

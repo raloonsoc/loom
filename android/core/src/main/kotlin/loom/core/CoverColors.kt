@@ -17,7 +17,7 @@ enum class Ground(
     val surfaces get() = listOf(page, surface, raised)
 
     /** Behind the song that plays, whose title has the [accent]. */
-    fun rowOf(accent: Int) = blend(page, accent, rowShare)
+    fun rowOf(accent: Int, under: Int = page) = blend(under, accent, rowShare)
 }
 
 fun opaque(red: Int, green: Int, blue: Int) = 0xFF shl 24 or (red shl 16) or (green shl 8) or blue
@@ -75,15 +75,15 @@ private const val LEAST_VIVID = 0.22
 private const val LEAST_CONTRAST = 4.5
 private const val STEP = 0.01
 
-/** The most vivid of [colors], made lighter or darker until it can be read on [ground]. Null if none is vivid enough. */
-fun accentOf(colors: List<Int>, ground: Ground): Int? {
+/** The most vivid of [colors], made lighter or darker until it can be read on [ground], and on its [page] if it is another. Null if none is vivid enough. */
+fun accentOf(colors: List<Int>, ground: Ground, page: Int = ground.page): Int? {
     val vivid = colors.maxByOrNull(::vividness)?.takeIf { vividness(it) >= LEAST_VIVID } ?: return null
     val (hue, saturation, lightness) = hsl(vivid)
     val rich = saturation.coerceAtLeast(0.55)
     val tries = if (ground == Ground.Dark) generateSequence(lightness.coerceAtLeast(0.6)) { it + STEP }.takeWhile { it < 1 }
     else generateSequence(lightness.coerceAtMost(0.45)) { it - STEP }.takeWhile { it > 0 }
     return tries.map { fromHsl(hue, rich, it) }.firstOrNull { accent ->
-        (ground.surfaces + ground.rowOf(accent)).all { contrast(accent, it) >= LEAST_CONTRAST }
+        (ground.surfaces + page + ground.rowOf(accent, page)).all { contrast(accent, it) >= LEAST_CONTRAST }
     }
 }
 
@@ -100,14 +100,24 @@ fun panelOf(colors: List<Int>, ground: Ground): Panel {
 }
 
 /** What a cover of this [tone] lights the page with. Pale enough in each theme for small text to be read on it. */
-fun glowOf(tone: Int, ground: Ground): Int {
+fun glowOf(tone: Int, ground: Ground): Int = tinted(ground, tone, GLOWS) { contrast(ground.muted, it) >= LEAST_CONTRAST }
+
+/** The whole page of an album, with the tone of the first of its [colors]. The accent there is the one of [accentOf] for this page. */
+fun pageOf(colors: List<Int>, ground: Ground): Int = tinted(ground, colors.firstOrNull() ?: return ground.page, TINTS) { page ->
+    val accent = accentOf(colors, ground, page) ?: ground.green
+    contrast(ground.muted, page) >= LEAST_CONTRAST && contrast(accent, ground.rowOf(accent, page)) >= LEAST_CONTRAST
+}
+
+/** The page under the most of [tone], among some [shares] of it, that can be [read]. */
+private fun tinted(ground: Ground, tone: Int, shares: List<Double>, read: (Int) -> Boolean): Int {
     val (hue, saturation, lightness) = hsl(tone)
     // A dark colour would only dirty a white page.
     val light = if (ground == Ground.Light) fromHsl(hue, saturation, lightness.coerceAtLeast(0.72)) else tone
-    return GLOWS.map { blend(ground.page, light, it) }.firstOrNull { contrast(ground.muted, it) >= LEAST_CONTRAST } ?: ground.page
+    return shares.map { blend(ground.page, light, it) }.firstOrNull(read) ?: ground.page
 }
 
 private val GLOWS = (42 downTo 2 step 2).map { it / 100.0 }
+private val TINTS = (20 downTo 1).map { it / 100.0 }
 
 private const val WHITE = -1
 private val BLACK = opaque(0, 0, 0)

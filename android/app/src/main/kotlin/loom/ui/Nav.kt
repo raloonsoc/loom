@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import loom.R
 import loom.core.Album
 import loom.core.AlbumSource
+import loom.core.LibrarySection
 import loom.core.Playlist
 import loom.core.Show
 import loom.core.Song
@@ -26,13 +27,7 @@ sealed interface Route {
     data object Library : Route
     data object Playlists : Route
     data class Albums(val source: AlbumSource) : Route
-    data object Artists : Route
-    data object Genres : Route
-    data object Years : Route
-    /** Without an [id], the one that has all the others. */
-    data class Folder(val id: String? = null, val name: String = "Folders") : Route
-    data object Radio : Route
-    data object Podcasts : Route
+    data class Folder(val id: String, val name: String) : Route
     data class ShowPage(val show: Show) : Route
     data object Favorites : Route
     data class MixPage(val id: String) : Route
@@ -69,6 +64,8 @@ class Nav {
         Tab.Playlists to mutableStateListOf<Route>(Route.Playlists),
         Tab.Search to mutableStateListOf<Route>(Route.Search),
     )
+    /** What Library shows, also when coming back to it. */
+    var section by mutableStateOf(LibrarySection.Albums)
     var player by mutableStateOf<PlayerPage?>(null)
     var sheet by mutableStateOf<Sheet?>(null)
     /** The summary of the year is being shown. */
@@ -113,6 +110,7 @@ class Nav {
         stacks.values.forEach { it.removeRange(1, it.size) }
         searches.clear()
         tab = Tab.Home
+        section = LibrarySection.Albums
         player = null
         sheet = null
         recap = false

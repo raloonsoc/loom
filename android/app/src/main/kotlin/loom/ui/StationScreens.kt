@@ -39,8 +39,8 @@ private fun Bars(graph: Graph) {
 }
 
 @Composable
-fun RadioScreen(graph: Graph) = LibraryPage(
-    "Radio", "No radio stations yet. Add them in your server's web interface.", graph.library::stations, { it.isEmpty() },
+fun Radio(graph: Graph) = Waiting(
+    "No radio stations yet. Add them in your server's web interface.", graph.library::stations, { it.isEmpty() },
 ) { stations ->
     val actions = LocalActions.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
@@ -55,10 +55,10 @@ fun RadioScreen(graph: Graph) = LibraryPage(
 }
 
 @Composable
-fun PodcastsScreen(graph: Graph) {
+fun Podcasts(graph: Graph) {
     val nav = LocalActions.current.nav
     val newest by remember { graph.library.newestEpisodes() }.collectAsState(Loaded())
-    LibraryPage("Podcasts", "No podcasts yet. Subscribe to them in your server's web interface.", graph.library::shows, { it.isEmpty() }) { shows ->
+    Waiting("No podcasts yet. Subscribe to them in your server's web interface.", graph.library::shows, { it.isEmpty() }) { shows ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
             val episodes = newest.data.orEmpty().map { it.from(shows) }
             if (episodes.isNotEmpty()) {

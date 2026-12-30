@@ -203,6 +203,7 @@ class SubsonicClientTest {
         }
         assertEquals(LibrarySection.entries - answers.keys, LibrarySection.offered(emptySet()))
         assertEquals(LibrarySection.entries, LibrarySection.offered(answers.keys))
+        assertTrue("Downloads" in LibrarySection.offered(emptySet()).map { it.name })
     }
 
     @Test fun stationsThatCannotBePlayedAreLeftOut() = runBlocking {

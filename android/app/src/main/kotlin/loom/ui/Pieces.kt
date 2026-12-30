@@ -148,9 +148,9 @@ fun ItemRow(
         cover()
         Column(Modifier.weight(1f)) {
             Line(title, color = if (playing) p.accent else if (enabled) p.text else p.muted)
-            if (subtitle != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (subtitle != null || downloaded) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (downloaded) DownloadedMark(Modifier.padding(end = 6.dp))
-                Line(subtitle, Type.small, p.muted)
+                Line(subtitle.orEmpty(), Type.small, p.muted)
             }
         }
         trailing()
@@ -174,12 +174,13 @@ fun Section(text: String, modifier: Modifier = Modifier, trailing: @Composable (
 @Composable
 fun BigButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, filled: Boolean = true, enabled: Boolean = true, small: Boolean = false, onClick: () -> Unit) {
     val p = palette
-    val shape = RoundedCornerShape(10.dp)
     val color = if (filled) p.page else p.text
+    val high = if (small) 40.dp else 48.dp
+    val touches = remember { MutableInteractionSource() }
     Row(
-        modifier.height(if (small) 40.dp else 46.dp).clip(shape)
-            .then(if (filled) Modifier.background(p.text.copy(alpha = if (enabled) 1f else 0.4f)) else Modifier.border(1.dp, p.border, shape))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = if (small) 14.dp else 20.dp),
+        modifier.heightIn(min = high).clip(roundShape(touches, high))
+            .background(if (filled) p.text.copy(alpha = if (enabled) 1f else 0.4f) else p.veil)
+            .clickable(touches, LocalIndication.current, enabled, role = Role.Button, onClick = onClick).padding(horizontal = if (small) 16.dp else 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Glyph(icon, size = 18.dp, tint = color)
@@ -191,8 +192,7 @@ private val REST = listOf(0.5f, 0.9f, 0.35f)
 
 /** Three small bars that move only while music sounds. */
 @Composable
-fun PlayingBars(moving: Boolean, modifier: Modifier = Modifier) {
-    val color = palette.accent
+fun PlayingBars(moving: Boolean, modifier: Modifier = Modifier, color: Color = palette.accent) {
     val time = slowClock(moving, 66)
     Canvas(modifier.size(13.dp, 14.dp).graphicsLayer().semantics { contentDescription = "Now playing" }) {
         val t = time.value

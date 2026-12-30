@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalDensity
@@ -79,20 +80,20 @@ fun Root(graph: Graph, actions: Actions, askForNotifications: () -> Unit) {
             // Once the player covers everything, what is behind neither moves nor is drawn.
             val drag = remember { mutableFloatStateOf(0f) }
             var opened by remember { mutableStateOf(false) }
-            CompositionLocalProvider(LocalInView provides (nav.player == null && !nav.recap)) {
-                val covered = remember { Covered() }
+            val covered = remember { Covered() }
+            CompositionLocalProvider(LocalInView provides (nav.player == null && !nav.recap), LocalCovered provides covered) {
                 val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                 UnderBars(covered, Modifier.fillMaxSize().drawWithContent { if (!opened || drag.floatValue > 0f) drawContent() }, {
                     val holder = rememberSaveableStateHolder()
-                    if (nav.route == Route.Home) Glow(graph)
-                    CompositionLocalProvider(LocalCovered provides covered) {
-                        Box(Modifier.fillMaxSize().statusBarsPadding().besideButtons()) {
-                            key(current.key) {
-                                val route = nav.route
-                                holder.SaveableStateProvider("${current.key}/${nav.tab}/${nav.stack.size}/${route.key}") { Screen(graph, route) }
-                            }
-                            Messages(actions, Modifier.align(Alignment.BottomCenter).padding(pagePadding(free = 0.dp)))
+                    // The first page of every tab.
+                    if (nav.stack.size == 1) Glow(graph)
+                    val route = nav.route
+                    // The cover of an album is also behind the clock.
+                    Box(Modifier.fillMaxSize().drawBehind { covered.page?.let { drawRect(it.value) } }.then(if (route is Route.AlbumPage) Modifier else Modifier.statusBarsPadding()).besideButtons()) {
+                        key(current.key) {
+                            holder.SaveableStateProvider("${current.key}/${nav.tab}/${nav.stack.size}/${route.key}") { Screen(graph, route) }
                         }
+                        Messages(actions, Modifier.align(Alignment.BottomCenter).padding(pagePadding(free = 0.dp)))
                     }
                 }) {
                     if (!typing) {
@@ -133,12 +134,7 @@ private fun Screen(graph: Graph, route: Route) = when (route) {
     Route.Library -> LibraryScreen(graph)
     Route.Playlists -> PlaylistsScreen(graph)
     is Route.Albums -> AlbumsScreen(graph, route.source)
-    Route.Artists -> ArtistsScreen(graph)
-    Route.Genres -> GenresScreen(graph)
-    Route.Years -> YearsScreen(graph)
     is Route.Folder -> FolderScreen(graph, route.id, route.name)
-    Route.Radio -> RadioScreen(graph)
-    Route.Podcasts -> PodcastsScreen(graph)
     is Route.ShowPage -> ShowScreen(graph, route.show)
     Route.Favorites -> FavoritesScreen(graph)
     is Route.MixPage -> MixScreen(graph, route.id)

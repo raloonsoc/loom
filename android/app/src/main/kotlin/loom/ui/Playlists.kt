@@ -7,9 +7,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -24,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import loom.Graph
 import loom.R
+import loom.core.Mix
 import loom.core.Playlist
 import loom.core.Song
 import loom.core.songIndex
@@ -55,6 +56,9 @@ fun PlaylistsScreen(graph: Graph) {
     val order by graph.library.playlistOrder.collectAsState()
     // What is being arranged, until the finger lets go.
     var draft by remember { mutableStateOf<List<Playlist>?>(null) }
+    val suggested by graph.forYou.suggestions.collectAsState()
+    val mixes = suggested.mixes.filter { it.songs.isNotEmpty() }
+    LaunchedEffect(Unit) { graph.forYou.open() }
     val state = rememberLazyListState()
     val reorder = rememberReorder(state, { key -> lists.data.orEmpty().any { it.id == key } }) { from, to ->
         draft = (draft ?: lists.data.orEmpty()).moved(from, to)
@@ -62,7 +66,7 @@ fun PlaylistsScreen(graph: Graph) {
     val keep = { all: List<Playlist> -> graph.library.setOrder(order.copy(custom = all.map { it.id })) }
     BackHandler(nav.arranging) { nav.arranging = false }
     Column(Modifier.fillMaxSize()) {
-        AppBar { RoundAction(R.drawable.ic_add_01, "New playlist") { actions.nav.sheet = Sheet.NameList() } }
+        TabTitle("Playlists") { RoundAction(R.drawable.ic_add_01, "New playlist") { nav.sheet = Sheet.NameList() } }
         PullToRefreshBox(pulled, {
             scope.launch {
                 pulled = true
@@ -71,9 +75,9 @@ fun PlaylistsScreen(graph: Graph) {
             }
         }, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), state, contentPadding = pagePadding()) {
+                if (!nav.arranging) item("made") { MadeForYou(mixes) }
                 item("title") {
-                    Row(Modifier.padding(start = 20.dp, end = 8.dp, bottom = 6.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Playlists", Modifier.weight(1f), style = Type.title)
+                    Heading("Your playlists") {
                         if (nav.arranging) BigButton("Done", Modifier.padding(end = 12.dp), small = true) { nav.arranging = false }
                         else if ((lists.data?.size ?: 0) > 1) IconAction(R.drawable.ic_arrow_up_down, "Sort playlists", tint = palette.muted) { nav.sheet = Sheet.Order }
                     }
@@ -109,6 +113,17 @@ fun PlaylistsScreen(graph: Graph) {
     }
 }
 
+@Composable
+private fun MadeForYou(mixes: List<Mix>) {
+    val nav = LocalActions.current.nav
+    LazyRow(contentPadding = SIDES, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        item("favorites") { Tile("Favorites", null, Modifier.width(MADE_WIDTH), { nav.open(Route.Favorites) }) { Picture(R.drawable.mix_favorites, it, TILE) } }
+        items(mixes, { it.id }) { mix -> Tile(mix.name, null, Modifier.width(MADE_WIDTH), { nav.open(Route.MixPage(mix.id)) }) { MixCover(mix, it, TILE) } }
+    }
+}
+
+private val MADE_WIDTH = 116.dp
+
 private fun List<Playlist>.moved(from: Any, to: Any): List<Playlist> {
     val item = find { it.id == from } ?: return this
     val at = indexOfFirst { it.id == to }
@@ -120,7 +135,8 @@ fun PlaylistRow(list: Playlist, progress: ListProgress?, modifier: Modifier = Mo
     val nav = LocalActions.current.nav
     ItemRow(
         list.name,
-        if (progress != null && !progress.complete) "Downloading ${"%,d".format(progress.done)} of ${"%,d".format(progress.total)}" else count(list.songCount, "song"),
+        if (progress != null && !progress.complete) "Downloading ${"%,d".format(progress.done)} of ${"%,d".format(progress.total)}"
+        else listOfNotNull(count(list.songCount, "song"), clockLong(list.duration).takeIf { list.duration > 0 }).joinToString(" · "),
         modifier, onClick, if (menu) ({ nav.sheet = Sheet.OfPlaylist(list) }) else null, downloaded = progress?.complete == true,
         cover = { Cover(list.coverArt, 56.dp, shape = RoundedCornerShape(10.dp), icon = R.drawable.ic_playlist_01) },
     ) {
@@ -221,16 +237,20 @@ fun SongsPage(
 fun Head(
     cover: String?, title: String, subtitle: String, icon: Int, ready: Boolean,
     onPlay: () -> Unit, onShuffle: () -> Unit, picture: (@Composable () -> Unit)? = null, extra: @Composable () -> Unit,
-) = Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+) = Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
     if (picture != null) picture() else Cover(cover, 168.dp, shape = RoundedCornerShape(16.dp), icon = icon, large = true)
-    Text(title, Modifier.padding(top = 14.dp), style = Type.heading, textAlign = TextAlign.Center)
-    Text(subtitle, style = Type.small, color = palette.muted, textAlign = TextAlign.Center)
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(title, Modifier.padding(start = 20.dp, top = 14.dp, end = 20.dp), style = Type.heading, textAlign = TextAlign.Center)
+    Text(subtitle, Modifier.padding(horizontal = 20.dp), style = Type.small, color = palette.muted, textAlign = TextAlign.Center)
+    PlayRow(ready, onPlay, onShuffle, Modifier.padding(top = 14.dp), extra)
+}
+
+@Composable
+fun PlayRow(ready: Boolean, onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier, extra: @Composable () -> Unit = {}) =
+    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         BigButton("Play", Modifier.weight(1f), R.drawable.ic_play, enabled = ready, onClick = onPlay)
         BigButton("Shuffle", Modifier.weight(1f), R.drawable.ic_shuffle, filled = false, enabled = ready, onClick = onShuffle)
         extra()
     }
-}
 
 @Composable
 fun TopBar(onBack: () -> Unit, title: String? = null, actions: @Composable () -> Unit = {}) =

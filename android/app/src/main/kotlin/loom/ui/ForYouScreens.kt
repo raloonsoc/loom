@@ -32,6 +32,8 @@ import java.util.Locale
 import loom.Graph
 import loom.R
 import loom.core.Mix
+import loom.core.SearchResult
+import loom.core.Song
 import loom.data.ForYou
 import loom.data.Loaded
 
@@ -95,31 +97,29 @@ fun MixScreen(graph: Graph, id: String) {
 }
 
 @Composable
-fun FavoritesScreen(graph: Graph) {
+fun FavoritesScreen(graph: Graph) = Column(Modifier.fillMaxSize()) {
+    TopBar(LocalActions.current.nav::back)
+    Favorites(graph) { songs, play, shuffle ->
+        Head(
+            null, "Favorites", count(songs.size, "song"), R.drawable.ic_favourite, songs.isNotEmpty(), play, shuffle,
+            picture = { Picture(R.drawable.mix_favorites, Modifier.size(168.dp), RoundedCornerShape(16.dp)) },
+        ) { }
+    }
+}
+
+@Composable
+fun Favorites(graph: Graph, head: @Composable (songs: List<Song>, play: () -> Unit, shuffle: () -> Unit) -> Unit) {
     val actions = LocalActions.current
     var attempt by remember { mutableIntStateOf(0) }
     val found by remember(attempt) { graph.library.favourites() }.collectAsState(Loaded())
     val stars by graph.library.starredIds.collectAsState()
-    val all = found.data
-    val songs = remember(all, stars) { all?.song.orEmpty().filter { it.id in stars } }
-    Column(Modifier.fillMaxSize()) {
-        TopBar(actions.nav::back)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
-            item {
-                Head(
-                    null, "Favorites", if (all == null) "" else count(songs.size, "song"), R.drawable.ic_favourite, songs.isNotEmpty(),
-                    { actions.play(songs, 0, "Favorites") }, { actions.shuffle(songs, "Favorites") },
-                    picture = { Picture(R.drawable.mix_favorites, Modifier.size(168.dp), RoundedCornerShape(16.dp)) },
-                ) { }
-            }
-            when {
-                all == null -> item { if (found.error != null) Failed(found.error) { attempt++ } else Busy() }
-                all.isEmpty -> item { Notice("Songs, albums and artists you mark with a heart appear here.") }
-                else -> {
-                    itemsIndexed(songs, { _, s -> s.id }) { i, song -> SongRow(graph, song) { actions.play(songs, i, "Favorites") } }
-                    results(graph, all.copy(song = emptyList(), album = all.album.filter { it.id in stars }, artist = all.artist.filter { it.id in stars })) { }
-                }
-            }
-        }
+    val all = found.data ?: return if (found.error != null) Failed(found.error) { attempt++ } else Busy()
+    val songs = remember(all, stars) { all.song.filter { it.id in stars } }
+    val rest = remember(all, stars) { SearchResult(all.artist.filter { it.id in stars }, all.album.filter { it.id in stars }) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
+        item("head") { head(songs, { actions.play(songs, 0, "Favorites") }, { actions.shuffle(songs, "Favorites") }) }
+        if (songs.isEmpty() && rest.isEmpty) item { Notice("Songs, albums and artists you mark with a heart appear here.") }
+        itemsIndexed(songs, { _, s -> s.id }) { i, song -> SongRow(graph, song) { actions.play(songs, i, "Favorites") } }
+        others(rest)
     }
 }

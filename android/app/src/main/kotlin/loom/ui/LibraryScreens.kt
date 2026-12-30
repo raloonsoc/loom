@@ -1,7 +1,9 @@
 package loom.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -18,7 +21,13 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,13 +40,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -50,32 +67,62 @@ import loom.core.LibrarySection
 import loom.core.decades
 import loom.data.Loaded
 
-private class Look(val icon: Int, val route: Route)
-
-private val LibrarySection.look get() = when (this) {
-    LibrarySection.Albums -> Look(R.drawable.ic_disc_3, Route.Albums(AlbumSource.Sorted(AlbumList.Name)))
-    LibrarySection.Artists -> Look(R.drawable.ic_user_02, Route.Artists)
-    LibrarySection.Genres -> Look(R.drawable.ic_music_note_01, Route.Genres)
-    LibrarySection.Years -> Look(R.drawable.ic_clock_01, Route.Years)
-    LibrarySection.Favorites -> Look(R.drawable.ic_favourite, Route.Favorites)
-    LibrarySection.Folders -> Look(R.drawable.ic_folder_01, Route.Folder())
-    LibrarySection.Radio -> Look(R.drawable.ic_radio_01, Route.Radio)
-    LibrarySection.Podcasts -> Look(R.drawable.ic_mic_01, Route.Podcasts)
+private val LibrarySection.icon get() = when (this) {
+    LibrarySection.Albums -> R.drawable.ic_disc_3
+    LibrarySection.Artists -> R.drawable.ic_user_02
+    LibrarySection.Genres -> R.drawable.ic_music_note_01
+    LibrarySection.Years -> R.drawable.ic_clock_01
+    LibrarySection.Favorites -> R.drawable.ic_favourite
+    LibrarySection.Folders -> R.drawable.ic_folder_01
+    LibrarySection.Radio -> R.drawable.ic_radio_01
+    LibrarySection.Podcasts -> R.drawable.ic_mic_01
+    LibrarySection.Downloads -> R.drawable.ic_download
 }
 
 @Composable
 fun LibraryScreen(graph: Graph) {
     val nav = LocalActions.current.nav
     val found by graph.library.sections.collectAsState()
-    Column(Modifier.fillMaxSize()) {
-        AppBar()
-        Title("Library", Modifier.padding(top = 8.dp))
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
-            items(LibrarySection.offered(found)) { section ->
-                ItemRow(
-                    section.name, null, onClick = { nav.open(section.look.route) },
-                    cover = { Glyph(section.look.icon, Modifier.padding(horizontal = 6.dp), size = 24.dp, tint = palette.muted) },
-                )
+    val offered = LibrarySection.offered(found)
+    // The server may have stopped offering the one that was open.
+    val section = nav.section.takeIf { it in offered } ?: LibrarySection.Albums
+    val holder = rememberSaveableStateHolder()
+    UnderTitle(section, title = { TabTitle("Library") }, tabs = { Sections(offered, section) { nav.section = it } }) {
+        holder.SaveableStateProvider(section) {
+            when (section) {
+                LibrarySection.Albums -> Albums(graph, AlbumSource.Sorted(AlbumList.Name))
+                LibrarySection.Artists -> Artists(graph)
+                LibrarySection.Genres -> Genres(graph)
+                LibrarySection.Years -> Years(graph)
+                LibrarySection.Favorites -> Favorites(graph) { songs, play, shuffle -> if (songs.isNotEmpty()) PlayRow(true, play, shuffle) }
+                LibrarySection.Folders -> Folder(graph, null, "Folders")
+                LibrarySection.Radio -> Radio(graph)
+                LibrarySection.Podcasts -> Podcasts(graph)
+                LibrarySection.Downloads -> LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) { item { DownloadedLists(graph) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Sections(all: List<LibrarySection>, chosen: LibrarySection, onChoose: (LibrarySection) -> Unit) = Box(
+    Modifier.fillMaxWidth().padding(vertical = 6.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+) {
+    Row(Modifier.background(palette.raised, CircleShape).border(1.dp, palette.edge, CircleShape).padding(4.dp)) {
+        all.forEach { section ->
+            val on = section == chosen
+            val place = remember { BringIntoViewRequester() }
+            var size by remember { mutableStateOf(IntSize.Zero) }
+            val beside = with(LocalDensity.current) { 72.dp.toPx() }
+            // With a part of the ones beside it, to show that there are more.
+            LaunchedEffect(on, size) { if (on && size != IntSize.Zero) place.bringIntoView(Rect(-beside, 0f, size.width + beside, size.height.toFloat())) }
+            Row(
+                Modifier.bringIntoViewRequester(place).onSizeChanged { size = it }.clip(CircleShape).background(if (on) palette.veilStrong else Color.Transparent)
+                    .clickable(role = Role.Tab) { onChoose(section) }.semantics { selected = on }.heightIn(min = 44.dp).padding(start = 13.dp, end = 16.dp),
+                Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
+            ) {
+                Glyph(section.icon, size = 19.dp)
+                Line(section.name, Type.button)
             }
         }
     }
@@ -85,35 +132,67 @@ fun LibraryScreen(graph: Graph) {
 private fun Title(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp), style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
-private val SORTS = listOf(AlbumList.Name to "A–Z", AlbumList.Added to "Newest", AlbumList.MostPlayed to "Most played")
+private val SORTS = listOf(AlbumList.Name to "A–Z", AlbumList.Artist to "Artist", AlbumList.Added to "Newest", AlbumList.MostPlayed to "Most played")
 
 @Composable
-fun AlbumsScreen(graph: Graph, source: AlbumSource) {
-    val nav = LocalActions.current.nav
+fun AlbumsScreen(graph: Graph, source: AlbumSource) = Column(Modifier.fillMaxSize()) {
+    TopBar(LocalActions.current.nav::back)
+    Title(
+        when (source) {
+            is AlbumSource.Sorted -> "Albums"
+            is AlbumSource.Genre -> source.name
+            is AlbumSource.Decade -> "${source.first}s"
+        },
+    )
+    Albums(graph, source)
+}
+
+@Composable
+private fun Albums(graph: Graph, source: AlbumSource) {
     var list by rememberSaveable { mutableStateOf((source as? AlbumSource.Sorted)?.list) }
     val chosen = list?.let(AlbumSource::Sorted) ?: source
     val feed = remember(chosen) { graph.library.feed(chosen) }
     val albums by feed.albums.collectAsState()
+    val read by feed.total.collectAsState()
+    val catalog by graph.library.searchable.collectAsState()
+    // The server never says how many there are. The most played are only those that have been played.
+    val total = read ?: catalog?.albums?.size?.takeIf { list != null && list != AlbumList.MostPlayed }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize()) {
-        TopBar(nav::back)
-        when (source) {
-            is AlbumSource.Sorted -> {
-                Title("Albums")
-                Segments(SORTS.map { it.second }, SORTS.indexOfFirst { it.first == list }, Modifier.padding(horizontal = 20.dp)) { list = SORTS[it].first }
-            }
-            is AlbumSource.Genre -> Title(source.name)
-            is AlbumSource.Decade -> Title("${source.first}s")
+    val all = albums.data
+    LaunchedEffect(feed) { feed.open() }
+    val head = @Composable { AlbumsHead(total, list) { list = it } }
+    if (all.isNullOrEmpty()) return Column(Modifier.padding(horizontal = 20.dp)) {
+        head()
+        if (albums.loading) Busy() else if (albums.error != null) Failed(albums.error) { scope.launch { feed.open() } } else Notice("No albums here.")
+    }
+    key(chosen) {
+        val state = rememberLazyGridState()
+        val nearEnd by remember { derivedStateOf { state.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - AHEAD } } }
+        LaunchedEffect(nearEnd, all) { if (nearEnd) feed.more() }
+        AlbumGrid(graph, all, state = state, head = head)
+    }
+}
+
+/** How many albums there are, if it is known, and their order, if it can be changed. */
+@Composable
+private fun AlbumsHead(total: Int?, list: AlbumList?, onSort: (AlbumList) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Text(total?.let { count(it, "album") }.orEmpty(), Modifier.weight(1f), style = Type.body, color = palette.muted)
+    if (list == null) return@Row
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.clip(CircleShape).clickable(onClickLabel = "Sort albums", role = Role.DropdownList) { open = true }.heightIn(min = 48.dp).padding(start = 12.dp),
+            Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
+        ) {
+            Glyph(R.drawable.ic_arrow_up_down, size = 18.dp)
+            Line(SORTS.first { it.first == list }.second, Type.button)
         }
-        val all = albums.data
-        LaunchedEffect(feed) { feed.open() }
-        when {
-            all.isNullOrEmpty() -> if (albums.loading) Busy() else if (albums.error != null) Failed(albums.error) { scope.launch { feed.open() } } else Notice("No albums here.")
-            else -> key(chosen) {
-                val state = rememberLazyGridState()
-                val nearEnd by remember { derivedStateOf { state.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - AHEAD } } }
-                LaunchedEffect(nearEnd, all) { if (nearEnd) feed.more() }
-                AlbumGrid(all, state = state)
+        DropdownMenu(open, { open = false }, shape = RoundedCornerShape(18.dp), containerColor = palette.raised) {
+            SORTS.forEach { (sort, label) ->
+                DropdownMenuItem(
+                    { Text(label, style = Type.item, color = palette.text) }, { open = false; onSort(sort) }, Modifier.semantics { selected = sort == list },
+                    trailingIcon = if (sort == list) ({ Glyph(R.drawable.ic_tick_02, tint = palette.accent) }) else null,
+                )
             }
         }
     }
@@ -124,24 +203,28 @@ private const val AHEAD = 30
 
 /** A page with a title that waits for something to show. */
 @Composable
-fun <T : Any> LibraryPage(title: String, empty: String, load: () -> Flow<Loaded<T>>, isEmpty: (T) -> Boolean, content: @Composable (T) -> Unit) {
-    var attempt by remember { mutableIntStateOf(0) }
-    val found by remember(attempt) { load() }.collectAsState(Loaded())
+fun <T : Any> LibraryPage(title: String, empty: String, load: () -> Flow<Loaded<T>>, isEmpty: (T) -> Boolean, content: @Composable (T) -> Unit) =
     Column(Modifier.fillMaxSize()) {
         TopBar(LocalActions.current.nav::back)
         Title(title)
-        val data = found.data
-        when {
-            data != null && !isEmpty(data) -> content(data)
-            found.error != null -> Failed(found.error) { attempt++ }
-            data == null || found.loading -> Busy()
-            else -> Notice(empty)
-        }
+        Waiting(empty, load, isEmpty, content)
+    }
+
+@Composable
+fun <T : Any> Waiting(empty: String, load: () -> Flow<Loaded<T>>, isEmpty: (T) -> Boolean, content: @Composable (T) -> Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    val found by remember(attempt) { load() }.collectAsState(Loaded())
+    val data = found.data
+    when {
+        data != null && !isEmpty(data) -> content(data)
+        found.error != null -> Failed(found.error) { attempt++ }
+        data == null || found.loading -> Busy()
+        else -> Notice(empty)
     }
 }
 
 @Composable
-fun ArtistsScreen(graph: Graph) = LibraryPage("Artists", "No artists yet.", graph.library::artists, { it.isEmpty() }) { artists ->
+private fun Artists(graph: Graph) = Waiting("No artists yet.", graph.library::artists, { it.isEmpty() }) { artists ->
     val state = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = pagePadding()) { items(artists, { it.id }) { ArtistRow(it) } }
@@ -150,13 +233,13 @@ fun ArtistsScreen(graph: Graph) = LibraryPage("Artists", "No artists yet.", grap
 }
 
 @Composable
-fun GenresScreen(graph: Graph) = LibraryPage("Genres", "No genres yet.", graph.library::genres, { it.isEmpty() }) { genres ->
+private fun Genres(graph: Graph) = Waiting("No genres yet.", graph.library::genres, { it.isEmpty() }) { genres ->
     val nav = LocalActions.current.nav
     ColorTiles(genres, { it.value }, { it.albumCount }) { nav.open(Route.Albums(AlbumSource.Genre(it.value))) }
 }
 
 @Composable
-fun YearsScreen(graph: Graph) {
+private fun Years(graph: Graph) {
     val nav = LocalActions.current.nav
     val library by graph.library.searchable.collectAsState()
     var attempt by remember { mutableIntStateOf(0) }
@@ -167,15 +250,11 @@ fun YearsScreen(graph: Graph) {
         read = true
     }
     val decades = remember(library) { library?.albums?.decades() }
-    Column(Modifier.fillMaxSize()) {
-        TopBar(nav::back)
-        Title("Years")
-        when {
-            !decades.isNullOrEmpty() -> ColorTiles(decades, { "${it.first}s" }, { it.albums }) { nav.open(Route.Albums(AlbumSource.Decade(it.first))) }
-            !read -> Busy()
-            decades == null -> Failed(IOException()) { attempt++ }
-            else -> Notice("No album has a release year.")
-        }
+    when {
+        !decades.isNullOrEmpty() -> ColorTiles(decades, { "${it.first}s" }, { it.albums }) { nav.open(Route.Albums(AlbumSource.Decade(it.first))) }
+        !read -> Busy()
+        decades == null -> Failed(IOException()) { attempt++ }
+        else -> Notice("No album has a release year.")
     }
 }
 
@@ -207,24 +286,25 @@ private fun <T> ColorTiles(all: List<T>, name: (T) -> String, albums: (T) -> Int
 }
 
 @Composable
-fun FolderScreen(graph: Graph, id: String?, name: String) {
+fun FolderScreen(graph: Graph, id: String, name: String) = Column(Modifier.fillMaxSize()) {
+    TopBar(LocalActions.current.nav::back)
+    Title(name)
+    Folder(graph, id, name)
+}
+
+/** Without an [id], the one that has all the others. */
+@Composable
+private fun Folder(graph: Graph, id: String?, name: String) = Waiting("This folder is empty.", { graph.library.folder(id) }, { it.isEmpty }) { inside ->
     val actions = LocalActions.current
-    LibraryPage(name, "This folder is empty.", { graph.library.folder(id) }, { it.isEmpty }) { inside ->
-        val songs = inside.songs
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
-            if (songs.isNotEmpty()) item("play") {
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BigButton("Play", Modifier.weight(1f), R.drawable.ic_play) { actions.play(songs, 0, name) }
-                    BigButton("Shuffle", Modifier.weight(1f), R.drawable.ic_shuffle, filled = false) { actions.shuffle(songs, name) }
-                }
-            }
-            items(inside.folders, { "folder/${it.id}" }) { folder ->
-                ItemRow(
-                    folder.name, null, onClick = { actions.nav.open(Route.Folder(folder.id, folder.name)) },
-                    cover = { Glyph(R.drawable.ic_folder_01, Modifier.padding(horizontal = 6.dp), size = 24.dp, tint = palette.muted) },
-                )
-            }
-            itemsIndexed(songs, { i, song -> "${song.id}/$i" }) { i, song -> SongRow(graph, song) { actions.play(songs, i, name) } }
+    val songs = inside.songs
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
+        if (songs.isNotEmpty()) item("play") { PlayRow(true, { actions.play(songs, 0, name) }, { actions.shuffle(songs, name) }) }
+        items(inside.folders, { "folder/${it.id}" }) { folder ->
+            ItemRow(
+                folder.name, null, onClick = { actions.nav.open(Route.Folder(folder.id, folder.name)) },
+                cover = { Glyph(R.drawable.ic_folder_01, Modifier.padding(horizontal = 6.dp), size = 24.dp, tint = palette.muted) },
+            )
         }
+        itemsIndexed(songs, { i, song -> "${song.id}/$i" }) { i, song -> SongRow(graph, song) { actions.play(songs, i, name) } }
     }
 }
