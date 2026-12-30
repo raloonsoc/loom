@@ -17,8 +17,6 @@ struct ArtistRow: View {
 
 struct AlbumRow: View {
   let album: Album
-  /// At its end.
-  var note: String?
   @Environment(Downloads.self) private var downloads
 
   var body: some View {
@@ -27,7 +25,7 @@ struct AlbumRow: View {
       NavigationLink(value: Page.album(album)) {
         RowLabel(
           title: album.name, note: album.artist,
-          isDownloaded: downloads.progress[key]?.isComplete ?? false, end: note
+          isDownloaded: downloads.progress[key]?.isComplete ?? false
         ) {
           CoverView(id: album.coverArt, corner: 6, icon: .disc3)
         }

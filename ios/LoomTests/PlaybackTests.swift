@@ -253,6 +253,15 @@ extension AppTests {
       try await until { playback.current?.isLive == true && sounds(after: 0.5) }
     }
 
+    @Test func onlyASongHasAPartPlayed() async throws {
+      #expect(playback.part == nil)
+      playback.play([try song("first", 8)])
+      playback.seek(to: 4)
+      try await until { playback.part.map { $0 > 0.4 && $0 < 0.9 } == true }
+      playback.play([try station()])
+      #expect(playback.part == nil)
+    }
+
     /// The question would open one more connection to the station.
     @Test func nobodyAsksWhatAStationSoundsLike() async throws {
       playback.play([try station()])

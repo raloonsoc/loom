@@ -54,7 +54,7 @@ struct Tile<Cover: View>: View {
   let note: String
   let page: Page
   /// Nil to be as wide as its place.
-  var width: CGFloat? = 148
+  var width: CGFloat? = 150
   @ViewBuilder let cover: Cover
 
   var body: some View {
@@ -62,7 +62,7 @@ struct Tile<Cover: View>: View {
       VStack(alignment: .leading, spacing: 1) {
         cover.aspectRatio(1, contentMode: .fit).padding(.bottom, 7)
         Text(title).font(.loom(.subheadline, .semibold))
-        Text(note).font(.loom(.caption)).foregroundStyle(Color.muted)
+        Text(note).font(.loom(.footnote)).foregroundStyle(Color.muted)
       }
       .lineLimit(1)
       .frame(width: width, alignment: .leading)
@@ -76,13 +76,13 @@ struct Tile<Cover: View>: View {
 struct AlbumTile: View {
   let album: Album
   var note: String?
-  var width: CGFloat? = 148
+  var width: CGFloat? = 150
 
   var body: some View {
     Tile(
       title: album.name, note: note ?? album.artist ?? "", page: .album(album), width: width
     ) {
-      CoverView(id: album.coverArt, size: .medium, corner: 14, icon: .disc3)
+      CoverView(id: album.coverArt, size: .medium, corner: 18, icon: .disc3)
     }
     .contextMenu { AlbumMenu(album: album) }
   }

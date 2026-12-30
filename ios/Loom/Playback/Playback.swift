@@ -82,6 +82,12 @@ final class Playback {
     current?.isLive == true ? 0 : player.duration ?? TimeInterval(current?.duration ?? 0)
   }
 
+  /// How much of the song has played, from 0 to 1. Nil while there is no way to know.
+  var part: Double? {
+    let whole = duration
+    return whole > 0 ? min(max(position / whole, 0), 1) : nil
+  }
+
   // MARK: - Accounts
 
   /// Brings back what was playing with that account. Nil when nobody is signed in.

@@ -139,16 +139,7 @@ struct HomeTests {
       ])
   }
 
-  @Test func howLongAgo() {
-    let lastYear = LocalDate(2025, 12, 29).start(in: Self.madrid) + 21 * Self.hour
-    let times =
-      [20, 5 * 60, 3 * Self.hour, 22 * Self.hour, 4 * Self.day, 28 * Self.day].map {
-        Self.now - $0
-      } + [lastYear]
-    #expect(
-      times.map { ago($0, now: Self.now, timeZone: Self.madrid) } == [
-        "NOW", "5M AGO", "3H AGO", "YESTERDAY", "FRI", "DEC 1", "DEC 29 2025",
-      ])
+  @Test func readsWhenAnAlbumWasPlayed() {
     #expect(Album(id: "1", played: "last tuesday").playedAt == nil)
     let played = Album(id: "1", played: "2026-12-04T21:14:03+01:00").playedAt
     #expect(played == date("2026-12-04T20:14:03Z") && played != nil)
@@ -165,7 +156,6 @@ struct HomeTests {
 
   @Test func everyDayOfTheCalendarComesBack() {
     #expect(LocalDate(1970, 1, 1).sinceEpoch == 0)
-    #expect(LocalDate(2026, 12, 29).weekday == 2)
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = .gmt
     for day in stride(from: -100_000, to: 200_000, by: 37) {

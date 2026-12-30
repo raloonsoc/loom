@@ -26,7 +26,7 @@ struct RecapCard: View {
           .frame(width: 54, height: 54).background(Color.deep, in: .circle).padding(18)
       }
       .background(Color.loom)
-      .clipShape(.rect(cornerRadius: 24))
+      .clipShape(.rect(cornerRadius: 34))
     }
     .buttonStyle(.plain)
     .dynamicTypeSize(...DynamicTypeSize.xLarge)

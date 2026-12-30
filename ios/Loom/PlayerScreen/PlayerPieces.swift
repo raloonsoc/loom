@@ -189,7 +189,7 @@ struct SeekBar: View {
   }
 
   private func bar(total: TimeInterval) -> some View {
-    let part = dragged ?? (total > 0 ? min(max(playback.position / total, 0), 1) : 0)
+    let part = dragged ?? playback.part ?? 0
     return VStack(spacing: 0) {
       GeometryReader { space in
         ZStack(alignment: .leading) {

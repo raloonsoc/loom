@@ -52,6 +52,9 @@ public struct RGB: Hashable, Sendable {
     return RGB(
       red: part(red, other.red), green: part(green, other.green), blue: part(blue, other.blue))
   }
+
+  /// Under white text over a cover of this color, on both themes.
+  public var panel: RGB { Ground.dark.surface.covered(by: self, 0.18) }
 }
 
 /// What everything is drawn on in each theme.
@@ -59,21 +62,35 @@ public struct Ground: Equatable, Sendable {
   public let page: RGB
   public let surface: RGB
   public let raised: RGB
+  public let muted: RGB
   /// The accent while no cover gives one.
   public let green: RGB
   private let rowShare: Double
 
   public static let dark = Ground(
     page: RGB(hex: 0x0D0D0F), surface: RGB(hex: 0x17171A), raised: RGB(hex: 0x242429),
+    muted: RGB(hex: 0xA8A8B1),
     green: RGB(hex: 0x8BD14A), rowShare: 0.15)
   public static let light = Ground(
     page: RGB(hex: 0xF7F6F3), surface: RGB(hex: 0xFFFFFF), raised: RGB(hex: 0xFFFFFF),
+    muted: RGB(hex: 0x5F5F66),
     green: RGB(hex: 0x407111), rowShare: 0.12)
 
   public var surfaces: [RGB] { [page, surface, raised] }
 
   /// Behind the song that plays, whose title has the accent.
   public func row(_ accent: RGB) -> RGB { page.covered(by: accent, rowShare) }
+
+  /// What a color of a cover lights the page with. Pale enough on each theme for small text to be
+  /// read on it.
+  public func glow(_ tone: RGB) -> RGB {
+    var light = HSL(tone)
+    // A dark color would only dirty a white page.
+    if self == .light { light.lightness = max(light.lightness, 0.72) }
+    let color = light.rgb
+    return stride(from: 42, to: 0, by: -2).lazy.map { page.covered(by: color, Double($0) / 100) }
+      .first { muted.contrast(with: $0) >= CoverColors.leastContrast } ?? page
+  }
 }
 
 /// Three colors of a cover that are common, vivid and unlike each other. The rule is the one of the
@@ -84,7 +101,7 @@ public struct CoverColors: Equatable, Sendable {
   private static let unlike = 70
   /// Below this a cover is told apart by its greys, and its accent would look like plain text.
   private static let leastVivid = 0.22
-  private static let leastContrast = 4.5
+  fileprivate static let leastContrast = 4.5
   private static let step = 0.01
 
   private struct Ranked: Comparable {
