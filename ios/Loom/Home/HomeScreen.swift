@@ -71,9 +71,9 @@ struct HomeScreen: View {
   private var greeting: some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(Self.day.string(from: page.now).uppercased(with: Self.english))
-        .font(.caption.weight(.semibold)).foregroundStyle(Color.muted)
+        .font(.loom(.caption, .semibold)).foregroundStyle(Color.muted)
       Text(LoomCore.greeting(hour: Calendar.current.component(.hour, from: page.now)))
-        .font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+        .font(.loom(.largeTitle, .bold)).accessibilityAddTraits(.isHeader)
     }
     .padding(.horizontal, 20)
     .padding(.top, 8)
@@ -109,8 +109,8 @@ struct HomeScreen: View {
     ToolbarItem(placement: .topBarLeading) {
       HStack(spacing: 8) {
         Image(.logo).resizable().scaledToFit().frame(height: 26)
-          .foregroundStyle(Color.accentColor)
-        Text("Loom").font(.headline)
+          .foregroundStyle(Color.logo)
+        Text("Loom").font(.loom(.headline, .semibold))
       }
       .fixedSize()
       .accessibilityElement(children: .ignore)

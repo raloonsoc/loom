@@ -7,6 +7,7 @@ struct SignInView: View {
   @State private var form: SignInForm
   @FocusState private var focus: Field?
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.accent) private var accent
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var phase
 
@@ -52,7 +53,7 @@ struct SignInView: View {
   private var heading: some View {
     VStack(alignment: .leading, spacing: 10) {
       Image(.logo).resizable().frame(width: 56, height: 56).accessibilityHidden(true)
-      Text(isFirst ? "Welcome to Loom" : "Add a server").font(.largeTitle.bold())
+      Text(isFirst ? "Welcome to Loom" : "Add a server").font(.loom(.largeTitle, .bold))
         .accessibilityAddTraits(.isHeader)
       Text("Connect to your Subsonic or OpenSubsonic server.").foregroundStyle(Color.muted)
     }
@@ -70,12 +71,9 @@ struct SignInView: View {
         .onSubmit { focus = .user }
       }
       if form.isUnencrypted {
-        Label(
-          "This connection isn't encrypted. Use it only at home or over a VPN.",
-          systemImage: "lock.open"
-        )
-        .font(.footnote)
-        .foregroundStyle(Color.muted)
+        Text("This connection isn't encrypted. Use it only at home or over a VPN.")
+          .font(.loom(.footnote))
+          .foregroundStyle(Color.muted)
       }
     }
   }
@@ -83,13 +81,13 @@ struct SignInView: View {
   @ViewBuilder private var problem: some View {
     if let problem = form.problem {
       VStack(alignment: .leading, spacing: 8) {
-        Label(problem, systemImage: "exclamationmark.circle").font(.subheadline.weight(.medium))
+        Text(problem).font(.loom(.subheadline, .medium))
           .foregroundStyle(Color.danger)
         if form.needsPermission {
           Button("Open Settings") {
             if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
           }
-          .font(.subheadline.weight(.semibold))
+          .font(.loom(.subheadline, .semibold))
         }
       }
     }
@@ -98,11 +96,12 @@ struct SignInView: View {
   private var button: some View {
     Button(action: connect) {
       Text(form.isBusy ? "Connecting…" : "Connect")
-        .font(.headline)
+        .font(.loom(.headline, .semibold))
         .foregroundStyle(form.isReady ? Color.page : Color.muted)
         .frame(maxWidth: .infinity, minHeight: 34)
     }
     .buttonStyle(.glassProminent)
+    .tint(form.isReady ? .primary : .surface)
     .disabled(!form.isReady)
     .padding(.top, 6)
   }
@@ -111,7 +110,7 @@ struct SignInView: View {
     _ label: LocalizedStringKey, _ field: Field, @ViewBuilder input: () -> some View
   ) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
+      Text(label).font(.loom(.footnote, .semibold)).foregroundStyle(Color.muted)
         .accessibilityHidden(true)
       input()
         .accessibilityLabel(label)
@@ -120,7 +119,7 @@ struct SignInView: View {
         .background(Color.surface, in: .rect(cornerRadius: 14))
         .overlay {
           RoundedRectangle(cornerRadius: 14)
-            .strokeBorder(focus == field ? Color.accentColor : Color.muted.opacity(0.6))
+            .strokeBorder(focus == field ? accent.color : Color.muted.opacity(0.6))
         }
         .contentShape(.rect)
         .onTapGesture { focus = field }

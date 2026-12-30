@@ -7,7 +7,7 @@ struct CoverView: View {
   var size = Covers.Size.small
   var corner: CGFloat = 8
   /// Instead of a cover.
-  var icon = "music.note"
+  var icon = ImageResource.musicNote01
   @Environment(Covers.self) private var covers
   @State private var found: Found?
 
@@ -28,8 +28,8 @@ struct CoverView: View {
         if let image {
           Image(uiImage: image).resizable().scaledToFill()
         } else {
-          Image(systemName: icon).resizable().scaledToFit()
-            .foregroundStyle(Color.muted).scaleEffect(0.36)
+          Image(icon).resizable().scaledToFit()
+            .foregroundStyle(Color.muted).scaleEffect(0.42)
         }
       }
       .aspectRatio(1, contentMode: .fit)

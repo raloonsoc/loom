@@ -15,15 +15,16 @@ struct FeaturedAlbum: View {
       : AnyLayout(HStackLayout(spacing: 16))
     layout {
       NavigationLink(value: Page.album(album)) {
-        CoverView(id: album.coverArt, size: .medium, corner: 14).frame(width: 148, height: 148)
+        CoverView(id: album.coverArt, size: .medium, corner: 14, icon: .disc3).frame(
+          width: 148, height: 148)
       }
       .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 0) {
         NavigationLink(value: Page.album(album)) {
           VStack(alignment: .leading, spacing: 4) {
-            Text("FEATURED TODAY").font(.caption.weight(.semibold)).foregroundStyle(Color.muted)
-            Text(album.name).font(.title2.bold()).lineLimit(2)
-            Text(facts).font(.subheadline).foregroundStyle(Color.muted).lineLimit(1)
+            Text("FEATURED TODAY").font(.loom(.caption, .semibold)).foregroundStyle(Color.muted)
+            Text(album.name).font(.loom(.title2, .bold)).lineLimit(2)
+            Text(facts).font(.loom(.subheadline)).foregroundStyle(Color.muted).lineLimit(1)
           }
           .multilineTextAlignment(.leading)
           .contentShape(.rect)
@@ -32,16 +33,18 @@ struct FeaturedAlbum: View {
           Button {
             start { playback.play($0, source: album.name) }
           } label: {
-            Label("Play", systemImage: "play.fill").fontWeight(.semibold).padding(.horizontal, 4)
+            Label("Play", icon: .play).font(.loom(.body, .semibold)).padding(.horizontal, 4)
           }
           .buttonStyle(.glassProminent)
+          .tint(.primary)
           .foregroundStyle(Color.page)
           Button {
             start { playback.shuffle($0, source: album.name) }
           } label: {
-            Label("Shuffle", systemImage: "shuffle").labelStyle(.iconOnly)
+            Label("Shuffle", icon: .shuffle).labelStyle(.iconOnly)
           }
           .buttonStyle(.glass)
+          .tint(.primary)
           .buttonBorderShape(.circle)
         }
         .disabled(isBusy)

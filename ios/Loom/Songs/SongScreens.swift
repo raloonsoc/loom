@@ -19,10 +19,10 @@ struct AlbumScreen: View {
         },
         gap: gap ?? .empty("This album has no songs.")
       ) {
-        CoverView(id: album.coverArt, size: .large, corner: 16)
+        CoverView(id: album.coverArt, size: .large, corner: 16, icon: .disc3)
       } options: {
         StarButton(isOn: library.isStarred(album)) { actions.toggleStar(album) }
-        Menu("Album options", systemImage: "ellipsis") { AlbumMenu(album: album) }
+        Menu("Album options", image: .moreHorizontal) { AlbumMenu(album: album) }
       }
     }
   }
@@ -49,7 +49,7 @@ struct MixScreen: View {
       MixCover(mix: mix, size: .large, corner: 16)
     } options: {
       if !songs.isEmpty {
-        Button("Save as playlist", systemImage: "text.badge.plus") {
+        Button("Save as playlist", image: .playListAdd) {
           actions.naming = .new(songs, named: "\(mix.name) · \(Self.day.string(from: .now))")
         }
       }

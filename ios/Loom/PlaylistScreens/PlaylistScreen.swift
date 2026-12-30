@@ -27,9 +27,9 @@ struct PlaylistScreen: View {
       },
       gap: inside == nil ? gap : .empty("This playlist is empty.")
     ) {
-      CoverView(id: list.coverArt, size: .large, corner: 16, icon: "music.note.list")
+      CoverView(id: list.coverArt, size: .large, corner: 16, icon: .playlist01)
     } options: {
-      Menu("Playlist options", systemImage: "ellipsis") { PlaylistMenu(list: list) }
+      Menu("Playlist options", image: .moreHorizontal) { PlaylistMenu(list: list) }
     }
     .task(id: Version(attempt: attempt, changed: list.changed, songs: list.songCount)) {
       problem = nil

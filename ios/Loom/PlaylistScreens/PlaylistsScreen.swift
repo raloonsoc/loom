@@ -22,10 +22,10 @@ struct PlaylistsScreen: View {
     .navigationTitle("Playlists")
     .toolbar {
       if mode.isEditing {
-        Button("Done", systemImage: "checkmark") { withAnimation { mode = .inactive } }
+        Button("Done", image: .tick02) { withAnimation { mode = .inactive } }.tint(.primary)
       } else {
-        if all.count > 1 { sortMenu(all) }
-        Button("New playlist", systemImage: "plus") { actions.naming = .new([]) }
+        if all.count > 1 { sortMenu(all).tint(.primary) }
+        Button("New playlist", image: .add01) { actions.naming = .new([]) }.tint(.primary)
       }
     }
     .task { await playlists.open() }
@@ -57,14 +57,14 @@ struct PlaylistsScreen: View {
   }
 
   private func sortMenu(_ all: [Playlist]) -> some View {
-    Menu("Sort playlists", systemImage: "arrow.up.arrow.down") {
+    Menu("Sort playlists", image: .arrowUpDown) {
       Picker("Sort playlists", selection: sort(all)) {
         Text("Name").tag(PlaylistSort.name)
         Text("Recently updated").tag(PlaylistSort.recent)
         Text("My order").tag(PlaylistSort.custom)
       }
       if playlists.order.sort == .custom {
-        Button("Change my order", systemImage: "line.3.horizontal") {
+        Button("Change my order", image: .grip) {
           withAnimation { mode = .active }
         }
       }

@@ -106,17 +106,15 @@ extension AppTests {
       try await until { !FileManager.default.fileExists(atPath: folder) }
     }
 
-    @Test func theBackdropTakesColorsUnlikeEachOther() throws {
-      func pixels(_ color: [UInt8], _ count: Int) -> [UInt8] {
-        (0..<count).flatMap { _ in color + [255] }
-      }
-      let grey = pixels([120, 120, 120], 300)
-      let colors = try #require(
-        CoverColors(pixels: grey + pixels([250, 20, 20], 100) + pixels([20, 20, 250], 90)))
-      #expect(colors.all.map(\.red) == [250, 20, 120])
-      let plain = try #require(CoverColors(pixels: grey))
-      #expect(plain.all.map(\.red) == [120, 120, 120])
-      #expect(CoverColors(pixels: []) == nil)
+    @Test func aCoverGivesItsColorsAndIsReadOnlyOnce() async throws {
+      let covers = Covers(in: .temporaryDirectory.appending(component: UUID().uuidString))
+      covers.use(client, account: UUID())
+      let colors = try #require(await covers.colors("c"))
+      server.goDown(true)
+      #expect(await covers.colors("c") == colors)
+      #expect(await covers.colors("other") == nil)
+      covers.use(nil, account: nil)
+      #expect(await covers.colors("c") == nil)
     }
   }
 }

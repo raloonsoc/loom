@@ -48,11 +48,11 @@ struct StatisticsScreen: View {
               figure(
                 written(stats.plays), stats.plays == 1 ? "song played" : "songs played")
             }
-            ranking("Top songs", stats.songs, icon: "music.note")
-            ranking("Top artists", stats.artists, icon: "person.fill", corner: 22) {
+            ranking("Top songs", stats.songs, icon: .musicNote01)
+            ranking("Top artists", stats.artists, icon: .user02, corner: 22) {
               .artist(.named($0.title, id: $0.id))
             }
-            ranking("Top albums", stats.albums, icon: "square.stack") {
+            ranking("Top albums", stats.albums, icon: .disc3) {
               .album(.named($0.title, id: $0.id))
             }
           }
@@ -78,8 +78,8 @@ struct StatisticsScreen: View {
 
   private func figure(_ value: String, _ label: String) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(value).font(.title2.bold()).minimumScaleFactor(0.6).lineLimit(1)
-      Text(label).font(.subheadline).foregroundStyle(Color.muted)
+      Text(value).font(.loom(.title2, .bold)).minimumScaleFactor(0.6).lineLimit(1)
+      Text(label).font(.loom(.subheadline)).foregroundStyle(Color.muted)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(16)
@@ -88,7 +88,7 @@ struct StatisticsScreen: View {
   }
 
   @ViewBuilder private func ranking(
-    _ title: String, _ all: [Stats.Ranked], icon: String, corner: CGFloat = 6,
+    _ title: String, _ all: [Stats.Ranked], icon: ImageResource, corner: CGFloat = 6,
     page: ((Stats.Ranked) -> Page)? = nil
   ) -> some View {
     if !all.isEmpty {
@@ -105,10 +105,10 @@ struct StatisticsScreen: View {
   }
 
   private func row(
-    _ one: Stats.Ranked, place: Int, icon: String, corner: CGFloat
+    _ one: Stats.Ranked, place: Int, icon: ImageResource, corner: CGFloat
   ) -> some View {
     HStack(spacing: 10) {
-      Text("\(place)").font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted)
+      Text("\(place)").font(.loom(.subheadline).monospacedDigit()).foregroundStyle(Color.muted)
         .frame(minWidth: 22)
       RowLabel(title: one.title, note: one.subtitle, end: count(one.plays, "play")) {
         CoverView(id: one.cover, corner: corner, icon: icon)

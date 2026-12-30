@@ -7,6 +7,7 @@ struct DownloadButton: View {
   let start: () -> Void
   @Environment(Actions.self) private var actions
   @Environment(Downloads.self) private var downloads
+  @Environment(\.accent) private var accent
 
   var body: some View {
     let progress = downloads.progress[key]
@@ -25,20 +26,20 @@ struct DownloadButton: View {
       }
     }
     .buttonStyle(.glass)
+    .tint(.primary)
     .buttonBorderShape(.circle)
     .controlSize(.large)
   }
 
   private func icon(_ progress: DownloadProgress?) -> some View {
-    Image(systemName: progress?.isComplete == true ? "checkmark" : "arrow.down")
-      .fontWeight(.semibold)
-      .foregroundStyle(progress == nil ? Color.primary : .accentColor)
+    Icon(progress?.isComplete == true ? .tick02 : .download, 22)
+      .foregroundStyle(progress == nil ? Color.primary : accent.color)
       .frame(width: 24, height: 24)
       .overlay {
         if let progress, !progress.isComplete {
           Circle().stroke(Color.primary.opacity(0.15), lineWidth: 2.5).padding(-6)
           Circle().trim(from: 0, to: Double(progress.done) / Double(max(progress.total, 1)))
-            .stroke(Color.accentColor, style: .init(lineWidth: 2.5, lineCap: .round))
+            .stroke(accent.color, style: .init(lineWidth: 2.5, lineCap: .round))
             .rotationEffect(.degrees(-90)).padding(-6)
             .animation(.easeOut, value: progress.done)
         }
@@ -48,8 +49,12 @@ struct DownloadButton: View {
 
 /// Beside what is on the phone.
 struct DownloadedMark: View {
+  @Environment(\.accent) private var accent
+
   var body: some View {
-    Image(systemName: "arrow.down.circle.fill").font(.caption).foregroundStyle(Color.accentColor)
+    Icon(.tick02, 12, relativeTo: .caption).foregroundStyle(Color.page)
+      .padding(1.5).background(accent.color, in: .circle)
+      .accessibilityElement()
       .accessibilityLabel("Downloaded")
   }
 }

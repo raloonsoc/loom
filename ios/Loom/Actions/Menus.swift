@@ -16,47 +16,52 @@ struct SongMenu: View {
   @Environment(ForYou.self) private var suggestions
 
   var body: some View {
-    if song.isMusic {
-      StarButton(isOn: library.starred.contains(song.id)) { actions.toggleStar(song) }
-      Divider()
-    }
-    Button("Play next", systemImage: "text.insert") { actions.playNext([song]) }
-    Button("Add to queue", systemImage: "text.append") { actions.addToQueue([song]) }
-    if song.isMusic {
-      Button("Add to playlist", systemImage: "music.note.list") {
-        actions.picked = .init(songs: [song])
+    Group {
+      if song.isMusic {
+        StarButton(isOn: library.starred.contains(song.id)) { actions.toggleStar(song) }
+        Divider()
       }
-      if downloads.wanted[.songs]?.songs.contains(where: { $0.id == song.id }) == true {
-        RemoveDownloadButton { actions.removeDownload(song) }
-      } else if !downloads.has(song) {
-        Button("Download", systemImage: "arrow.down.circle") { actions.download(song) }
+      Button("Play next", image: .play) { actions.playNext([song]) }
+      Button("Add to queue", image: .queue01) { actions.addToQueue([song]) }
+      if song.isMusic {
+        Button("Add to playlist", image: .playListAdd) {
+          actions.picked = .init(songs: [song])
+        }
+        if downloads.wanted[.songs]?.songs.contains(where: { $0.id == song.id }) == true {
+          RemoveDownloadButton { actions.removeDownload(song) }
+        } else if !downloads.has(song) {
+          Button("Download", image: .download) { actions.download(song) }
+        }
+      }
+      if song.albumPage != nil || song.artistPage != nil { Divider() }
+      if let id = song.albumPage {
+        Button("Go to album", image: .disc3) {
+          actions.open(.album(.named(song.album ?? "", id: id)))
+        }
+      }
+      if let id = song.artistPage {
+        Button("Go to artist", image: .user02) {
+          actions.open(.artist(.named(song.artist ?? "", id: id)))
+        }
+      }
+      if song.isMusic {
+        Divider()
+        if suggestions.hidden.contains(where: { $0.id == song.id }) {
+          Button("Suggest again", image: .refresh) { actions.suggestAgain(song) }
+        } else {
+          Button("Not interested", image: .notInterested) { actions.hide(song) }
+        }
+      }
+      if let place, !place.list.isReadOnly {
+        Divider()
+        Button("Remove from \(place.list.name)", image: .delete02, role: .destructive) {
+          actions.remove(song, at: place.index, from: place.list)
+        }
+        .tint(.red)
       }
     }
-    if song.albumPage != nil || song.artistPage != nil { Divider() }
-    if let id = song.albumPage {
-      Button("Go to album", systemImage: "square.stack") {
-        actions.open(.album(.named(song.album ?? "", id: id)))
-      }
-    }
-    if let id = song.artistPage {
-      Button("Go to artist", systemImage: "music.microphone") {
-        actions.open(.artist(.named(song.artist ?? "", id: id)))
-      }
-    }
-    if song.isMusic {
-      Divider()
-      if suggestions.hidden.contains(where: { $0.id == song.id }) {
-        Button("Suggest again", systemImage: "hand.thumbsup") { actions.suggestAgain(song) }
-      } else {
-        Button("Not interested", systemImage: "hand.thumbsdown") { actions.hide(song) }
-      }
-    }
-    if let place, !place.list.isReadOnly {
-      Divider()
-      Button("Remove from \(place.list.name)", systemImage: "minus.circle", role: .destructive) {
-        actions.remove(song, at: place.index, from: place.list)
-      }
-    }
+    // The accent would make them look like the ones that delete.
+    .tint(.primary)
   }
 }
 
@@ -66,20 +71,24 @@ struct AlbumMenu: View {
   @Environment(Library.self) private var library
 
   var body: some View {
-    StarButton(isOn: library.isStarred(album)) { actions.toggleStar(album) }
-    Divider()
-    Button("Play next", systemImage: "text.insert") { actions.with(album, actions.playNext) }
-    Button("Add to queue", systemImage: "text.append") { actions.with(album, actions.addToQueue) }
-    Button("Add to playlist", systemImage: "music.note.list") {
-      actions.with(album) { actions.picked = .init(songs: $0) }
-    }
-    DownloadItem(key: .init(kind: .album, id: album.id)) { actions.download(album) }
-    if let id = album.artistId {
+    Group {
+      StarButton(isOn: library.isStarred(album)) { actions.toggleStar(album) }
       Divider()
-      Button("Go to artist", systemImage: "music.microphone") {
-        actions.open(.artist(.named(album.artist ?? "", id: id)))
+      Button("Play next", image: .play) { actions.with(album, actions.playNext) }
+      Button("Add to queue", image: .queue01) { actions.with(album, actions.addToQueue) }
+      Button("Add to playlist", image: .playListAdd) {
+        actions.with(album) { actions.picked = .init(songs: $0) }
+      }
+      DownloadItem(key: .init(kind: .album, id: album.id)) { actions.download(album) }
+      if let id = album.artistId {
+        Divider()
+        Button("Go to artist", image: .user02) {
+          actions.open(.artist(.named(album.artist ?? "", id: id)))
+        }
       }
     }
+    // The accent would make them look like the ones that delete.
+    .tint(.primary)
   }
 }
 
@@ -89,23 +98,28 @@ struct PlaylistMenu: View {
   @Environment(Playlists.self) private var playlists
 
   var body: some View {
-    Button("Play next", systemImage: "text.insert") { actions.with(list, actions.playNext) }
-    Button("Add to queue", systemImage: "text.append") { actions.with(list, actions.addToQueue) }
-    DownloadItem(key: .init(kind: .playlist, id: list.id)) { actions.download(list) }
-    if !list.isReadOnly {
-      Button("Add songs", systemImage: "plus") { actions.findSongs() }
-      Divider()
-      if playlists.canChangeCovers {
-        Button("Change cover", systemImage: "photo") { actions.covering = list }
-        Button("Use automatic cover", systemImage: "arrow.counterclockwise") {
-          actions.setCover(of: list, to: nil)
+    Group {
+      Button("Play next", image: .play) { actions.with(list, actions.playNext) }
+      Button("Add to queue", image: .queue01) { actions.with(list, actions.addToQueue) }
+      DownloadItem(key: .init(kind: .playlist, id: list.id)) { actions.download(list) }
+      if !list.isReadOnly {
+        Button("Add songs", image: .search01) { actions.findSongs() }
+        Divider()
+        if playlists.canChangeCovers {
+          Button("Change cover", image: .paintBoard) { actions.covering = list }
+          Button("Use automatic cover", image: .refresh) {
+            actions.setCover(of: list, to: nil)
+          }
         }
-      }
-      Button("Rename", systemImage: "pencil") { actions.naming = .old(list) }
-      Button("Delete playlist", systemImage: "trash", role: .destructive) {
-        actions.deleting = list
+        Button("Rename", image: .listView) { actions.naming = .old(list) }
+        Button("Delete playlist", image: .delete02, role: .destructive) {
+          actions.deleting = list
+        }
+        .tint(.red)
       }
     }
+    // The accent would make them look like the ones that delete.
+    .tint(.primary)
   }
 }
 
@@ -118,7 +132,7 @@ private struct DownloadItem: View {
 
   var body: some View {
     if downloads.progress[key] == nil {
-      Button("Download", systemImage: "arrow.down.circle", action: start)
+      Button("Download", image: .download, action: start)
     } else {
       RemoveDownloadButton { actions.removeDownload(key) }
     }
@@ -129,7 +143,7 @@ struct RemoveDownloadButton: View {
   let remove: () -> Void
 
   var body: some View {
-    Button("Remove download", systemImage: "xmark.circle", action: remove)
+    Button("Remove download", image: .delete02, action: remove).tint(.primary)
   }
 }
 
@@ -144,7 +158,7 @@ struct MoreButton<Items: View>: View {
     Menu {
       items
     } label: {
-      Image(systemName: "ellipsis").foregroundStyle(color)
+      Icon(.moreHorizontal).foregroundStyle(color)
         .frame(width: size, height: max(size, 44)).contentShape(.rect)
     }
     .accessibilityLabel(label)
@@ -154,6 +168,13 @@ struct MoreButton<Items: View>: View {
 struct StarButton: View {
   let isOn: Bool
   let toggle: () -> Void
+  @Environment(\.self) private var values
+
+  private var filled: UIImage {
+    UIImage(resource: .favouriteFilled)
+      .withTintColor(
+        UIColor(Color(Color.heart.resolve(in: values))), renderingMode: .alwaysOriginal)
+  }
 
   var body: some View {
     Button(action: toggle) {
@@ -161,15 +182,14 @@ struct StarButton: View {
         Text(isOn ? "Remove from favorites" : "Add to favorites")
       } icon: {
         if isOn {
-          // Menus and bars only keep the color of a symbol that brings its own.
-          Image(systemName: "heart.fill").symbolRenderingMode(.palette)
-            .foregroundStyle(Color.heart)
+          // Menus and bars only keep the color of a picture that brings its own.
+          Image(uiImage: filled)
         } else {
-          Image(systemName: "heart")
+          Image(.favourite)
         }
       }
     }
-    .tint(isOn ? .heart : nil)
+    .tint(isOn ? .heart : .primary)
     .sensoryFeedback(.selection, trigger: isOn)
   }
 }

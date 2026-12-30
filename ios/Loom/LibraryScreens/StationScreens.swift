@@ -2,6 +2,7 @@ import LoomCore
 import SwiftUI
 
 struct RadioScreen: View {
+  @Environment(\.accent) private var accent
   @Environment(Library.self) private var library
   @Environment(Playback.self) private var playback
 
@@ -20,14 +21,15 @@ struct RadioScreen: View {
             } label: {
               HStack(spacing: 12) {
                 CoverView(id: nil, corner: 6, icon: station.icon).frame(width: 44, height: 44)
-                Text(station.title).font(.body.weight(.medium)).lineLimit(1)
-                  .foregroundStyle(isCurrent ? Color.accentColor : .primary)
+                Text(station.title).font(.loom(.body, .medium)).lineLimit(1)
+                  .foregroundStyle(isCurrent ? accent.color : .primary)
                 Spacer(minLength: 0)
                 if isCurrent { PlayingMark() }
               }
               .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .playingRow(isCurrent)
           }
         }
         .bareRow()
@@ -58,7 +60,7 @@ struct PodcastsScreen: View {
             ForEach(shows) { show in
               NavigationLink(value: Page.show(show)) {
                 RowLabel(title: show.title, note: show.description) {
-                  CoverView(id: show.coverArt, corner: 6, icon: "microphone")
+                  CoverView(id: show.coverArt, corner: 6, icon: .mic01)
                 }
               }
               .rowLink()
@@ -126,7 +128,7 @@ private struct EpisodeRow: View {
           title: episode.title,
           note: [day, "Not downloaded"].compactMap(\.self).joined(separator: " · ")
         ) {
-          CoverView(id: nil, corner: 6, icon: "microphone")
+          CoverView(id: nil, corner: 6, icon: .mic01)
         }
         .opacity(0.5)
       }

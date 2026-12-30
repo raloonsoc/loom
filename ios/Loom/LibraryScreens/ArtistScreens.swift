@@ -68,12 +68,15 @@ struct ArtistScreen: View {
 
   private func head(_ whole: Artist?) -> some View {
     VStack(spacing: 2) {
-      CoverView(id: (whole ?? artist).coverArt, size: .medium, corner: 80, icon: "person.fill")
+      CoverView(id: (whole ?? artist).coverArt, size: .medium, corner: 80, icon: .user02)
         .frame(width: 160, height: 160)
-      Text(artist.name).font(.title2.bold()).multilineTextAlignment(.center).padding(.top, 12)
-        .accessibilityAddTraits(.isHeader)
+      Text(artist.name).font(.loom(.title2, .bold)).multilineTextAlignment(.center).padding(
+        .top, 12
+      )
+      .accessibilityAddTraits(.isHeader)
       if let whole {
-        Text(count(whole.albums.count, "release")).font(.subheadline).foregroundStyle(Color.muted)
+        Text(count(whole.albums.count, "release")).font(.loom(.subheadline)).foregroundStyle(
+          Color.muted)
       }
     }
     .frame(maxWidth: .infinity)

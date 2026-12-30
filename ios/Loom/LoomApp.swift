@@ -10,6 +10,7 @@ struct LoomApp: App {
   private let nowPlaying: NowPlaying
 
   init() {
+    UIFont.useLoomInBars()
     let settings = Settings()
     let playback = Playback(settings)
     let covers = Covers()
@@ -23,6 +24,8 @@ struct LoomApp: App {
   var body: some Scene {
     WindowGroup {
       RootView(accounts: accounts, transfers: transfers)
+        .font(.loom(.body))
+        .coverAccent()
         .environment(playback)
         .environment(covers)
         .environment(settings)

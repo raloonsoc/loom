@@ -8,7 +8,7 @@ struct SungLine: View {
   @Environment(\.dynamicTypeSize) private var textSize
   @State private var clock = Clock()
 
-  static let font = Font.title.bold()
+  static let font = Font.loom(.title, .bold)
 
   private final class Clock {
     var smooth = SmoothClock()
@@ -29,12 +29,11 @@ struct SungLine: View {
 
   /// How much each character takes on screen.
   private var widths: [Double] {
-    let size = UIFont.preferredFont(
-      forTextStyle: .title1,
+    let size = UIFontMetrics(forTextStyle: .title1).scaledValue(
+      for: 28,
       compatibleWith: UITraitCollection(
-        preferredContentSizeCategory: UIContentSizeCategory(textSize))
-    ).pointSize
-    let font = UIFont.systemFont(ofSize: size, weight: .bold)
+        preferredContentSizeCategory: UIContentSizeCategory(textSize)))
+    let font = UIFont.loom(size, .bold)
     return line.text.map { String($0).size(withAttributes: [.font: font]).width }
   }
 

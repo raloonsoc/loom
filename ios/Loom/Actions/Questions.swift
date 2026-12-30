@@ -102,6 +102,7 @@ private struct PlaylistPicker: View {
   @Environment(Actions.self) private var actions
   @Environment(Playlists.self) private var playlists
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.accent) private var accent
   @State private var naming: Actions.Naming?
 
   var body: some View {
@@ -112,10 +113,10 @@ private struct PlaylistPicker: View {
             naming = .new(songs)
           } label: {
             HStack(spacing: 12) {
-              Image(systemName: "plus").font(.title3).foregroundStyle(Color.accentColor)
+              Icon(.add01, 24).foregroundStyle(accent.color)
                 .frame(width: 44, height: 44)
                 .background(Color.surface, in: .rect(cornerRadius: 8))
-              Text("New playlist").font(.body.weight(.medium))
+              Text("New playlist").font(.loom(.body, .medium))
               Spacer(minLength: 0)
             }
             .contentShape(.rect)
@@ -137,7 +138,7 @@ private struct PlaylistPicker: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel", systemImage: "xmark") { dismiss() }
+          Button("Cancel", image: .cancel01) { dismiss() }.tint(.primary)
         }
       }
       .naming($naming) { dismiss() }
@@ -150,6 +151,7 @@ private struct PlaylistPicker: View {
 private struct MessageView: View {
   @Environment(Actions.self) private var actions
   @Environment(\.accessibilityVoiceOverEnabled) private var isSpoken
+  @Environment(\.accent) private var accent
 
   var body: some View {
     ZStack {
@@ -161,12 +163,12 @@ private struct MessageView: View {
               actions.close(message)
               message.act()
             }
-            .fontWeight(.semibold)
-            .foregroundStyle(Color.accentColor)
+            .font(.loom(.subheadline, .semibold))
+            .foregroundStyle(accent.color)
             .frame(minHeight: 44)
           }
         }
-        .font(.subheadline)
+        .font(.loom(.subheadline))
         .buttonStyle(.plain)
         .padding(.horizontal, 18)
         .frame(minHeight: 48)

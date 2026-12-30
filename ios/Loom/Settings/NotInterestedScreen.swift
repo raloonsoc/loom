@@ -16,7 +16,7 @@ struct NotInterestedScreen: View {
             RowLabel(title: song.title, note: song.subtitle) {
               CoverView(id: song.coverArt, corner: 6)
             }
-            Button("Suggest \(song.title) again", systemImage: "arrow.uturn.backward") {
+            Button("Suggest \(song.title) again", image: .refresh) {
               withAnimation { actions.suggestAgain(song) }
             }
             .labelStyle(.iconOnly)

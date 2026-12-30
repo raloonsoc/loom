@@ -113,10 +113,10 @@ struct RecapStory: View {
       }
       .accessibilityHidden(true)
       HStack {
-        Text(recap.name).font(.body.weight(.semibold))
+        Text(recap.name).font(.loom(.body, .semibold))
         Spacer()
-        Button("Close", systemImage: "xmark") { dismiss() }
-          .labelStyle(.iconOnly).font(.title3.weight(.semibold))
+        Button("Close", image: .cancel01) { dismiss() }
+          .labelStyle(.iconOnly).font(.loom(.title3, .semibold))
           .frame(width: 48, height: 48).contentShape(.rect)
           .padding(.trailing, -14)
       }
