@@ -181,7 +181,7 @@ fun SettingsScreen(graph: Graph) = Page("Settings") {
                         graph.downloads.forget(account)
                         graph.files.forget(account.key)
                     }
-                }) { Text("Sign out", color = palette.accent) }
+                }) { Text("Sign out", color = palette.danger) }
             },
         )
     }

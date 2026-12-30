@@ -100,7 +100,7 @@ fun Sheets(graph: Graph, actions: Actions) {
                         graph.library.deletePlaylist(sheet.playlist.id)
                         actions.say("${sheet.playlist.name} deleted")
                     }
-                }) { Text("Delete", color = palette.accent) }
+                }) { Text("Delete", color = palette.danger) }
             },
         )
         else -> ModalBottomSheet(

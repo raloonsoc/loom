@@ -15,7 +15,9 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.ViewModel
 import java.io.IOException
 import kotlinx.coroutines.launch
@@ -51,7 +53,9 @@ class MainActivity : ComponentActivity() {
                 val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(style, style)
             }
-            LoomTheme(mode) { Root(graph, actions, ::askForNotifications) }
+            val queue = graph.playback.queue.collectAsState()
+            val cover by remember { derivedStateOf { queue.value.current?.song?.coverArt } }
+            LoomTheme(mode, cover) { Root(graph, actions, ::askForNotifications) }
         }
     }
 
