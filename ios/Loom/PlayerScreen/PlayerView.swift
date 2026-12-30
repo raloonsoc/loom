@@ -5,6 +5,8 @@ struct PlayerView: View {
   enum Page { case cover, lyrics, queue }
 
   @Environment(Playback.self) private var playback
+  @Environment(Library.self) private var library
+  @Environment(Actions.self) private var actions
   @Environment(\.dismiss) private var dismiss
   @State private var page = Page.cover
 
@@ -19,6 +21,8 @@ struct PlayerView: View {
       }
     }
     .animation(.easeInOut(duration: 0.2), value: page)
+    .messages()
+    .questions()
     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     .onChange(of: playback.current == nil) { if playback.current == nil { dismiss() } }
   }
@@ -42,6 +46,9 @@ struct PlayerView: View {
         HStack {
           close
           Spacer()
+          if !song.isLive {
+            MoreButton(label: "More options", color: .primary, size: 48) { SongMenu(song: song) }
+          }
         }
         if let source = playback.queue.source {
           VStack(spacing: 0) {
@@ -74,21 +81,33 @@ struct PlayerView: View {
   }
 
   private func title(_ song: Song) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      MarqueeText(song.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-      Group {
-        if let trouble = playback.troubleText {
-          Text(trouble).foregroundStyle(Color.primary)
-        } else {
-          MarqueeText(subtitle(song)).foregroundStyle(Color.soft)
+    HStack(spacing: 8) {
+      VStack(alignment: .leading, spacing: 2) {
+        MarqueeText(song.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+        Group {
+          if let trouble = playback.troubleText {
+            Text(trouble).foregroundStyle(Color.primary)
+          } else {
+            MarqueeText(subtitle(song)).foregroundStyle(Color.soft)
+          }
         }
+        .font(.body)
       }
-      .font(.body)
+      .lineLimit(1)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if song.isMusic { star(song).font(.title2) }
     }
-    .lineLimit(1)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal, 24)
+    .padding(.leading, 24)
+    .padding(.trailing, song.isMusic ? 14 : 24)
     .padding(.vertical, 8)
+  }
+
+  private func star(_ song: Song) -> some View {
+    StarButton(isOn: library.starred.contains(song.id)) { actions.toggleStar(song) }
+      .labelStyle(.iconOnly)
+      .buttonStyle(.plain)
+      .frame(width: 44, height: 48)
+      .contentShape(.rect)
   }
 
   private func subtitle(_ song: Song) -> String {
@@ -131,6 +150,7 @@ struct PlayerView: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Shows the cover")
+        if song.isMusic { star(song).font(.title3) }
       }
       .padding(.horizontal, 8)
       if song.isMusic {

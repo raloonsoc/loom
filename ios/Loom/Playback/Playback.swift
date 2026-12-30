@@ -15,6 +15,8 @@ final class Playback {
   private(set) var trouble: Trouble?
   /// What went wrong, until someone has read it.
   var problem: String?
+  /// Told what was playing when other music takes the place of songs added by hand.
+  @ObservationIgnored var onLoss: ((Snapshot) -> Void)?
   /// Changes when the position jumps within a song.
   private(set) var jumps = 0
 
@@ -107,9 +109,15 @@ final class Playback {
     replace(PlayQueue(shuffling: songs, source: source, repeats: queue.repeats, order: order))
   }
 
-  func jump(to id: Int) { replace(queue.jump(to: id)) }
+  func jump(to id: Int) { load(anew: queue.jump(to: id)) }
 
   private func replace(_ new: PlayQueue) {
+    let old = snapshot
+    load(anew: new)
+    if old.queue.pendingManual > 0 { onLoss?(old) }
+  }
+
+  private func load(anew new: PlayQueue) {
     startAnew()
     load(new, play: true)
   }
@@ -190,6 +198,24 @@ final class Playback {
     }
     queue = new
     queueChanged()
+  }
+
+  /// What was playing at some moment, to go back to it.
+  struct Snapshot {
+    let queue: PlayQueue
+    let position: TimeInterval
+  }
+
+  var snapshot: Snapshot { Snapshot(queue: queue, position: position) }
+
+  /// The song playing goes on if it is the same one.
+  func restore(_ before: Snapshot) {
+    // The ids start again in each queue, so they are not enough to know.
+    if let old = before.queue.current, old.id == queue.current?.id, old.song.id == current?.id {
+      return edit { _ in before.queue }
+    }
+    startAnew()
+    load(before.queue, at: before.position, play: isPlaying)
   }
 
   func lyrics(of song: Song) async throws -> Lyrics? { try await client?.lyrics(of: song) }

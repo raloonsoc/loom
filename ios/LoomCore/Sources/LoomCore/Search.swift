@@ -157,6 +157,12 @@ private func isAlike(_ asked: Word, _ there: Word) -> Bool {
   return previous.contains { $0 <= slips }
 }
 
-public func songIndex(_ songs: [Song]) -> SearchIndex<Song> {
-  SearchIndex(songs) { [$0.title, $0.artist, $0.album, $0.displayArtist] }
+public func songIndex(_ songs: [Song]) -> SearchIndex<Song> { songIndex(songs) { $0 } }
+
+/// Finds things by the song each one has.
+public func songIndex<Item>(_ items: [Item], song: (Item) -> Song) -> SearchIndex<Item> {
+  SearchIndex(items) {
+    let song = song($0)
+    return [song.title, song.artist, song.album, song.displayArtist]
+  }
 }

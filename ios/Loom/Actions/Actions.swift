@@ -1,0 +1,191 @@
+import LoomCore
+import SwiftUI
+
+/// What the buttons and menus do, the same from every page, and where the app is.
+@Observable
+final class Actions {
+  struct Message: Identifiable {
+    let id = UUID()
+    let text: String
+    /// The name of its button, if it has one, and what it does.
+    var button: String?
+    var act: () -> Void = {}
+  }
+
+  struct Picked: Identifiable {
+    let id = UUID()
+    let songs: [Song]
+  }
+
+  enum Naming {
+    case new([Song])
+    case old(Playlist)
+  }
+
+  var tab = AppTab.home
+  var paths: [AppTab: [Page]] = [:]
+  var isPlayerOpen = false
+  /// The search has to be ready to type in.
+  var wantsSearch = false
+
+  private(set) var message: Message?
+  /// Songs that need a playlist.
+  var picked: Picked?
+  var naming: Naming?
+  var deleting: Playlist?
+
+  @ObservationIgnored private let playback: Playback
+  @ObservationIgnored private let library: Library
+  @ObservationIgnored private let playlists: Playlists
+
+  init(_ playback: Playback, _ library: Library, _ playlists: Playlists) {
+    self.playback = playback
+    self.library = library
+    self.playlists = playlists
+    playback.onLoss = { [weak self] old in self?.offerToUndo("Queue replaced", old) }
+  }
+
+  // MARK: - Messages
+
+  func say(_ text: String, button: String? = nil, act: @escaping () -> Void = {}) {
+    message = Message(text: text, button: button, act: act)
+    AccessibilityNotification.Announcement(text).post()
+  }
+
+  func close(_ old: Message) { if message?.id == old.id { message = nil } }
+
+  private func offerToUndo(_ text: String, _ old: Playback.Snapshot) {
+    if old.queue.isEmpty { return say(text) }
+    say(text, button: "Undo") { [playback] in playback.restore(old) }
+  }
+
+  /// Tells what went wrong, if anything does.
+  @discardableResult
+  func attempt(_ work: @escaping () async throws -> Void) -> Task<Void, Never> {
+    Task {
+      do { try await work() } catch is CancellationError {} catch { say(error.friendly) }
+    }
+  }
+
+  // MARK: - Places
+
+  /// Opens a page where the person is.
+  func open(_ page: Page) {
+    isPlayerOpen = false
+    // Every other tab keeps what it had.
+    paths[tab, default: []].append(page)
+  }
+
+  func findSongs() {
+    tab = .search
+    paths[.search] = []
+    wantsSearch = true
+  }
+
+  // MARK: - The queue
+
+  func playNext(_ songs: [Song]) {
+    let old = playback.snapshot
+    playback.edit { $0.playNext(songs) }
+    offerToUndo(songs.count == 1 ? "Playing next" : "\(songs.count) songs playing next", old)
+  }
+
+  func addToQueue(_ songs: [Song]) {
+    let old = playback.snapshot
+    playback.edit { $0.addToQueue(songs) }
+    offerToUndo(songs.count == 1 ? "Added to queue" : "\(songs.count) songs added to queue", old)
+  }
+
+  // MARK: - What has songs
+
+  func with(_ album: Album, _ use: @escaping ([Song]) -> Void) {
+    attempt { [self] in
+      let songs = try await library.album(album).songs
+      if songs.isEmpty { say("This album has no songs") } else { use(songs) }
+    }
+  }
+
+  func with(_ list: Playlist, _ use: @escaping ([Song]) -> Void) {
+    attempt { [self] in
+      let songs = try await playlists.songs(of: list.id)
+      if songs.isEmpty { say("This playlist is empty") } else { use(songs) }
+    }
+  }
+
+  // MARK: - Hearts
+
+  func toggleStar(_ song: Song) { toggleStar(song.id, .song) }
+
+  func toggleStar(_ artist: Artist) { toggleStar(artist.id, .artist) }
+
+  private func toggleStar(_ id: String, _ kind: StarKind) {
+    let on = !library.starred.contains(id)
+    attempt { [library] in try await library.setStarred(id, kind, on) }
+  }
+
+  func toggleStar(_ album: Album) {
+    let on = !library.isStarred(album)
+    attempt { [library] in try await library.setStarred(album, on) }
+  }
+
+  // MARK: - Playlists
+
+  func create(_ name: String, with songs: [Song]) {
+    attempt { [self] in
+      try await playlists.create(name, songs: songs)
+      say("\(name) created")
+    }
+  }
+
+  func rename(_ list: Playlist, to name: String) {
+    if name == list.name { return }
+    attempt { [playlists] in try await playlists.rename(list.id, to: name) }
+  }
+
+  func delete(_ list: Playlist) {
+    attempt { [self] in
+      try await playlists.delete(list.id)
+      for tab in paths.keys { paths[tab]?.removeAll { $0.isOf(list) } }
+      say("\(list.name) deleted")
+    }
+  }
+
+  func add(_ songs: [Song], to list: Playlist) {
+    attempt { [self] in
+      let repeated = try await playlists.add(songs, to: list.id)
+      if repeated.isEmpty { return say("Added to \(list.name)") }
+      say(
+        songs.count == 1
+          ? "Already in \(list.name)" : "\(repeated.count) already in \(list.name)",
+        button: "Add anyway"
+      ) { [weak self] in self?.add(all: repeated, to: list) }
+    }
+  }
+
+  private func add(all songs: [Song], to list: Playlist) {
+    attempt { [self] in
+      try await playlists.add(all: songs, to: list.id)
+      say("Added to \(list.name)")
+    }
+  }
+
+  func remove(_ song: Song, at index: Int, from list: Playlist) {
+    attempt { [self] in
+      try await playlists.remove(song, at: index, from: list.id)
+      // The server only adds at the end, so that is where it goes back to.
+      say("Removed from \(list.name)", button: "Undo") { [weak self] in
+        self?.add(all: [song], to: list)
+      }
+    }
+  }
+
+  func move(_ index: Int, to place: Int, in list: Playlist) {
+    attempt { [playlists] in try await playlists.move(index, to: place, in: list.id) }
+  }
+}
+
+extension Page {
+  fileprivate func isOf(_ list: Playlist) -> Bool {
+    if case .playlist(let shown) = self { shown.id == list.id } else { false }
+  }
+}

@@ -26,6 +26,8 @@ actor AccountFiles {
     }
   }
 
+  func erase(_ name: String) { try? FileManager.default.removeItem(at: file(name)) }
+
   func erase() {
     isErased = true
     try? FileManager.default.removeItem(at: folder)

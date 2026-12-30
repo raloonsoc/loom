@@ -25,6 +25,9 @@ public struct Album: Hashable, Identifiable, Sendable {
   /// The ids of the albums of the server that make this one, if they are several: see `joined`.
   public var parts: [String] = []
 
+  /// What is known of the album of a song, enough to open it.
+  public static func named(_ name: String, id: String) -> Album { Album(id: id, name: name) }
+
   public var ids: [String] { parts.isEmpty ? [id] : parts }
   public var isShort: Bool { releaseTypes.contains { ["single", "ep"].contains($0.lowercased()) } }
   public var playedAt: Date? { date(played) }
@@ -70,6 +73,9 @@ public struct Artist: Hashable, Identifiable, Sendable {
   public var albumCount = 0
   public var starred: String?
   public var albums: [Album] = []
+
+  /// What is known of the artist of a song, enough to open it.
+  public static func named(_ name: String, id: String) -> Artist { Artist(id: id, name: name) }
 
   var onlyLibrary: Artist {
     var artist = self

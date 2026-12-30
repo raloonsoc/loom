@@ -18,6 +18,10 @@ final class Library {
   @ObservationIgnored private let starsTurn = Turn()
   @ObservationIgnored private let sectionsTurn = Turn()
   @ObservationIgnored private var hasStars = false
+  /// The hearts the server has, while `starred` may be ahead of it.
+  @ObservationIgnored private var savedStars: Set<String> = []
+  /// How many changes of each heart the server has not answered.
+  @ObservationIgnored private var changingStars: [String: Int] = [:]
   @ObservationIgnored private var feeds: [AlbumSource: AlbumFeed] = [:]
 
   init(_ client: SubsonicClient, _ files: AccountFiles) {
@@ -86,7 +90,9 @@ final class Library {
   }
 
   func openFavorites(show: (SearchResult) -> Void) async throws {
-    try await remember("favourites", show) { try await favorites() }
+    try await remember("favourites", show) {
+      try await starsTurn { [self] in try await favorites() }
+    }
   }
 
   private func remember<Content: Codable & Equatable & Sendable>(
@@ -118,7 +124,7 @@ final class Library {
   func openStars(again: Bool = false) async {
     await starsTurn { [self] in
       if hasStars, !again { return }
-      if !hasStars, let kept: Set<String> = await files.read(Self.stars) { starred = kept }
+      if !hasStars, let kept: Set<String> = await files.read(Self.stars) { showStars(kept) }
       // Without connection, what was kept is still good.
       _ = try? await favorites()
     }
@@ -129,9 +135,47 @@ final class Library {
     found.albums = found.albums.joined
     let stars = Set(found.songs.map(\.id) + found.albums.flatMap(\.ids) + found.artists.map(\.id))
     hasStars = true
-    starred = stars
+    showStars(stars)
     await files.write(stars, to: Self.stars)
     return found
+  }
+
+  private func showStars(_ saved: Set<String>) {
+    savedStars = saved
+    // The server does not know yet about those being changed.
+    let changing = Set(changingStars.keys)
+    starred = saved.subtracting(changing).union(starred.intersection(changing))
+  }
+
+  func isStarred(_ album: Album) -> Bool { !starred.isDisjoint(with: album.ids) }
+
+  /// Shown at once, and back to how it was if the server refuses it.
+  func setStarred(_ id: String, _ kind: StarKind, _ on: Bool) async throws {
+    starred.set(id, on)
+    changingStars[id, default: 0] += 1
+    try await starsTurn { [self] in
+      do {
+        try await client.setStarred(id, kind, on)
+        savedStars.set(id, on)
+        endStar(id)
+        await files.write(savedStars, to: Self.stars)
+      } catch {
+        endStar(id)
+        starred.set(id, savedStars.contains(id))
+        throw error
+      }
+    }
+  }
+
+  private func endStar(_ id: String) {
+    let left = (changingStars[id] ?? 1) - 1
+    changingStars[id] = left > 0 ? left : nil
+  }
+
+  /// The server may have a heart in several parts of an album.
+  func setStarred(_ album: Album, _ on: Bool) async throws {
+    let ids = on ? [album.id] : album.ids.filter(starred.contains)
+    for id in ids { try await setStarred(id, .album, on) }
   }
 
   // MARK: - Everything
@@ -187,4 +231,10 @@ final class Library {
   private static let catalog = "catalog"
   private static let stars = "stars"
   private static let sections = "sections"
+}
+
+extension Set {
+  fileprivate mutating func set(_ member: Element, _ isIn: Bool) {
+    if isIn { insert(member) } else { remove(member) }
+  }
 }

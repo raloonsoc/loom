@@ -37,6 +37,7 @@ struct ArtistScreen: View {
   let artist: Artist
   @Environment(Library.self) private var library
   @Environment(Playback.self) private var playback
+  @Environment(Actions.self) private var actions
   @State private var top: [Song] = []
 
   var body: some View {
@@ -58,6 +59,9 @@ struct ArtistScreen: View {
     .navigationTitle(artist.name)
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(removing: .title)
+    .toolbar {
+      StarButton(isOn: library.starred.contains(artist.id)) { actions.toggleStar(artist) }
+    }
     // Without them, the page is still complete.
     .task { try? await library.openTopSongs(of: artist) { top = $0 } }
   }

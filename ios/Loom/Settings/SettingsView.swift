@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
-  let accounts: Accounts
+  @Environment(Accounts.self) private var accounts
   @State private var leaving: Account?
   @State private var problem: String?
 

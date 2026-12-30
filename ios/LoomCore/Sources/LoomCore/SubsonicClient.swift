@@ -115,6 +115,22 @@ public final class SubsonicClient: Sendable, CustomStringConvertible, CustomRefl
       "updatePlaylist", [("playlistId", id), ("songIndexToRemove", String(place.offset))])
   }
 
+  /// Moves the song at `index` to `place` in a playlist whose songs were `seen` in that order.
+  public func move(
+    _ index: Int, to place: Int, in seen: [String], ofPlaylist id: String
+  ) async throws {
+    var all = try await wholePlaylist(id).songs.map(\.id)
+    let shown = all.indices.filter { isInLibrary(all[$0]) }
+    // The whole list is sent, so what another device did in the meantime would be lost.
+    guard shown.map({ all[$0] }) == seen, seen.indices.contains(index),
+      seen.indices.contains(place)
+    else { throw ServerError(code: 0, message: "The playlist has changed on the server") }
+    var new = seen
+    new.insert(new.remove(at: index), at: place)
+    for (at, song) in zip(shown, new) { all[at] = song }
+    try await tell("createPlaylist", [("playlistId", id)] + all.map { ("songId", $0) })
+  }
+
   public func deletePlaylist(_ id: String) async throws {
     try await tell("deletePlaylist", [("id", id)])
   }

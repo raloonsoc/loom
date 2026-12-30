@@ -4,60 +4,54 @@ enum AppTab { case home, library, playlists, search }
 
 /// What there is once signed in.
 struct MainView: View {
-  let accounts: Accounts
   @Environment(Playback.self) private var playback
   @Environment(Library.self) private var library
-  @State private var tab = AppTab.home
-  @State private var isPlayerOpen = false
+  @Environment(Playlists.self) private var playlists
+  @Environment(Actions.self) private var actions
   @Namespace private var player
 
   var body: some View {
-    TabView(selection: $tab) {
+    @Bindable var actions = actions
+    TabView(selection: $actions.tab) {
       Tab("Listen now", systemImage: "house", value: .home) {
-        NavigationStack {
-          HomeScreen()
-            .toolbar {
-              NavigationLink {
-                SettingsView(accounts: accounts)
-              } label: {
-                Label("Settings", systemImage: "gearshape")
-              }
-            }
-            .pages()
+        stack(.home) {
+          HomeScreen().toolbar {
+            NavigationLink(value: Page.settings) { Label("Settings", systemImage: "gearshape") }
+          }
         }
       }
       Tab("Library", systemImage: "square.stack", value: .library) {
-        NavigationStack { LibraryScreen().pages() }
+        stack(.library) { LibraryScreen() }
       }
       Tab("Playlists", systemImage: "music.note.list", value: .playlists) {
-        NavigationStack { page("Playlists") }
+        stack(.playlists) { PlaylistsScreen() }
       }
       Tab(value: .search, role: .search) {
-        NavigationStack { SearchScreen(library).pages() }
+        stack(.search) { SearchScreen(library) }
       }
     }
     .tabBarMinimizeBehavior(.onScrollDown)
     .miniPlayer(isShown: playback.current != nil) {
-      MiniPlayer(isCovered: isPlayerOpen) { isPlayerOpen = true }
+      MiniPlayer(isCovered: actions.isPlayerOpen) { actions.isPlayerOpen = true }
         .matchedTransitionSource(id: "player", in: player)
     }
-    .fullScreenCover(isPresented: $isPlayerOpen) {
+    .questions(isOnTop: !actions.isPlayerOpen)
+    .fullScreenCover(isPresented: $actions.isPlayerOpen) {
       PlayerView().navigationTransition(.zoom(sourceID: "player", in: player))
     }
     .alert(playback.problem ?? "", isPresented: hasProblem) {}
+    // Every page shows hearts, and every menu can add to a playlist.
+    .task { await library.openStars() }
+    .task { await playlists.open() }
   }
 
   private var hasProblem: Binding<Bool> {
     Binding(get: { playback.problem != nil }, set: { if !$0 { playback.problem = nil } })
   }
 
-  private func page(_ title: LocalizedStringKey) -> some View {
-    ContentUnavailableView {
-      Label("Not ready yet", systemImage: "hammer")
-    } description: {
-      Text("This page comes in a later version of Loom.")
-    }
-    .background(Color.page)
-    .navigationTitle(title)
+  private func stack(_ tab: AppTab, @ViewBuilder first: () -> some View) -> some View {
+    let path = Binding(
+      get: { actions.paths[tab] ?? [] }, set: { actions.paths[tab] = $0 })
+    return NavigationStack(path: path) { first().pages() }.messages()
   }
 }
