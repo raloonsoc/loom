@@ -53,19 +53,20 @@ struct Tile<Cover: View>: View {
   let title: String
   let note: String
   let page: Page
+  /// Nil to be as wide as its place.
+  var width: CGFloat? = 148
   @ViewBuilder let cover: Cover
-
-  static var width: CGFloat { 148 }
 
   var body: some View {
     NavigationLink(value: page) {
       VStack(alignment: .leading, spacing: 1) {
-        cover.frame(width: Self.width, height: Self.width).padding(.bottom, 7)
+        cover.aspectRatio(1, contentMode: .fit).padding(.bottom, 7)
         Text(title).font(.subheadline.weight(.semibold))
         Text(note).font(.caption).foregroundStyle(Color.muted)
       }
       .lineLimit(1)
-      .frame(width: Self.width, alignment: .leading)
+      .frame(width: width, alignment: .leading)
+      .frame(maxWidth: width ?? .infinity, alignment: .leading)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
@@ -75,9 +76,12 @@ struct Tile<Cover: View>: View {
 struct AlbumTile: View {
   let album: Album
   var note: String?
+  var width: CGFloat? = 148
 
   var body: some View {
-    Tile(title: album.name, note: note ?? album.artist ?? "", page: .album(album)) {
+    Tile(
+      title: album.name, note: note ?? album.artist ?? "", page: .album(album), width: width
+    ) {
       CoverView(id: album.coverArt, size: .medium, corner: 14)
     }
   }

@@ -41,10 +41,15 @@ func md5(_ text: String) -> String {
 public struct AlbumPage: Sendable {
   public let albums: [Album]
   public let next: Int?
+
+  public init(albums: [Album], next: Int?) {
+    self.albums = albums
+    self.next = next
+  }
 }
 
 /// What Library offers, in the order of the desktop's sidebar.
-public enum LibrarySection: CaseIterable, Sendable {
+public enum LibrarySection: String, CaseIterable, Codable, Sendable {
   case albums, artists, genres, years, favorites, folders, radio, podcasts
 
   /// What not every server has.
@@ -53,4 +58,10 @@ public enum LibrarySection: CaseIterable, Sendable {
   public static func offered(_ found: Set<LibrarySection>) -> [LibrarySection] {
     allCases.filter { !optional.contains($0) || found.contains($0) }
   }
+}
+
+/// Which of the `count` colors a name has: always the same one, also in the other apps.
+public func colorIndex(of name: String, among count: Int) -> Int {
+  let hash = name.utf8.reduce(UInt64(0)) { $0 &* 31 &+ UInt64($1) }
+  return Int(hash % UInt64(count))
 }

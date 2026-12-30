@@ -15,7 +15,14 @@ struct HomeScreen: View {
         if let album = home.featured { FeaturedAlbum(album: album) }
         if !home.recent.isEmpty {
           Heading(title: "Jump back in")
-          ForEach(home.recent) { AlbumRow(album: $0, now: page.now) }
+          ForEach(home.recent) { album in
+            AlbumRow(
+              album: album,
+              note: album.playedAt.map { ago($0, now: page.now, timeZone: .current) }
+            )
+            .padding(.horizontal, 20)
+            .padding(.vertical, 6)
+          }
         }
         madeForYou
         if !home.onThisDay.isEmpty {
@@ -26,8 +33,7 @@ struct HomeScreen: View {
           }
         }
         ForEach(home.shelves, id: \.shelf) { row in
-          // The other ones are still to come with the library.
-          TileRow(title: row.shelf.title, all: row.shelf == .rediscover ? .favorites : nil) {
+          TileRow(title: row.shelf.title, all: row.shelf.all) {
             ForEach(row.albums) { AlbumTile(album: $0) }
           }
         }
@@ -114,33 +120,6 @@ struct HomeScreen: View {
   }()
 }
 
-private struct AlbumRow: View {
-  let album: Album
-  let now: Date
-
-  var body: some View {
-    NavigationLink(value: Page.album(album)) {
-      HStack(spacing: 12) {
-        CoverView(id: album.coverArt, corner: 6).frame(width: 44, height: 44)
-        VStack(alignment: .leading, spacing: 1) {
-          Text(album.name).font(.body.weight(.medium))
-          Text(album.artist ?? "").font(.subheadline).foregroundStyle(Color.muted)
-        }
-        .lineLimit(1)
-        Spacer(minLength: 0)
-        if let played = album.playedAt {
-          Text(ago(played, now: now, timeZone: .current)).font(.caption.weight(.semibold))
-            .foregroundStyle(Color.muted).lineLimit(1).fixedSize()
-        }
-      }
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .padding(.horizontal, 20)
-    .padding(.vertical, 6)
-  }
-}
-
 extension Shelf {
   fileprivate var title: String {
     switch self {
@@ -148,6 +127,16 @@ extension Shelf {
     case .mostPlayed: "Most played"
     case .rediscover: "Rediscover"
     case .random: "Random picks"
+    }
+  }
+
+  /// Where the rest of it is.
+  fileprivate var all: Page? {
+    switch self {
+    case .added: .albums(.sorted(.added))
+    case .mostPlayed: .albums(.sorted(.mostPlayed))
+    case .rediscover: .favorites
+    case .random: nil
     }
   }
 }

@@ -89,6 +89,15 @@ struct SubsonicClientTests {
     #expect(offsets == ["0", "2"])
   }
 
+  @Test func artistsKeepTheLettersOfTheServer() async throws {
+    server.ok(
+      #""artists":{"index":[{"name":"B","artist":[{"id":"1","name":"The Beatles"}]},{"name":"Y","artist":[{"id":"yt:2"}]}]}"#
+    )
+    let groups = try await client.artistGroups()
+    #expect(groups.map(\.name) == ["B"])
+    #expect(groups.flatMap(\.artists).map(\.name) == ["The Beatles"])
+  }
+
   @Test func everyAlbumIsReadPastWhatIsLeftOut() async throws {
     server.ok(#""albumList2":{"album":\#(mixed)}"#)
     server.ok(#""albumList2":{"album":[{"id":"last"}]}"#)

@@ -44,7 +44,10 @@ enum Wire {
   struct Albums: Decodable { let album: [Album]? }
   struct Genres: Decodable { let genre: [Genre]? }
   struct Artists: Decodable { let index: [Index<Artist>]? }
-  struct Index<Item: Decodable>: Decodable { let artist: [Item]? }
+  struct Index<Item: Decodable>: Decodable {
+    let name: String?
+    let artist: [Item]?
+  }
   struct TopSongs: Decodable { let song: [Song]? }
 
   struct Indexes: Decodable {

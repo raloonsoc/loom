@@ -55,8 +55,7 @@ struct FeaturedAlbum: View {
   }
 
   private var facts: String {
-    [album.artist, album.year.flatMap { $0 > 0 ? String($0) : nil }].compactMap(\.self)
-      .joined(separator: " · ")
+    [album.artist, album.yearText].compactMap(\.self).joined(separator: " · ")
   }
 
   private func start(_ play: @escaping ([Song]) -> Void) {

@@ -30,13 +30,9 @@ struct SongsPage<Cover: View>: View {
           }
         }
       }
-      .listRowBackground(Color.clear)
-      .listRowSeparator(.hidden)
-      .listRowInsets(.init(top: 5, leading: 20, bottom: 5, trailing: 20))
+      .bareRow()
     }
-    .listStyle(.plain)
-    .scrollContentBackground(.hidden)
-    .background(Color.page)
+    .bareList()
     .navigationTitle(title)
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(removing: .title)
@@ -48,27 +44,8 @@ struct SongsPage<Cover: View>: View {
       Text(title).font(.title2.bold()).padding(.top, 14).accessibilityAddTraits(.isHeader)
       Text(facts.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted)
         .padding(.top, 2)
-      HStack(spacing: 10) {
-        Button {
-          playback.play(songs, source: title)
-        } label: {
-          Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.glassProminent)
-        .foregroundStyle(Color.page)
-        Button {
-          playback.shuffle(songs, source: title)
-        } label: {
-          Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.glass)
-      }
-      // The style of the labels of a list gives another color to the icon.
-      .labelStyle(.titleAndIcon)
-      .fontWeight(.semibold)
-      .controlSize(.large)
-      .disabled(songs.isEmpty)
-      .padding(.top, 16)
+      PlayButtons(songs: songs, source: title)
+        .padding(.top, 16)
     }
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)
@@ -78,7 +55,9 @@ struct SongsPage<Cover: View>: View {
 
 struct SongRow: View {
   let song: Song
-  let isNumbered: Bool
+  var isNumbered = false
+  /// Instead of who sings it.
+  var note: String?
   let play: () -> Void
   @Environment(Playback.self) private var playback
 
@@ -95,7 +74,7 @@ struct SongRow: View {
         VStack(alignment: .leading, spacing: 1) {
           Text(song.title).font(.body.weight(.medium))
             .foregroundStyle(isCurrent ? Color.accentColor : .primary)
-          Text(song.subtitle).font(.subheadline).foregroundStyle(Color.muted)
+          Text(note ?? song.subtitle).font(.subheadline).foregroundStyle(Color.muted)
         }
         .lineLimit(1)
         Spacer(minLength: 0)

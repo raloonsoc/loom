@@ -156,9 +156,14 @@ public final class SubsonicClient: Sendable, CustomStringConvertible, CustomRefl
     return all?.genre?.filter { !$0.name.isBlank } ?? []
   }
 
-  public func artists() async throws -> [Artist] {
+  public func artists() async throws -> [Artist] { try await artistGroups().flatMap(\.artists) }
+
+  /// By letter, as the server sorts them: it may leave out the "The" of their names.
+  public func artistGroups() async throws -> [ArtistGroup] {
     let all: Wire.Artists? = try await ask("getArtists", for: "artists")
-    return all?.index?.flatMap { $0.artist ?? [] }.inLibrary ?? []
+    return (all?.index ?? []).map {
+      ArtistGroup(name: $0.name ?? "", artists: ($0.artist ?? []).inLibrary)
+    }.filter { !$0.artists.isEmpty }
   }
 
   public func artist(_ id: String) async throws -> Artist {
