@@ -108,11 +108,20 @@ struct StarButton: View {
   let toggle: () -> Void
 
   var body: some View {
-    Button(
-      isOn ? "Remove from favorites" : "Add to favorites",
-      systemImage: isOn ? "heart.fill" : "heart",
-      action: toggle
-    )
+    Button(action: toggle) {
+      Label {
+        Text(isOn ? "Remove from favorites" : "Add to favorites")
+      } icon: {
+        if isOn {
+          // Menus and bars only keep the color of a symbol that brings its own.
+          Image(systemName: "heart.fill").symbolRenderingMode(.palette)
+            .foregroundStyle(Color.heart)
+        } else {
+          Image(systemName: "heart")
+        }
+      }
+    }
+    .tint(isOn ? .heart : nil)
     .sensoryFeedback(.selection, trigger: isOn)
   }
 }
