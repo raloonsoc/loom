@@ -86,7 +86,7 @@ class Library(private val graph: Engine) {
         listsFor = account.key
         stars.value = emptySet()
         coverSupport.value = false
-        mixSupport.value = files.readNow(account.key, "canMix", kotlinx.serialization.serializer<Boolean>()) == true
+        mixSupport.value = files.readNow(account.key, MIX_SUPPORT, kotlinx.serialization.serializer<Boolean>()) == true
         found.value = files.readNow(account.key, "sections", kotlinx.serialization.serializer<Set<LibrarySection>>()).orEmpty()
         catalog.value = null
         catalogReadAt = 0
@@ -117,7 +117,7 @@ class Library(private val graph: Engine) {
             if (!coverSupport.value) coverSupport.value = graph.accounts.client(account).canChangeCovers()
             if (!mixSupport.value && graph.accounts.client(account).canMix()) {
                 mixSupport.value = true
-                files.write(account.key, "canMix", true)
+                files.write(account.key, MIX_SUPPORT, true)
             }
             keepStars(graph.accounts.client(account).starred())
             if (!graph.watch) findSections(account)
@@ -380,6 +380,8 @@ class Library(private val graph: Engine) {
         const val LYRICS_AGE = 6 * HOUR
         const val MOST_SONGS = 30_000
         const val NEW_EPISODES = 10
+        // Not "canMix": older versions saved a yes there for servers that cannot.
+        const val MIX_SUPPORT = "mixSupport"
         val PARTS = kotlinx.serialization.serializer<Map<String, List<String>>>()
         val LISTS = kotlinx.serialization.serializer<List<Playlist>>()
     }

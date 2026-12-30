@@ -268,11 +268,14 @@ class SubsonicClient(
 
     /** Some servers can join two songs like a DJ. Not part of Subsonic. */
     suspend fun canMix(): Boolean = try {
-        execute(mixRequest("match"), http)
+        LoomJson.decodeFromString<Map<String, String>>(execute(mixRequest("match"), http))
         true
     } catch (error: ServerException) {
         // It complains about the missing songs only if it knows what this is.
         error.code == -400
+    } catch (_: IllegalArgumentException) {
+        // Others may show their web page instead of saying no.
+        false
     }
 
     /** What the server thinks of playing each of [next] after [song]: [MIXES] when they fit. */
