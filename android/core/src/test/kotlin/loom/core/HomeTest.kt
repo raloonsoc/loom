@@ -46,6 +46,11 @@ class HomeTest {
         assertNull(fresh.lists[AlbumList.Rated])
     }
 
+    @Test fun theListsOfLibraryAreNotAskedFor() = runBlocking {
+        val asked = HomeLists().refreshed(1) { listOf(album(it.type)) }.first.lists.keys
+        assertEquals(emptySet(), asked intersect setOf(AlbumList.Name, AlbumList.Artist))
+    }
+
     @Test fun randomPicksLastTheWholeDay() = runBlocking {
         var turn = 0
         val ask: suspend (AlbumList) -> List<Album> = { listOf(album("${it.type}${turn}")) }

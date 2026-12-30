@@ -76,6 +76,33 @@ class SearchTest {
         assertFalse(CatalogIndex(Catalog(songs, emptyList(), listOf(Artist("m", "Mora")))).find("mora").songsFirst)
     }
 
+    @Test fun theBestResultIsTheOneThatFitsMost() {
+        val nora = Artist("n", "Nora Lind")
+        val orchard = Album("o", "Orchard", "Nora Lind")
+        val salt = Song("s", "Salt", "Nora Lind", "Orchard")
+        val all = SearchResult(listOf(nora), listOf(orchard), listOf(salt))
+        for ((query, top) in listOf(
+            "nora lind" to Top.OfArtist(nora), "orchard" to Top.OfAlbum(orchard), "salt" to Top.OfSong(salt),
+            "nora orchard" to Top.OfAlbum(orchard), "salt nora" to Top.OfSong(salt), "slat" to Top.OfSong(salt),
+        )) assertEquals(top, all.top(query), query)
+        // Whoever has just that name goes before what is called like them.
+        val named = SearchResult(listOf(nora), listOf(Album("a", "Nora Lind", "Nora Lind")), listOf(Song("t", "Nora Lind", "Nora Lind")))
+        assertEquals(Top.OfArtist(nora), named.top("nora lind"))
+        // The server may find things by something that is not shown.
+        assertEquals(null, all.top("zzzz"))
+        assertEquals(null, SearchResult().top("salt"))
+    }
+
+    @Test fun aSingleIsFoundByItsNameAlone() {
+        val single = Album("i", "IA - Single", "Clarent")
+        assertEquals(Top.OfAlbum(single), SearchResult(album = listOf(Album("j", "IA Mix", "Clarent"), single)).top("ia"))
+    }
+
+    @Test fun everyAlbumOfAnArtistIsFound() {
+        val many = CatalogIndex(Catalog(albums = List(40) { Album("$it", "Volume $it", "Mora") }))
+        assertEquals(40, many.find("mora").result.album.size)
+    }
+
     @Test fun staysFastWithALargeLibrary() {
         val many = songIndex(List(20_000) { songs[it % songs.size].copy(id = "$it") })
         many.find("ia mora")

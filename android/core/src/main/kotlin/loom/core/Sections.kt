@@ -30,7 +30,7 @@ fun List<Album>.decades(): List<DecadeCount> =
 
 /** What Library offers, in the order of the desktop's sidebar. */
 enum class LibrarySection {
-    Albums, Artists, Genres, Years, Favorites, Folders, Radio, Podcasts;
+    Albums, Artists, Genres, Years, Favorites, Folders, Radio, Podcasts, Downloads;
 
     companion object {
         /** What not every server has. */

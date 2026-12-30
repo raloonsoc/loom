@@ -15,12 +15,13 @@ import kotlinx.serialization.Serializable
 /** The lists of albums a server makes, by the name it knows them by. */
 enum class AlbumList(val type: String) {
     Recent("recent"), Added("newest"), MostPlayed("frequent"), Rated("highest"), Random("random"), Starred("starred"), Name("alphabeticalByName"),
+    Artist("alphabeticalByArtist"),
 }
 
 /** [next] is where the following page starts, if there is one. */
 data class AlbumPage(val albums: List<Album>, val next: Int?)
 
-private val HOME = AlbumList.entries - AlbumList.Name
+private val HOME = AlbumList.entries - setOf(AlbumList.Name, AlbumList.Artist)
 
 /** What the server last said for the first page. [day] is when the random albums were drawn: they last until the next one. */
 @Serializable

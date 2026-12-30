@@ -22,7 +22,11 @@ class AlbumFeed(
     private var next: Int? = 0
     private var openedAt = 0L
 
+    private val counted = MutableStateFlow<Int?>(null)
+
     val albums: StateFlow<Loaded<List<Album>>> get() = shown
+    /** How many there are, once the last page has been read: the server never says it. */
+    val total: StateFlow<Int?> get() = counted
 
     /** Starts from the first page if it was read long ago. */
     suspend fun open() = turn.withLock {
@@ -43,7 +47,9 @@ class AlbumFeed(
             // Lists change while they are read, so an album can come again in the next page.
             all = (before + page.albums).distinctBy { it.id }
             next = page.next
-            shown.value = Loaded(join(all), loading = false)
+            val joined = join(all)
+            shown.value = Loaded(joined, loading = false)
+            counted.value = joined.size.takeIf { next == null }
             if (from == 0) keep(all)
         } catch (error: IOException) {
             shown.update { it.copy(error = error, loading = false) }

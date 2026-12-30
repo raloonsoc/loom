@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,8 @@ import androidx.compose.ui.unit.sp
 @Stable
 class Covered {
     var height by mutableStateOf(0.dp)
+    /** The color of the page, if it has its own. */
+    var page by mutableStateOf<State<Color>?>(null)
 }
 
 val LocalCovered = staticCompositionLocalOf { Covered() }
@@ -90,8 +93,10 @@ fun Modifier.besideButtons() = windowInsetsPadding(WindowInsets.navigationBars.o
 /** What passes behind fades into the page. */
 @Composable
 fun Modifier.fadeBehind(): Modifier {
-    val page = palette.page
+    val covered = LocalCovered.current
+    val plain = palette.page
     return drawBehind {
+        val page = covered.page?.value ?: plain
         val above = FREE.toPx()
         val fade = Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.6f to page, startY = -above, endY = size.height)
         drawRect(fade, Offset(0f, -above), Size(size.width, size.height + above))

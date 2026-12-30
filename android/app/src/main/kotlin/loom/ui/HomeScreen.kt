@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,9 +62,9 @@ import loom.core.Song
 import loom.core.greeting
 
 private val TODAY = DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.ENGLISH)
-private val TILE_WIDTH = 150.dp
+val TILE_WIDTH = 150.dp
 
-private const val LARGE_TEXT = 1.5f
+const val LARGE_TEXT = 1.5f
 
 private val Shelf.heading get() = when (this) {
     Shelf.Added -> "Recently added"
@@ -83,12 +82,11 @@ private val Shelf.all: Route? get() = when (this) {
 
 /** The name of the app and the way to the settings, on the pages that open from a tab. */
 @Composable
-fun AppBar(actions: @Composable RowScope.() -> Unit = {}) {
+private fun AppBar() {
     val nav = LocalActions.current.nav
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp, top = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         Glyph(R.drawable.ic_logo, size = 34.dp, tint = Green)
         Text("Loom", Modifier.weight(1f).padding(start = 5.dp), style = Type.artist.copy(fontWeight = FontWeight.Bold))
-        actions()
         RoundAction(R.drawable.ic_settings_02, "Settings") { nav.open(Route.Settings) }
     }
 }
@@ -186,16 +184,17 @@ private fun MadeForYou(mixes: List<Mix>, favorites: Boolean) {
     }
 }
 
-private val SIDES = PaddingValues(horizontal = 20.dp)
+val SIDES = PaddingValues(horizontal = 20.dp)
 
 @Composable
-private fun <T> Tiles(all: List<T>, key: (T) -> Any, tile: @Composable (T) -> Unit) =
+fun <T> Tiles(all: List<T>, key: (T) -> Any, tile: @Composable (T) -> Unit) =
     LazyRow(contentPadding = SIDES, horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(all, key) { tile(it) } }
 
 @Composable
-private fun Heading(text: String, onAll: (() -> Unit)? = null) =
+fun Heading(text: String, onAll: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) =
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 18.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), style = Type.shelf)
+        actions()
         if (onAll != null) Text(
             "See all", Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onAll).padding(horizontal = 12.dp, vertical = 12.dp),
             style = Type.small, color = palette.muted,
@@ -226,7 +225,7 @@ private fun RecentRow(albums: List<Album>, columns: Int) {
     }
 }
 
-private val ON_COVER = Color(0xFFF5F5F7)
+val ON_COVER = Color(0xFFF5F5F7)
 private val INK = Color(0xFF0D0D0F)
 
 @Composable

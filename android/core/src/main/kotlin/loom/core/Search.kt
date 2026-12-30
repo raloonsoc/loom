@@ -129,6 +129,13 @@ internal fun alike(asked: String, there: String): Boolean {
 
 fun songIndex(songs: List<Song>) = SearchIndex(songs) { listOf(it.title, it.artist, it.album, it.displayArtist) }
 
+private fun albumIndex(albums: List<Album>) = SearchIndex(albums) { listOf(it.name.replace(RELEASE, ""), it.artist) }
+
+private fun artistIndex(artists: List<Artist>) = SearchIndex(artists) { listOf(it.name) }
+
+/** How many of each kind a search shows. */
+private const val MOST = 60
+
 /** What the phone knows, first, and then whatever else the server adds. */
 class CatalogIndex(val catalog: Catalog = Catalog()) {
     private val known = (catalog.songs.map { it.id } + catalog.albums.map { it.id } + catalog.artists.map { it.id }).toHashSet()
@@ -140,16 +147,16 @@ class CatalogIndex(val catalog: Catalog = Catalog()) {
     /** For each album the server has split, the ids of all its parts. */
     val parts: Map<String, List<String>> = whole.filterValues { it.parts.isNotEmpty() }.mapValues { it.value.parts }
     // Each part is searched by its own artists.
-    private val albumWords = SearchIndex(catalog.albums) { listOf(it.name.replace(RELEASE, ""), it.artist) }
-    private val artists = SearchIndex(catalog.artists) { listOf(it.name) }
+    private val albumWords = albumIndex(catalog.albums)
+    private val artists = artistIndex(catalog.artists)
 
     fun find(query: String): Found {
-        val songs = songs.find(query, 60)
+        val songs = songs.find(query, MOST)
         val albums = albumWords.find(query)
-        val artists = artists.find(query, 6)
+        val artists = artists.find(query, MOST)
         val others = maxOf(albums.firstOrNull()?.score ?: 0, artists.firstOrNull()?.score ?: 0)
         return Found(
-            SearchResult(artists.map { it.item }, albums.mapNotNull { whole[it.item.id] }.distinctBy { it.id }.take(12), songs.map { it.item }),
+            SearchResult(artists.map { it.item }, albums.mapNotNull { whole[it.item.id] }.distinctBy { it.id }.take(MOST), songs.map { it.item }),
             songsFirst = (songs.firstOrNull()?.score ?: 0) > others,
         )
     }
@@ -159,6 +166,20 @@ class CatalogIndex(val catalog: Catalog = Catalog()) {
         SearchResult(more.artist.filter { it.id !in known }, more.album.filter { it.id !in known }, more.song.filter { it.id !in known }),
     )
 }
+
+/** The one thing of a search that fits best. */
+sealed interface Top {
+    data class OfArtist(val artist: Artist) : Top
+    data class OfAlbum(val album: Album) : Top
+    data class OfSong(val song: Song) : Top
+}
+
+/** Null when nothing here is called like that: a server may also find things by what is not shown. */
+fun SearchResult.top(query: String): Top? = listOfNotNull(
+    artistIndex(artist).find(query, 1).firstOrNull()?.let { it.score to Top.OfArtist(it.item) },
+    albumIndex(album).find(query, 1).firstOrNull()?.let { it.score to Top.OfAlbum(it.item) },
+    songIndex(song).find(query, 1).firstOrNull()?.let { it.score to Top.OfSong(it.item) },
+).maxByOrNull { it.first }?.second
 
 data class Found(val result: SearchResult = SearchResult(), val songsFirst: Boolean = false) {
     fun plus(more: SearchResult): Found {
