@@ -8,7 +8,7 @@ extension AppTests {
   @MainActor
   final class PlayerTests {
     enum Format: String, CaseIterable {
-      case flac, mp3
+      case flac, mp3, opus
 
       /// Some MP3 files keep the silence that their encoder added.
       var allowedGap: Double { self == .flac ? 2 : 60 }
@@ -54,6 +54,23 @@ extension AppTests {
       let secondStart = try await start(of: second, in: player)
       let gap = milliseconds(secondStart - firstStart - Self.firstLasts)
       #expect(gap < format.allowedGap)
+    }
+
+    @Test(arguments: Format.allCases)
+    func seekingWhilePausedStaysPaused(format: Format) async throws {
+      let (first, _) = songs(format)
+      let player = player([first])
+      player.play(first)
+      _ = try await start(of: first, in: player)
+      player.pause()
+      player.seek(to: 5)
+      // The lock screen is told at once.
+      #expect(player.position == 5)
+      try await Task.sleep(for: .milliseconds(500))
+      #expect(!player.isPlaying && abs(player.position - 5) < 0.01)
+      player.resume()
+      try await until { player.position > 5.3 }
+      #expect(abs(try #require(player.duration) - Self.firstLasts) < 0.1)
     }
 
     @Test func pausingJustBeforeTheEndHoldsTheNextSong() async throws {
@@ -116,7 +133,8 @@ extension AppTests {
         let url = base.appending(queryItems: [
           .init(name: "id", value: name), .init(name: "format", value: format.rawValue),
         ])
-        return Track(id: name, url: url, duration: duration, volume: Self.quiet)
+        return Track(
+          id: name, url: url, suffix: format.rawValue, duration: duration, volume: Self.quiet)
       }
       return (track("first", Self.firstLasts), track("second", Self.secondLasts))
     }

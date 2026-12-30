@@ -1,0 +1,105 @@
+import LoomCore
+import MediaPlayer
+import Testing
+
+@testable import Loom
+
+extension AppTests {
+  @MainActor
+  final class NowPlayingTests {
+    private let server: SampleServer
+    private let client: SubsonicClient
+    private let playback = Playback()
+    private let covers = Covers(in: .temporaryDirectory.appending(component: UUID().uuidString))
+    private let nowPlaying: NowPlaying
+
+    init() async throws {
+      server = try SampleServer()
+      let port = try await server.start().port ?? 0
+      let address = try #require(ServerAddress("127.0.0.1:\(port)"))
+      client = SubsonicClient(server: address, user: "me", password: "secret")
+      nowPlaying = NowPlaying(playback, covers)
+      playback.use(client, savedIn: nil)
+      covers.use(client, account: UUID())
+    }
+
+    isolated deinit {
+      playback.use(nil, savedIn: nil)
+      server.stop()
+    }
+
+    private var info: [String: Any] { MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:] }
+    private var rate: Double? { info[MPNowPlayingInfoPropertyPlaybackRate] as? Double }
+
+    private func until(
+      _ met: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws {
+      let limit = ContinuousClock.now + .seconds(60)
+      while !met() {
+        try #require(
+          ContinuousClock.now < limit, "It never happened", sourceLocation: sourceLocation)
+        try await Task.sleep(for: .milliseconds(20))
+      }
+    }
+
+    @Test func theLockScreenFollowsThePlayer() async throws {
+      let songs = try JSONDecoder().decode(
+        [Song].self,
+        from: Data(
+          """
+          [{"id":"first","title":"One","artist":"Me","album":"Us","coverArt":"c","duration":8,
+            "replayGain":{"trackGain":-20}},
+           {"id":"second","title":"Two","duration":3,"replayGain":{"trackGain":-20}}]
+          """.utf8))
+      playback.play(songs)
+      try await until { rate == 1 && info[MPMediaItemPropertyArtwork] != nil }
+      #expect(info[MPMediaItemPropertyTitle] as? String == "One")
+      #expect(info[MPMediaItemPropertyArtist] as? String == "Me")
+      #expect(info[MPMediaItemPropertyAlbumTitle] as? String == "Us")
+      let duration = try #require(info[MPMediaItemPropertyPlaybackDuration] as? Double)
+      #expect(abs(duration - 8) < 0.1)
+      playback.pause()
+      try await until { rate == 0 }
+      playback.seek(to: 5)
+      try await until { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double ?? 0 > 4.9 }
+      playback.next()
+      try await until { info[MPMediaItemPropertyTitle] as? String == "Two" }
+      // It has no cover, and the one of the song before must not stay.
+      #expect(info[MPMediaItemPropertyArtwork] == nil)
+      playback.use(nil, savedIn: nil)
+      try await until { info.isEmpty }
+    }
+
+    @Test func coversAreKeptUntilSigningOut() async throws {
+      let account = UUID()
+      let root = URL.temporaryDirectory.appending(component: UUID().uuidString)
+      let covers = Covers(in: root)
+      covers.use(client, account: account)
+      #expect(await covers.image("c", .small) != nil)
+      #expect(covers.readyImage("c", .small) != nil)
+      server.goDown(true)
+      let later = Covers(in: root)
+      later.use(client, account: account)
+      #expect(await later.image("c", .small) != nil)
+      #expect(await later.image("other", .small) == nil)
+      later.forget(account)
+      later.use(nil, account: nil)
+      #expect(await later.image("c", .small) == nil)
+      let folder = root.appending(component: account.uuidString).path(percentEncoded: false)
+      try await until { !FileManager.default.fileExists(atPath: folder) }
+    }
+
+    @Test func theBackdropTakesColorsUnlikeEachOther() throws {
+      func pixels(_ color: [UInt8], _ count: Int) -> [UInt8] {
+        (0..<count).flatMap { _ in color + [255] }
+      }
+      let grey = pixels([120, 120, 120], 300)
+      let colors = try #require(
+        CoverColors(pixels: grey + pixels([250, 20, 20], 100) + pixels([20, 20, 250], 90)))
+      #expect(colors.all.map(\.red) == [250, 20, 120])
+      let plain = try #require(CoverColors(pixels: grey))
+      #expect(plain.all.map(\.red) == [120, 120, 120])
+      #expect(CoverColors(pixels: []) == nil)
+    }
+  }
+}

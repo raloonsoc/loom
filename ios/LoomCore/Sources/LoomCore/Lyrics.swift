@@ -43,6 +43,19 @@ public struct Lyrics: Hashable, Codable, Sendable {
     return position < min(end, lines[next].start ?? 0) ? next - 1 : next
   }
 
+  /// How strongly a line is seen while another one is sung, like on the desktop.
+  public static func strength(of line: Int, whileSinging shown: Int) -> Double {
+    if shown < 0 { return unsung }
+    return switch abs(line - shown) {
+    case 0: 1
+    case 1: 0.2
+    case 2: 0.14
+    default: 0.1
+    }
+  }
+
+  /// What has not been sung yet of a line that is being sung.
+  public static let unsung = 0.45
   private static let early = 150
   private static let stamp = Pattern(#"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]"#)
 
