@@ -6,6 +6,7 @@ enum Page: Hashable {
   case album(Album)
   case mix(Mix)
   case favorites
+  case playlist(Playlist)
   case albums(AlbumSource)
   case artists
   case artist(Artist)
@@ -13,6 +14,7 @@ enum Page: Hashable {
   case years
   /// Nil for the folders everything else is in.
   case folder(Folder?)
+  case settings
 }
 
 extension View {
@@ -22,12 +24,14 @@ extension View {
       case .album(let album): AlbumScreen(album: album)
       case .mix(let mix): MixScreen(mix: mix)
       case .favorites: FavoritesScreen()
+      case .playlist(let list): PlaylistScreen(playlist: list)
       case .albums(let source): AlbumsScreen(source: source)
       case .artists: ArtistsScreen()
       case .artist(let artist): ArtistScreen(artist: artist)
       case .genres: GenresScreen()
       case .years: YearsScreen()
       case .folder(let folder): FolderScreen(folder: folder)
+      case .settings: SettingsView()
       }
     }
   }

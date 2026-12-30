@@ -4,6 +4,7 @@ import SwiftUI
 struct SearchScreen: View {
   @Environment(Library.self) private var library
   @Environment(Playback.self) private var playback
+  @Environment(Actions.self) private var actions
   @State private var search: Search
   @State private var words = ""
   @State private var attempt = 0
@@ -28,9 +29,9 @@ struct SearchScreen: View {
             if let gap { GapView(gap: gap) }
           } else if search.found.songsFirst {
             songs(found.songs)
-            others(found)
+            ArtistsAndAlbums(found: found)
           } else {
-            others(found)
+            ArtistsAndAlbums(found: found)
             songs(found.songs)
           }
         }
@@ -50,6 +51,11 @@ struct SearchScreen: View {
     .autocorrectionDisabled()
     .textInputAutocapitalization(.never)
     .task(id: attempt) { await library.openCatalog() }
+    .task(id: actions.wantsSearch) {
+      guard actions.wantsSearch else { return }
+      actions.wantsSearch = false
+      isTyping = true
+    }
     .task(
       id: Asked(words: words, attempt: attempt, catalog: library.index?.catalog.readAt)
     ) { await search.look(for: words) }
@@ -62,20 +68,9 @@ struct SearchScreen: View {
     return search.isBusy ? .loading : .empty("Nothing found for “\(words)”.")
   }
 
-  @ViewBuilder private func others(_ found: SearchResult) -> some View {
-    if !found.artists.isEmpty {
-      title("Artists")
-      ForEach(found.artists) { ArtistRow(artist: $0, note: "Artist") }
-    }
-    if !found.albums.isEmpty {
-      title("Albums")
-      ForEach(found.albums) { AlbumRow(album: $0) }
-    }
-  }
-
   @ViewBuilder private func songs(_ songs: [Song]) -> some View {
     if !songs.isEmpty {
-      title("Songs")
+      ListTitle("Songs")
       ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
         SongRow(song: song) {
           isTyping = false
@@ -83,10 +78,6 @@ struct SearchScreen: View {
         }
       }
     }
-  }
-
-  private func title(_ text: String) -> some View {
-    Text(text).font(.title3.bold()).padding(.top, 10).accessibilityAddTraits(.isHeader)
   }
 
   private static let top = "top"

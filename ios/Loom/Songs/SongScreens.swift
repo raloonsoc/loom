@@ -5,6 +5,7 @@ struct AlbumScreen: View {
   /// As it came in a list, without its songs.
   let album: Album
   @Environment(Library.self) private var library
+  @Environment(Actions.self) private var actions
 
   var body: some View {
     Loader {
@@ -16,6 +17,9 @@ struct AlbumScreen: View {
         gap: gap ?? .empty("This album has no songs.")
       ) {
         CoverView(id: album.coverArt, size: .large, corner: 16)
+      } options: {
+        StarButton(isOn: library.isStarred(album)) { actions.toggleStar(album) }
+        Menu("Album options", systemImage: "ellipsis") { AlbumMenu(album: album) }
       }
     }
   }
@@ -37,6 +41,7 @@ struct MixScreen: View {
       gap: .empty("Nothing here for now.")
     ) {
       MixCover(mix: mix, size: .large, corner: 16)
+    } options: {
     }
   }
 }
@@ -48,14 +53,25 @@ struct FavoritesScreen: View {
     Loader {
       try await library.openFavorites(show: $0)
     } page: { (found: SearchResult?, gap) in
-      let songs = found?.songs ?? []
+      // What loses its heart goes away at once.
+      let songs = found?.songs.filter { library.starred.contains($0.id) } ?? []
       SongsPage(
         title: "Favorites", facts: found == nil ? [] : [count(songs.count, "song")], songs: songs,
-        gap: gap ?? .empty("Songs you mark with a heart appear here.")
+        others: others(found),
+        gap: gap ?? .empty("Songs, albums and artists you mark with a heart appear here.")
       ) {
         Picture(.mixFavorites, corner: 16)
+      } options: {
       }
     }
+  }
+
+  private func others(_ found: SearchResult?) -> SearchResult? {
+    var others = found
+    others?.songs = []
+    others?.artists.removeAll { !library.starred.contains($0.id) }
+    others?.albums.removeAll { !library.isStarred($0) }
+    return others
   }
 }
 
@@ -67,7 +83,7 @@ func count(_ number: Int, _ thing: String) -> String {
   "\(number) \(thing)\(number == 1 ? "" : "s")"
 }
 
-private func hours(_ seconds: Int) -> String {
+func hours(_ seconds: Int) -> String {
   let minutes = seconds / 60
   return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : "\(minutes) min"
 }

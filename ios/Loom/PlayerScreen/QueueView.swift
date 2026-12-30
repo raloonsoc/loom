@@ -84,6 +84,7 @@ struct QueueView: View {
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
+      .contextMenu { SongMenu(song: item.song) }
       .swipeActions {
         Button("Remove", role: .destructive) { playback.edit { $0.remove(item.id) } }
       }

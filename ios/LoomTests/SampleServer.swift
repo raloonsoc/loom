@@ -16,6 +16,7 @@ final class SampleServer: Sendable {
   private struct State {
     var isDown = false
     var answers: [String: Answer] = [:]
+    var refused: Set<String> = []
     var requests: [String] = []
   }
 
@@ -25,6 +26,13 @@ final class SampleServer: Sendable {
   /// What it says at an endpoint, depending on what it is asked with.
   func answer(_ endpoint: String, _ body: @escaping @Sendable ([String: String]) -> String) {
     state.withLock { $0.answers[endpoint] = body }
+  }
+
+  /// It says no at an endpoint, like when a playlist is of someone else.
+  func refuse(_ endpoint: String, _ isRefused: Bool = true) {
+    state.withLock { state in
+      if isRefused { state.refused.insert(endpoint) } else { state.refused.remove(endpoint) }
+    }
   }
 
   /// What each request so far was asked with.
@@ -41,7 +49,9 @@ final class SampleServer: Sendable {
     form.percentEncodedQuery =
       parts.percentEncodedQuery ?? request.components(separatedBy: "\r\n\r\n").last
     let values = Dictionary(
-      (form.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { $1 })
+      (form.queryItems ?? []).map { ($0.name, $0.value ?? "") },
+      // Several songs come as "1,2,3".
+      uniquingKeysWith: { "\($0),\($1)" })
     return (String(parts.path.dropFirst("/rest/".count)), values)
   }
 
@@ -78,12 +88,17 @@ final class SampleServer: Sendable {
       guard let data, let request = String(data: data, encoding: .utf8) else {
         return connection.cancel()
       }
-      let (isDown, answers) = self.state.withLock {
+      let (isDown, answers, refused) = self.state.withLock {
         $0.requests.append(request)
-        return ($0.isDown, $0.answers)
+        return ($0.isDown, $0.answers, $0.refused)
       }
       if isDown { return connection.cancel() }
       let asked = Self.asked(request)
+      if let asked, refused.contains(asked.endpoint) {
+        connection.send(
+          content: Self.ok(Data(Self.no.utf8)), completion: .contentProcessed { _ in })
+        return self.answer(connection)
+      }
       let body = asked.flatMap { asked in answers[asked.endpoint]?(asked.values) }
       connection.send(
         content: body.map { Self.ok(Data(Self.success($0).utf8)) } ?? Self.response(to: request),
@@ -127,6 +142,9 @@ final class SampleServer: Sendable {
       : #"{"subsonic-response":{"status":"failed","error":{"code":40,"message":"No"}}}"#
     return ok(Data(body.utf8))
   }
+
+  private static let no =
+    #"{"subsonic-response":{"status":"failed","error":{"code":50,"message":"Not allowed"}}}"#
 
   private static func success(_ body: String) -> String {
     #"{"subsonic-response":{"status":"ok",\#(body)}}"#

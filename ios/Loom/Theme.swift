@@ -6,6 +6,7 @@ extension Color {
   static let surface = Color(light: 0xFFFFFF, dark: 0x17171A)
   static let border = Color(light: 0xE4E4E4, dark: 0x26262B)
   static let muted = Color(light: 0x5F5F66, dark: 0xA8A8B1)
+  static let heart = Color(light: 0xE0243C, dark: 0xFF4B5F)
   static let danger = Color(light: 0xB91C1C, dark: 0xFCA5A5)
 
   init(rgb: UInt32) { self.init(uiColor: UIColor(rgb: rgb)) }

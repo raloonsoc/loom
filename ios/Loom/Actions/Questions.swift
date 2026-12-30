@@ -1,0 +1,169 @@
+import LoomCore
+import SwiftUI
+
+extension View {
+  /// What the menus ask for. Only the page that is over the others can show it.
+  func questions(isOnTop: Bool = true) -> some View { modifier(Questions(isOnTop: isOnTop)) }
+
+  /// Where the messages appear, over what does not move.
+  func messages() -> some View { overlay(alignment: .bottom) { MessageView() } }
+}
+
+private struct Questions: ViewModifier {
+  let isOnTop: Bool
+  @Environment(Actions.self) private var actions
+
+  func body(content: Content) -> some View {
+    @Bindable var actions = actions
+    content
+      .sheet(item: isOnTop ? $actions.picked : .constant(nil)) { PlaylistPicker(songs: $0.songs) }
+      .naming(isOnTop ? $actions.naming : .constant(nil))
+      .alert(
+        "Delete \(actions.deleting?.name ?? "")?",
+        isPresented: Binding(
+          get: { isOnTop && actions.deleting != nil }, set: { if !$0 { actions.deleting = nil } }),
+        presenting: actions.deleting
+      ) { list in
+        Button("Delete", role: .destructive) { actions.delete(list) }
+        Button("Cancel", role: .cancel) {}
+      } message: { _ in
+        Text(
+          "It will be deleted from the server for all your devices. The songs stay in your library."
+        )
+      }
+  }
+}
+
+extension View {
+  fileprivate func naming(
+    _ naming: Binding<Actions.Naming?>, done: @escaping () -> Void = {}
+  ) -> some View {
+    modifier(NamingAlert(naming: naming, done: done))
+  }
+}
+
+private struct NamingAlert: ViewModifier {
+  @Binding var naming: Actions.Naming?
+  let done: () -> Void
+  @Environment(Actions.self) private var actions
+  @State private var name = ""
+
+  func body(content: Content) -> some View {
+    content
+      .alert(
+        title, isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } }),
+        presenting: naming
+      ) { naming in
+        TextField("Name", text: $name)
+        Button("Save") { save(naming) }.disabled(written.isEmpty)
+        Button("Cancel", role: .cancel) {}
+      }
+      .onChange(of: naming != nil) {
+        if case .old(let list) = naming { name = list.name } else if naming != nil { name = "" }
+      }
+  }
+
+  private var title: String {
+    if case .old = naming { "Rename playlist" } else { "New playlist" }
+  }
+
+  private var written: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+  private func save(_ naming: Actions.Naming) {
+    switch naming {
+    case .new(let songs): actions.create(written, with: songs)
+    case .old(let list): actions.rename(list, to: written)
+    }
+    done()
+  }
+}
+
+/// Where to add some songs.
+private struct PlaylistPicker: View {
+  let songs: [Song]
+  @Environment(Actions.self) private var actions
+  @Environment(Playlists.self) private var playlists
+  @Environment(\.dismiss) private var dismiss
+  @State private var naming: Actions.Naming?
+
+  var body: some View {
+    NavigationStack {
+      List {
+        Group {
+          Button {
+            naming = .new(songs)
+          } label: {
+            HStack(spacing: 12) {
+              Image(systemName: "plus").font(.title3).foregroundStyle(Color.accentColor)
+                .frame(width: 44, height: 44)
+                .background(Color.surface, in: .rect(cornerRadius: 8))
+              Text("New playlist").font(.body.weight(.medium))
+              Spacer(minLength: 0)
+            }
+            .contentShape(.rect)
+          }
+          ForEach(playlists.all?.filter { !$0.isReadOnly } ?? []) { list in
+            Button {
+              dismiss()
+              actions.add(songs, to: list)
+            } label: {
+              PlaylistLabel(list: list)
+            }
+          }
+        }
+        .buttonStyle(.plain)
+        .bareRow()
+      }
+      .bareList()
+      .navigationTitle("Add to playlist")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button("Cancel", systemImage: "xmark") { dismiss() }
+        }
+      }
+      .naming($naming) { dismiss() }
+    }
+    .presentationDetents([.medium, .large])
+    .task { await playlists.open() }
+  }
+}
+
+private struct MessageView: View {
+  @Environment(Actions.self) private var actions
+  @Environment(\.accessibilityVoiceOverEnabled) private var isSpoken
+
+  var body: some View {
+    ZStack {
+      if let message = actions.message {
+        HStack(spacing: 14) {
+          Text(message.text).lineLimit(2)
+          if let button = message.button {
+            Button(button) {
+              actions.close(message)
+              message.act()
+            }
+            .fontWeight(.semibold)
+            .foregroundStyle(Color.accentColor)
+            .frame(minHeight: 44)
+          }
+        }
+        .font(.subheadline)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 18)
+        .frame(minHeight: 48)
+        .glassEffect(.regular.tint(.surface.opacity(0.7)), in: .capsule)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 10)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .id(message.id)
+        .task(id: message.id) {
+          // Whoever cannot see it needs longer to get to its button.
+          try? await Task.sleep(for: .seconds(isSpoken ? 15 : message.button == nil ? 2.5 : 5))
+          if !Task.isCancelled { actions.close(message) }
+        }
+      }
+    }
+    .animation(.easeOut(duration: 0.2), value: actions.message?.id)
+  }
+}

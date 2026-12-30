@@ -6,6 +6,8 @@ struct RootView: View {
     let library: Library
     let home: HomePage
     let suggestions: ForYou
+    let playlists: Playlists
+    let actions: Actions
   }
 
   let accounts: Accounts
@@ -18,8 +20,11 @@ struct RootView: View {
   var body: some View {
     Group {
       if accounts.current != nil, let shown {
-        MainView(accounts: accounts)
+        MainView()
+          .environment(accounts)
           .environment(shown.library)
+          .environment(shown.playlists)
+          .environment(shown.actions)
           .environment(shown.home)
           .environment(shown.suggestions)
           // Another account starts again from the first page.
@@ -47,9 +52,11 @@ struct RootView: View {
     shown = nil
     if let account, let client, let files {
       let library = Library(client, files)
+      let playlists = Playlists(client, files)
       shown = Shown(
         library: library, home: HomePage(library, account: account.id),
-        suggestions: ForYou(library))
+        suggestions: ForYou(library), playlists: playlists,
+        actions: Actions(playback, library, playlists))
     }
   }
 

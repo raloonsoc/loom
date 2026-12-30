@@ -6,9 +6,12 @@ struct ArtistRow: View {
   var note: String?
 
   var body: some View {
-    LinkRow(title: artist.name, note: note, page: .artist(artist)) {
-      CoverView(id: artist.coverArt, corner: 22, icon: "person.fill")
+    NavigationLink(value: Page.artist(artist)) {
+      RowLabel(title: artist.name, note: note) {
+        CoverView(id: artist.coverArt, corner: 22, icon: "person.fill")
+      }
     }
+    .rowLink()
   }
 }
 
@@ -18,38 +21,77 @@ struct AlbumRow: View {
   var note: String?
 
   var body: some View {
-    LinkRow(title: album.name, note: album.artist, end: note, page: .album(album)) {
-      CoverView(id: album.coverArt, corner: 6)
+    HStack(spacing: 0) {
+      NavigationLink(value: Page.album(album)) {
+        RowLabel(title: album.name, note: album.artist, end: note) {
+          CoverView(id: album.coverArt, corner: 6)
+        }
+      }
+      .rowLink()
+      MoreButton(label: "Options for \(album.name)") { AlbumMenu(album: album) }
+    }
+    .contextMenu { AlbumMenu(album: album) }
+  }
+}
+
+struct PlaylistLabel: View {
+  let list: Playlist
+
+  var body: some View {
+    RowLabel(title: list.name, note: count(list.songCount, "song")) {
+      CoverView(id: list.coverArt, corner: 8, icon: "music.note.list")
     }
   }
 }
 
-private struct LinkRow<Cover: View>: View {
+private struct RowLabel<Cover: View>: View {
   let title: String
   let note: String?
+  /// At its end.
   var end: String?
-  let page: Page
   @ViewBuilder let cover: Cover
 
   var body: some View {
-    NavigationLink(value: page) {
-      HStack(spacing: 12) {
-        cover.frame(width: 44, height: 44)
-        VStack(alignment: .leading, spacing: 1) {
-          Text(title).font(.body.weight(.medium))
-          if let note { Text(note).font(.subheadline).foregroundStyle(Color.muted) }
-        }
-        .lineLimit(1)
-        Spacer(minLength: 0)
-        if let end {
-          Text(end).font(.caption.weight(.semibold)).foregroundStyle(Color.muted).lineLimit(1)
-            .fixedSize()
-        }
+    HStack(spacing: 12) {
+      cover.frame(width: 44, height: 44)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(title).font(.body.weight(.medium))
+        if let note { Text(note).font(.subheadline).foregroundStyle(Color.muted) }
       }
-      .contentShape(.rect)
+      .lineLimit(1)
+      Spacer(minLength: 0)
+      if let end {
+        Text(end).font(.caption.weight(.semibold)).foregroundStyle(Color.muted).lineLimit(1)
+          .fixedSize()
+      }
     }
-    .buttonStyle(.plain)
-    .navigationLinkIndicatorVisibility(.hidden)
+    .contentShape(.rect)
+  }
+}
+
+/// The artists and albums among other things.
+struct ArtistsAndAlbums: View {
+  let found: SearchResult
+
+  var body: some View {
+    if !found.artists.isEmpty {
+      ListTitle("Artists")
+      ForEach(found.artists) { ArtistRow(artist: $0, note: "Artist") }
+    }
+    if !found.albums.isEmpty {
+      ListTitle("Albums")
+      ForEach(found.albums) { AlbumRow(album: $0) }
+    }
+  }
+}
+
+struct ListTitle: View {
+  let text: String
+
+  init(_ text: String) { self.text = text }
+
+  var body: some View {
+    Text(text).font(.title3.bold()).padding(.top, 10).accessibilityAddTraits(.isHeader)
   }
 }
 
@@ -77,12 +119,19 @@ struct PlayButtons: View {
     // The style of the labels of a list gives another color to the icon.
     .labelStyle(.titleAndIcon)
     .fontWeight(.semibold)
+    .lineLimit(1)
+    .minimumScaleFactor(0.6)
     .controlSize(.large)
     .disabled(songs.isEmpty)
   }
 }
 
 extension View {
+  /// A link in a row, without the look of one.
+  func rowLink() -> some View {
+    buttonStyle(.plain).navigationLinkIndicatorVisibility(.hidden)
+  }
+
   /// A row of a list that looks like the page.
   func bareRow() -> some View {
     listRowBackground(Color.clear)

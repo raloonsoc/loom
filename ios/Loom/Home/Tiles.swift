@@ -84,6 +84,7 @@ struct AlbumTile: View {
     ) {
       CoverView(id: album.coverArt, size: .medium, corner: 14)
     }
+    .contextMenu { AlbumMenu(album: album) }
   }
 }
 

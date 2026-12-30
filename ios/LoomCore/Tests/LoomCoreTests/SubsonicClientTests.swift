@@ -79,6 +79,36 @@ struct SubsonicClientTests {
     #expect(try server.takeRequest().value("songIndexToRemove") == removed)
   }
 
+  private func servePlaylist() {
+    server.ok(
+      #""playlist":{"id":"p","entry":[{"id":"yt:1"},{"id":"a"},{"id":"b"},{"id":"yt:2"},{"id":"a"},{"id":"c"}]}"#
+    )
+    server.ok(#""playlist":{"id":"p"}"#)
+  }
+
+  @Test(arguments: [
+    (0, 3, ["yt:1", "b", "a", "yt:2", "c", "a"]), (3, 0, ["yt:1", "c", "a", "yt:2", "b", "a"]),
+    (1, 2, ["yt:1", "a", "a", "yt:2", "b", "c"]),
+  ])
+  func aSongMovesAndWhatIsNotShownStaysInItsPlace(from: Int, to: Int, sent: [String]) async throws {
+    servePlaylist()
+    try await client.move(from, to: to, in: ["a", "b", "a", "c"], ofPlaylist: "p")
+    _ = try server.takeRequest()
+    let request = try server.takeRequest()
+    #expect(request.path.hasSuffix("/createPlaylist"))
+    #expect(request.value("playlistId") == "p" && request.value("name") == nil)
+    #expect(request.values("songId") == sent)
+  }
+
+  @Test(arguments: [["a", "b", "c"], ["a", "b", "a", "c", "d"], ["b", "a", "a", "c"]])
+  func nothingMovesInAPlaylistThatIsNoLongerLikeThat(seen: [String]) async throws {
+    servePlaylist()
+    await #expect(throws: ServerError.self) {
+      try await client.move(0, to: 1, in: seen, ofPlaylist: "p")
+    }
+    #expect(server.requestCount == 1)
+  }
+
   @Test func theWholeLibraryIsReadPastWhatIsLeftOut() async throws {
     server.ok(#""searchResult3":{"song":\#(mixed)}"#)
     server.ok(#""searchResult3":{"song":[{"id":"last"}]}"#)
