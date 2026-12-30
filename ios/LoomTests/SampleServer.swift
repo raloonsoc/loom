@@ -79,9 +79,9 @@ final class SampleServer: Sendable {
   private static func response(to request: String) -> Data {
     if request.contains("/rest/getCoverArt?") { return ok(cover) }
     if !request.contains("/rest/stream?") { return ping(request) }
-    let format = request.firstMatch(of: /format=(\w+)/)?.1 ?? "flac"
+    let name = request.firstMatch(of: /[?&]id=(\w+)/)?.1 ?? ""
+    let format = request.firstMatch(of: /format=(\w+)/)?.1 ?? (name == "third" ? "opus" : "flac")
     guard
-      let name = request.firstMatch(of: /[?&]id=(\w+)/)?.1,
       let file = Bundle(for: SampleServer.self).url(
         forResource: String(name), withExtension: String(format)),
       let song = try? Data(contentsOf: file)

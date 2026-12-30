@@ -223,7 +223,8 @@ final class Playback {
     let stream = song.stream.flatMap { URL(string: $0) } ?? client?.streamURL(song.id)
     return stream.map {
       Track(
-        id: String(item.id), url: $0, duration: TimeInterval(song.duration), volume: song.volume)
+        id: String(item.id), url: $0, suffix: song.suffix, duration: TimeInterval(song.duration),
+        volume: song.volume)
     }
   }
 

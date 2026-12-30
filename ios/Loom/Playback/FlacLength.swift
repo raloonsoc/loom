@@ -5,15 +5,14 @@ import AVFoundation
 /// used when asked for.
 enum FlacLength {
   /// Nothing if the song is not FLAC.
-  static func read(_ asset: AVURLAsset) async -> TimeInterval? {
+  static func read(_ song: Track, _ asset: AVURLAsset) async -> TimeInterval? {
     guard
       let track = try? await asset.loadTracks(withMediaType: .audio).first,
       let format = try? await track.load(.formatDescriptions).first,
       format.mediaSubType == .flac
     else { return nil }
-    let precise = AVURLAsset(
-      url: asset.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
-    guard let length = try? await precise.load(.duration), length.isNumeric else { return nil }
+    guard let length = try? await song.asset(isPrecise: true).load(.duration), length.isNumeric
+    else { return nil }
     return length.seconds
   }
 }

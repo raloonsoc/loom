@@ -5,7 +5,7 @@ import Testing
 @testable import Loom
 
 extension AppTests {
-  /// "first" lasts 7.9 seconds and "second" 2.9.
+  /// "first" lasts 7.9 seconds and "second" 2.9. "third" is the second one in Opus.
   @MainActor
   final class PlaybackTests {
     private let server: SampleServer
@@ -29,10 +29,11 @@ extension AppTests {
 
     private var saved: SavedQueue { SavedQueue(account, in: folder) }
 
-    private func song(_ id: String, _ duration: Int) throws -> Song {
+    private func song(_ id: String, _ duration: Int, _ suffix: String = "flac") throws -> Song {
       // They are heard on the Mac that runs the simulator.
       let json = """
-        {"id":"\(id)","title":"\(id)","duration":\(duration),"replayGain":{"trackGain":-20}}
+        {"id":"\(id)","title":"\(id)","duration":\(duration),"suffix":"\(suffix)",
+        "replayGain":{"trackGain":-20}}
         """
       return try JSONDecoder().decode(Song.self, from: Data(json.utf8))
     }
@@ -175,6 +176,13 @@ extension AppTests {
       playback.play([try song("broken", 5), try song("second", 3)])
       try await until { playback.current?.id == "second" && sounds() }
       #expect(playback.problem == "Couldn't play “broken”")
+    }
+
+    /// Servers call it "audio/opus", a name that AVFoundation does not know.
+    @Test func opusSongsSound() async throws {
+      playback.play([try song("third", 3, "opus")])
+      try await until { playback.problem != nil || sounds() }
+      #expect(playback.problem == nil)
     }
 
     // MARK: - What the server and the next start know

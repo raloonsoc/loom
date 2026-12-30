@@ -30,6 +30,9 @@ final class Player {
   @ObservationIgnored private var broken: (any NSObjectProtocol)?
   /// Where the song was the last time it was known.
   @ObservationIgnored private var lastPosition: TimeInterval = 0
+  /// Where it is going. The deck says where it was until it gets there.
+  @ObservationIgnored private var target: TimeInterval?
+  @ObservationIgnored private var seeks = 0
   @ObservationIgnored private let following: (Track) -> Track?
   @ObservationIgnored var on: (Event) -> Void = { _ in }
 
@@ -45,11 +48,22 @@ final class Player {
     let track: Track
     let asset: AVURLAsset
     let item: AVPlayerItem
+    let isPrecise: Bool
 
-    init(_ track: Track) {
+    init(_ track: Track, isPrecise: Bool = false) {
       self.track = track
-      asset = AVURLAsset(url: track.url)
+      self.isPrecise = isPrecise
+      asset = track.asset(isPrecise: isPrecise)
       item = AVPlayerItem(asset: asset)
+    }
+
+    /// The song has to be loaded in another way to go to the right place.
+    var isLost: Bool { track.isGuessed && !isPrecise }
+
+    /// Nil until the song says it.
+    var length: TimeInterval? {
+      if isLost, let duration = track.duration, duration > 0 { return duration }
+      return item.duration.isNumeric ? item.duration.seconds : nil
     }
   }
 
@@ -102,6 +116,7 @@ final class Player {
   }
 
   var position: TimeInterval {
+    if let target { return target }
     guard let item = playing?.item, item.status == .readyToPlay, deck.currentItem === item else {
       return lastPosition
     }
@@ -109,14 +124,17 @@ final class Player {
   }
 
   /// Nil until the song says it.
-  var duration: TimeInterval? {
-    playing.flatMap { $0.item.duration.isNumeric ? $0.item.duration.seconds : nil }
-  }
+  var duration: TimeInterval? { playing?.length }
 
   func play(_ track: Track, at seconds: TimeInterval = 0) {
+    load(track, at: seconds)
+    deck.play()
+  }
+
+  private func load(_ track: Track, at seconds: TimeInterval) {
     sayGoodbye()
     dropNext()
-    let song = Loaded(track)
+    let song = Loaded(track, isPrecise: track.isGuessed && seconds > 0)
     if seconds > 0 {
       song.item.seek(
         to: Self.time(seconds), toleranceBefore: .zero, toleranceAfter: .zero,
@@ -126,7 +144,6 @@ final class Player {
     deck.insert(song.item, after: nil)
     started(song, at: seconds)
     planNext()
-    deck.play()
   }
 
   func stop() {
@@ -161,10 +178,20 @@ final class Player {
   }
 
   func seek(to seconds: TimeInterval) {
+    // The deck keeps playing, or not, whatever it is given.
+    if let playing, playing.isLost, seconds > 0 { return load(playing.track, at: seconds) }
     sayGoodbye()
     unschedule()
     lastPosition = seconds
-    deck.seek(to: Self.time(seconds), toleranceBefore: .zero, toleranceAfter: .zero)
+    target = seconds
+    seeks += 1
+    let seek = seeks
+    deck.seek(to: Self.time(seconds), toleranceBefore: .zero, toleranceAfter: .zero) {
+      [weak self] _ in
+      Task { @MainActor in
+        if let self, self.seeks == seek { self.target = nil }
+      }
+    }
   }
 
   private static func time(_ seconds: TimeInterval) -> CMTime {
@@ -179,7 +206,7 @@ final class Player {
     next = song
     guard overlap == 0, flacLength == nil else { return }
     measuring = Task {
-      let length = await FlacLength.read(playing.asset)
+      let length = await FlacLength.read(playing.track, playing.asset)
       guard !Task.isCancelled else { return }
       flacLength = length
       if length == nil { deck.insert(song.item, after: playing.item) }
@@ -188,7 +215,7 @@ final class Player {
 
   private var overlap: TimeInterval {
     Crossfade.length(
-      chosen: crossfade, current: playing?.item.duration.seconds, next: next?.track.duration)
+      chosen: crossfade, current: playing?.length, next: next?.track.duration)
   }
 
   private func dropNext() {
@@ -213,6 +240,8 @@ final class Player {
 
   private func started(_ song: Loaded, at seconds: TimeInterval = 0) {
     lastPosition = seconds
+    target = nil
+    seeks += 1
     current = song.track
     playing = song
     flacLength = nil
@@ -317,7 +346,7 @@ final class Player {
   private func checkEnd() {
     guard let next, let playing, deck.rate > 0, deck.currentItem === playing.item else { return }
     let overlap = overlap
-    guard let length = overlap > 0 ? playing.item.duration.seconds : flacLength else { return }
+    guard let length = overlap > 0 ? playing.length : flacLength else { return }
     let left = length - deck.currentTime().seconds
     guard left.isFinite, left <= overlap + Self.headStart else { return }
     let spare = spare ?? Spare(next)
