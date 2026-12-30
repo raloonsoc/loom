@@ -1,0 +1,112 @@
+package loom.core
+
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+/** What everything is drawn on in each theme. Colours are opaque ARGB. */
+enum class Ground(
+    val page: Int, val surface: Int, val raised: Int,
+    /** The accent while no cover gives one. */
+    val green: Int,
+    private val rowShare: Double,
+) {
+    Dark(0xFF0D0D0F.toInt(), 0xFF17171A.toInt(), 0xFF242429.toInt(), 0xFF8BD14A.toInt(), 0.15),
+    Light(0xFFF7F6F3.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFF407111.toInt(), 0.12);
+
+    val surfaces get() = listOf(page, surface, raised)
+
+    /** Behind the song that plays, whose title has the [accent]. */
+    fun rowOf(accent: Int) = blend(page, accent, rowShare)
+}
+
+fun opaque(red: Int, green: Int, blue: Int) = 0xFF shl 24 or (red shl 16) or (green shl 8) or blue
+
+private val Int.red get() = this shr 16 and 255
+private val Int.green get() = this shr 8 and 255
+private val Int.blue get() = this and 255
+private val Int.parts get() = listOf(red, green, blue)
+
+private fun blend(under: Int, over: Int, share: Double): Int {
+    val (red, green, blue) = under.parts.zip(over.parts) { a, b -> (a + (b - a) * share).roundToInt() }
+    return opaque(red, green, blue)
+}
+
+private fun light(color: Int): Double {
+    val (red, green, blue) = color.parts.map { part ->
+        val value = part / 255.0
+        if (value <= 0.03928) value / 12.92 else ((value + 0.055) / 1.055).pow(2.4)
+    }
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+
+/** From 1 to 21, as WCAG measures it. */
+fun contrast(one: Int, other: Int): Double {
+    val (dark, bright) = listOf(light(one), light(other)).sorted()
+    return (bright + 0.05) / (dark + 0.05)
+}
+
+/** How far a colour is from grey, black and white. */
+private fun vividness(color: Int) = (color.parts.max() - color.parts.min()) / 255.0
+
+private fun distance(one: Int, other: Int) = one.parts.zip(other.parts) { a, b -> abs(a - b) }.sum()
+
+private const val UNLIKE = 70
+
+/** Three colours of a cover that are common, vivid and unlike each other. None for an empty picture. */
+fun coverColors(pixels: IntArray): List<Int> {
+    val ranked = pixels.groupBy { (it.red shr 5 shl 6) or (it.green shr 5 shl 3) or (it.blue shr 5) }
+        // In order, so that a tie always gives the same colour.
+        .toSortedMap().values
+        .map { group ->
+            val color = opaque(group.sumOf { it.red } / group.size, group.sumOf { it.green } / group.size, group.sumOf { it.blue } / group.size)
+            color to group.size * (0.15 + vividness(color))
+        }
+        .sortedByDescending { it.second }.map { it.first }
+    if (ranked.isEmpty()) return emptyList()
+    val chosen = mutableListOf(ranked.first())
+    for (color in ranked) if (chosen.size < 3 && chosen.all { distance(it, color) > UNLIKE }) chosen += color
+    while (chosen.size < 3) chosen += chosen.first()
+    return chosen
+}
+
+/** Below this a cover is told apart by its greys, and its accent would look like plain text. */
+private const val LEAST_VIVID = 0.22
+private const val LEAST_CONTRAST = 4.5
+private const val STEP = 0.01
+
+/** The most vivid of [colors], made lighter or darker until it can be read on [ground]. Null if none is vivid enough. */
+fun accentOf(colors: List<Int>, ground: Ground): Int? {
+    val vivid = colors.maxByOrNull(::vividness)?.takeIf { vividness(it) >= LEAST_VIVID } ?: return null
+    val (hue, saturation, lightness) = hsl(vivid)
+    val rich = saturation.coerceAtLeast(0.55)
+    val tries = if (ground == Ground.Dark) generateSequence(lightness.coerceAtLeast(0.6)) { it + STEP }.takeWhile { it < 1 }
+    else generateSequence(lightness.coerceAtMost(0.45)) { it - STEP }.takeWhile { it > 0 }
+    return tries.map { fromHsl(hue, rich, it) }.firstOrNull { accent ->
+        (ground.surfaces + ground.rowOf(accent)).all { contrast(accent, it) >= LEAST_CONTRAST }
+    }
+}
+
+/** The hue from 0 to 6, and the rest from 0 to 1. */
+private fun hsl(color: Int): Triple<Double, Double, Double> {
+    val (red, green, blue) = color.parts.map { it / 255.0 }
+    val most = maxOf(red, green, blue)
+    val spread = most - minOf(red, green, blue)
+    val lightness = most - spread / 2
+    if (spread == 0.0) return Triple(0.0, 0.0, lightness)
+    val hue = when (most) {
+        red -> ((green - blue) / spread).mod(6.0)
+        green -> (blue - red) / spread + 2
+        else -> (red - green) / spread + 4
+    }
+    return Triple(hue, spread / (1 - abs(2 * lightness - 1)), lightness)
+}
+
+private fun fromHsl(hue: Double, saturation: Double, lightness: Double): Int {
+    val spread = saturation * (1 - abs(2 * lightness - 1))
+    fun part(shift: Int): Int {
+        val away = abs((hue + shift).mod(6.0) - 3) - 1
+        return ((lightness + spread * (away.coerceIn(0.0, 1.0) - 0.5)) * 255).roundToInt()
+    }
+    return opaque(part(0), part(4), part(2))
+}

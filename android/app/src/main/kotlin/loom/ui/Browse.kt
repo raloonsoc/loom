@@ -277,7 +277,7 @@ fun AlbumScreen(graph: Graph, id: String) {
 @Composable
 fun Heart(on: Boolean, size: androidx.compose.ui.unit.Dp = 22.dp, onClick: () -> Unit) = IconAction(
     if (on) R.drawable.ic_favourite_filled else R.drawable.ic_favourite, if (on) "Remove from favorites" else "Add to favorites",
-    size = size, tint = if (on) palette.accent else palette.text, onClick = onClick,
+    size = size, tint = if (on) palette.heart else palette.text, onClick = onClick,
 )
 
 @Composable

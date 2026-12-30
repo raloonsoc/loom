@@ -111,11 +111,11 @@ fun SwipeToQueue(onAdd: () -> Unit, modifier: Modifier = Modifier, content: @Com
         if (open) Box(Modifier.matchParentSize().padding(vertical = 3.dp).padding(start = 10.dp)) {
             Row(
                 Modifier.fillMaxHeight().width(with(LocalDensity.current) { (offset.toDp() - 6.dp).coerceAtLeast(0.dp) })
-                    .clip(RoundedCornerShape(14.dp)).background(Green).padding(horizontal = 14.dp),
+                    .clip(RoundedCornerShape(14.dp)).background(p.accent).padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                Glyph(R.drawable.ic_queue_01, size = 20.dp, tint = androidx.compose.ui.graphics.Color(0xFF0D0D0F))
-                Text("Add to queue", style = Type.label, color = androidx.compose.ui.graphics.Color(0xFF0D0D0F), maxLines = 1, softWrap = false)
+                Glyph(R.drawable.ic_queue_01, size = 20.dp, tint = p.page)
+                Text("Add to queue", style = Type.label, color = p.page, maxLines = 1, softWrap = false)
             }
         }
         Box(

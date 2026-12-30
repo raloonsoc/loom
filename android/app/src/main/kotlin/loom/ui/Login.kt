@@ -90,7 +90,7 @@ fun Login(graph: Graph, first: Boolean, onDone: () -> Unit) {
             )
             Field("Username", user, { user = it }, content = ContentType.Username)
             Field("Password", password, { password = it }, KeyboardType.Password, ContentType.Password, last = true, onDone = connect)
-            problem?.let { Text(it, style = Type.item, color = palette.accent) }
+            problem?.let { Text(it, style = Type.item, color = palette.danger) }
             BigButton(if (busy) "Connecting…" else "Connect", Modifier.fillMaxWidth().padding(top = 6.dp), enabled = ready, onClick = connect)
         }
     }
