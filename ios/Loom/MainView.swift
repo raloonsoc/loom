@@ -38,7 +38,8 @@ struct MainView: View {
     }
     .tabBarMinimizeBehavior(.onScrollDown)
     .miniPlayer(isShown: playback.current != nil) {
-      MiniPlayer { isPlayerOpen = true }.matchedTransitionSource(id: "player", in: player)
+      MiniPlayer(isCovered: isPlayerOpen) { isPlayerOpen = true }
+        .matchedTransitionSource(id: "player", in: player)
     }
     .fullScreenCover(isPresented: $isPlayerOpen) {
       PlayerView().navigationTransition(.zoom(sourceID: "player", in: player))

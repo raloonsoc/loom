@@ -3,6 +3,8 @@ import SwiftUI
 
 /// What plays, over the tabs of every page.
 struct MiniPlayer: View {
+  /// The full player is over it.
+  let isCovered: Bool
   let open: () -> Void
   @Environment(Playback.self) private var playback
   @Environment(\.tabViewBottomAccessoryPlacement) private var placement
@@ -14,7 +16,7 @@ struct MiniPlayer: View {
           HStack(spacing: 10) {
             CoverView(id: song.coverArt, corner: 6).frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 0) {
-              Text(song.title).font(.subheadline.weight(.semibold))
+              MarqueeText(song.title, isHidden: isCovered).font(.subheadline.weight(.semibold))
               Group {
                 if let trouble = playback.troubleText {
                   Text(trouble).foregroundStyle(Color.accentColor)

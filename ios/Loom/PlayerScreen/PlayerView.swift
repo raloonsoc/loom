@@ -75,12 +75,12 @@ struct PlayerView: View {
 
   private func title(_ song: Song) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(song.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+      MarqueeText(song.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
       Group {
         if let trouble = playback.troubleText {
           Text(trouble).foregroundStyle(Color.primary)
         } else {
-          Text(subtitle(song)).foregroundStyle(Color.soft)
+          MarqueeText(subtitle(song)).foregroundStyle(Color.soft)
         }
       }
       .font(.body)
@@ -121,8 +121,8 @@ struct PlayerView: View {
           HStack(spacing: 12) {
             CoverView(id: song.coverArt, corner: 6).frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 0) {
-              Text(song.title).font(.subheadline.weight(.semibold))
-              Text(song.subtitle).font(.caption).foregroundStyle(Color.soft)
+              MarqueeText(song.title).font(.subheadline.weight(.semibold))
+              MarqueeText(song.subtitle).font(.caption).foregroundStyle(Color.soft)
             }
             .lineLimit(1)
             Spacer(minLength: 0)
