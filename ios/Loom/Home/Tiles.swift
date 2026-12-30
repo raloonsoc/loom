@@ -51,7 +51,7 @@ struct MixCover: View {
 /// A square picture with two lines under it, that opens a page.
 struct Tile<Cover: View>: View {
   let title: String
-  let note: String
+  var note: String?
   let page: Page
   /// Nil to be as wide as its place.
   var width: CGFloat? = 150
@@ -62,7 +62,7 @@ struct Tile<Cover: View>: View {
       VStack(alignment: .leading, spacing: 1) {
         cover.aspectRatio(1, contentMode: .fit).padding(.bottom, 7)
         Text(title).font(.loom(.subheadline, .semibold))
-        Text(note).font(.loom(.footnote)).foregroundStyle(Color.muted)
+        if let note { Text(note).font(.loom(.footnote)).foregroundStyle(Color.muted) }
       }
       .lineLimit(1)
       .frame(width: width, alignment: .leading)
@@ -77,12 +77,21 @@ struct AlbumTile: View {
   let album: Album
   var note: String?
   var width: CGFloat? = 150
+  /// Some song of it plays.
+  var isPlaying = false
 
   var body: some View {
     Tile(
       title: album.name, note: note ?? album.artist ?? "", page: .album(album), width: width
     ) {
       CoverView(id: album.coverArt, size: .medium, corner: 18, icon: .disc3)
+        .overlay(alignment: .bottomTrailing) {
+          if isPlaying {
+            PlayingMark(color: .primary).frame(width: 34, height: 34)
+              .glassEffect(.regular, in: .circle)
+              .padding(8)
+          }
+        }
     }
     .contextMenu { AlbumMenu(album: album) }
   }
@@ -110,15 +119,22 @@ struct TileRow<Tiles: View>: View {
 struct Heading: View {
   let title: String
   var all: Page?
+  /// When the rest of them is not another page.
+  var showAll: (() -> Void)?
 
   var body: some View {
     HStack {
       Text(title).font(.loom(.title3, .bold)).accessibilityAddTraits(.isHeader)
       Spacer()
-      if let all {
-        NavigationLink("See all", value: all).font(.loom(.subheadline)).foregroundStyle(Color.muted)
-          .accessibilityLabel("See all of \(title)")
+      Group {
+        if let all {
+          NavigationLink("See all", value: all)
+        } else if let showAll {
+          Button("See all", action: showAll).buttonStyle(.plain)
+        }
       }
+      .font(.loom(.subheadline)).foregroundStyle(Color.muted)
+      .accessibilityLabel("See all of \(title)")
     }
     .frame(minHeight: 44)
     .padding(.horizontal, 20)

@@ -78,18 +78,32 @@ public struct Ground: Equatable, Sendable {
 
   public var surfaces: [RGB] { [page, surface, raised] }
 
-  /// Behind the song that plays, whose title has the accent.
-  public func row(_ accent: RGB) -> RGB { page.covered(by: accent, rowShare) }
+  /// Behind the song that plays, whose title has the accent. On `page` if it is another.
+  public func row(_ accent: RGB, on page: RGB? = nil) -> RGB {
+    (page ?? self.page).covered(by: accent, rowShare)
+  }
 
   /// What a color of a cover lights the page with. Pale enough on each theme for small text to be
   /// read on it.
   public func glow(_ tone: RGB) -> RGB {
+    tinted(tone, stride(from: 42, to: 0, by: -2)) {
+      muted.contrast(with: $0) >= CoverColors.leastContrast
+    }
+  }
+
+  /// The page under the most of a tone, among some percentages of it, that can be read.
+  fileprivate func tinted(
+    _ tone: RGB, _ shares: StrideTo<Int>, isReadable: (RGB) -> Bool
+  ) -> RGB {
     var light = HSL(tone)
     // A dark color would only dirty a white page.
     if self == .light { light.lightness = max(light.lightness, 0.72) }
     let color = light.rgb
-    return stride(from: 42, to: 0, by: -2).lazy.map { page.covered(by: color, Double($0) / 100) }
-      .first { muted.contrast(with: $0) >= CoverColors.leastContrast } ?? page
+    for share in shares {
+      let tinted = page.covered(by: color, Double(share) / 100)
+      if isReadable(tinted) { return tinted }
+    }
+    return page
   }
 }
 
@@ -140,8 +154,18 @@ public struct CoverColors: Equatable, Sendable {
     all = chosen + Array(repeating: first, count: 3 - chosen.count)
   }
 
-  /// The most vivid one, made lighter or darker until it can be read. Nil if none is vivid enough.
-  public func accent(on ground: Ground) -> RGB? {
+  /// The whole page of an album, with the tone of its cover. The accent there is the one for this page.
+  public func page(on ground: Ground) -> RGB {
+    ground.tinted(all[0], stride(from: 20, to: 0, by: -1)) { page in
+      let accent = accent(on: ground, page: page) ?? ground.green
+      return ground.muted.contrast(with: page) >= Self.leastContrast
+        && accent.contrast(with: ground.row(accent, on: page)) >= Self.leastContrast
+    }
+  }
+
+  /// The most vivid one, made lighter or darker until it can be read, also on `page` if it is not the
+  /// usual one. Nil if none is vivid enough.
+  public func accent(on ground: Ground, page: RGB? = nil) -> RGB? {
     let vivid = all.dropFirst().reduce(all[0]) { $1.vividness > $0.vividness ? $1 : $0 }
     guard vivid.vividness >= Self.leastVivid else { return nil }
     var color = HSL(vivid)
@@ -150,9 +174,8 @@ public struct CoverColors: Equatable, Sendable {
     color.lightness = isDark ? max(color.lightness, 0.6) : min(color.lightness, 0.45)
     while color.lightness > 0, color.lightness < 1 {
       let accent = color.rgb
-      let isReadable = (ground.surfaces + [ground.row(accent)]).allSatisfy {
-        accent.contrast(with: $0) >= Self.leastContrast
-      }
+      let under = ground.surfaces + [page ?? ground.page, ground.row(accent, on: page)]
+      let isReadable = under.allSatisfy { accent.contrast(with: $0) >= Self.leastContrast }
       if isReadable { return accent }
       color.lightness += isDark ? Self.step : -Self.step
     }

@@ -32,7 +32,7 @@ struct DownloadButton: View {
   }
 
   private func icon(_ progress: DownloadProgress?) -> some View {
-    Icon(progress?.isComplete == true ? .tick02 : .download, 22)
+    Icon(progress?.isComplete == true ? .tick02 : .download, fixed: 22)
       .foregroundStyle(progress == nil ? Color.primary : accent.color)
       .frame(width: 24, height: 24)
       .overlay {

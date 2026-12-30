@@ -1,22 +1,21 @@
 import LoomCore
 import SwiftUI
 
-/// A list of songs under its picture, that can be searched.
-struct SongsPage<Cover: View, Options: View>: View {
+/// A list of songs that can be searched.
+struct SongsPage<Head: View, Options: View>: View {
   let title: String
-  let facts: [String]
   let songs: [Song]
-  /// Its songs have a number instead of a cover.
-  var isAlbum = false
+  /// Its songs have a number instead of a cover, and its head starts at the top of the screen.
+  var album: Album?
   /// The one they are in, whose songs can be moved and removed.
   var playlist: Playlist?
-  /// To have all of them on the phone.
-  var download: DownloadButton?
   /// Shown after the songs.
   var others: SearchResult?
   /// Shown while there is nothing.
   let gap: Gap
-  @ViewBuilder let cover: Cover
+  var page = Color.page
+  /// Before the songs.
+  @ViewBuilder let head: Head
   /// More buttons for the bar.
   @ViewBuilder let options: Options
   @Environment(Playback.self) private var playback
@@ -26,6 +25,7 @@ struct SongsPage<Cover: View, Options: View>: View {
   @State private var words = ""
   /// Nil when nothing is looked for.
   @State private var found: [SongPlace]?
+  @State private var isPastHead = false
 
   /// When any of it changes, it is looked for again.
   private struct Asked: Equatable {
@@ -37,7 +37,7 @@ struct SongsPage<Cover: View, Options: View>: View {
     let all = songPlaces(songs)
     List {
       Group {
-        if !isSearching { head }
+        if !isSearching { head.deleteDisabled(true).moveDisabled(true) }
         if songs.isEmpty, others?.isEmpty ?? true { GapView(gap: gap) }
         if let found, found.isEmpty { GapView(gap: .empty("No songs match “\(words)”.")) }
         rows(found ?? all)
@@ -45,17 +45,30 @@ struct SongsPage<Cover: View, Options: View>: View {
       }
       .bareRow()
     }
-    .bareList()
+    .bareList(on: page)
+    .ignoresSafeArea(edges: album == nil || isSearching ? [] : .top)
+    .onScrollGeometryChange(for: Bool.self) {
+      $0.contentOffset.y > Self.titleEnd
+    } action: {
+      isPastHead = $1
+    }
+    .scrollEdgeEffectStyle(.soft, for: .top)
     .environment(\.editMode, $mode)
-    .searchable(
-      text: $words, isPresented: $isSearching, placement: .navigationBarDrawer, prompt: "Songs"
-    )
+    // It would come out over the cover when the page is pulled.
+    .searched($words, isOn: $isSearching, isHidden: album != nil && !isSearching)
     .autocorrectionDisabled()
     .textInputAutocapitalization(.never)
     .task(id: Asked(words: words, songs: songs.count)) { await look(in: all) }
     .navigationTitle(title)
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(removing: .title)
+    .toolbar {
+      ToolbarItem(placement: .principal) {
+        if album != nil, isPastHead, !isSearching {
+          Text(title).font(.loom(.headline, .semibold)).lineLimit(1)
+        }
+      }
+    }
     .toolbar {
       if mode.isEditing {
         Button("Done", image: .tick02) { withAnimation { mode = .inactive } }.tint(.primary)
@@ -70,10 +83,13 @@ struct SongsPage<Cover: View, Options: View>: View {
     .onChange(of: isSearching) { if isSearching { mode = .inactive } }
   }
 
+  /// Where the title of an album has gone under the bar.
+  private static var titleEnd: CGFloat { 220 }
+
   private var canChange: Bool { playlist.map { !$0.isReadOnly } ?? false }
 
   private func rows(_ shown: [SongPlace]) -> some View {
-    let discs = isAlbum && found == nil && Set(songs.map(\.disc)).count > 1
+    let discs = album != nil && found == nil && Set(songs.map(\.disc)).count > 1
     return ForEach(shown) { place in
       let song = place.song
       if discs, place.index == 0 || songs[place.index - 1].disc != song.disc {
@@ -81,7 +97,9 @@ struct SongsPage<Cover: View, Options: View>: View {
           .accessibilityAddTraits(.isHeader)
       }
       SongRow(
-        song: song, isNumbered: isAlbum,
+        song: song, isNumbered: album != nil,
+        // Only who is not the artist of the whole album has to be said.
+        note: album != nil && song.subtitle == album?.artist ? "" : nil,
         place: playlist.map { PlaylistPlace(list: $0, index: place.index) }
       ) {
         playback.play(songs, from: place.index, source: title)
@@ -110,8 +128,31 @@ struct SongsPage<Cover: View, Options: View>: View {
     let new = await findSongs(words, in: all)
     if !Task.isCancelled { found = new }
   }
+}
 
-  private var head: some View {
+extension View {
+  @ViewBuilder fileprivate func searched(
+    _ words: Binding<String>, isOn: Binding<Bool>, isHidden: Bool
+  ) -> some View {
+    if isHidden {
+      self
+    } else {
+      searchable(
+        text: words, isPresented: isOn, placement: .navigationBarDrawer, prompt: "Songs")
+    }
+  }
+}
+
+/// What a list of songs is, under its picture.
+struct SongsHead<Cover: View>: View {
+  let title: String
+  let facts: [String]
+  let songs: [Song]
+  /// To have all of them on the phone.
+  var download: DownloadButton?
+  @ViewBuilder let cover: Cover
+
+  var body: some View {
     VStack(spacing: 0) {
       cover.frame(width: 200, height: 200)
       Text(title).font(.loom(.title2, .bold)).padding(.top, 14).accessibilityAddTraits(.isHeader)
@@ -126,13 +167,13 @@ struct SongsPage<Cover: View, Options: View>: View {
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)
     .padding(.bottom, 10)
-    .deleteDisabled(true)
-    .moveDisabled(true)
   }
 }
 
 /// On the row of what plays.
 struct PlayingMark: View {
+  /// Nil for the accent.
+  var color: Color?
   @Environment(\.accent) private var accent
   @Environment(Playback.self) private var playback
   @Environment(\.accessibilityReduceMotion) private var isStill
@@ -157,7 +198,7 @@ struct PlayingMark: View {
           let bar = CGRect(
             x: Double(i) * size.width * 5 / 13, y: size.height - height,
             width: size.width * 3 / 13, height: height)
-          context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(accent.color))
+          context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(color ?? accent.color))
         }
       }
     }
@@ -198,7 +239,7 @@ extension Song {
 struct SongRow: View {
   let song: Song
   var isNumbered = false
-  /// Instead of who sings it.
+  /// Instead of who sings it. Empty to say nothing.
   var note: String?
   var place: PlaylistPlace?
   let play: () -> Void
@@ -207,6 +248,7 @@ struct SongRow: View {
   @Environment(Downloads.self) private var downloads
   @Environment(\.editMode) private var mode
   @Environment(\.accent) private var accent
+  @Environment(\.dynamicTypeSize) private var type
 
   var body: some View {
     let isEditing = mode?.wrappedValue.isEditing ?? false
@@ -238,18 +280,23 @@ struct SongRow: View {
       VStack(alignment: .leading, spacing: 1) {
         Text(song.title).font(.loom(.body, .medium))
           .foregroundStyle(isCurrent ? accent.color : .primary)
-        HStack(spacing: 4) {
-          if downloads.has(song) { DownloadedMark() }
-          Text(note ?? song.subtitle)
+        let note = note ?? song.subtitle
+        let isHere = downloads.has(song)
+        if isHere || !note.isEmpty {
+          HStack(spacing: 4) {
+            if isHere { DownloadedMark() }
+            Text(note)
+          }
+          .font(.loom(.subheadline))
+          .foregroundStyle(Color.muted)
         }
-        .font(.loom(.subheadline))
-        .foregroundStyle(Color.muted)
       }
-      .lineLimit(1)
+      .rowLines()
       Spacer(minLength: 0)
       if isCurrent {
         PlayingMark()
-      } else if song.duration > 0 {
+        // Very large text needs that room for the title.
+      } else if song.duration > 0, !type.isAccessibilitySize {
         Text(clock(song.duration)).font(.loom(.subheadline).monospacedDigit())
           .foregroundStyle(Color.muted)
       }

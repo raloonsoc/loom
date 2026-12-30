@@ -21,13 +21,17 @@ struct PlaylistScreen: View {
     let inside = playlists.opened[playlist.id]
     let songs = inside?.songs ?? []
     SongsPage(
-      title: list.name, facts: facts(list, songs), songs: songs, playlist: list,
-      download: DownloadButton(key: .init(kind: .playlist, id: list.id)) {
-        actions.download(list)
-      },
+      title: list.name, songs: songs, playlist: list,
       gap: inside == nil ? gap : .empty("This playlist is empty.")
     ) {
-      CoverView(id: list.coverArt, size: .large, corner: 16, icon: .playlist01)
+      SongsHead(
+        title: list.name, facts: facts(list, songs), songs: songs,
+        download: DownloadButton(key: .init(kind: .playlist, id: list.id)) {
+          actions.download(list)
+        }
+      ) {
+        CoverView(id: list.coverArt, size: .large, corner: 16, icon: .playlist01)
+      }
     } options: {
       Menu("Playlist options", image: .moreHorizontal) { PlaylistMenu(list: list) }
     }

@@ -2,6 +2,17 @@ import LoomCore
 import SwiftUI
 
 struct FolderScreen: View {
+  let folder: Folder
+
+  var body: some View {
+    FolderList(folder: folder)
+      .background(Color.page)
+      .navigationTitle(folder.name)
+      .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+struct FolderList: View {
   /// Nil for the folders everything else is in.
   let folder: Folder?
   @Environment(Library.self) private var library
@@ -35,9 +46,7 @@ struct FolderScreen: View {
         }
         .bareRow()
       }
-      .bareList()
+      .bareList(on: .clear)
     }
-    .navigationTitle(name)
-    .navigationBarTitleDisplayMode(.inline)
   }
 }

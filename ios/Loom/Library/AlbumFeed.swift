@@ -9,6 +9,8 @@ final class AlbumFeed {
   private(set) var error: (any Error)?
   private(set) var isLoading = true
   private(set) var hasMore = true
+  /// How many there are, once the last page has been read: the server never says it.
+  var total: Int? { hasMore ? nil : albums.count }
   /// Changes each time a page is read.
   private(set) var pages = 0
 

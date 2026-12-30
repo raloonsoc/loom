@@ -96,6 +96,38 @@ struct SearchTests {
     #expect(!CatalogIndex(Catalog(songs: songs, artists: [mora])).find("mora").songsFirst)
   }
 
+  @Test func theBestResultIsTheOneThatFitsMost() {
+    let nora = Artist(id: "n", name: "Nora Lind")
+    let orchard = Album(id: "o", name: "Orchard", artist: "Nora Lind")
+    let salt = Self.song("s", "Salt", "Nora Lind", "Orchard")
+    let all = SearchResult(artists: [nora], albums: [orchard], songs: [salt])
+    for (query, top) in [
+      ("nora lind", Top.artist(nora)), ("orchard", .album(orchard)), ("salt", .song(salt)),
+      ("nora orchard", .album(orchard)), ("salt nora", .song(salt)), ("slat", .song(salt)),
+    ] {
+      #expect(all.top(for: query) == top, "\(query)")
+    }
+    // Whoever has just that name goes before what is called like them.
+    let named = SearchResult(
+      artists: [nora], albums: [Album(id: "a", name: "Nora Lind", artist: "Nora Lind")],
+      songs: [Self.song("t", "Nora Lind", "Nora Lind")])
+    #expect(named.top(for: "nora lind") == .artist(nora))
+    // The server may find things by something that is not shown.
+    #expect(all.top(for: "zzzz") == nil)
+    #expect(SearchResult().top(for: "salt") == nil)
+  }
+
+  @Test func aSingleIsFoundByItsNameAlone() {
+    let single = Album(id: "i", name: "IA - Single", artist: "Clarent")
+    let mix = Album(id: "j", name: "IA Mix", artist: "Clarent")
+    #expect(SearchResult(albums: [mix, single]).top(for: "ia") == .album(single))
+  }
+
+  @Test func everyAlbumOfAnArtistIsFound() {
+    let albums = (0..<40).map { Album(id: "\($0)", name: "Volume \($0)", artist: "Mora") }
+    #expect(CatalogIndex(Catalog(albums: albums)).find("mora").result.albums.count == 40)
+  }
+
   @Test func staysFastWithALargeLibrary() {
     let many = songIndex(
       (0..<20_000).map { i in

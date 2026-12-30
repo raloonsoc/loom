@@ -40,6 +40,8 @@ struct MainView: View {
       }
     }
     .tabBarMinimizeBehavior(.onScrollDown)
+    // The field of the search is in the bar of the tabs.
+    .tabViewSearchActivation(.searchTabSelection)
     .miniPlayer(isShown: playback.current != nil) {
       MiniPlayer(isCovered: actions.isPlayerOpen) { actions.isPlayerOpen = true }
         .matchedTransitionSource(id: "player", in: player)

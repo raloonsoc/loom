@@ -1,7 +1,7 @@
 import LoomCore
 import SwiftUI
 
-struct ArtistsScreen: View {
+struct ArtistsList: View {
   @Environment(Library.self) private var library
 
   var body: some View {
@@ -25,10 +25,8 @@ struct ArtistsScreen: View {
           GapView(gap: gap ?? .empty("No artists yet.")).bareRow()
         }
       }
-      .bareList()
+      .bareList(on: .clear)
     }
-    .navigationTitle("Artists")
-    .navigationBarTitleDisplayMode(.inline)
   }
 }
 
