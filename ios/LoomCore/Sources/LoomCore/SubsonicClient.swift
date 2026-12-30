@@ -138,6 +138,19 @@ public final class SubsonicClient: Sendable, CustomStringConvertible, CustomRefl
     return album.onlyLibrary
   }
 
+  /// An album the server may have split, with the songs of all its `parts`.
+  public func album(_ id: String, parts: [String]) async throws -> Album {
+    let first = try await album(id)
+    let others = try await withThrowingTaskGroup { group in
+      for part in Set(parts) where part != id {
+        // Nil if it is no longer there.
+        group.addTask { try await self.unlessRefused { try await self.album(part) } }
+      }
+      return try await group.reduce(into: []) { $0 += [$1].compactMap(\.self) }
+    }
+    return wholeAlbum([first] + others)
+  }
+
   public func genres() async throws -> [Genre] {
     let all: Wire.Genres? = try await ask("getGenres", for: "genres")
     return all?.genre?.filter { !$0.name.isBlank } ?? []
@@ -192,6 +205,18 @@ public final class SubsonicClient: Sendable, CustomStringConvertible, CustomRefl
       if some.count < page { break }
     }
     return songs.inLibrary
+  }
+
+  /// Every album, a `page` at a time.
+  public func allAlbums(page: Int = 500) async throws -> [Album] {
+    var albums: [Album] = []
+    var next: Int? = 0
+    while let offset = next {
+      let some = try await albumPage(.sorted(.name), size: page, offset: offset)
+      albums += some.albums
+      next = some.next
+    }
+    return albums
   }
 
   public func setStarred(_ id: String, _ kind: StarKind, _ on: Bool) async throws {

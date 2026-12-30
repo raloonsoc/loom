@@ -89,6 +89,30 @@ struct SubsonicClientTests {
     #expect(offsets == ["0", "2"])
   }
 
+  @Test func everyAlbumIsReadPastWhatIsLeftOut() async throws {
+    server.ok(#""albumList2":{"album":\#(mixed)}"#)
+    server.ok(#""albumList2":{"album":[{"id":"last"}]}"#)
+    #expect(try await client.allAlbums(page: 2).map(\.id) == ["in", "last"])
+    let asked = [try server.takeRequest(), try server.takeRequest()]
+    #expect(asked.map { $0.value("offset") } == ["0", "2"])
+    #expect(asked.allSatisfy { $0.value("type") == "alphabeticalByName" })
+  }
+
+  @Test func aSplitAlbumHasTheSongsOfAllItsParts() async throws {
+    server.ok(#""album":{"id":"a","name":"X","artist":"Mora","song":[{"id":"1","track":1}]}"#)
+    server.ok(
+      #""album":{"id":"b","name":"X","artist":"Mora, Feid","song":[{"id":"2","track":2}]}"#)
+    let album = try await client.album("a", parts: ["b", "a"])
+    #expect(album.songs.map(\.id) == ["1", "2"])
+    #expect(server.requestCount == 2)
+  }
+
+  @Test func aPartThatIsGoneIsLeftOut() async throws {
+    server.ok(#""album":{"id":"a","name":"X","song":[{"id":"1"}]}"#)
+    server.refuse()
+    #expect(try await client.album("a", parts: ["a", "b"]).songs.map(\.id) == ["1"])
+  }
+
   @Test func nothingElseIsAskedFor() {
     let parts = URLComponents(url: client.streamURL("1"), resolvingAgainstBaseURL: false)
     let names = Set(parts?.queryItems?.map(\.name) ?? [])

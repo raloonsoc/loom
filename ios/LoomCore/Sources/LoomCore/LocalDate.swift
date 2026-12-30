@@ -34,7 +34,8 @@ public struct LocalDate: Hashable, Comparable, Codable, Sendable {
       dayOfYear - (153 * shiftedMonth + 2) / 5 + 1)
   }
 
-  var sinceEpoch: Int {
+  /// In days since 1970.
+  public var sinceEpoch: Int {
     let year = month <= 2 ? year - 1 : year
     let era = year.dividedDown(by: 400)
     let yearOfEra = year - era * 400

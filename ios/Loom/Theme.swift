@@ -8,6 +8,8 @@ extension Color {
   static let muted = Color(light: 0x5F5F66, dark: 0xA8A8B1)
   static let danger = Color(light: 0xB91C1C, dark: 0xFCA5A5)
 
+  init(rgb: UInt32) { self.init(uiColor: UIColor(rgb: rgb)) }
+
   private init(light: UInt32, dark: UInt32) {
     self.init(
       uiColor: UIColor { traits in

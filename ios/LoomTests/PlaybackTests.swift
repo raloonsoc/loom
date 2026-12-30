@@ -11,10 +11,11 @@ extension AppTests {
     private let server: SampleServer
     private let client: SubsonicClient
     private let folder = URL.temporaryDirectory.appending(component: UUID().uuidString)
-    private let account = UUID()
+    private let files: AccountFiles
     private let playback = Playback()
 
     init() async throws {
+      files = AccountFiles(UUID(), in: folder)
       server = try SampleServer()
       let port = try await server.start().port ?? 0
       let address = try #require(ServerAddress("127.0.0.1:\(port)"))
@@ -23,11 +24,12 @@ extension AppTests {
     }
 
     isolated deinit {
-      playback.use(nil, savedIn: nil, erasingTheOld: true)
+      playback.use(nil, savedIn: nil)
+      Task { [files] in await files.erase() }
       server.stop()
     }
 
-    private var saved: SavedQueue { SavedQueue(account, in: folder) }
+    private var saved: SavedQueue { SavedQueue(files) }
 
     private func song(_ id: String, _ duration: Int, _ suffix: String = "flac") throws -> Song {
       // They are heard on the Mac that runs the simulator.
@@ -222,7 +224,8 @@ extension AppTests {
       playback.play(try songs())
       try await Task.sleep(for: .milliseconds(600))
       #expect(await saved.read() != nil)
-      playback.use(nil, savedIn: nil, erasingTheOld: true)
+      playback.use(nil, savedIn: nil)
+      await files.erase()
       #expect(playback.queue.isEmpty && !playback.isPlaying)
       try await Task.sleep(for: .milliseconds(600))
       #expect(await saved.read() == nil)

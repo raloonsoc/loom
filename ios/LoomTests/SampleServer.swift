@@ -11,26 +11,38 @@ final class SampleServer: Sendable {
   private let queue = DispatchQueue(label: "SampleServer")
   private let state = Mutex(State())
 
+  private typealias Answer = @Sendable ([String: String]) -> String
+
   private struct State {
     var isDown = false
+    var answers: [String: Answer] = [:]
     var requests: [String] = []
   }
 
   /// It hangs up without an answer.
   func goDown(_ isDown: Bool) { state.withLock { $0.isDown = isDown } }
 
+  /// What it says at an endpoint, depending on what it is asked with.
+  func answer(_ endpoint: String, _ body: @escaping @Sendable ([String: String]) -> String) {
+    state.withLock { $0.answers[endpoint] = body }
+  }
+
   /// What each request so far was asked with.
   func requests(to endpoint: String) -> [[String: String]] {
-    state.withLock(\.requests).compactMap { request in
-      guard let address = request.split(separator: " ").dropFirst().first,
-        let parts = URLComponents(string: String(address)), parts.path == "/rest/\(endpoint)"
-      else { return nil }
-      var form = URLComponents()
-      form.percentEncodedQuery =
-        parts.percentEncodedQuery ?? request.components(separatedBy: "\r\n\r\n").last
-      return Dictionary(
-        (form.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { $1 })
-    }
+    state.withLock(\.requests).compactMap(Self.asked).filter { $0.endpoint == endpoint }
+      .map(\.values)
+  }
+
+  private static func asked(_ request: String) -> (endpoint: String, values: [String: String])? {
+    guard let address = request.split(separator: " ").dropFirst().first,
+      let parts = URLComponents(string: String(address)), parts.path.hasPrefix("/rest/")
+    else { return nil }
+    var form = URLComponents()
+    form.percentEncodedQuery =
+      parts.percentEncodedQuery ?? request.components(separatedBy: "\r\n\r\n").last
+    let values = Dictionary(
+      (form.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { $1 })
+    return (String(parts.path.dropFirst("/rest/".count)), values)
   }
 
   init() throws {
@@ -66,12 +78,16 @@ final class SampleServer: Sendable {
       guard let data, let request = String(data: data, encoding: .utf8) else {
         return connection.cancel()
       }
-      let isDown = self.state.withLock {
+      let (isDown, answers) = self.state.withLock {
         $0.requests.append(request)
-        return $0.isDown
+        return ($0.isDown, $0.answers)
       }
       if isDown { return connection.cancel() }
-      connection.send(content: Self.response(to: request), completion: .contentProcessed { _ in })
+      let asked = Self.asked(request)
+      let body = asked.flatMap { asked in answers[asked.endpoint]?(asked.values) }
+      connection.send(
+        content: body.map { Self.ok(Data(Self.success($0).utf8)) } ?? Self.response(to: request),
+        completion: .contentProcessed { _ in })
       self.answer(connection)
     }
   }
@@ -107,9 +123,13 @@ final class SampleServer: Sendable {
       .map { String(format: "%02x", $0) }.joined()
     let body =
       login.map { $0.token == token } == true
-      ? #"{"subsonic-response":{"status":"ok"}}"#
+      ? success(#""version":"1.16.1""#)
       : #"{"subsonic-response":{"status":"failed","error":{"code":40,"message":"No"}}}"#
     return ok(Data(body.utf8))
+  }
+
+  private static func success(_ body: String) -> String {
+    #"{"subsonic-response":{"status":"ok",\#(body)}}"#
   }
 
   private static func ok(_ body: Data) -> Data {
