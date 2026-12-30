@@ -60,4 +60,10 @@ class SweepTest {
         val lyrics = Lyrics(listOf(line, LyricLine("Otra", 3000), LyricLine("Y otra", 5000)), true)
         assertEquals(listOf(0, 0, 1, 1, 2), listOf(2000L, 2900L, 3000L, 4800L, 4900L).map(lyrics::lineShownAt))
     }
+
+    @Test
+    fun `the other lines stay behind like on the desktop`() {
+        assertEquals(listOf(0.14f, 0.2f, 1f, 0.2f, 0.14f, 0.1f), (0 until 6).map { Lyrics.strength(it, 2) })
+        assertEquals(0.45f, Lyrics.strength(0, -1))
+    }
 }

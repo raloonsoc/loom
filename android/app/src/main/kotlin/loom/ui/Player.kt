@@ -2,8 +2,11 @@ package loom.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,7 +21,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,10 +39,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +78,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -91,8 +97,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import java.io.IOException
+import kotlin.math.PI
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import loom.Graph
 import loom.R
@@ -150,7 +160,7 @@ fun MiniPlayer(graph: Graph, onOpen: () -> Unit) {
         Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(song.coverArt, 42.dp, shape = RoundedCornerShape(9.dp), icon = song.icon)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Line(song.title)
+                SlidingLine(song.title, playing)
                 Line(statusText(status) ?: song.subtitle, Type.small, if (statusText(status) != null) p.accent else p.muted)
             }
             MixMark(playback, named = false)
@@ -281,11 +291,13 @@ private fun SongTitle(graph: Graph, song: Song) {
     val actions = LocalActions.current
     val stars by graph.library.starredIds.collectAsState()
     val status by graph.playback.status.collectAsState()
+    val playing by graph.playback.playing.collectAsState()
     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Line(song.title, Type.heading)
+            SlidingLine(song.title, playing, Type.heading)
             val problem = statusText(status)
-            Line(problem ?: listOfNotNull(song.subtitle.takeIf { it.isNotBlank() }, song.album?.takeIf { it.isNotBlank() }).distinct().joinToString(" · "), Type.body, if (problem != null) palette.text else soft())
+            if (problem != null) Line(problem, Type.body, palette.text)
+            else SlidingLine(listOfNotNull(song.subtitle.takeIf { it.isNotBlank() }, song.album?.takeIf { it.isNotBlank() }).distinct().joinToString(" · "), playing, Type.body, soft())
         }
         if (song.music) Heart(song.id in stars, 24.dp) { actions.star(song.id, StarKind.Song) }
     }
@@ -393,8 +405,8 @@ private fun Panel(graph: Graph, song: Song, page: PlayerPage, playing: Boolean, 
         Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Show cover") { onPage(PlayerPage.Cover) }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(song.coverArt, 40.dp, icon = song.icon)
             Column(Modifier.padding(start = 12.dp)) {
-                Line(song.title)
-                Line(song.subtitle, Type.small, soft())
+                SlidingLine(song.title, playing)
+                SlidingLine(song.subtitle, playing, Type.small, soft())
             }
         }
         if (song.music) Heart(song.id in stars) { actions.star(song.id, StarKind.Song) }
@@ -438,54 +450,57 @@ private fun LyricsPage(graph: Graph, song: Song) {
     }
     val now = lyricsClock(graph.playback, everyFrame = lyrics.hasWords)
     val line by remember(lyrics, now) { derivedStateOf { lyrics.lineShownAt(now.value.toLong()) } }
-    val list = rememberLazyListState()
+    val scroll = rememberScrollState()
+    val tops = remember(lyrics) { FloatArray(lyrics.lines.size) }
     var touched by remember { mutableLongStateOf(0) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val third = constraints.maxHeight / 3
-        LaunchedEffect(line, lyrics) {
+        val tail = maxHeight * 2 / 3
+        LaunchedEffect(line, lyrics, third) {
             // Someone reading ahead is left alone for a few seconds.
             if (System.currentTimeMillis() - touched < 4000) return@LaunchedEffect
-            val target = line.coerceAtLeast(0)
-            val visible = list.layoutInfo.visibleItemsInfo.find { it.index == target }
-            if (visible != null) list.animateScrollBy((visible.offset - third).toFloat()) else list.scrollToItem(target, -third)
+            // The lines have no place until they are measured.
+            snapshotFlow { scroll.maxValue }.first { it != Int.MAX_VALUE }
+            scroll.animateScrollTo((tops[line.coerceAtLeast(0)] - third).roundToInt().coerceAtLeast(0), glide)
         }
-        LazyColumn(
+        Column(
             Modifier.fillMaxSize().fadedEdges().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) if (awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.any { it.position != it.previousPosition }) touched = System.currentTimeMillis() }
-            },
-            list, contentPadding = PaddingValues(top = 48.dp, bottom = maxHeight * 0.6f),
+            }.verticalScroll(scroll),
         ) {
-            itemsIndexed(lyrics.lines) { i, text ->
-                val away = kotlin.math.abs(i - line)
-                val alpha by animateFloatAsState(
-                    when (away) {
-                        0 -> 1f
-                        1 -> NEXT_LINE
-                        2 -> 0.3f
-                        else -> 0.2f
-                    },
-                    tween(250), label = "line",
-                )
-                var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
-                val sung = remember(text, layout, i == line) { layout?.takeIf { i == line && text.words.isNotEmpty() }?.let { SungLine(it, text, now) } }
-                Text(
-                    text.text.ifBlank { "♪" },
-                    Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) {
-                        touched = 0
-                        graph.playback.seekTo(text.startMs ?: 0)
-                    }.padding(horizontal = 24.dp, vertical = 9.dp).graphicsLayer { this.alpha = if (sung == null) alpha else 1f }
-                        .drawWithContent {
-                            if (sung == null) drawContent() else with(sung) { draw() }
-                        },
-                    style = Type.lyric,
-                    onTextLayout = { layout = it },
-                )
+            Spacer(Modifier.height(48.dp))
+            lyrics.lines.forEachIndexed { i, text ->
+                LyricRow(text, i == line, Lyrics.strength(i, line), now, Modifier.onPlaced { tops[i] = it.positionInParent().y }) {
+                    touched = 0
+                    graph.playback.seekTo(text.startMs ?: 0)
+                }
             }
+            // Lets the last lines reach the place of the one being sung.
+            Spacer(Modifier.height(tail))
         }
     }
 }
 
-private const val NEXT_LINE = 0.45f
+/** The same movements as on the desktop: a spring that takes a quarter of a second and does not bounce. */
+private val glide = spring<Float>(Spring.DampingRatioNoBouncy, (2 * PI / 0.25).pow(2).toFloat())
+private val fade = tween<Float>(250, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+
+@Composable
+private fun LyricRow(line: LyricLine, sings: Boolean, strength: Float, now: State<Double>, modifier: Modifier, onClick: () -> Unit) {
+    val alpha by animateFloatAsState(strength, fade, label = "line")
+    var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
+    val sung = remember(line, layout, sings) { layout?.takeIf { sings && line.words.isNotEmpty() }?.let { SungLine(it, line, now) } }
+    Text(
+        line.text.ifBlank { "♪" },
+        modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 9.dp).graphicsLayer { this.alpha = if (sung == null) alpha else 1f }
+            .drawWithContent {
+                if (sung == null) drawContent() else with(sung) { draw() }
+            },
+        style = Type.lyric,
+        onTextLayout = { layout = it },
+    )
+}
 
 /** Where the song is, in milliseconds, for the lyrics. With [everyFrame] it moves as evenly as the screen does. */
 @Composable
@@ -512,7 +527,7 @@ private fun lyricsClock(playback: Playback, everyFrame: Boolean): State<Double> 
 private class SungLine(private val text: TextLayoutResult, line: LyricLine, now: State<Double>) {
     private val sweep = Sweep(line, FloatArray(line.text.length) { text.getBoundingBox(it).width })
     private val lit = text.layoutInput.style.color
-    private val dim = lit.copy(alpha = lit.alpha * NEXT_LINE)
+    private val dim = lit.copy(alpha = lit.alpha * Lyrics.UNSUNG)
 
     /** Stays the same while the voice rests, and then nothing is drawn again. */
     private val reached by derivedStateOf { sweep.at(now.value) }
@@ -540,15 +555,6 @@ private class SungLine(private val text: TextLayoutResult, line: LyricLine, now:
         }
     }
 }
-
-private suspend fun androidx.compose.foundation.lazy.LazyListState.animateScrollBy(by: Float) =
-    scroll {
-        var before = 0f
-        androidx.compose.animation.core.animate(0f, by, animationSpec = tween(450)) { value, _ ->
-            scrollBy(value - before)
-            before = value
-        }
-    }
 
 private sealed interface QueueRow {
     val key: Any

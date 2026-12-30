@@ -50,5 +50,5 @@ fun slowClock(moving: Boolean, everyMs: Long): State<Long> {
  */
 suspend fun beat(everyMs: Long) = withContext(Dispatchers.Main) { delay(everyMs - SystemClock.uptimeMillis() % everyMs) }
 
-private fun calm(context: Context) = context.getSystemService(PowerManager::class.java).isPowerSaveMode ||
+fun calm(context: Context) = context.getSystemService(PowerManager::class.java).isPowerSaveMode ||
     Global.getFloat(context.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f) == 0f

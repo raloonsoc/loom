@@ -143,6 +143,18 @@ data class Lyrics(val lines: List<LyricLine> = emptyList(), val synced: Boolean 
     companion object {
         private const val EARLY = 150L
 
+        /** What has not been sung yet of a line that is being sung. */
+        const val UNSUNG = 0.45f
+
+        /** How strongly a line is seen while [shown] is sung, like on the desktop. */
+        fun strength(line: Int, shown: Int): Float = when {
+            shown < 0 -> UNSUNG
+            line == shown -> 1f
+            abs(line - shown) == 1 -> 0.2f
+            abs(line - shown) == 2 -> 0.14f
+            else -> 0.1f
+        }
+
         /** Servers count the bytes of a line, with [last] included; here it is characters. Null when it does not fit. */
         internal fun word(line: String, first: Int, last: Int, startMs: Long, endMs: Long?): LyricWord? {
             var bytes = 0
