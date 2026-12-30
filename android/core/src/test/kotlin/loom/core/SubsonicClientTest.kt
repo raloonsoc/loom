@@ -39,6 +39,13 @@ class SubsonicClientTest {
         assertNull(url.queryParameter("p"))
     }
 
+    @Test fun qualityOfTheFile() = runBlocking {
+        ok(""""searchResult3":{"song":[{"id":"1","suffix":"flac","bitRate":2800,"bitDepth":24,"samplingRate":96000},{"id":"2","suffix":"mp3","bitRate":null}]}""")
+        val (known, unknown) = client.search("x").song
+        assertEquals(listOf<Int?>(2800, 24, 96_000), listOf(known.bitRate, known.bitDepth, known.samplingRate))
+        assertEquals(listOf<Int?>(null, null, null), listOf(unknown.bitRate, unknown.bitDepth, unknown.samplingRate))
+    }
+
     @Test fun givingUpIsNotAnError() = runBlocking {
         val body = """{"subsonic-response":{"status":"ok","searchResult3":{}}}"""
         repeat(2) { server.enqueue(MockResponse.Builder().body(body).headersDelay(300, TimeUnit.MILLISECONDS).bodyDelay(100, TimeUnit.MILLISECONDS).build()) }
