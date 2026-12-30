@@ -87,6 +87,22 @@ fun accentOf(colors: List<Int>, ground: Ground): Int? {
     }
 }
 
+/** What the buttons over the colours of a cover are on, and what is [chosen] among them. */
+data class Panel(val color: Int, val chosen: Int)
+
+/** With the tone of the first of [colors], which is the most common one. Without a cover it is grey. */
+fun panelOf(colors: List<Int>, ground: Ground): Panel {
+    val tone = colors.firstOrNull() ?: GREY
+    return when (ground) {
+        Ground.Dark -> blend(ground.surface, tone, 0.18).let { Panel(it, blend(it, WHITE, 0.14)) }
+        Ground.Light -> Panel(blend(ground.surface, tone, 0.07), blend(blend(ground.surface, tone, 0.18), BLACK, 0.08))
+    }
+}
+
+private const val WHITE = -1
+private val BLACK = opaque(0, 0, 0)
+private val GREY = opaque(128, 128, 128)
+
 /** The hue from 0 to 6, and the rest from 0 to 1. */
 private fun hsl(color: Int): Triple<Double, Double, Double> {
     val (red, green, blue) = color.parts.map { it / 255.0 }

@@ -82,7 +82,10 @@ object Type {
     private val base = TextStyle(fontFamily = Inter)
     val title = base.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em)
     val heading = base.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em)
-    val lyric = base.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.015).em)
+    val lyric = base.copy(fontSize = 31.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.025).em)
+    /** What plays, in the player. */
+    val song = base.copy(fontSize = 27.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.025).em)
+    val artist = base.copy(fontSize = 17.sp, lineHeight = 22.sp)
     val item = base.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
     val body = base.copy(fontSize = 15.sp, lineHeight = 22.sp)
     val small = base.copy(fontSize = 13.sp, lineHeight = 18.sp)

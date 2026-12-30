@@ -16,6 +16,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -54,6 +55,7 @@ import loom.core.ServerQueue
 import loom.core.Shuffle
 import loom.core.Song
 import loom.core.SubsonicClient
+import loom.core.qualityOf
 import loom.data.Account
 import loom.data.Link
 
@@ -82,6 +84,7 @@ class Playback(private val graph: Engine) {
     private val parkedState = MutableStateFlow<SavedQueue?>(null)
     private val moves = MutableStateFlow(0)
     private val problems = MutableStateFlow<String?>(null)
+    private val qualityState = MutableStateFlow<String?>(null)
 
     val queue: StateFlow<PlayQueue> get() = queueState
     /** What the user asked for: true while buffering too. */
@@ -96,6 +99,8 @@ class Playback(private val graph: Engine) {
     val problem: StateFlow<String?> get() = problems
     /** Two songs are being mixed right now. */
     val mixing: StateFlow<Boolean> get() = mixState
+    /** Of what is heard, or null if it is not the file of the server or nothing is known about it. */
+    val quality: StateFlow<String?> get() = qualityState
 
     /** Told about anything the lock screen and other controllers should show. */
     var onChange: () -> Unit = {}
@@ -211,6 +216,7 @@ class Playback(private val graph: Engine) {
         queueState.value = PlayQueue()
         planned = null
         playState.value = false
+        qualityState.value = null
         statusState.value = Status.Idle
         parkedState.value = null
         refused.clear()
@@ -427,12 +433,25 @@ class Playback(private val graph: Engine) {
         return 10f.pow(gain / 20f).coerceIn(0.05f, 1f)
     }
 
+    private fun findQuality() {
+        val current = queueState.value.current
+        val item = deck?.currentMediaItem?.takeIf { it.mediaId == "${current?.uid}" && graph.audio.original(it) }
+        qualityState.value = if (current == null || item == null) null else qualityOf(current.song, deck?.heard)
+    }
+
+    /** The type of what sounds, once the player has opened it. */
+    private val ExoPlayer.heard
+        get() = currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }?.let { group ->
+            (0 until group.length).firstOrNull(group::isTrackSelected)?.let { group.getTrackFormat(it).sampleMimeType }
+        }
+
     private fun queueChanged() {
         val queue = queueState.value.goRound(::order)
         queueState.value = queue
         planned = queue.afterEnd(::order)
         if (planned?.current?.uid != mix?.b && mix?.dropped == false) dropMix()
         deck?.repeatMode = if (queue.repeat == Repeat.One && mix == null && !live) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        findQuality()
         dropNext()
         watchEnd()
         findMix()
@@ -758,6 +777,8 @@ class Playback(private val graph: Engine) {
                 }
             }
         }
+
+        override fun onTracksChanged(tracks: Tracks) = findQuality()
 
         override fun onPlaybackStateChanged(state: Int) {
             when (state) {

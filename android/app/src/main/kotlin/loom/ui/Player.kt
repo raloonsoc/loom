@@ -2,6 +2,7 @@ package loom.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
@@ -33,16 +34,18 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,6 +84,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -90,9 +94,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -106,14 +115,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import loom.Graph
 import loom.R
+import loom.core.Ground
 import loom.core.LyricLine
 import loom.core.Lyrics
-import loom.core.QueueItem
 import loom.core.Repeat
 import loom.core.SmoothClock
 import loom.core.Song
 import loom.core.SubsonicClient.StarKind
 import loom.core.Sweep
+import loom.core.panelOf
 import loom.playback.Playback
 import loom.playback.Status
 
@@ -218,18 +228,19 @@ fun PlayerScreen(graph: Graph, page: PlayerPage, drag: MutableFloatState, onPage
             .clickable(remember { MutableInteractionSource() }, null) { },
     ) {
         Backdrop(song.coverArt, playing)
+        val panel = rememberPanel(song.coverArt)
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             val wide = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
             AnimatedContent(page == PlayerPage.Cover, Modifier.fillMaxSize(), { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, label = "page") { cover ->
-                if (cover) CoverPage(graph, song, queue.source, playing, wide, onPage, onClose)
-                else Panel(graph, song, page, playing, onPage, onClose)
+                if (cover) CoverPage(graph, song, queue.source, playing, wide, panel, onPage, onClose)
+                else WordsOrQueue(graph, song, page, playing, panel, onPage, onClose)
             }
         }
     }
 }
 
 @Composable
-private fun CoverPage(graph: Graph, song: Song, source: String?, playing: Boolean, wide: Boolean, onPage: (PlayerPage) -> Unit, onClose: () -> Unit) {
+private fun CoverPage(graph: Graph, song: Song, source: String?, playing: Boolean, wide: Boolean, panel: PanelColors, onPage: (PlayerPage) -> Unit, onClose: () -> Unit) {
     val nav = LocalActions.current.nav
     val scale by animateFloatAsState(if (playing) 1f else 0.94f, tween(350), label = "cover")
     val art = @Composable { modifier: Modifier ->
@@ -239,14 +250,14 @@ private fun CoverPage(graph: Graph, song: Song, source: String?, playing: Boolea
                 Modifier.aspectRatio(1f).graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                }.shadow(20.dp, RoundedCornerShape(20.dp)),
-                RoundedCornerShape(20.dp), song.icon, large = true, iconSize = 96.dp,
+                }.shadow(20.dp, RoundedCornerShape(34.dp)),
+                RoundedCornerShape(34.dp), song.icon, large = true, iconSize = 96.dp,
             )
         }
     }
     val rest = @Composable { gap: Dp ->
-        SongTitle(graph, song)
-        Seek(graph.playback, song.live)
+        SongTitle(graph, song, panel)
+        Seek(graph.playback, song.live, withQuality = true)
         Controls(graph, playing)
         Spacer(Modifier.height(gap))
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -255,15 +266,15 @@ private fun CoverPage(graph: Graph, song: Song, source: String?, playing: Boolea
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconAction(R.drawable.ic_arrow_down_01, "Close player", onClick = onClose)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            PanelAction(R.drawable.ic_arrow_down_01, "Close player", panel, size = 24.dp, onClick = onClose)
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (source != null) {
                     Text("Playing from", style = Type.small, color = soft())
-                    Line(source, Type.button)
+                    Line(source, Type.item.copy(fontWeight = FontWeight.SemiBold))
                 }
             }
-            if (song.live) Spacer(Modifier.size(48.dp)) else IconAction(R.drawable.ic_more_horizontal, "More options") { nav.sheet = Sheet.OfSong(song) }
+            if (song.live) Spacer(Modifier.size(48.dp)) else PanelAction(R.drawable.ic_more_horizontal, "More options", panel) { nav.sheet = Sheet.OfSong(song) }
         }
         if (wide) Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             art(Modifier.weight(0.8f))
@@ -284,24 +295,57 @@ private val COVER_PAGE_CONTROLS = 300.dp
 
 /** Muted text over the coloured background: a see-through white or black reads better than grey. */
 @Composable
-private fun soft() = palette.text.copy(alpha = 0.76f)
+internal fun soft() = palette.text.copy(alpha = 0.76f)
 
 @Composable
-private fun SongTitle(graph: Graph, song: Song) {
+private fun SongTitle(graph: Graph, song: Song, panel: PanelColors) {
     val actions = LocalActions.current
     val stars by graph.library.starredIds.collectAsState()
     val status by graph.playback.status.collectAsState()
     val playing by graph.playback.playing.collectAsState()
-    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            SlidingLine(song.title, playing, Type.heading)
+            SlidingLine(song.title, playing, Type.song)
             val problem = statusText(status)
-            if (problem != null) Line(problem, Type.body, palette.text)
-            else SlidingLine(listOfNotNull(song.subtitle.takeIf { it.isNotBlank() }, song.album?.takeIf { it.isNotBlank() }).distinct().joinToString(" · "), playing, Type.body, soft())
+            if (problem != null) Line(problem, Type.artist, palette.text)
+            else SlidingLine(listOfNotNull(song.subtitle.takeIf { it.isNotBlank() }, song.album?.takeIf { it.isNotBlank() }).distinct().joinToString(" · "), playing, Type.artist, soft())
         }
-        if (song.music) Heart(song.id in stars, 24.dp) { actions.star(song.id, StarKind.Song) }
+        if (song.music) PanelHeart(song.id in stars, panel, 48.dp) { actions.star(song.id, StarKind.Song) }
     }
 }
+
+private class PanelColors(private val back: State<Color>, private val front: State<Color>) {
+    val color get() = back.value
+    val chosen get() = front.value
+}
+
+/** Takes the tone of the cover as slowly as the background does. */
+@Composable
+private fun rememberPanel(cover: String?): PanelColors {
+    val ground = if (palette.dark) Ground.Dark else Ground.Light
+    val colors = rememberCoverColors(cover)
+    val panel = remember(colors, ground) { panelOf(colors.orEmpty(), ground) }
+    val back = animateColorAsState(Color(panel.color), tween(FADE), label = "panel")
+    val front = animateColorAsState(Color(panel.chosen), tween(FADE), label = "chosen")
+    return remember(back, front) { PanelColors(back, front) }
+}
+
+private val Palette.panelEdge get() = text.copy(alpha = 0.08f)
+
+/** A round button on a panel. Its touch area is of at least 48 dp. */
+@Composable
+private fun PanelAction(icon: Int, label: String, panel: PanelColors, side: Dp = 44.dp, size: Dp = 22.dp, tint: Color = palette.text, onClick: () -> Unit) =
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(side).background(panel.color, CircleShape).border(1.dp, palette.panelEdge, CircleShape), contentAlignment = Alignment.Center) {
+            Glyph(icon, size = size, tint = tint, label = label)
+        }
+    }
+
+@Composable
+private fun PanelHeart(on: Boolean, panel: PanelColors, side: Dp = 44.dp, onClick: () -> Unit) = PanelAction(
+    if (on) R.drawable.ic_favourite_filled else R.drawable.ic_favourite, if (on) "Remove from favorites" else "Add to favorites",
+    panel, side, tint = if (on) palette.heart else palette.text, onClick = onClick,
+)
 
 @Composable
 private fun Pill(text: String, icon: Int, modifier: Modifier, onClick: () -> Unit) = Row(
@@ -313,9 +357,9 @@ private fun Pill(text: String, icon: Int, modifier: Modifier, onClick: () -> Uni
 }
 
 @Composable
-private fun Seek(playback: Playback, live: Boolean) {
+private fun Seek(playback: Playback, live: Boolean, withQuality: Boolean = false) {
     // As tall as the line it takes the place of, so the buttons do not move.
-    if (live) return Box(Modifier.fillMaxWidth().height(52.dp))
+    if (live) return Box(Modifier.fillMaxWidth().height(if (withQuality) 56.dp else 52.dp))
     val at by position(playback, 200)
     val total = playback.duration
     var dragged by remember { mutableStateOf<Float?>(null) }
@@ -359,15 +403,39 @@ private fun Seek(playback: Playback, live: Boolean) {
             drawRoundRect(p.track, top, Size(size.width, h), round)
             drawRoundRect(p.text, top, Size(size.width * part, h), round)
         }
-        Box {
+        Box(Modifier.heightIn(min = if (withQuality) 24.dp else 0.dp), contentAlignment = Alignment.Center) {
             Row {
                 Text(clock(shownMs / 1000), Modifier.weight(1f), style = Type.digits.copy(fontSize = Type.label.fontSize), color = soft())
                 Text("-" + clock(((total - shownMs) / 1000).coerceAtLeast(0)), style = Type.digits.copy(fontSize = Type.label.fontSize), color = soft())
             }
-            MixMark(playback, Modifier.align(Alignment.Center))
+            if (withQuality) Quality(playback, if (total >= HOUR) LONG_TIME else TIME)
+            MixMark(playback)
         }
     }
 }
+
+/** Between the two times, which take [side] times the size of their letters. AutoMix needs the same place while it joins two songs. */
+@Composable
+private fun Quality(playback: Playback, side: Float) {
+    val quality by playback.quality.collectAsState()
+    val mixing by playback.mixing.collectAsState()
+    AnimatedContent(
+        quality.takeUnless { mixing }, Modifier.padding(horizontal = with(LocalDensity.current) { Type.label.fontSize.toDp() } * side),
+        { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, contentAlignment = Alignment.Center, label = "quality",
+    ) { text ->
+        if (text != null) Box(Modifier.background(palette.veil, RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 3.dp)) {
+            // Large text shrinks before it is cut.
+            BasicText(
+                text, style = Type.label.copy(color = soft(), lineHeight = TextUnit.Unspecified), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(7.sp, Type.label.fontSize, 0.25.sp),
+            )
+        }
+    }
+}
+
+private const val HOUR = 3_600_000
+private const val TIME = 3.2f
+private const val LONG_TIME = 4.7f
 
 @Composable
 private fun Controls(graph: Graph, playing: Boolean, small: Boolean = false) {
@@ -397,23 +465,32 @@ private fun Mode(icon: Int, label: String, on: Boolean, badge: String? = null, o
 }
 
 @Composable
-private fun Panel(graph: Graph, song: Song, page: PlayerPage, playing: Boolean, onPage: (PlayerPage) -> Unit, onClose: () -> Unit) = Column(Modifier.fillMaxSize()) {
+private fun WordsOrQueue(
+    graph: Graph, song: Song, page: PlayerPage, playing: Boolean, panel: PanelColors, onPage: (PlayerPage) -> Unit, onClose: () -> Unit,
+) = Column(Modifier.fillMaxSize()) {
     val actions = LocalActions.current
     val stars by graph.library.starredIds.collectAsState()
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconAction(R.drawable.ic_arrow_down_01, "Close player", onClick = onClose)
-        Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Show cover") { onPage(PlayerPage.Cover) }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(song.coverArt, 40.dp, icon = song.icon)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 18.dp, top = 4.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Show cover") { onPage(PlayerPage.Cover) }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(song.coverArt, 46.dp, shape = RoundedCornerShape(14.dp), icon = song.icon)
             Column(Modifier.padding(start = 12.dp)) {
-                SlidingLine(song.title, playing)
-                SlidingLine(song.subtitle, playing, Type.small, soft())
+                SlidingLine(song.title, playing, Type.artist.copy(fontWeight = FontWeight.SemiBold))
+                SlidingLine(song.subtitle, playing, Type.small.copy(fontSize = Type.button.fontSize), soft())
             }
         }
-        if (song.music) Heart(song.id in stars) { actions.star(song.id, StarKind.Song) }
+        if (song.music) PanelHeart(song.id in stars, panel) { actions.star(song.id, StarKind.Song) }
+        PanelAction(R.drawable.ic_arrow_down_01, "Close player", panel, size = 24.dp, onClick = onClose)
     }
     val pages = listOf(PlayerPage.Lyrics, PlayerPage.Queue)
-    Segments(listOf("Lyrics", "Up next"), pages.indexOf(page), Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) { onPage(pages[it]) }
-    Box(Modifier.weight(1f).fillMaxWidth()) { if (page == PlayerPage.Lyrics) LyricsPage(graph, song) else QueuePage(graph) }
+    Segments(
+        listOf("Lyrics", "Up next"), pages.indexOf(page),
+        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).border(1.dp, palette.panelEdge, RoundedCornerShape(24.dp)),
+        corner = 24.dp, back = panel.color, chosen = panel.chosen, rest = palette.text,
+    ) { onPage(pages[it]) }
+    Box(Modifier.weight(1f).fillMaxWidth()) { if (page == PlayerPage.Lyrics) LyricsPage(graph, song) else QueuePage(graph, panel.color) }
     Seek(graph.playback, song.live)
     Controls(graph, playing, small = true)
     // Low screens keep the space for the lyrics and the queue.
@@ -441,7 +518,7 @@ private fun LyricsPage(graph: Graph, song: Song) {
     val lyrics = result.getOrElse { return Failed(it) { attempt++ } }
     if (lyrics == null || lyrics.isEmpty) return Notice("No lyrics for this song.")
     if (!lyrics.synced) return LazyColumn(Modifier.fillMaxSize().fadedEdges(), contentPadding = PaddingValues(24.dp)) {
-        items(lyrics.lines) { Text(it.text, Modifier.padding(vertical = 4.dp), style = Type.lyric.copy(fontSize = Type.heading.fontSize * 0.86f)) }
+        items(lyrics.lines) { Text(it.text, Modifier.padding(vertical = 4.dp), style = Type.lyric.copy(fontSize = 19.sp, lineHeight = 27.sp, letterSpacing = 0.em)) }
     }
     val view = LocalView.current
     androidx.compose.runtime.DisposableEffect(Unit) {
@@ -550,77 +627,6 @@ private class SungLine(private val text: TextLayoutResult, line: LyricLine, now:
                     val left = text.getLineLeft(row)
                     val x = voice + edge * (2 * (voice - left) / (text.getLineRight(row) - left).coerceAtLeast(1f) - 1)
                     drawText(text, Brush.horizontalGradient(if (back) listOf(dim, lit) else listOf(lit, dim), x - edge, x + edge))
-                }
-            }
-        }
-    }
-}
-
-private sealed interface QueueRow {
-    val key: Any
-
-    data class Title(val text: String, val manual: Boolean) : QueueRow {
-        override val key get() = "title/$manual"
-    }
-
-    data class Entry(val item: QueueItem) : QueueRow {
-        override val key get() = item.uid
-    }
-}
-
-@Composable
-private fun QueuePage(graph: Graph) {
-    val actions = LocalActions.current
-    val playback = graph.playback
-    val queue by playback.queue.collectAsState()
-    val downloads by graph.downloads.current.collectAsState()
-    // While a row is being dragged the list on screen changes first and the queue at the end.
-    var draft by remember { mutableStateOf<loom.core.PlayQueue?>(null) }
-    val shown = draft ?: queue
-    val rows = remember(shown) {
-        val manual = shown.pendingManual
-        val next = shown.upcoming
-        buildList {
-            if (manual > 0) add(QueueRow.Title("Next in queue", true))
-            next.take(manual).forEach { add(QueueRow.Entry(it)) }
-            if (next.size > manual) add(QueueRow.Title(shown.source?.let { "Next from $it" } ?: "Up next", false))
-            next.drop(manual).forEach { add(QueueRow.Entry(it)) }
-        }
-    }
-    if (rows.isEmpty()) return Notice("Nothing after this song.")
-    val list = rememberLazyListState()
-    val reorder = rememberReorder(list, { it is Long }) { from, to -> draft = (draft ?: queue).move(from as Long, to as Long) }
-    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp)) {
-        items(rows, { it.key }, { it::class }) { row ->
-            when (row) {
-                is QueueRow.Title -> Section(row.text) {
-                    if (row.manual) Text(
-                        "Clear", Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { actions.changeQueue("Queue cleared") { it.clearManual() } }.padding(horizontal = 10.dp, vertical = 8.dp),
-                        style = Type.label, color = palette.text,
-                    )
-                }
-                is QueueRow.Entry -> {
-                    val item = row.item
-                    ReorderRow(reorder, item.uid) {
-                        ItemRow(
-                            item.song.title, item.song.subtitle, onClick = { playback.jumpTo(item.uid) }, onLongClick = { actions.nav.sheet = Sheet.OfSong(item.song) },
-                            downloaded = item.song.id in downloads.songs, cover = { Cover(item.song.coverArt, 44.dp, icon = item.song.icon) },
-                        ) {
-                            IconAction(R.drawable.ic_add_01, "Remove from queue", Modifier.rotated45(), size = 18.dp, tint = soft()) {
-                                actions.changeQueue("Removed from queue") { it.remove(item.uid) }
-                            }
-                            Grip(
-                                reorder, item.uid, soft(), onStart = { draft = playback.queue.value },
-                                onEnd = {
-                                    // Dropped if a song ended meanwhile: the order was for the old queue.
-                                    val order = draft
-                                    if (order != null) playback.edit { live -> if (live.current?.uid == order.current?.uid) order else live }
-                                    draft = null
-                                },
-                                onCancel = { draft = null },
-                            )
-                        }
-                    }
                 }
             }
         }

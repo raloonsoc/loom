@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
@@ -54,6 +55,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -69,16 +71,17 @@ import loom.core.SubsonicClient.StarKind
 import loom.data.Loaded
 
 @Composable
-fun Segments(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) = Row(
-    modifier.fillMaxWidth().background(palette.veil, RoundedCornerShape(12.dp)).padding(4.dp),
-) {
+fun Segments(
+    options: List<String>, selected: Int, modifier: Modifier = Modifier,
+    corner: Dp = 12.dp, back: Color = palette.veil, chosen: Color = palette.veilStrong, rest: Color = palette.muted, onSelect: (Int) -> Unit,
+) = Row(modifier.fillMaxWidth().background(back, RoundedCornerShape(corner)).padding(4.dp)) {
     options.forEachIndexed { i, label ->
         val on = i == selected
         Box(
-            Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(9.dp)).background(if (on) palette.veilStrong else androidx.compose.ui.graphics.Color.Transparent)
+            Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(corner - 3.dp)).background(if (on) chosen else Color.Transparent)
                 .clickable(role = Role.Tab) { onSelect(i) }.semantics { this.selected = on },
             contentAlignment = Alignment.Center,
-        ) { Line(label, Type.item.copy(fontSize = Type.button.fontSize), if (on) palette.text else palette.muted) }
+        ) { Line(label, Type.item.copy(fontSize = Type.button.fontSize), if (on) palette.text else rest) }
     }
 }
 

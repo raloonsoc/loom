@@ -81,6 +81,12 @@ class AudioStore(private val graph: Engine, private val route: (DataSource.Facto
         return builder.setUri(url(song, key)).setCustomCacheKey(key).build()
     }
 
+    /** Whether [item] is the file as the server keeps it, and not a copy made lighter for this phone. */
+    fun original(item: MediaItem): Boolean {
+        val from = item.localConfiguration ?: return false
+        return from.uri.scheme == "file" || from.customCacheKey?.endsWith("/0") == true
+    }
+
     private fun url(song: Song, key: String): String {
         val account = graph.accounts.current.value ?: return "http://localhost/"
         return graph.accounts.client(account).streamUrl(song.id, key.substringAfterLast('/').toInt())

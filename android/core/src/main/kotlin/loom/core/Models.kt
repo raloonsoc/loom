@@ -24,6 +24,10 @@ data class Song(
     val track: Int? = null,
     val discNumber: Int? = null,
     val suffix: String? = null,
+    /** Of the file on the server. In kilobits a second; the others, only for songs without loss. */
+    val bitRate: Int? = null,
+    val bitDepth: Int? = null,
+    val samplingRate: Int? = null,
     val contentType: String? = null,
     val size: Long? = null,
     val starred: String? = null,
