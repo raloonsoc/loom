@@ -7,7 +7,8 @@ struct LibraryScreen: View {
   var body: some View {
     List {
       ForEach(LibrarySection.offered(library.sections), id: \.self) { section in
-        if let look = section.look { row(look.name, look.icon, look.page) }
+        let look = section.look
+        row(look.name, look.icon, look.page)
       }
       row("Downloads", "arrow.down.circle", .downloads)
     }
@@ -31,8 +32,7 @@ struct LibraryScreen: View {
 }
 
 extension LibrarySection {
-  /// Nil for those without a page yet.
-  fileprivate var look: (name: String, icon: String, page: Page)? {
+  fileprivate var look: (name: String, icon: String, page: Page) {
     switch self {
     case .albums: ("Albums", "square.stack", .albums(.sorted(.name)))
     case .artists: ("Artists", "music.microphone", .artists)
@@ -40,7 +40,8 @@ extension LibrarySection {
     case .years: ("Years", "calendar", .years)
     case .favorites: ("Favorites", "heart", .favorites)
     case .folders: ("Folders", "folder", .folder(nil))
-    case .radio, .podcasts: nil
+    case .radio: ("Radio", "antenna.radiowaves.left.and.right", .radio)
+    case .podcasts: ("Podcasts", "microphone", .podcasts)
     }
   }
 }

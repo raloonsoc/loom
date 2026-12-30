@@ -1,8 +1,9 @@
 import AVFoundation
+import LoomCore
 
 struct Track: Hashable, Sendable {
   let id: String
-  let url: URL
+  var url: URL
   /// The kind of file, like "flac".
   var suffix: String?
   var duration: TimeInterval?
@@ -25,4 +26,36 @@ struct Track: Hashable, Sendable {
 
   private static let ogg: Set = ["opus", "ogg", "oga"]
   private static let misnamed = ogg.union(["flac"])
+}
+
+extension Track {
+  /// Many stations give the address of a list. This one has where it is really heard.
+  func tuned() async -> Track {
+    guard Stations.isList(url.absoluteString) else { return self }
+    var track = self
+    // Lists of pieces of the sound itself are played as they are.
+    if let text = await Self.text(of: url), !text.contains("#EXT-X-"),
+      let stream = Stations.firstStream(text),
+      let found = URL(string: stream)
+    {
+      track.url = found
+    }
+    return track
+  }
+
+  /// Only the beginning: it could be music after all.
+  @concurrent private static func text(of url: URL) async -> String? {
+    guard let (bytes, _) = try? await URLSession.shared.bytes(from: url) else { return nil }
+    defer { bytes.task.cancel() }
+    var data = Data()
+    do {
+      for try await byte in bytes {
+        data.append(byte)
+        if data.count >= longestList { break }
+      }
+    } catch { return nil }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  private nonisolated static let longestList = 64 * 1024
 }

@@ -131,6 +131,25 @@ struct SongsPage<Cover: View, Options: View>: View {
   }
 }
 
+/// On the row of what plays.
+struct PlayingMark: View {
+  @Environment(Playback.self) private var playback
+
+  var body: some View {
+    Image(systemName: "waveform").foregroundStyle(Color.accentColor)
+      .symbolEffect(.variableColor.iterative, isActive: playback.isPlaying)
+      .accessibilityLabel("Now playing")
+  }
+}
+
+extension Song {
+  /// Instead of its cover.
+  var icon: String {
+    if isLive { return "antenna.radiowaves.left.and.right" }
+    return isEpisode ? "microphone" : "music.note"
+  }
+}
+
 struct SongRow: View {
   let song: Song
   var isNumbered = false
@@ -167,7 +186,7 @@ struct SongRow: View {
         Text(song.number.map(String.init) ?? "·").font(.subheadline.monospacedDigit())
           .foregroundStyle(Color.muted).frame(minWidth: 26)
       } else {
-        CoverView(id: song.coverArt, corner: 6).frame(width: 44, height: 44)
+        CoverView(id: song.coverArt, corner: 6, icon: song.icon).frame(width: 44, height: 44)
       }
       VStack(alignment: .leading, spacing: 1) {
         Text(song.title).font(.body.weight(.medium))
@@ -182,9 +201,7 @@ struct SongRow: View {
       .lineLimit(1)
       Spacer(minLength: 0)
       if isCurrent {
-        Image(systemName: "waveform").foregroundStyle(Color.accentColor)
-          .symbolEffect(.variableColor.iterative, isActive: playback.isPlaying)
-          .accessibilityLabel("Now playing")
+        PlayingMark()
       } else if song.duration > 0 {
         Text(clock(song.duration)).font(.subheadline.monospacedDigit())
           .foregroundStyle(Color.muted)

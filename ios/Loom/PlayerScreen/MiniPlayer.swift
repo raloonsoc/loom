@@ -14,7 +14,7 @@ struct MiniPlayer: View {
       HStack(spacing: 4) {
         Button(action: open) {
           HStack(spacing: 10) {
-            CoverView(id: song.coverArt, corner: 6).frame(width: 32, height: 32)
+            CoverView(id: song.coverArt, corner: 6, icon: song.icon).frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 0) {
               MarqueeText(song.title, isHidden: isCovered).font(.subheadline.weight(.semibold))
               Group {

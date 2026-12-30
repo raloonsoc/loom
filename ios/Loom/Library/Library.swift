@@ -116,12 +116,39 @@ final class Library {
   func openSections() async {
     await sectionsTurn { [self] in
       if sections.isEmpty { sections = await files.read(Self.sections) ?? [] }
-      // Radio and podcasts have no pages yet.
-      if sections.contains(.folders) { return }
-      guard (try? await client.has(.folders)) == true else { return }
-      sections.insert(.folders)
+      let missing = LibrarySection.optional.subtracting(sections)
+      let found = await withTaskGroup { [client] group in
+        for section in missing {
+          group.addTask { (try? await client.has(section)) == true ? section : nil }
+        }
+        var found: Set<LibrarySection> = []
+        for await section in group { if let section { found.insert(section) } }
+        return found
+      }
+      if found.isEmpty { return }
+      sections.formUnion(found)
       await files.write(sections, to: Self.sections)
     }
+  }
+
+  // MARK: - Radio and podcasts
+
+  func openStations(show: ([Song]) -> Void) async throws {
+    try await remember("stations", show) { try await client.stations() }
+  }
+
+  func openShows(show: ([Show]) -> Void) async throws {
+    try await remember("shows", show) { try await client.shows() }
+  }
+
+  func openNewEpisodes(show: ([Episode]) -> Void) async throws {
+    try await remember("episodes", show) {
+      try await client.newestEpisodes(count: Self.newEpisodes)
+    }
+  }
+
+  func openEpisodes(of id: String, show: ([Episode]) -> Void) async throws {
+    try await remember("show-\(id)", show) { try await client.episodes(of: id) }
   }
 
   // MARK: - Lyrics
@@ -250,6 +277,7 @@ final class Library {
   private static var now: Int { Int(Date.now.timeIntervalSince1970 * 1000) }
   private static let hour: TimeInterval = 3600
   private static let mostSongs = 30_000
+  private static let newEpisodes = 10
   private static let topSongs = 5
   private nonisolated static let pageSize = 100
   private static let catalog = "catalog"
