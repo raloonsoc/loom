@@ -8,7 +8,7 @@ struct ArtistRow: View {
   var body: some View {
     NavigationLink(value: Page.artist(artist)) {
       RowLabel(title: artist.name, note: note) {
-        CoverView(id: artist.coverArt, corner: 22, icon: "person.fill")
+        CoverView(id: artist.coverArt, corner: 22, icon: .user02)
       }
     }
     .rowLink()
@@ -29,7 +29,7 @@ struct AlbumRow: View {
           title: album.name, note: album.artist,
           isDownloaded: downloads.progress[key]?.isComplete ?? false, end: note
         ) {
-          CoverView(id: album.coverArt, corner: 6)
+          CoverView(id: album.coverArt, corner: 6, icon: .disc3)
         }
       }
       .rowLink()
@@ -49,7 +49,7 @@ struct PlaylistLabel: View {
       title: list.name, note: count(list.songCount, "song"),
       isDownloaded: downloads.progress[key]?.isComplete ?? false
     ) {
-      CoverView(id: list.coverArt, corner: 8, icon: "music.note.list")
+      CoverView(id: list.coverArt, corner: 8, icon: .playlist01)
     }
   }
 }
@@ -66,20 +66,20 @@ struct RowLabel<Cover: View>: View {
     HStack(spacing: 12) {
       cover.frame(width: 44, height: 44)
       VStack(alignment: .leading, spacing: 1) {
-        Text(title).font(.body.weight(.medium))
+        Text(title).font(.loom(.body, .medium))
         if let note {
           HStack(spacing: 4) {
             if isDownloaded { DownloadedMark() }
             Text(note)
           }
-          .font(.subheadline)
+          .font(.loom(.subheadline))
           .foregroundStyle(Color.muted)
         }
       }
       .lineLimit(1)
       Spacer(minLength: 0)
       if let end {
-        Text(end).font(.caption.weight(.semibold)).foregroundStyle(Color.muted).lineLimit(1)
+        Text(end).font(.loom(.caption, .semibold)).foregroundStyle(Color.muted).lineLimit(1)
           .fixedSize()
       }
     }
@@ -109,7 +109,7 @@ struct ListTitle: View {
   init(_ text: String) { self.text = text }
 
   var body: some View {
-    Text(text).font(.title3.bold()).padding(.top, 10).accessibilityAddTraits(.isHeader)
+    Text(text).font(.loom(.title3, .bold)).padding(.top, 10).accessibilityAddTraits(.isHeader)
   }
 }
 
@@ -123,24 +123,26 @@ struct PlayButtons: View {
       Button {
         playback.play(songs, source: source)
       } label: {
-        Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
+        Label("Play", icon: .play).frame(maxWidth: .infinity)
       }
       .buttonStyle(.glassProminent)
+      .tint(.primary)
       .foregroundStyle(Color.page)
       Button {
         playback.shuffle(songs, source: source)
       } label: {
         ViewThatFits(in: .horizontal) {
-          Label("Shuffle", systemImage: "shuffle")
-          Label("Shuffle", systemImage: "shuffle").labelStyle(.iconOnly)
+          Label("Shuffle", icon: .shuffle)
+          Label("Shuffle", icon: .shuffle).labelStyle(.iconOnly)
         }
         .frame(maxWidth: .infinity)
       }
       .buttonStyle(.glass)
+      .tint(.primary)
     }
     // The style of the labels of a list gives another color to the icon.
     .labelStyle(.titleAndIcon)
-    .fontWeight(.semibold)
+    .font(.loom(.body, .semibold))
     .lineLimit(1)
     .minimumScaleFactor(0.6)
     .controlSize(.large)

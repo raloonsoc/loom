@@ -20,14 +20,16 @@ struct LyricsView: View {
         if lyrics.isSynced { synced(lyrics) } else { plain(lyrics) }
       } else if let problem {
         ContentUnavailableView {
-          Label("Couldn't load the lyrics", systemImage: "quote.bubble")
+          Label("Couldn't load the lyrics", icon: .mic01, 44)
         } description: {
           Text(problem)
         } actions: {
           Button("Try again") { attempt += 1 }.buttonStyle(.bordered)
         }
       } else if isLoaded {
-        ContentUnavailableView("No lyrics for this song", systemImage: "quote.bubble")
+        ContentUnavailableView {
+          Label("No lyrics for this song", icon: .mic01, 44)
+        }
       } else {
         ProgressView()
       }
@@ -50,7 +52,7 @@ struct LyricsView: View {
       VStack(alignment: .leading, spacing: 8) {
         ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { Text($1.text) }
       }
-      .font(.title3.weight(.semibold))
+      .font(.loom(.title3, .semibold))
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(24)
     }

@@ -38,11 +38,11 @@ struct Backdrop: View {
     .ignoresSafeArea()
     .accessibilityHidden(true)
     .task(id: cover) {
-      guard let cover, let image = await covers.image(cover, .small) else {
+      guard let cover else {
         colors = nil
         return
       }
-      colors = await CoverColors.of(image)
+      colors = await covers.colors(cover)
     }
   }
 

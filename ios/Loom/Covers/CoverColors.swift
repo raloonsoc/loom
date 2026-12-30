@@ -1,31 +1,9 @@
+import LoomCore
 import SwiftUI
 import UIKit
 
-/// Three colors of a cover that are common, vivid and unlike each other.
-nonisolated struct CoverColors: Equatable, Sendable {
-  struct RGB: Equatable, Sendable {
-    let red: Int
-    let green: Int
-    let blue: Int
-
-    var color: Color {
-      Color(red: Double(red) / 255, green: Double(green) / 255, blue: Double(blue) / 255)
-    }
-
-    func distance(to other: RGB) -> Int {
-      abs(red - other.red) + abs(green - other.green) + abs(blue - other.blue)
-    }
-
-    /// How far it is from grey, black and white.
-    var vividness: Double {
-      Double(max(red, green, blue) - min(red, green, blue)) / 255
-    }
-  }
-
-  let all: [RGB]
-
-  private static let side = 24
-  private static let unlike = 70
+extension CoverColors {
+  nonisolated private static let side = 24
 
   @concurrent static func of(_ image: UIImage) async -> CoverColors? {
     guard let picture = image.cgImage else { return nil }
@@ -38,33 +16,60 @@ nonisolated struct CoverColors: Equatable, Sendable {
       context?.draw(picture, in: CGRect(x: 0, y: 0, width: side, height: side))
       return context != nil
     }
-    return isDrawn ? CoverColors(pixels: pixels) : nil
+    guard isDrawn else { return nil }
+    return CoverColors(
+      stride(from: 0, to: pixels.count, by: 4).map {
+        RGB(red: Int(pixels[$0]), green: Int(pixels[$0 + 1]), blue: Int(pixels[$0 + 2]))
+      })
   }
+}
 
-  /// Four bytes for each pixel: red, green, blue and one that is not used.
-  init?(pixels: [UInt8]) {
-    let colors = stride(from: 0, to: pixels.count - 3, by: 4).map {
-      RGB(red: Int(pixels[$0]), green: Int(pixels[$0 + 1]), blue: Int(pixels[$0 + 2]))
-    }
-    let groups = Dictionary(grouping: colors) {
-      ($0.red >> 5) << 6 | ($0.green >> 5) << 3 | $0.blue >> 5
-    }
-    let ranked = groups.values
-      .map { group in
-        let count = group.count
-        let average = RGB(
-          red: group.reduce(0) { $0 + $1.red } / count,
-          green: group.reduce(0) { $0 + $1.green } / count,
-          blue: group.reduce(0) { $0 + $1.blue } / count)
-        return (color: average, weight: Double(count) * (0.15 + average.vividness))
-      }
-      .sorted { $0.weight > $1.weight }.map(\.color)
-    guard let first = ranked.first else { return nil }
-    var chosen = [first]
-    for color in ranked
-    where chosen.count < 3 && chosen.allSatisfy({ $0.distance(to: color) > Self.unlike }) {
-      chosen.append(color)
-    }
-    all = chosen + Array(repeating: first, count: 3 - chosen.count)
+/// Marks what plays and what is on. It comes from the cover of the current song.
+struct Accent: Equatable {
+  let color: Color
+  /// Behind the song that plays.
+  let row: Color
+
+  /// While no cover gives one.
+  static let loom = Accent(nil)
+
+  init(_ cover: CoverColors?) {
+    let light = cover?.accent(on: .light) ?? Ground.light.green
+    let dark = cover?.accent(on: .dark) ?? Ground.dark.green
+    color = Color(light: light, dark: dark)
+    row = Color(light: Ground.light.row(light), dark: Ground.dark.row(dark))
   }
+}
+
+extension EnvironmentValues {
+  @Entry var accent = Accent.loom
+}
+
+/// Gives the accent to everything inside.
+private struct CoverAccent: ViewModifier {
+  @Environment(Playback.self) private var playback
+  @Environment(Covers.self) private var covers
+  @State private var accent = Accent.loom
+
+  func body(content: Content) -> some View {
+    let cover = playback.current?.coverArt
+    content
+      .environment(\.accent, accent)
+      .tint(accent.color)
+      .task(id: cover) {
+        var colors: CoverColors?
+        if let cover { colors = await covers.colors(cover) }
+        // The accent of the cover before stays until this one is known.
+        if Task.isCancelled { return }
+        withAnimation(.easeInOut(duration: 0.9)) { accent = Accent(colors) }
+      }
+  }
+}
+
+extension View {
+  func coverAccent() -> some View { modifier(CoverAccent()) }
+}
+
+extension RGB {
+  var color: Color { Color(uiColor: UIColor(self)) }
 }

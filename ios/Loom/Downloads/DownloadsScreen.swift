@@ -12,7 +12,7 @@ struct DownloadsScreen: View {
         if lists.isEmpty {
           GapView(gap: .empty("Albums, playlists and songs you download can be heard offline."))
         } else {
-          Text("\(size(downloads.bytes)) on this iPhone").font(.subheadline)
+          Text("\(size(downloads.bytes)) on this iPhone").font(.loom(.subheadline))
             .foregroundStyle(Color.muted)
         }
         ForEach(lists, id: \.key) { row($0) }
@@ -35,7 +35,7 @@ struct DownloadsScreen: View {
     }
     .rowLink()
     .swipeActions {
-      Button("Remove", systemImage: "trash", role: .destructive) {
+      Button("Remove", image: .delete02, role: .destructive) {
         actions.removeDownload(list.key)
       }
     }
@@ -80,10 +80,11 @@ extension DownloadList {
     }
   }
 
-  fileprivate var icon: String {
+  fileprivate var icon: ImageResource {
     switch kind {
-    case .album, .songs: "music.note"
-    case .playlist: "music.note.list"
+    case .album: .disc3
+    case .songs: .musicNote01
+    case .playlist: .playlist01
     }
   }
 

@@ -72,10 +72,10 @@ private struct ColorTiles: View {
 
   private func look(_ tile: Tile) -> some View {
     VStack(alignment: .leading) {
-      Text(tile.name).font(.headline).lineLimit(2)
+      Text(tile.name).font(.loom(.headline, .semibold)).lineLimit(2)
       Spacer(minLength: 4)
       if tile.albums > 0 {
-        Text(count(tile.albums, "album")).font(.subheadline).lineLimit(1)
+        Text(count(tile.albums, "album")).font(.loom(.subheadline)).lineLimit(1)
       }
     }
     .foregroundStyle(.white)

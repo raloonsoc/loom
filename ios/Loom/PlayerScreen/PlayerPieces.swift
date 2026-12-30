@@ -16,17 +16,19 @@ struct PlayIcon: View {
   let size: CGFloat
   var color = Color.primary
   @Environment(Playback.self) private var playback
+  @Environment(\.accessibilityReduceMotion) private var isStill
   /// Most songs start at once, and a spinner for a moment would only flicker.
   @State private var isSlow = false
 
   var body: some View {
     ZStack {
       if isSlow { ProgressView().controlSize(.regular).tint(color) }
-      Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-        .font(.system(size: isSlow ? size / 2 : size, weight: .semibold))
-        .contentTransition(.symbolEffect(.replace.downUp))
+      Icon(playback.isPlaying ? .pause : .play, fixed: isSlow ? size / 2 : size)
         .foregroundStyle(color)
+        .id(playback.isPlaying)
+        .transition(isStill ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
     }
+    .animation(.snappy(duration: 0.2), value: playback.isPlaying)
     .task(id: playback.isWaiting) {
       isSlow = false
       guard playback.isWaiting else { return }
@@ -43,24 +45,24 @@ struct PlayerControls: View {
   var body: some View {
     HStack {
       mode(
-        "shuffle", isOn: playback.queue.isShuffled,
+        .shuffle, isOn: playback.queue.isShuffled,
         playback.queue.isShuffled ? "Turn shuffle off" : "Turn shuffle on",
         playback.toggleShuffle)
       Spacer(minLength: 0)
-      button("backward.fill", "Previous", playback.previous)
+      button(.previous, "Previous", playback.previous)
       Spacer(minLength: 0)
       Button(action: playback.toggle) {
-        PlayIcon(size: 26, color: .page)
+        PlayIcon(size: 32, color: .page)
           .frame(width: isSmall ? 56 : 68, height: isSmall ? 56 : 68)
           .background(Color.primary, in: .circle)
       }
       .accessibilityLabel(playback.isPlaying ? "Pause" : "Play")
       Spacer(minLength: 0)
-      button("forward.fill", "Next", playback.next)
+      button(.next, "Next", playback.next)
       Spacer(minLength: 0)
       mode(
-        playback.queue.repeats == .one ? "repeat.1" : "repeat",
-        isOn: playback.queue.repeats != .off, repeatText, playback.cycleRepeat)
+        .repeat, isOn: playback.queue.repeats != .off,
+        badge: playback.queue.repeats == .one ? "1" : nil, repeatText, playback.cycleRepeat)
     }
     .buttonStyle(.plain)
     .sensoryFeedback(.selection, trigger: playback.queue.isShuffled)
@@ -78,10 +80,10 @@ struct PlayerControls: View {
   }
 
   private func button(
-    _ icon: String, _ label: LocalizedStringKey, _ act: @escaping () -> Void
+    _ icon: ImageResource, _ label: LocalizedStringKey, _ act: @escaping () -> Void
   ) -> some View {
     Button(action: act) {
-      Image(systemName: icon).font(.system(size: 26)).frame(width: 56, height: 56)
+      Icon(icon, fixed: 30).frame(width: 56, height: 56)
         .contentShape(.rect)
     }
     .accessibilityLabel(label)
@@ -89,11 +91,17 @@ struct PlayerControls: View {
 
   /// On is shown with a dot as well, not only by color.
   private func mode(
-    _ icon: String, isOn: Bool, _ label: LocalizedStringKey, _ act: @escaping () -> Void
+    _ icon: ImageResource, isOn: Bool, badge: String? = nil, _ label: LocalizedStringKey,
+    _ act: @escaping () -> Void
   ) -> some View {
     Button(action: act) {
-      Image(systemName: icon).font(.system(size: 19, weight: .medium))
+      Icon(icon, fixed: 23)
         .frame(width: 48, height: 48)
+        .overlay(alignment: .topTrailing) {
+          if let badge {
+            Text(badge).font(.loom(fixed: 10, .semibold)).padding(.top, 7).padding(.trailing, 7)
+          }
+        }
         .overlay(alignment: .bottom) {
           if isOn { Circle().frame(width: 4, height: 4).padding(.bottom, 4) }
         }
@@ -154,7 +162,7 @@ struct SeekBar: View {
         Spacer()
         Text("-" + Self.clock(total - (part * total).rounded(.down)))
       }
-      .font(.caption.monospacedDigit().weight(.medium))
+      .font(.loom(.caption, .medium).monospacedDigit())
       .foregroundStyle(Color.soft)
     }
     .accessibilityElement()

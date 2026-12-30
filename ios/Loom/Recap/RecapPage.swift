@@ -107,7 +107,7 @@ extension View {
   /// From one side of the screen to the other, over the margins of the page.
   fileprivate func wide() -> some View { padding(.horizontal, -RecapStory.margin) }
 
-  fileprivate func note() -> some View { font(.system(size: 18, weight: .medium)).lineSpacing(3) }
+  fileprivate func note() -> some View { font(.loom(fixed: 18, .medium)).lineSpacing(3) }
 }
 
 /// As large as fits in some lines without breaking a word.
@@ -131,7 +131,7 @@ private struct Huge: View {
 
   var body: some View {
     let size = fitting
-    Text(shown ?? text).font(.system(size: size, weight: .bold)).kerning(-0.035 * size)
+    Text(shown ?? text).font(.loom(fixed: size, .bold)).kerning(-0.035 * size)
       .monospacedDigit()
       .lineLimit(lines).lineHeight(.multiple(factor: 1.04)).fixedSize(
         horizontal: false, vertical: true
@@ -152,7 +152,7 @@ private struct Huge: View {
 
   private func fits(_ words: [String], _ size: CGFloat) -> Bool {
     let style: [NSAttributedString.Key: Any] = [
-      .font: UIFont.monospacedDigitSystemFont(ofSize: size, weight: .bold),
+      .font: UIFont.loom(size, .bold).withEvenDigits,
       .kern: -0.035 * size,
     ]
     func box(_ text: String, _ width: CGFloat) -> CGSize {
@@ -188,7 +188,7 @@ private struct Counting: View {
 /// A cover that fills whatever place it has.
 private struct FillingCover: View {
   let id: String?
-  var icon = "music.note"
+  var icon = ImageResource.musicNote01
   var scale = 1.0
 
   var body: some View {
@@ -253,8 +253,8 @@ private struct DaysPage: View {
         line(best, 2 + 80 * moment.jump(2, 0.7), .white, 3)
       }
       VStack(spacing: 2) {
-        Text("Biggest day").font(.body.weight(.medium))
-        Text(recap.biggest.short).font(.title2.bold()).foregroundStyle(.white)
+        Text("Biggest day").font(.loom(.body, .medium))
+        Text(recap.biggest.short).font(.loom(.title2, .bold)).foregroundStyle(.white)
       }
       .scaleEffect(0.7 + 0.3 * moment.jump(2))
       .opacity(moment.at(2))
@@ -283,7 +283,7 @@ private struct StarPicture: View {
     let star = recap.artist
     FillingCover(
       id: star.picture ?? star.best.coverArt ?? recap.songs.first?.song.coverArt,
-      icon: "person.fill",
+      icon: .user02,
       scale: 1.02 + 0.25 * (1 - moment.at(0, 1.6)) + min(moment.now, 60) * 0.008
     )
     .overlay {
@@ -340,11 +340,11 @@ private struct TopSongsPage: View {
       HStack(alignment: .bottom, spacing: 14) {
         VStack(alignment: .leading, spacing: 4) {
           Huge(text: best.song.title, size: 30, width: moment.width - 100, lines: 2)
-          Text(best.song.subtitle).font(.body.weight(.medium)).foregroundStyle(faint).lineLimit(1)
+          Text(best.song.subtitle).font(.loom(.body, .medium)).foregroundStyle(faint).lineLimit(1)
         }
         VStack(alignment: .trailing, spacing: 0) {
-          Text(written(best.plays)).font(.system(size: 38, weight: .bold))
-          Text("plays").font(.body.weight(.medium)).foregroundStyle(faint)
+          Text(written(best.plays)).font(.loom(fixed: 38, .bold))
+          Text("plays").font(.loom(.body, .medium)).foregroundStyle(faint)
         }
         .fixedSize()
       }
@@ -354,14 +354,14 @@ private struct TopSongsPage: View {
     }
     ForEach(Array(recap.songs.enumerated().dropFirst()), id: \.element.song.id) { place, one in
       HStack(spacing: 12) {
-        Text("\(place + 1)").font(.body.weight(.semibold)).frame(width: 14)
+        Text("\(place + 1)").font(.loom(.body, .semibold)).frame(width: 14)
         CoverView(id: one.song.coverArt, corner: 9).frame(width: 42, height: 42)
         VStack(alignment: .leading, spacing: 0) {
-          Text(one.song.title).font(.body.weight(.semibold))
-          Text(one.song.subtitle).font(.subheadline).foregroundStyle(faint)
+          Text(one.song.title).font(.loom(.body, .semibold))
+          Text(one.song.subtitle).font(.loom(.subheadline)).foregroundStyle(faint)
         }
         Spacer(minLength: 0)
-        Text(count(one.plays, "play")).font(.subheadline.monospacedDigit())
+        Text(count(one.plays, "play")).font(.loom(.subheadline).monospacedDigit())
           .foregroundStyle(faint)
       }
       .lineLimit(1)
@@ -454,7 +454,7 @@ private struct HoursPage: View {
     .padding(.top, 28)
     HStack {
       ForEach(["00", "06", "12", "18", "23"], id: \.self) { hour in
-        Text(hour).font(.subheadline.monospacedDigit()).foregroundStyle(faint)
+        Text(hour).font(.loom(.subheadline).monospacedDigit()).foregroundStyle(faint)
         if hour != "23" { Spacer() }
       }
     }
@@ -534,14 +534,14 @@ private struct MonthsPage: View {
         if let song {
           FillingCover(id: song.coverArt)
         } else {
-          Text(index == 11 ? "Now playing" : "–").font(.caption.weight(.semibold))
+          Text(index == 11 ? "Now playing" : "–").font(.loom(.caption, .semibold))
             .foregroundStyle(Color(rgb: 0x77777F))
         }
       }
       .clipShape(.rect(cornerRadius: 12))
       .rotation3DEffect(.degrees((1 - part) * -100), axis: (x: 0, y: 1, z: 0))
       .opacity(part > 0.1 ? 1 : 0)
-      Text(song.map { "\(name) · \($0.title)" } ?? name).font(.caption.weight(.semibold))
+      Text(song.map { "\(name) · \($0.title)" } ?? name).font(.loom(.caption, .semibold))
         .lineLimit(1).opacity(moment.at(0.6 + Double(index) * 0.13))
     }
   }
@@ -592,7 +592,7 @@ private struct SharePage: View {
   }
 
   private func label(_ text: String) -> some View {
-    Text(text).font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 50)
+    Text(text).font(.loom(.body, .semibold)).frame(maxWidth: .infinity, minHeight: 50)
       .contentShape(.rect)
   }
 

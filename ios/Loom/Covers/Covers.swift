@@ -15,6 +15,7 @@ final class Covers {
   @ObservationIgnored private var client: SubsonicClient?
   @ObservationIgnored private var folder: URL?
   @ObservationIgnored private var loading: [String: Task<UIImage?, Never>] = [:]
+  @ObservationIgnored private var colors: [String: CoverColors] = [:]
   @ObservationIgnored private let ready = NSCache<NSString, UIImage>()
   @ObservationIgnored private let root: URL
 
@@ -27,6 +28,7 @@ final class Covers {
     self.client = client
     folder = account.map(folder)
     loading = [:]
+    colors = [:]
     ready.removeAllObjects()
   }
 
@@ -59,6 +61,18 @@ final class Covers {
       ready.setObject(image, forKey: name as NSString, cost: Int(pixels) * 4)
     }
     return image
+  }
+
+  /// Nil if there is no cover.
+  func colors(_ id: String) async -> CoverColors? {
+    if let known = colors[id] { return known }
+    let owner = folder
+    guard let image = await image(id, .small), let new = await CoverColors.of(image) else {
+      return nil
+    }
+    // Another account may have come meanwhile.
+    if folder == owner { colors[id] = new }
+    return new
   }
 
   /// Makes sure that it can be shown without connection.

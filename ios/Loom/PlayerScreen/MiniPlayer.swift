@@ -7,6 +7,7 @@ struct MiniPlayer: View {
   let isCovered: Bool
   let open: () -> Void
   @Environment(Playback.self) private var playback
+  @Environment(\.accent) private var accent
   @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
   var body: some View {
@@ -16,15 +17,15 @@ struct MiniPlayer: View {
           HStack(spacing: 10) {
             CoverView(id: song.coverArt, corner: 6, icon: song.icon).frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 0) {
-              MarqueeText(song.title, isHidden: isCovered).font(.subheadline.weight(.semibold))
+              MarqueeText(song.title, isHidden: isCovered).font(.loom(.subheadline, .semibold))
               Group {
                 if let trouble = playback.troubleText {
-                  Text(trouble).foregroundStyle(Color.accentColor)
+                  Text(trouble).foregroundStyle(accent.color)
                 } else {
                   Text(song.subtitle).foregroundStyle(Color.muted)
                 }
               }
-              .font(.caption)
+              .font(.loom(.caption))
             }
             .lineLimit(1)
             Spacer(minLength: 0)
@@ -33,12 +34,12 @@ struct MiniPlayer: View {
         }
         .accessibilityHint("Opens the player")
         Button(action: playback.toggle) {
-          PlayIcon(size: 18).frame(width: 44, height: 44).contentShape(.rect)
+          PlayIcon(size: 22).frame(width: 44, height: 44).contentShape(.rect)
         }
         .accessibilityLabel(playback.isPlaying ? "Pause" : "Play")
         if placement != .inline {
           Button(action: playback.next) {
-            Image(systemName: "forward.fill").font(.system(size: 16))
+            Icon(.next, fixed: 22)
               .frame(width: 44, height: 44).contentShape(.rect)
           }
           .accessibilityLabel("Next")
@@ -49,7 +50,7 @@ struct MiniPlayer: View {
       .padding(.trailing, 6)
       .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     } else {
-      Text("Nothing is playing").font(.subheadline).foregroundStyle(Color.muted)
+      Text("Nothing is playing").font(.loom(.subheadline)).foregroundStyle(Color.muted)
     }
   }
 }

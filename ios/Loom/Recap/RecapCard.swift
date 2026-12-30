@@ -12,9 +12,9 @@ struct RecapCard: View {
   var body: some View {
     Button(action: open) {
       VStack(alignment: .leading, spacing: 8) {
-        Text("Your \(String(recap.year))\nis here").font(.system(size: 44, weight: .bold))
+        Text("Your \(String(recap.year))\nis here").font(.loom(fixed: 44, .bold))
           .foregroundStyle(.white)
-        Text("\(count(recap.minutes, "minute")), all in one place").font(.body.weight(.medium))
+        Text("\(count(recap.minutes, "minute")), all in one place").font(.loom(.body, .medium))
           .foregroundStyle(Color.deep)
       }
       .multilineTextAlignment(.leading)
@@ -22,7 +22,7 @@ struct RecapCard: View {
       .frame(maxWidth: .infinity, minHeight: 290, alignment: .topLeading)
       .background(alignment: .bottomLeading) { fan }
       .overlay(alignment: .bottomTrailing) {
-        Image(systemName: "play.fill").font(.title2).foregroundStyle(.white)
+        Icon(.play, 26).foregroundStyle(.white)
           .frame(width: 54, height: 54).background(Color.deep, in: .circle).padding(18)
       }
       .background(Color.loom)

@@ -31,7 +31,7 @@ struct PlayerView: View {
     Button {
       dismiss()
     } label: {
-      Image(systemName: "chevron.down").font(.system(size: 18, weight: .semibold))
+      Icon(.arrowDown01, fixed: 26)
         .frame(width: 48, height: 48).contentShape(.rect)
     }
     .buttonStyle(.plain)
@@ -52,8 +52,8 @@ struct PlayerView: View {
         }
         if let source = playback.queue.source {
           VStack(spacing: 0) {
-            Text("Playing from").font(.caption).foregroundStyle(Color.soft)
-            Text(source).font(.subheadline.weight(.semibold))
+            Text("Playing from").font(.loom(.caption)).foregroundStyle(Color.soft)
+            Text(source).font(.loom(.subheadline, .semibold))
           }
           .lineLimit(1)
           .padding(.horizontal, 56)
@@ -72,8 +72,8 @@ struct PlayerView: View {
       PlayerControls()
       Spacer(minLength: 0).frame(maxHeight: 40)
       HStack(spacing: 8) {
-        if song.isMusic { pill("Lyrics", "quote.bubble", .lyrics) }
-        pill("Up next", "list.bullet", .queue)
+        if song.isMusic { pill("Lyrics", .mic01, .lyrics) }
+        pill("Up next", .queue01, .queue)
       }
       .padding(.horizontal, 20)
       .padding(.vertical, 10)
@@ -83,7 +83,7 @@ struct PlayerView: View {
   private func title(_ song: Song) -> some View {
     HStack(spacing: 8) {
       VStack(alignment: .leading, spacing: 2) {
-        MarqueeText(song.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+        MarqueeText(song.title).font(.loom(.title2, .bold)).accessibilityAddTraits(.isHeader)
         Group {
           if let trouble = playback.troubleText {
             Text(trouble).foregroundStyle(Color.primary)
@@ -91,11 +91,11 @@ struct PlayerView: View {
             MarqueeText(subtitle(song)).foregroundStyle(Color.soft)
           }
         }
-        .font(.body)
+        .font(.loom(.body))
       }
       .lineLimit(1)
       .frame(maxWidth: .infinity, alignment: .leading)
-      if song.isMusic { star(song).font(.title2) }
+      if song.isMusic { star(song) }
     }
     .padding(.leading, 24)
     .padding(.trailing, song.isMusic ? 14 : 24)
@@ -116,11 +116,11 @@ struct PlayerView: View {
     return parts.filter { !$0.isEmpty }.joined(separator: " · ")
   }
 
-  private func pill(_ text: LocalizedStringKey, _ icon: String, _ page: Page) -> some View {
+  private func pill(_ text: LocalizedStringKey, _ icon: ImageResource, _ page: Page) -> some View {
     Button {
       self.page = page
     } label: {
-      Label(text, systemImage: icon).font(.subheadline.weight(.semibold))
+      Label(text, icon: icon).font(.loom(.subheadline, .semibold))
         .frame(maxWidth: .infinity, minHeight: 48)
         .background(Color.primary.opacity(0.08), in: .rect(cornerRadius: 12))
         .contentShape(.rect)
@@ -140,8 +140,8 @@ struct PlayerView: View {
           HStack(spacing: 12) {
             CoverView(id: song.coverArt, corner: 6, icon: song.icon).frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 0) {
-              MarqueeText(song.title).font(.subheadline.weight(.semibold))
-              MarqueeText(song.subtitle).font(.caption).foregroundStyle(Color.soft)
+              MarqueeText(song.title).font(.loom(.subheadline, .semibold))
+              MarqueeText(song.subtitle).font(.loom(.caption)).foregroundStyle(Color.soft)
             }
             .lineLimit(1)
             Spacer(minLength: 0)
@@ -150,7 +150,7 @@ struct PlayerView: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Shows the cover")
-        if song.isMusic { star(song).font(.title3) }
+        if song.isMusic { star(song) }
       }
       .padding(.horizontal, 8)
       if song.isMusic {

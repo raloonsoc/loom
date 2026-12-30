@@ -58,14 +58,14 @@ struct SongsPage<Cover: View, Options: View>: View {
     .toolbar(removing: .title)
     .toolbar {
       if mode.isEditing {
-        Button("Done", systemImage: "checkmark") { withAnimation { mode = .inactive } }
+        Button("Done", image: .tick02) { withAnimation { mode = .inactive } }.tint(.primary)
       } else if songs.count > 1, !isSearching {
-        Button("Search in \(title)", systemImage: "magnifyingglass") { isSearching = true }
+        Button("Search in \(title)", image: .search01) { isSearching = true }.tint(.primary)
         if canChange {
-          Button("Edit", systemImage: "line.3.horizontal") { withAnimation { mode = .active } }
+          Button("Edit", image: .grip) { withAnimation { mode = .active } }.tint(.primary)
         }
       }
-      if !mode.isEditing, !isSearching { options }
+      if !mode.isEditing, !isSearching { options.tint(.primary) }
     }
     .onChange(of: isSearching) { if isSearching { mode = .inactive } }
   }
@@ -77,7 +77,7 @@ struct SongsPage<Cover: View, Options: View>: View {
     return ForEach(shown) { place in
       let song = place.song
       if discs, place.index == 0 || songs[place.index - 1].disc != song.disc {
-        Text("Disc \(song.disc)").font(.headline).padding(.top, 12)
+        Text("Disc \(song.disc)").font(.loom(.headline, .semibold)).padding(.top, 12)
           .accessibilityAddTraits(.isHeader)
       }
       SongRow(
@@ -114,8 +114,8 @@ struct SongsPage<Cover: View, Options: View>: View {
   private var head: some View {
     VStack(spacing: 0) {
       cover.frame(width: 200, height: 200)
-      Text(title).font(.title2.bold()).padding(.top, 14).accessibilityAddTraits(.isHeader)
-      Text(facts.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted)
+      Text(title).font(.loom(.title2, .bold)).padding(.top, 14).accessibilityAddTraits(.isHeader)
+      Text(facts.joined(separator: " · ")).font(.loom(.subheadline)).foregroundStyle(Color.muted)
         .padding(.top, 2)
       HStack(spacing: 10) {
         PlayButtons(songs: songs, source: title)
@@ -133,20 +133,65 @@ struct SongsPage<Cover: View, Options: View>: View {
 
 /// On the row of what plays.
 struct PlayingMark: View {
+  @Environment(\.accent) private var accent
   @Environment(Playback.self) private var playback
+  @Environment(\.accessibilityReduceMotion) private var isStill
+  @ScaledMetric private var width = 14.0
+
+  private static let rest = [0.5, 0.9, 0.35]
+
+  /// Up and down, each bar at its own pace.
+  private static func height(of bar: Int, at now: TimeInterval) -> Double {
+    let beat = 1.1 - Double(bar) * 0.15
+    let part = ((now + Double(bar) * 0.35) / beat).truncatingRemainder(dividingBy: 1)
+    return 0.625 - 0.375 * cos(part * 2 * .pi)
+  }
 
   var body: some View {
-    Image(systemName: "waveform").foregroundStyle(Color.accentColor)
-      .symbolEffect(.variableColor.iterative, isActive: playback.isPlaying)
-      .accessibilityLabel("Now playing")
+    let isMoving = playback.isPlaying && !isStill
+    TimelineView(.animation(minimumInterval: 1 / 15, paused: !isMoving)) { time in
+      Canvas { context, size in
+        let now = time.date.timeIntervalSinceReferenceDate
+        for (i, rest) in Self.rest.enumerated() {
+          let height = size.height * (isMoving ? Self.height(of: i, at: now) : rest)
+          let bar = CGRect(
+            x: Double(i) * size.width * 5 / 13, y: size.height - height,
+            width: size.width * 3 / 13, height: height)
+          context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(accent.color))
+        }
+      }
+    }
+    .frame(width: width, height: width * 14 / 13)
+    .accessibilityElement()
+    .accessibilityLabel("Now playing")
   }
+}
+
+private struct PlayingRow: ViewModifier {
+  let isPlaying: Bool
+  @Environment(\.accent) private var accent
+
+  func body(content: Content) -> some View {
+    content.background {
+      if isPlaying {
+        // As wide as the row, which has more room than what is in it.
+        RoundedRectangle(cornerRadius: 14).fill(accent.row)
+          .padding(.horizontal, -10).padding(.vertical, -4)
+      }
+    }
+  }
+}
+
+extension View {
+  /// The color behind the song that plays.
+  func playingRow(_ isPlaying: Bool) -> some View { modifier(PlayingRow(isPlaying: isPlaying)) }
 }
 
 extension Song {
   /// Instead of its cover.
-  var icon: String {
-    if isLive { return "antenna.radiowaves.left.and.right" }
-    return isEpisode ? "microphone" : "music.note"
+  var icon: ImageResource {
+    if isLive { return .radio01 }
+    return isEpisode ? .mic01 : .musicNote01
   }
 }
 
@@ -161,6 +206,7 @@ struct SongRow: View {
   @Environment(Actions.self) private var actions
   @Environment(Downloads.self) private var downloads
   @Environment(\.editMode) private var mode
+  @Environment(\.accent) private var accent
 
   var body: some View {
     let isEditing = mode?.wrappedValue.isEditing ?? false
@@ -172,10 +218,11 @@ struct SongRow: View {
         MoreButton(label: "Options for \(song.title)") { SongMenu(song: song, place: place) }
       }
     }
+    .playingRow(playback.current?.id == song.id)
     .contextMenu { if !isEditing { SongMenu(song: song, place: place) } }
     .swipeActions(edge: .leading) {
-      Button("Add to queue", systemImage: "text.append") { actions.addToQueue([song]) }
-        .tint(.accentColor)
+      Button("Add to queue", image: .queue01) { actions.addToQueue([song]) }
+        .tint(accent.color)
     }
   }
 
@@ -183,19 +230,19 @@ struct SongRow: View {
     let isCurrent = playback.current?.id == song.id
     return HStack(spacing: 12) {
       if isNumbered {
-        Text(song.number.map(String.init) ?? "·").font(.subheadline.monospacedDigit())
+        Text(song.number.map(String.init) ?? "·").font(.loom(.subheadline).monospacedDigit())
           .foregroundStyle(Color.muted).frame(minWidth: 26)
       } else {
         CoverView(id: song.coverArt, corner: 6, icon: song.icon).frame(width: 44, height: 44)
       }
       VStack(alignment: .leading, spacing: 1) {
-        Text(song.title).font(.body.weight(.medium))
-          .foregroundStyle(isCurrent ? Color.accentColor : .primary)
+        Text(song.title).font(.loom(.body, .medium))
+          .foregroundStyle(isCurrent ? accent.color : .primary)
         HStack(spacing: 4) {
           if downloads.has(song) { DownloadedMark() }
           Text(note ?? song.subtitle)
         }
-        .font(.subheadline)
+        .font(.loom(.subheadline))
         .foregroundStyle(Color.muted)
       }
       .lineLimit(1)
@@ -203,7 +250,7 @@ struct SongRow: View {
       if isCurrent {
         PlayingMark()
       } else if song.duration > 0 {
-        Text(clock(song.duration)).font(.subheadline.monospacedDigit())
+        Text(clock(song.duration)).font(.loom(.subheadline).monospacedDigit())
           .foregroundStyle(Color.muted)
       }
     }

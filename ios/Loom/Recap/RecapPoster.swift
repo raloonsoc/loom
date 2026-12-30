@@ -23,7 +23,7 @@ struct RecapPoster: View {
         }
       }
       VStack(alignment: .leading, spacing: 0) {
-        Text(String(recap.year)).font(.system(size: 60, weight: .bold)).kerning(-2)
+        Text(String(recap.year)).font(.loom(fixed: 60, .bold)).kerning(-2)
           .foregroundStyle(.white)
         HStack(alignment: .top, spacing: 12) {
           names("Top artists", recap.artists)
@@ -35,7 +35,7 @@ struct RecapPoster: View {
           Spacer()
           Text("Loom")
         }
-        .font(.body.weight(.semibold))
+        .font(.loom(.body, .semibold))
         .padding(.top, 14)
       }
       .padding(18)
@@ -55,8 +55,8 @@ struct RecapPoster: View {
 
   private func names(_ title: String, _ names: [String]) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(title).font(.body.weight(.semibold))
-      ForEach(Array(names.enumerated()), id: \.offset) { Text($1).font(.subheadline) }
+      Text(title).font(.loom(.body, .semibold))
+      ForEach(Array(names.enumerated()), id: \.offset) { Text($1).font(.loom(.subheadline)) }
     }
     .lineLimit(1)
     .frame(maxWidth: .infinity, alignment: .leading)

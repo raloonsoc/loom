@@ -13,21 +13,30 @@ struct MainView: View {
   var body: some View {
     @Bindable var actions = actions
     TabView(selection: $actions.tab) {
-      Tab("Listen now", systemImage: "house", value: .home) {
+      Tab(value: .home) {
         stack(.home) {
           HomeScreen().toolbar {
-            NavigationLink(value: Page.settings) { Label("Settings", systemImage: "gearshape") }
+            NavigationLink(value: Page.settings) { Label("Settings", image: .settings02) }
+              .tint(.primary)
           }
         }
+      } label: {
+        Label("Listen now", image: .home01)
       }
-      Tab("Library", systemImage: "square.stack", value: .library) {
+      Tab(value: .library) {
         stack(.library) { LibraryScreen() }
+      } label: {
+        Label("Library", image: .disc3)
       }
-      Tab("Playlists", systemImage: "music.note.list", value: .playlists) {
+      Tab(value: .playlists) {
         stack(.playlists) { PlaylistsScreen() }
+      } label: {
+        Label("Playlists", image: .playlist01)
       }
       Tab(value: .search, role: .search) {
         stack(.search) { SearchScreen(library) }
+      } label: {
+        Label("Search", image: .search01)
       }
     }
     .tabBarMinimizeBehavior(.onScrollDown)

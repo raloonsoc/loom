@@ -22,9 +22,9 @@ struct FolderScreen: View {
           ForEach(inside?.folders ?? []) { folder in
             NavigationLink(value: Page.folder(folder)) {
               Label {
-                Text(folder.name).font(.body.weight(.medium)).lineLimit(1)
+                Text(folder.name).font(.loom(.body, .medium)).lineLimit(1)
               } icon: {
-                Image(systemName: "folder").foregroundStyle(Color.muted)
+                Icon(.folder01).foregroundStyle(Color.muted)
               }
               .padding(.vertical, 8)
             }

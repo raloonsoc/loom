@@ -33,7 +33,9 @@ struct QueueView: View {
   var body: some View {
     let rows = rows
     if rows.isEmpty {
-      ContentUnavailableView("Nothing after this song", systemImage: "list.bullet")
+      ContentUnavailableView {
+        Label("Nothing after this song", icon: .queue01, 44)
+      }
     } else {
       List {
         ForEach(rows) { row in
@@ -57,15 +59,16 @@ struct QueueView: View {
     switch row {
     case .manualTitle:
       HStack {
-        Text("Next in queue").font(.headline).accessibilityAddTraits(.isHeader)
+        Text("Next in queue").font(.loom(.headline, .semibold)).accessibilityAddTraits(.isHeader)
         Spacer()
         Button("Clear") { withAnimation { playback.edit { $0.clearManual() } } }
-          .font(.subheadline.weight(.semibold)).buttonStyle(.borderless)
+          .font(.loom(.subheadline, .semibold)).buttonStyle(.borderless)
           .foregroundStyle(Color.primary)
       }
       .padding(.top, 8)
     case .listTitle(let source):
-      Text(source.map { "Next from \($0)" } ?? "Up next").font(.headline).lineLimit(1)
+      Text(source.map { "Next from \($0)" } ?? "Up next").font(.loom(.headline, .semibold))
+        .lineLimit(1)
         .accessibilityAddTraits(.isHeader)
         .padding(.top, 8)
     case .song(let item):
@@ -76,8 +79,8 @@ struct QueueView: View {
           CoverView(id: item.song.coverArt, corner: 6, icon: item.song.icon).frame(
             width: 44, height: 44)
           VStack(alignment: .leading, spacing: 1) {
-            Text(item.song.title).font(.body.weight(.medium))
-            Text(item.song.subtitle).font(.subheadline).foregroundStyle(Color.soft)
+            Text(item.song.title).font(.loom(.body, .medium))
+            Text(item.song.subtitle).font(.loom(.subheadline)).foregroundStyle(Color.soft)
           }
           .lineLimit(1)
           Spacer(minLength: 0)

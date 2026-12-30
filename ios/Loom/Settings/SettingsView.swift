@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+  @Environment(\.accent) private var accent
   @Environment(Accounts.self) private var accounts
   @Environment(Downloads.self) private var downloads
   @Environment(Playlists.self) private var playlists
@@ -13,11 +14,11 @@ struct SettingsView: View {
     List {
       Section {
         NavigationLink(value: Page.statistics) {
-          SettingLabel("Statistics", note: "What you listen to in Loom", icon: "chart.bar.fill")
+          SettingLabel("Statistics", note: "What you listen to in Loom", icon: .clock01)
         }
         NavigationLink(value: Page.notInterested) {
           SettingLabel(
-            "Not interested", note: "Songs that Made for you leaves out", icon: "hand.thumbsdown")
+            "Not interested", note: "Songs that Made for you leaves out", icon: .notInterested)
         }
       }
       .listRowBackground(Color.surface)
@@ -85,14 +86,13 @@ struct SettingsView: View {
         NavigationLink {
           SignInView(accounts: accounts, isFirst: false)
         } label: {
-          Label("Add a server", systemImage: "plus")
+          Label("Add a server", icon: .add01)
         }
       }
       .listRowBackground(Color.surface)
     }
     .onChange(of: settings.downloadsOnMobile) { Task { await downloads.mobileDataChanged() } }
     .onChange(of: settings.updatesDownloads) { Task { await downloads.catchUp(playlists) } }
-    .tint(.accentColor)
     .scrollContentBackground(.hidden)
     .background(Color.page)
     .navigationTitle("Settings")
@@ -131,15 +131,15 @@ struct SettingsView: View {
         HStack {
           VStack(alignment: .leading) {
             Text(account.host).foregroundStyle(Color.primary)
-            Text(account.user).font(.subheadline).foregroundStyle(Color.muted)
+            Text(account.user).font(.loom(.subheadline)).foregroundStyle(Color.muted)
           }
           Spacer()
-          if isCurrent { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+          if isCurrent { Icon(.tick02).foregroundStyle(accent.color) }
         }
         .contentShape(.rect)
       }
       .accessibilityAddTraits(isCurrent ? .isSelected : [])
-      Button("Sign out of \(account.host)", systemImage: "rectangle.portrait.and.arrow.right") {
+      Button("Sign out of \(account.host)", image: .delete02) {
         leaving = account
       }
       .labelStyle(.iconOnly)
@@ -160,9 +160,9 @@ struct SettingsView: View {
 private struct SettingLabel: View {
   let title: String
   let note: String
-  let icon: String?
+  let icon: ImageResource?
 
-  init(_ title: String, note: String, icon: String? = nil) {
+  init(_ title: String, note: String, icon: ImageResource? = nil) {
     self.title = title
     self.note = note
     self.icon = icon
@@ -173,7 +173,7 @@ private struct SettingLabel: View {
       Label {
         text
       } icon: {
-        Image(systemName: icon)
+        Icon(icon).foregroundStyle(Color.muted)
       }
     } else {
       text
@@ -183,7 +183,7 @@ private struct SettingLabel: View {
   private var text: some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(title)
-      Text(note).font(.footnote).foregroundStyle(Color.muted)
+      Text(note).font(.loom(.footnote)).foregroundStyle(Color.muted)
     }
   }
 }

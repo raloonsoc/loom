@@ -123,7 +123,7 @@ jobs:
       - name: Look for iPhone changes in a step, since a job skipped by a path filter stays pending
         id: changes
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- ios .github/workflows/ci.yml; then
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- ios android/core/src/test/resources/cover-accents.json .github/workflows/ci.yml; then
             echo "ios=false" >> "$GITHUB_OUTPUT"
           else
             echo "ios=true" >> "$GITHUB_OUTPUT"

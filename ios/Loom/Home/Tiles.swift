@@ -29,7 +29,7 @@ struct MixCover: View {
     default:
       CoverView(id: mix.cover, size: size, corner: corner)
         .overlay(alignment: .bottomLeading) {
-          Text(mix.name).font(.caption.weight(.semibold)).foregroundStyle(.white)
+          Text(mix.name).font(.loom(.caption, .semibold)).foregroundStyle(.white)
             .padding(.horizontal, 9).padding(.vertical, 4)
             .background(color, in: .rect(cornerRadius: 8))
             .padding(8)
@@ -61,8 +61,8 @@ struct Tile<Cover: View>: View {
     NavigationLink(value: page) {
       VStack(alignment: .leading, spacing: 1) {
         cover.aspectRatio(1, contentMode: .fit).padding(.bottom, 7)
-        Text(title).font(.subheadline.weight(.semibold))
-        Text(note).font(.caption).foregroundStyle(Color.muted)
+        Text(title).font(.loom(.subheadline, .semibold))
+        Text(note).font(.loom(.caption)).foregroundStyle(Color.muted)
       }
       .lineLimit(1)
       .frame(width: width, alignment: .leading)
@@ -82,7 +82,7 @@ struct AlbumTile: View {
     Tile(
       title: album.name, note: note ?? album.artist ?? "", page: .album(album), width: width
     ) {
-      CoverView(id: album.coverArt, size: .medium, corner: 14)
+      CoverView(id: album.coverArt, size: .medium, corner: 14, icon: .disc3)
     }
     .contextMenu { AlbumMenu(album: album) }
   }
@@ -113,10 +113,10 @@ struct Heading: View {
 
   var body: some View {
     HStack {
-      Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+      Text(title).font(.loom(.title3, .bold)).accessibilityAddTraits(.isHeader)
       Spacer()
       if let all {
-        NavigationLink("See all", value: all).font(.subheadline).foregroundStyle(Color.muted)
+        NavigationLink("See all", value: all).font(.loom(.subheadline)).foregroundStyle(Color.muted)
           .accessibilityLabel("See all of \(title)")
       }
     }
