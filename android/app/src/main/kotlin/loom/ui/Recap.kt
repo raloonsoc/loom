@@ -132,7 +132,7 @@ fun RecapCard(recap: Recap, open: () -> Unit) {
         (listOfNotNull(recap.artist.picture) + pictures).forEach { id -> coverRequest(context, id, CoverSize.Large)?.let(loader::enqueue) }
         fan.animateTo(1f, spring(0.55f, 120f))
     }
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(34.dp)
     Box(Modifier.fillMaxWidth().height(290.dp).clip(shape).background(Green).clickable(role = Role.Button, onClickLabel = "Open", onClick = open)) {
         Column(Modifier.padding(20.dp)) {
             Text("Your ${recap.year}\nis here", style = Type.title.copy(fontSize = 44.sp, lineHeight = 46.sp), color = Color.White)

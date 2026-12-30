@@ -3,12 +3,18 @@ package loom.ui
 import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,11 +72,40 @@ fun Glyph(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: Dp = 22.d
 @Composable
 fun IconAction(
     @DrawableRes icon: Int, label: String, modifier: Modifier = Modifier,
-    size: Dp = 22.dp, tint: Color = LocalContentColor.current, enabled: Boolean = true, onClick: () -> Unit,
-) = Box(
-    modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClickLabel = null, onClick = onClick),
-    contentAlignment = Alignment.Center,
-) { Glyph(icon, size = size, tint = if (enabled) tint else tint.copy(alpha = 0.35f), label = label) }
+    size: Dp = 22.dp, tint: Color = LocalContentColor.current, enabled: Boolean = true, still: Boolean = false, onClick: () -> Unit,
+) {
+    val touches = remember { MutableInteractionSource() }
+    Box(
+        modifier.size(48.dp).clip(if (still) CircleShape else roundShape(touches, 48.dp))
+            .clickable(touches, LocalIndication.current, enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Glyph(icon, size = size, tint = if (enabled) tint else tint.copy(alpha = 0.35f), label = label) }
+}
+
+/** A circle, or a pill, as high as [height] that becomes a rounded square while it is pressed. */
+@Composable
+fun roundShape(touches: InteractionSource, height: Dp): Shape {
+    val pressed by touches.collectIsPressedAsState()
+    val corner by animateDpAsState(if (pressed) 14.dp else height / 2, spring(0.7f, 600f), label = "corner")
+    return RoundedCornerShape(corner)
+}
+
+val Palette.edge get() = text.copy(alpha = 0.08f)
+
+/** An icon on a round [back]. Its touch area is of at least 48 dp. */
+@Composable
+fun RoundAction(
+    @DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, side: Dp = 44.dp, size: Dp = 22.dp,
+    tint: Color = palette.text, back: Color = palette.raised, edge: Color = palette.edge, onClick: () -> Unit,
+) {
+    val touches = remember { MutableInteractionSource() }
+    val shape = roundShape(touches, side)
+    Box(modifier.size(48.dp).clip(shape).clickable(touches, LocalIndication.current, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(side).background(back, shape).border(1.dp, edge, shape), contentAlignment = Alignment.Center) {
+            Glyph(icon, size = size, tint = tint, label = label)
+        }
+    }
+}
 
 /** Turns a plus into a cross. */
 fun Modifier.rotated45() = graphicsLayer { rotationZ = 45f }

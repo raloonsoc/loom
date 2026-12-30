@@ -1,6 +1,5 @@
 package loom.ui
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,8 +23,6 @@ import loom.core.Song
 import loom.core.instant
 import loom.data.Loaded
 
-private val END = PaddingValues(bottom = 12.dp)
-
 /** What stands in for a cover. */
 val Song.icon get() = if (live) R.drawable.ic_radio_01 else if (episode) R.drawable.ic_mic_01 else R.drawable.ic_music_note_01
 
@@ -46,7 +43,7 @@ fun RadioScreen(graph: Graph) = LibraryPage(
     "Radio", "No radio stations yet. Add them in your server's web interface.", graph.library::stations, { it.isEmpty() },
 ) { stations ->
     val actions = LocalActions.current
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = END) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
         items(stations, { it.id }) { station ->
             val now = isCurrent(graph, station)
             ItemRow(
@@ -62,7 +59,7 @@ fun PodcastsScreen(graph: Graph) {
     val nav = LocalActions.current.nav
     val newest by remember { graph.library.newestEpisodes() }.collectAsState(Loaded())
     LibraryPage("Podcasts", "No podcasts yet. Subscribe to them in your server's web interface.", graph.library::shows, { it.isEmpty() }) { shows ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = END) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
             val episodes = newest.data.orEmpty().map { it.from(shows) }
             if (episodes.isNotEmpty()) {
                 item("newest") { Section("New episodes") }
@@ -81,7 +78,7 @@ fun PodcastsScreen(graph: Graph) {
 
 @Composable
 fun ShowScreen(graph: Graph, show: Show) = LibraryPage(show.title, "This show has no episodes yet.", { graph.library.episodes(show.id) }, { it.isEmpty() }) { episodes ->
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = END) { items(episodes, { it.id }) { EpisodeRow(graph, it, show.title) } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) { items(episodes, { it.id }) { EpisodeRow(graph, it, show.title) } }
 }
 
 private val DAY = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.US)

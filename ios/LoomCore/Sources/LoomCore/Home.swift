@@ -65,7 +65,7 @@ public struct Home: Hashable, Sendable {
   public private(set) var onThisDay: [Anniversary] = []
   public private(set) var shelves: [Row] = []
 
-  private static let recentCount = 7
+  private static let recentCount = 6
   private static let forgottenAfter: TimeInterval = 30 * 86_400
 
   public init() {}

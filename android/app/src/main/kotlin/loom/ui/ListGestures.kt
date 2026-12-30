@@ -148,7 +148,7 @@ fun BoxScope.FastScroll(state: LazyListState, header: Boolean) {
             val height = (info.viewportEndOffset - info.viewportStartOffset).toFloat()
             val range = top + (info.totalItemsCount - lead) * row + info.afterContentPadding - height
             // Short lists are quicker to scroll by hand.
-            if (row <= 0f || range < height * 2) null else Metrics(row, top, height, range)
+            if (row <= 0f || range < height * 2) null else Metrics(row, top, height, range, info.afterContentPadding)
         }
     }
     LaunchedEffect(metrics?.top) { metrics?.let { head.floatValue = it.top } }
@@ -167,7 +167,7 @@ fun BoxScope.FastScroll(state: LazyListState, header: Boolean) {
     if (now == null || alpha == 0f) return
 
     val thick by animateFloatAsState(if (dragged != null) 8f else 5f, label = "thickness")
-    val track = now.height - handle
+    val track = now.height - now.end - handle
     fun at(): Float = dragged ?: run {
         val first = state.firstVisibleItemIndex
         val above = if (first < lead) 0f else now.top + (first - lead) * now.row
@@ -204,4 +204,4 @@ fun BoxScope.FastScroll(state: LazyListState, header: Boolean) {
     }
 }
 
-private data class Metrics(val row: Float, val top: Float, val height: Float, val range: Float)
+private data class Metrics(val row: Float, val top: Float, val height: Float, val range: Float, val end: Int)

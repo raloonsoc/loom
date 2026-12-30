@@ -1,14 +1,19 @@
 package loom.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -34,9 +39,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -46,15 +56,16 @@ import loom.R
 import loom.core.Album
 import loom.core.AlbumList
 import loom.core.AlbumSource
+import loom.core.Ground
 import loom.core.Mix
 import loom.core.Shelf
 import loom.core.Song
-import loom.core.ago
 import loom.core.greeting
-import loom.core.playedAt
 
-private val TODAY = DateTimeFormatter.ofPattern("EEEE · MMM d", Locale.ENGLISH)
-private val TILE_WIDTH = 148.dp
+private val TODAY = DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.ENGLISH)
+private val TILE_WIDTH = 150.dp
+
+private const val LARGE_TEXT = 1.5f
 
 private val Shelf.heading get() = when (this) {
     Shelf.Added -> "Recently added"
@@ -74,11 +85,11 @@ private val Shelf.all: Route? get() = when (this) {
 @Composable
 fun AppBar(actions: @Composable RowScope.() -> Unit = {}) {
     val nav = LocalActions.current.nav
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Glyph(R.drawable.ic_logo, size = 26.dp, tint = Green)
-        Text("Loom", Modifier.weight(1f).padding(start = 8.dp), style = Type.button.copy(fontSize = Type.body.fontSize))
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 18.dp, top = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        Glyph(R.drawable.ic_logo, size = 34.dp, tint = Green)
+        Text("Loom", Modifier.weight(1f).padding(start = 5.dp), style = Type.artist.copy(fontWeight = FontWeight.Bold))
         actions()
-        IconAction(R.drawable.ic_settings_02, "Settings") { nav.open(Route.Settings) }
+        RoundAction(R.drawable.ic_settings_02, "Settings") { nav.open(Route.Settings) }
     }
 }
 
@@ -100,6 +111,7 @@ fun HomeScreen(graph: Graph) {
     val scope = rememberCoroutineScope()
     var pulled by remember { mutableStateOf(false) }
     val now = remember(page) { ZonedDateTime.now() }
+    val large = LocalDensity.current.fontScale >= LARGE_TEXT
     val mixes = found.mixes.filter { it.songs.isNotEmpty() }
     Column(Modifier.fillMaxSize()) {
         AppBar()
@@ -110,11 +122,11 @@ fun HomeScreen(graph: Graph) {
                 pulled = false
             }
         }, Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
                 item("greeting") {
-                    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)) {
-                        Text(TODAY.format(now).uppercase(Locale.ENGLISH), style = Type.label, color = palette.muted)
-                        Text(greeting(now.hour), style = Type.title)
+                    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 16.dp)) {
+                        Text(TODAY.format(now), style = Type.small.copy(fontSize = Type.button.fontSize, fontWeight = FontWeight.Medium), color = palette.muted)
+                        Text(greeting(now.hour), Modifier.padding(top = 2.dp), style = Type.greeting)
                     }
                 }
                 remote?.let { queue ->
@@ -136,7 +148,8 @@ fun HomeScreen(graph: Graph) {
                 home?.featured?.let { item("featured") { Featured(it) } }
                 if (!home?.recent.isNullOrEmpty()) {
                     item("recent") { Heading("Jump back in") }
-                    items(home.recent, { "recent/${it.id}" }) { album -> AlbumRow(album, album.playedAt?.let { ago(it, now) }) }
+                    // Very large text needs the whole width.
+                    items(home.recent.chunked(if (large) 1 else 2), { "recent/${it.first().id}" }) { albums -> RecentRow(albums, if (large) 1 else 2) }
                 }
                 if (mixes.isNotEmpty() || stars.isNotEmpty()) item("mixes") { MadeForYou(mixes, stars.isNotEmpty()) }
                 if (!home?.onThisDay.isNullOrEmpty()) item("anniversaries") {
@@ -182,44 +195,101 @@ private fun <T> Tiles(all: List<T>, key: (T) -> Any, tile: @Composable (T) -> Un
 @Composable
 private fun Heading(text: String, onAll: (() -> Unit)? = null) =
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 18.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f), style = Type.heading.copy(fontSize = Type.button.fontSize * 1.3f))
+        Text(text, Modifier.weight(1f), style = Type.shelf)
         if (onAll != null) Text(
             "See all", Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onAll).padding(horizontal = 12.dp, vertical = 12.dp),
             style = Type.small, color = palette.muted,
         )
     }
 
+/** Two albums side by side, each as wide as if the row was full. */
 @Composable
-private fun Featured(album: Album) {
-    val actions = LocalActions.current
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).clickable { actions.nav.open(Route.AlbumPage(album.id)) },
-        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Cover(album.coverArt, 148.dp, shape = TILE, icon = R.drawable.ic_disc_3, large = true)
-        Column(Modifier.weight(1f)) {
-            Text("FEATURED TODAY", style = Type.label, color = palette.muted)
-            Text(album.name, Modifier.padding(top = 4.dp), style = Type.heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Line(listOfNotNull(album.artist, album.year?.takeIf { it > 0 }?.toString()).joinToString(" · "), Type.small, palette.muted)
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton("Play", icon = R.drawable.ic_play, small = true) { actions.withAlbum(album.id) { actions.play(it, 0, album.name) } }
-                IconAction(R.drawable.ic_shuffle, "Shuffle", Modifier.size(40.dp).border(1.dp, palette.border, RoundedCornerShape(24.dp)), size = 18.dp) {
-                    actions.withAlbum(album.id) { actions.shuffle(it, album.name) }
+private fun RecentRow(albums: List<Album>, columns: Int) {
+    val nav = LocalActions.current.nav
+    val shape = RoundedCornerShape(20.dp)
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+        albums.forEach { album ->
+            Row(
+                Modifier.weight(1f).clip(shape).background(palette.veil)
+                    .combinedClickable(onLongClick = { nav.sheet = Sheet.OfAlbum(album) }) { nav.open(Route.AlbumPage(album.id)) }
+                    .heightIn(min = 60.dp).padding(start = 7.dp, top = 7.dp, end = 10.dp, bottom = 7.dp),
+                Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+            ) {
+                Cover(album.coverArt, 46.dp, shape = RoundedCornerShape(14.dp), icon = R.drawable.ic_disc_3)
+                Column(Modifier.weight(1f)) {
+                    Line(album.name, Type.button)
+                    Line(album.artist.orEmpty(), Type.small, palette.muted)
                 }
             }
+        }
+        repeat(columns - albums.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+private val ON_COVER = Color(0xFFF5F5F7)
+private val INK = Color(0xFF0D0D0F)
+
+@Composable
+private fun Featured(album: Album) = BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+    val nav = LocalActions.current.nav
+    val shape = RoundedCornerShape(34.dp)
+    // The buttons go under the title when they would leave it no space.
+    val narrow = maxWidth / LocalDensity.current.fontScale < 300.dp
+    // Dark in both themes, like the picture it is on.
+    val panel = rememberPanel(album.coverArt, Ground.Dark)
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 270.dp).shadow(16.dp, shape).clip(shape).clickable { nav.open(Route.AlbumPage(album.id)) },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        CoverBox(album.coverArt, Modifier.matchParentSize(), shape, R.drawable.ic_disc_3, large = true, iconSize = 96.dp)
+        val inside = RoundedCornerShape(26.dp)
+        val box = Modifier.padding(start = 10.dp, top = 120.dp, end = 10.dp, bottom = 10.dp).fillMaxWidth()
+            .background(panel.color, inside).border(1.dp, ON_COVER.copy(alpha = 0.08f), inside).padding(start = 18.dp, top = 12.dp, end = 12.dp, bottom = 12.dp)
+        if (narrow) Column(box, Arrangement.spacedBy(12.dp)) {
+            FeaturedText(album, Modifier.fillMaxWidth())
+            FeaturedButtons(album, panel)
+        } else Row(box, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            FeaturedText(album, Modifier.weight(1f))
+            FeaturedButtons(album, panel)
         }
     }
 }
 
 @Composable
-private fun QueueCard(from: String, song: Song, action: String, onAccept: () -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
-    val shape = RoundedCornerShape(14.dp)
+private fun FeaturedText(album: Album, modifier: Modifier) = Column(modifier) {
+    val soft = ON_COVER.copy(alpha = 0.86f)
+    Text("Featured today", style = Type.small.copy(fontWeight = FontWeight.Medium), color = soft)
+    Text(album.name, style = Type.heading, color = ON_COVER, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Line(listOfNotNull(album.artist, album.year?.takeIf { it > 0 }?.toString()).joinToString(" · "), Type.small, soft)
+}
+
+@Composable
+private fun FeaturedButtons(album: Album, panel: PanelColors) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val actions = LocalActions.current
+    RoundAction(R.drawable.ic_shuffle, "Shuffle ${album.name}", side = 48.dp, tint = ON_COVER, back = panel.chosen, edge = Color.Transparent) {
+        actions.withAlbum(album.id) { actions.shuffle(it, album.name) }
+    }
+    val touches = remember { MutableInteractionSource() }
     Row(
-        modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp).background(palette.surface, shape).border(1.dp, palette.border, shape)
+        Modifier.clip(roundShape(touches, 48.dp)).background(ON_COVER)
+            .clickable(touches, LocalIndication.current, onClickLabel = "Play ${album.name}", role = Role.Button) { actions.withAlbum(album.id) { actions.play(it, 0, album.name) } }
+            .heightIn(min = 48.dp).padding(start = 16.dp, end = 20.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Glyph(R.drawable.ic_play, size = 17.dp, tint = INK)
+        Line("Play", Type.button.copy(fontSize = 16.sp, lineHeight = 20.sp), INK)
+    }
+}
+
+@Composable
+private fun QueueCard(from: String, song: Song, action: String, onAccept: () -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp).background(palette.surface, shape).border(1.dp, palette.border, shape)
             .padding(start = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(song.coverArt, 44.dp, icon = song.icon)
+        Cover(song.coverArt, 44.dp, shape = RoundedCornerShape(13.dp), icon = song.icon)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Line(from, Type.small, palette.muted)
             Line(song.title)

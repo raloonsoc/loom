@@ -6,10 +6,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
-import java.time.temporal.ChronoUnit
-import java.util.Locale
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -58,7 +55,7 @@ data class Home(
     val isEmpty get() = this == Home()
 
     companion object {
-        private const val RECENT = 7
+        private const val RECENT = 6
         private val FORGOTTEN = Duration.ofDays(30)
 
         fun of(lists: HomeLists, library: List<Album>, account: String, now: ZonedDateTime): Home {
@@ -106,19 +103,4 @@ fun greeting(hour: Int): String = when (hour) {
     in 5..11 -> "Good morning"
     in 12..17 -> "Good afternoon"
     else -> "Good evening"
-}
-
-private val WEEKDAY = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
-private val THIS_YEAR = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
-private val ANOTHER_YEAR = DateTimeFormatter.ofPattern("MMM d yyyy", Locale.ENGLISH)
-
-fun ago(played: Instant, now: ZonedDateTime): String {
-    val then = played.atZone(now.zone)
-    val minutes = Duration.between(then, now).toMinutes()
-    return when (ChronoUnit.DAYS.between(then.toLocalDate(), now.toLocalDate())) {
-        in Long.MIN_VALUE..0 -> if (minutes < 1) "NOW" else if (minutes < 60) "${minutes}M AGO" else "${minutes / 60}H AGO"
-        1L -> "YESTERDAY"
-        in 2..6 -> WEEKDAY.format(then).uppercase(Locale.ENGLISH)
-        else -> (if (then.year == now.year) THIS_YEAR else ANOTHER_YEAR).format(then).uppercase(Locale.ENGLISH)
-    }
 }

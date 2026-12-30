@@ -72,7 +72,7 @@ class Reorder(private val list: LazyListState, private val canSwap: (Any) -> Boo
                 val top = mine.offset + shift
                 val by = when {
                     top < mine.size / 2 -> -14f
-                    top + mine.size * 1.5f > list.layoutInfo.viewportEndOffset -> 14f
+                    top + mine.size * 1.5f > list.layoutInfo.run { viewportEndOffset - afterContentPadding } -> 14f
                     else -> 0f
                 }
                 if (by != 0f) {

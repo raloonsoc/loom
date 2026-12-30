@@ -6,13 +6,13 @@ import kotlin.math.roundToInt
 
 /** What everything is drawn on in each theme. Colours are opaque ARGB. */
 enum class Ground(
-    val page: Int, val surface: Int, val raised: Int,
+    val page: Int, val surface: Int, val raised: Int, val muted: Int,
     /** The accent while no cover gives one. */
     val green: Int,
     private val rowShare: Double,
 ) {
-    Dark(0xFF0D0D0F.toInt(), 0xFF17171A.toInt(), 0xFF242429.toInt(), 0xFF8BD14A.toInt(), 0.15),
-    Light(0xFFF7F6F3.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFF407111.toInt(), 0.12);
+    Dark(0xFF0D0D0F.toInt(), 0xFF17171A.toInt(), 0xFF242429.toInt(), 0xFFA8A8B1.toInt(), 0xFF8BD14A.toInt(), 0.15),
+    Light(0xFFF7F6F3.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFF5F5F66.toInt(), 0xFF407111.toInt(), 0.12);
 
     val surfaces get() = listOf(page, surface, raised)
 
@@ -98,6 +98,16 @@ fun panelOf(colors: List<Int>, ground: Ground): Panel {
         Ground.Light -> Panel(blend(ground.surface, tone, 0.07), blend(blend(ground.surface, tone, 0.18), BLACK, 0.08))
     }
 }
+
+/** What a cover of this [tone] lights the page with. Pale enough in each theme for small text to be read on it. */
+fun glowOf(tone: Int, ground: Ground): Int {
+    val (hue, saturation, lightness) = hsl(tone)
+    // A dark colour would only dirty a white page.
+    val light = if (ground == Ground.Light) fromHsl(hue, saturation, lightness.coerceAtLeast(0.72)) else tone
+    return GLOWS.map { blend(ground.page, light, it) }.firstOrNull { contrast(ground.muted, it) >= LEAST_CONTRAST } ?: ground.page
+}
+
+private val GLOWS = (42 downTo 2 step 2).map { it / 100.0 }
 
 private const val WHITE = -1
 private val BLACK = opaque(0, 0, 0)

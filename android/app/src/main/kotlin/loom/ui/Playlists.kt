@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,7 +62,7 @@ fun PlaylistsScreen(graph: Graph) {
     val keep = { all: List<Playlist> -> graph.library.setOrder(order.copy(custom = all.map { it.id })) }
     BackHandler(nav.arranging) { nav.arranging = false }
     Column(Modifier.fillMaxSize()) {
-        AppBar { IconAction(R.drawable.ic_add_01, "New playlist") { actions.nav.sheet = Sheet.NameList() } }
+        AppBar { RoundAction(R.drawable.ic_add_01, "New playlist") { actions.nav.sheet = Sheet.NameList() } }
         PullToRefreshBox(pulled, {
             scope.launch {
                 pulled = true
@@ -71,7 +70,7 @@ fun PlaylistsScreen(graph: Graph) {
                 pulled = false
             }
         }, Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 12.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state, contentPadding = pagePadding()) {
                 item("title") {
                     Row(Modifier.padding(start = 20.dp, end = 8.dp, bottom = 6.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Playlists", Modifier.weight(1f), style = Type.title)
@@ -202,7 +201,7 @@ fun SongsPage(
             buttons()
         }
         PullToSearch(!searching && all.isNotEmpty(), { searches[place] = "" }) {
-            LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 12.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state, contentPadding = pagePadding()) {
                 if (!searching) item("head", "head") { head() }
                 when {
                     shown.isNotEmpty() -> itemsIndexed(shown, { _, s -> "${s.value.id}/${s.index}" }, { _, _ -> "song" }) { _, (index, song) ->
