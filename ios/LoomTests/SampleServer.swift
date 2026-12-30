@@ -1,9 +1,10 @@
+import CryptoKit
 import Foundation
 import Network
 import Testing
 
 /// Serves the songs of the test bundle like a Subsonic server does: over HTTP, by byte ranges and
-/// without a file extension in the address.
+/// without a file extension in the address. Whoever signs in needs the password "secret".
 final class SampleServer: Sendable {
   private let listener: NWListener
   private let queue = DispatchQueue(label: "SampleServer")
@@ -47,6 +48,7 @@ final class SampleServer: Sendable {
   }
 
   private static func response(to request: String) -> Data {
+    if request.contains("/rest/ping?") { return ping(request) }
     guard
       let (_, name, format) = request.firstMatch(of: /id=(\w+)&format=(\w+)/)?.output,
       let file = Bundle(for: SampleServer.self).url(
@@ -66,5 +68,16 @@ final class SampleServer: Sendable {
     let head =
       "HTTP/1.1 \(status)\r\nContent-Type: audio/\(format == "mp3" ? "mpeg" : format)\r\nAccept-Ranges: bytes\r\n\(extra)Content-Length: \(range.count)\r\n\r\n"
     return Data(head.utf8) + (request.hasPrefix("HEAD") ? Data() : song[range])
+  }
+
+  private static func ping(_ request: String) -> Data {
+    let login = request.firstMatch(of: /t=(?<token>\w+)&s=(?<salt>\w+)/)
+    let token = Insecure.MD5.hash(data: Data("secret\(login?.salt ?? "")".utf8))
+      .map { String(format: "%02x", $0) }.joined()
+    let body =
+      login.map { $0.token == token } == true
+      ? #"{"subsonic-response":{"status":"ok"}}"#
+      : #"{"subsonic-response":{"status":"failed","error":{"code":40,"message":"No"}}}"#
+    return Data("HTTP/1.1 200 OK\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)".utf8)
   }
 }
