@@ -9,6 +9,7 @@ struct LyricsView: View {
   @State private var isLoaded = false
   @State private var attempt = 0
   @State private var line = -1
+  @Environment(\.accessibilityReduceMotion) private var isStill
   /// Someone reading ahead is left alone for a while.
   @State private var touchedAt = Date.distantPast
 
@@ -60,13 +61,15 @@ struct LyricsView: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 18) {
           ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { i, text in
-            row(text, away: abs(i - line)).id(i)
+            row(text, isSung: i == line, strength: Lyrics.strength(of: i, whileSinging: line))
+              // Its top is what goes to the place of the one being sung, however long it is.
+              .overlay(alignment: .top) { Color.clear.frame(height: 0).id(Top(line: i)) }
           }
         }
         .padding(.horizontal, 24)
         .padding(.top, 48)
         // Lets the last lines reach the place of the one being sung.
-        Color.clear.containerRelativeFrame(.vertical) { height, _ in height * 0.6 }
+        Color.clear.containerRelativeFrame(.vertical) { height, _ in height * 2 / 3 }
       }
       .mask(Self.edges)
       .onScrollPhaseChange { _, phase in
@@ -74,8 +77,8 @@ struct LyricsView: View {
       }
       .onChange(of: line, initial: true) {
         guard Date.now.timeIntervalSince(touchedAt) > 4 else { return }
-        withAnimation(.easeInOut(duration: 0.45)) {
-          scroll.scrollTo(max(line, 0), anchor: UnitPoint(x: 0.5, y: 0.3))
+        withAnimation(isStill ? nil : Self.glide) {
+          scroll.scrollTo(Top(line: max(line, 0)), anchor: UnitPoint(x: 0.5, y: 1 / 3))
         }
       }
     }
@@ -90,17 +93,20 @@ struct LyricsView: View {
     .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
   }
 
-  private func row(_ text: LyricLine, away: Int) -> some View {
+  /// The rows are already known by their number.
+  private struct Top: Hashable { let line: Int }
+
+  private func row(_ text: LyricLine, isSung: Bool, strength: Double) -> some View {
     Button {
       touchedAt = .distantPast
       playback.seek(to: Double(text.start ?? 0) / 1000)
     } label: {
       Group {
-        if away == 0, !text.words.isEmpty {
+        if isSung, !text.words.isEmpty {
           SungLine(line: text)
         } else {
           Text(text.text.isEmpty ? "♪" : text.text)
-            .opacity(away == 0 ? 1 : away == 1 ? SungLine.dim : away == 2 ? 0.3 : 0.2)
+            .opacity(strength)
         }
       }
       .font(SungLine.font)
@@ -109,9 +115,12 @@ struct LyricsView: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .animation(.easeInOut(duration: 0.25), value: away)
+    .animation(isStill ? nil : Self.fade, value: strength)
   }
 
+  /// The same movements as on the desktop.
+  private static let glide = Animation.spring(duration: 0.25, bounce: 0)
+  private static let fade = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.25)
   private static let edges = LinearGradient(
     stops: [
       .init(color: .clear, location: 0), .init(color: .black, location: 0.1),

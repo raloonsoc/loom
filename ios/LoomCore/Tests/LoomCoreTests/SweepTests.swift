@@ -61,4 +61,10 @@ struct SweepTests {
       isSynced: true)
     #expect([2000, 2900, 3000, 4800, 4900].map(lyrics.lineShown) == [0, 0, 1, 1, 2])
   }
+
+  @Test func theOtherLinesStayBehindLikeOnTheDesktop() {
+    let strengths = (0..<6).map { Lyrics.strength(of: $0, whileSinging: 2) }
+    #expect(strengths == [0.14, 0.2, 1, 0.2, 0.14, 0.1])
+    #expect(Lyrics.strength(of: 0, whileSinging: -1) == 0.45)
+  }
 }

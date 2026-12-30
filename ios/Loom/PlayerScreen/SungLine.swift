@@ -8,7 +8,6 @@ struct SungLine: View {
   @Environment(\.dynamicTypeSize) private var textSize
   @State private var clock = Clock()
 
-  static let dim = 0.45
   static let font = Font.title.bold()
 
   private final class Clock {
@@ -63,7 +62,7 @@ struct SungLine: View {
           continue
         }
         var dim = context
-        dim.opacity = SungLine.dim
+        dim.opacity = Lyrics.unsung
         dim.draw(row)
         guard sung > Double(first), let (voice, goesBack) = voice(in: row, from: zero) else {
           continue
