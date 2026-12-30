@@ -6,6 +6,7 @@ enum AppTab { case home, library, playlists, search }
 struct MainView: View {
   let accounts: Accounts
   @Environment(Playback.self) private var playback
+  @Environment(Library.self) private var library
   @State private var tab = AppTab.home
   @State private var isPlayerOpen = false
   @Namespace private var player
@@ -26,13 +27,13 @@ struct MainView: View {
         }
       }
       Tab("Library", systemImage: "square.stack", value: .library) {
-        NavigationStack { page("Library") }
+        NavigationStack { LibraryScreen().pages() }
       }
       Tab("Playlists", systemImage: "music.note.list", value: .playlists) {
         NavigationStack { page("Playlists") }
       }
       Tab(value: .search, role: .search) {
-        NavigationStack { page("Search") }
+        NavigationStack { SearchScreen(library).pages() }
       }
     }
     .tabBarMinimizeBehavior(.onScrollDown)

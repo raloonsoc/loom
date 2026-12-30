@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import Network
 
 /// The music of an account: what the server says, and what is kept of it on the phone.
 @Observable
@@ -8,12 +9,16 @@ final class Library {
   private(set) var index: CatalogIndex?
   /// The ids of the songs, albums and artists with a heart.
   private(set) var starred: Set<String> = []
+  /// Which of the ones not every server has are here.
+  private(set) var sections: Set<LibrarySection> = []
 
   @ObservationIgnored let files: AccountFiles
   @ObservationIgnored private let client: SubsonicClient
   @ObservationIgnored private let catalogTurn = Turn()
   @ObservationIgnored private let starsTurn = Turn()
+  @ObservationIgnored private let sectionsTurn = Turn()
   @ObservationIgnored private var hasStars = false
+  @ObservationIgnored private var feeds: [AlbumSource: AlbumFeed] = [:]
 
   init(_ client: SubsonicClient, _ files: AccountFiles) {
     self.client = client
@@ -27,21 +32,85 @@ final class Library {
     try await client.albumPage(.sorted(list), size: size).albums.joined
   }
 
+  func feed(_ source: AlbumSource) -> AlbumFeed {
+    if let feed = feeds[source] { return feed }
+    let feed = AlbumFeed(files, source.key) { [client] in
+      try await client.albumPage(source, size: Self.pageSize, offset: $0)
+    }
+    feeds[source] = feed
+    return feed
+  }
+
   func album(_ album: Album) async throws -> Album {
     // A short list may not have all the parts.
     let parts = album.ids + (index?.parts[album.id] ?? [])
-    let whole = try await client.album(album.id, parts: parts)
-    await files.write(whole, to: Self.name(album))
-    return whole
+    return try await client.album(album.id, parts: parts)
   }
 
-  /// Shows what was kept of it, and then what the server says.
+  // MARK: - Pages
+
+  // Each shows what was kept, and then what the server says.
+
   func open(_ album: Album, show: (Album) -> Void) async throws {
-    if let kept: Album = await files.read(Self.name(album)) { show(kept) }
-    show(try await self.album(album))
+    try await remember("album-\(album.id)", show) { try await self.album(album) }
   }
 
-  private static func name(_ album: Album) -> String { "album-\(album.id)" }
+  func openArtists(show: ([ArtistGroup]) -> Void) async throws {
+    try await remember("artists", show) { try await client.artistGroups() }
+  }
+
+  func openArtist(_ id: String, show: (Artist) -> Void) async throws {
+    try await remember("artist-\(id)", show) {
+      var artist = try await client.artist(id)
+      artist.albums = artist.albums.joined
+      return artist
+    }
+  }
+
+  func openTopSongs(of artist: Artist, show: ([Song]) -> Void) async throws {
+    try await remember("top-\(artist.id)", show) {
+      try await client.topSongs(of: artist.name, count: Self.topSongs)
+    }
+  }
+
+  func openGenres(show: ([Genre]) -> Void) async throws {
+    try await remember("genres", show) { try await client.genres() }
+  }
+
+  /// Nil for the folders everything else is in.
+  func openFolder(_ id: String?, show: (FolderContents) -> Void) async throws {
+    try await remember(id.map { "folder-\($0)" } ?? "folders", show) {
+      guard let id else { return try await client.folderIndex() }
+      return try await client.folder(id)
+    }
+  }
+
+  func openFavorites(show: (SearchResult) -> Void) async throws {
+    try await remember("favourites", show) { try await favorites() }
+  }
+
+  private func remember<Content: Codable & Equatable & Sendable>(
+    _ name: String, _ show: (Content) -> Void, _ ask: () async throws -> Content
+  ) async throws {
+    let kept: Content? = await files.read(name)
+    if let kept { show(kept) }
+    let new = try await ask()
+    if new == kept { return }
+    show(new)
+    await files.write(new, to: name)
+  }
+
+  /// Once the server has a section, it is not asked again.
+  func openSections() async {
+    await sectionsTurn { [self] in
+      if sections.isEmpty { sections = await files.read(Self.sections) ?? [] }
+      // Radio and podcasts have no pages yet.
+      if sections.contains(.folders) { return }
+      guard (try? await client.has(.folders)) == true else { return }
+      sections.insert(.folders)
+      await files.write(sections, to: Self.sections)
+    }
+  }
 
   // MARK: - Hearts
 
@@ -55,32 +124,27 @@ final class Library {
     }
   }
 
-  func favorites() async throws -> SearchResult {
+  private func favorites() async throws -> SearchResult {
     var found = try await client.starred()
     found.albums = found.albums.joined
     let stars = Set(found.songs.map(\.id) + found.albums.flatMap(\.ids) + found.artists.map(\.id))
     hasStars = true
     starred = stars
     await files.write(stars, to: Self.stars)
-    await files.write(found, to: Self.favorites)
     return found
-  }
-
-  /// Shows what was kept of them, and then what the server says.
-  func openFavorites(show: (SearchResult) -> Void) async throws {
-    if let kept: SearchResult = await files.read(Self.favorites) { show(kept) }
-    show(try await favorites())
   }
 
   // MARK: - Everything
 
   /// Reads the whole library again if it is older than `age`, in seconds. Without connection, what was
   /// kept is still good.
-  func openCatalog(noOlderThan age: TimeInterval) async {
+  func openCatalog(noOlderThan age: TimeInterval? = nil) async {
     await catalogTurn { [self] in
       if index == nil, let kept: Catalog = await files.read(Self.catalog) {
         index = await Self.indexed(kept)
       }
+      let usual = await Self.isExpensive() ? 6 * Self.hour : Self.hour / 6
+      let age = age ?? usual
       let now = Self.now
       if let index, (0...Int(age * 1000)).contains(now - index.catalog.readAt) { return }
       async let songs = client.allSongs(most: Self.mostSongs)
@@ -94,13 +158,33 @@ final class Library {
     }
   }
 
+  /// On mobile data, or when little of it should be used.
+  private static func isExpensive() async -> Bool {
+    for await path in NWPathMonitor() { return path.isExpensive || path.isConstrained }
+    return false
+  }
+
+  // MARK: - Search
+
+  @concurrent func find(_ text: String) async -> Found { await index?.find(text) ?? Found() }
+
+  func search(_ text: String) async throws -> SearchResult { try await client.search(text) }
+
+  /// What the phone found, with what the server adds.
+  func adding(_ more: SearchResult, to found: Found) -> Found {
+    index?.add(more, to: found) ?? found.adding(more)
+  }
+
   @concurrent private static func indexed(_ catalog: Catalog) async -> CatalogIndex {
     CatalogIndex(catalog)
   }
 
   private static var now: Int { Int(Date.now.timeIntervalSince1970 * 1000) }
+  private static let hour: TimeInterval = 3600
   private static let mostSongs = 30_000
+  private static let topSongs = 5
+  private nonisolated static let pageSize = 100
   private static let catalog = "catalog"
   private static let stars = "stars"
-  private static let favorites = "favourites"
+  private static let sections = "sections"
 }

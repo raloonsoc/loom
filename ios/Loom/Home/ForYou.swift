@@ -24,7 +24,7 @@ final class ForYou {
       if day == nil, let kept: Daily = await library.files.read(Self.name) { show(kept) }
       let today = Self.today
       if day == today { return }
-      await library.openCatalog(noOlderThan: Self.recentEnough)
+      await library.openCatalog()
       await library.openStars()
       guard let catalog = library.index?.catalog, !catalog.songs.isEmpty else { return }
       let new = await Self.lists(catalog, library.starred, today)
@@ -53,6 +53,5 @@ final class ForYou {
     LocalDate(.now.addingTimeInterval(-4 * 3600), in: .current).sinceEpoch
   }
 
-  private static let recentEnough: TimeInterval = 6 * 3600
   private static let name = "daily"
 }

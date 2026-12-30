@@ -6,6 +6,8 @@ struct CoverView: View {
   let id: String?
   var size = Covers.Size.small
   var corner: CGFloat = 8
+  /// Instead of a cover.
+  var icon = "music.note"
   @Environment(Covers.self) private var covers
   @State private var found: Found?
 
@@ -26,7 +28,7 @@ struct CoverView: View {
         if let image {
           Image(uiImage: image).resizable().scaledToFill()
         } else {
-          Image(systemName: "music.note").resizable().scaledToFit()
+          Image(systemName: icon).resizable().scaledToFit()
             .foregroundStyle(Color.muted).scaleEffect(0.36)
         }
       }

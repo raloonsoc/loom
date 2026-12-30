@@ -95,6 +95,11 @@ extension Artist: Codable {
   }
 }
 
+public struct ArtistGroup: Hashable, Codable, Sendable {
+  public var name: String
+  public var artists: [Artist]
+}
+
 public struct Genre: Hashable, Sendable {
   public var name = ""
   public var albumCount = 0

@@ -77,7 +77,9 @@ public struct Found: Hashable, Sendable {
   public private(set) var result = SearchResult()
   public private(set) var songsFirst = false
 
-  init(result: SearchResult = SearchResult(), songsFirst: Bool = false) {
+  public init() {}
+
+  init(result: SearchResult, songsFirst: Bool = false) {
     self.result = result
     self.songsFirst = songsFirst
   }
