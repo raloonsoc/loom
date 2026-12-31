@@ -1,12 +1,14 @@
 use super::active::{ActiveTheme, Appearance, ButtonColors};
 use super::color::Rgba;
-use super::contrast::WHITE;
+use super::contrast::{WHITE, mix};
 
 const DARK_VEILS: [f32; 3] = [0.11, 0.17, 0.22];
 const LIGHT_VEILS: [f32; 3] = [0.62, 0.78, 0.90];
 const DARK_TRACK: f32 = 0.12;
 const DARK_SEGMENT: f32 = 0.20;
 const LIGHT_TRACK: f32 = 0.085;
+const DANGER_HOVER: f32 = 0.08;
+const DANGER_ACTIVE: f32 = 0.14;
 const EDGE: f32 = 1.0;
 const THEME_EDGE: f32 = 2.0;
 
@@ -64,6 +66,27 @@ impl ActiveTheme {
         }
     }
 
+    pub(crate) fn danger_button_colors(&self) -> ButtonColors {
+        let palette = &self.palette;
+        let [base, hover, active] = if palette.contrast.is_increased() {
+            [
+                palette.surface,
+                palette.danger_surface,
+                palette.danger_surface,
+            ]
+        } else {
+            [0.0, DANGER_HOVER, DANGER_ACTIVE]
+                .map(|share| mix(palette.danger_surface, palette.danger, share))
+        };
+        ButtonColors {
+            base,
+            hover,
+            active,
+            label: palette.danger_text,
+            hover_edge: self.outline_button_colors().hover_edge,
+        }
+    }
+
     pub(crate) const fn quiet_edge_width(&self) -> f32 {
         if self.palette.contrast.theme().is_some() {
             THEME_EDGE
@@ -77,6 +100,49 @@ impl ActiveTheme {
             self.input_colors().border
         } else {
             self.palette.border
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use loom_domain::{AccentColor, WindowMaterial};
+
+    use super::*;
+    use crate::theme::contrast::contrast;
+    use crate::theme::palette::hex;
+    use crate::theme::{ContrastLevel, Tint};
+
+    const SMALL_TEXT: f32 = 4.5;
+    const INCREASED: f32 = 7.0;
+    const TONES: [u32; 4] = [0xffff_ffff, 0xff00_00ff, 0x0020_ffff, 0x7a5c_4aff];
+
+    fn plain(appearance: Appearance, contrast: ContrastLevel) -> ActiveTheme {
+        ActiveTheme::new(
+            appearance,
+            WindowMaterial::Opaque,
+            AccentColor::Theme,
+            contrast,
+        )
+    }
+
+    fn assert_reads(theme: &ActiveTheme, least: f32) {
+        let colors = theme.danger_button_colors();
+        for fill in [colors.base, colors.hover, colors.active] {
+            let reached = contrast(colors.label, fill);
+            assert!(reached >= least, "{:?}: {reached}", theme.appearance);
+        }
+    }
+
+    #[test]
+    fn a_button_that_deletes_can_be_read_over_any_cover() {
+        for appearance in [Appearance::Light, Appearance::Dark] {
+            let theme = plain(appearance, ContrastLevel::Standard);
+            assert_reads(&theme, SMALL_TEXT);
+            for tone in TONES {
+                assert_reads(&theme.tinted(&[hex(tone)], Tint::Glowing), SMALL_TEXT);
+            }
+            assert_reads(&plain(appearance, ContrastLevel::Increased), INCREASED);
         }
     }
 }

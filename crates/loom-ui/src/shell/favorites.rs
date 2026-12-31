@@ -7,7 +7,7 @@ use loom_subsonic::{StarTarget, SubsonicError};
 use super::Shell;
 use super::library::PageId;
 use super::sidebar::LibraryView;
-use super::track_table::{TableHeight, TrackTable};
+use super::track_table::TrackTable;
 use crate::CoverArea;
 use crate::background::{Change, Task};
 
@@ -52,7 +52,7 @@ impl FavoritesView {
 
     pub(super) fn new() -> Self {
         Self {
-            tracks: TrackTable::new(TRACKS_LIST_ID, TableHeight::Content).with_covers(),
+            tracks: TrackTable::new(TRACKS_LIST_ID).with_covers(),
             state: FavoritesState::Loading,
             loading: None,
             request: 0,

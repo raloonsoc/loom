@@ -4,7 +4,7 @@ use loom_domain::{PlaylistId, Settings, TrackId};
 use loom_subsonic::PlaylistChanges;
 use rune::{Haptic, ImpactStrength, Key, KeyPlatform};
 
-use super::super::{CONFIRM_DELETE_ID, DELETE_ID, LOAD_TASK, PlaylistState, TRACKS_LIST_ID};
+use super::super::{CONFIRM_DELETE_ID, LOAD_TASK, MORE_ID, PlaylistState, TRACKS_LIST_ID};
 use super::{
     SHORT_PLAYLIST, browser, center, drag_row, open_default, open_page, page_ids, page_titles,
     press, stored_ids, stored_titles,
@@ -105,7 +105,9 @@ fn deleting_the_open_playlist_leaves_its_page() {
     open_page(&mut runtime, &executor, SHORT_PLAYLIST);
     assert!(browser(&runtime).is_some_and(|browser| browser.playlist.is_some()));
 
-    click(&mut runtime, DELETE_ID);
+    click(&mut runtime, MORE_ID);
+    settle(&mut runtime);
+    press(&mut runtime, Key::Backspace);
     assert!(
         browser(&runtime)
             .and_then(|browser| browser.playlist.as_ref())

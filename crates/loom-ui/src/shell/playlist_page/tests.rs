@@ -1,6 +1,8 @@
 mod areas;
 mod cover;
 mod editing;
+mod look;
+mod menu;
 mod playing;
 
 use loom_audio::Command;

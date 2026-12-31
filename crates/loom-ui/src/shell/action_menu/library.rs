@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use loom_domain::PlaylistId;
 
-use super::{MenuPage, MenuTarget};
+use super::{MenuPage, MenuTarget, Subject};
 use crate::background::Change;
 use crate::shell::Shell;
 
@@ -16,7 +16,10 @@ impl Shell {
         else {
             return;
         };
-        let source = menu.target.source();
+        let Subject::Music(target) = &menu.subject else {
+            return;
+        };
+        let source = target.source();
         self.close_action_menu();
         self.add_to_playlist(playlist, source);
     }

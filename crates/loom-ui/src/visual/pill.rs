@@ -24,6 +24,17 @@ const ROUND_ICON_SIZE: f32 = 18.0;
 pub(crate) enum PillKind {
     Primary,
     Quiet,
+    Danger,
+}
+
+impl PillKind {
+    fn colors(self, theme: &ActiveTheme) -> ButtonColors {
+        match self {
+            Self::Primary => theme.button_colors(),
+            Self::Quiet => theme.quiet_button_colors(),
+            Self::Danger => theme.danger_button_colors(),
+        }
+    }
 }
 
 fn control(
@@ -68,20 +79,44 @@ pub(crate) fn pill_button(
     theme: &ActiveTheme,
     scale: f32,
 ) -> El {
-    let colors = match kind {
-        PillKind::Primary => theme.button_colors(),
-        PillKind::Quiet => theme.quiet_button_colors(),
-    };
-    let button = control(key, PILL_HEIGHT, label, &colors, theme)
+    let colors = kind.colors(theme);
+    pill(key, label, kind, &colors, theme)
         .pl(PILL_PADDING_LEFT)
         .pr(PILL_PADDING_RIGHT)
-        .gap(PILL_GAP);
+        .gap(PILL_GAP)
+        .child(icon(glyph.icon(), PILL_ICON_SIZE).color(colors.label.into()))
+        .child(pill_label(label, &colors, scale))
+}
+
+#[must_use]
+pub(crate) fn text_pill(
+    key: &'static str,
+    label: &'static str,
+    kind: PillKind,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    let colors = kind.colors(theme);
+    pill(key, label, kind, &colors, theme)
+        .px(PILL_PADDING_RIGHT)
+        .child(pill_label(label, &colors, scale))
+}
+
+fn pill(
+    key: &'static str,
+    label: &'static str,
+    kind: PillKind,
+    colors: &ButtonColors,
+    theme: &ActiveTheme,
+) -> El {
+    let button = control(key, PILL_HEIGHT, label, colors, theme);
     match kind {
         PillKind::Primary => button,
         PillKind::Quiet => edged(button, theme),
+        PillKind::Danger => button
+            .border_layout()
+            .border(theme.quiet_edge_width(), theme.palette.danger_border.into()),
     }
-    .child(icon(glyph.icon(), PILL_ICON_SIZE).color(colors.label.into()))
-    .child(pill_label(label, &colors, scale))
 }
 
 fn pill_label(label: &'static str, colors: &ButtonColors, scale: f32) -> El {

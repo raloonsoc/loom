@@ -2,7 +2,7 @@ use loom_domain::{Favorite, Playlist};
 use rune::{Cursor, Cx, El, ScrollSpec, Spring, Transition, Tx, col, el, icon, row, text};
 
 use super::keys::menu_keys;
-use super::{MenuCommand, MenuPage, MenuTarget, OpenMenu};
+use super::{MenuCommand, MenuPage, MenuTarget, OpenMenu, Subject};
 use crate::keymap::APP_SHELL_CONTEXT;
 use crate::shell::Shell;
 use crate::shell::cover_thumb::thumbnail;
@@ -67,7 +67,7 @@ pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveThem
     let menu = shell.current_menu()?;
     let browser = shell.browser_owned(menu.owner)?;
     let playlists = &browser.playlists.entries;
-    let commands = MenuCommand::available(&menu.target, browser.extras.shares.available());
+    let commands = menu.subject.commands(browser.extras.shares.available());
     let palette = &theme.palette;
     let scale = cx.env().scale;
     let body_height = match menu.page {
@@ -92,7 +92,10 @@ pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveThem
     let top = clamp(menu.at.1, height, h);
     let body = match menu.page {
         MenuPage::Actions => {
-            let favorite = shell.menu_favorite(&menu.target);
+            let favorite = match &menu.subject {
+                Subject::Music(target) => shell.menu_favorite(target),
+                Subject::Playlist(_) => Favorite::Unstarred,
+            };
             col()
                 .child(section(ACTIONS_SECTION, palette, scale))
                 .children(commands.iter().enumerate().flat_map(|(index, command)| {
@@ -127,7 +130,7 @@ pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveThem
                     .grow(1.0)
                     .min_h(0.0)
                     .scroll(ScrollSpec::default())
-                    .child(header(shell, &menu.target, palette, scale))
+                    .child(header(shell, &menu.subject, palette, scale))
                     .child(divider(palette))
                     .child(body),
             )
@@ -166,20 +169,25 @@ fn label(value: impl Into<String>, size: f32, weight: f32, scale: f32) -> El {
     text(value.into()).font(gpui_text_style(size, weight, scale))
 }
 
-fn header(shell: &Shell, target: &MenuTarget, palette: &Palette, scale: f32) -> El {
-    let (title, parts, placeholder) = match target {
-        MenuTarget::Track { track, .. } => (
+fn header(shell: &Shell, subject: &Subject, palette: &Palette, scale: f32) -> El {
+    let (title, parts, placeholder) = match subject {
+        Subject::Music(MenuTarget::Track { track, .. }) => (
             track.title.as_str(),
             [track.artists.display.clone(), track.album.clone()],
             IconName::MusicNote,
         ),
-        MenuTarget::Album(album) => (
+        Subject::Music(MenuTarget::Album(album)) => (
             album.name.as_str(),
             [
                 album.artists.display.clone(),
                 album.year.map(|year| year.to_string()),
             ],
             IconName::Album,
+        ),
+        Subject::Playlist(target) => (
+            target.playlist.name.as_str(),
+            [Some(songs(target.playlist.track_count)), None],
+            IconName::Playlist,
         ),
     };
     let subtitle = parts
@@ -208,12 +216,21 @@ fn header(shell: &Shell, target: &MenuTarget, palette: &Palette, scale: f32) -> 
         .gap(HEADER_GAP)
         .child(thumbnail(
             shell,
-            target.cover_art(),
+            subject.cover_art(),
             placeholder,
             HEADER_COVER,
             palette,
         ))
         .child(details)
+}
+
+fn songs(count: u32) -> String {
+    let noun = if count == 1 {
+        SONG_SINGULAR
+    } else {
+        SONG_PLURAL
+    };
+    format!("{count} {noun}")
 }
 
 fn divider(palette: &Palette) -> El {
@@ -295,7 +312,7 @@ fn command_row(
     choice_row(index, menu.highlighted, ROW_HEIGHT, palette)
         .key(format!("{COMMAND_PREFIX}-{index}"))
         .role("menuitem")
-        .on_press(move |shell: &mut Shell, _: &mut Tx| shell.run_menu_command(command))
+        .on_press(move |shell: &mut Shell, tx: &mut Tx| shell.run_menu_command(command, tx))
         .focusable(false)
         .child(
             icon(command.icon(favorite).icon(), ICON_SIZE)
@@ -360,11 +377,6 @@ fn playlists_body(
                 .scroll(ScrollSpec::default())
                 .children(playlists.iter().enumerate().map(|(index, playlist)| {
                     let id = playlist.id.clone();
-                    let noun = if playlist.track_count == 1 {
-                        SONG_SINGULAR
-                    } else {
-                        SONG_PLURAL
-                    };
                     choice_row(index, menu.highlighted, PLAYLIST_HEIGHT, palette)
                         .key(format!("{PLAYLIST_PREFIX}-{index}"))
                         .role("menuitem")
@@ -388,13 +400,8 @@ fn playlists_body(
                                         .truncate(),
                                 )
                                 .child(
-                                    label(
-                                        format!("{} {noun}", playlist.track_count),
-                                        COUNT_SIZE,
-                                        REGULAR,
-                                        scale,
-                                    )
-                                    .color(palette.muted_text.into()),
+                                    label(songs(playlist.track_count), COUNT_SIZE, REGULAR, scale)
+                                        .color(palette.muted_text.into()),
                                 ),
                         )
                 })),

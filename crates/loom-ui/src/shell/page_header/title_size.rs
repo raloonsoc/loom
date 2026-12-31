@@ -43,7 +43,15 @@ pub(super) struct TitleSize {
 
 impl TitleSize {
     pub(super) fn fitting(title: &str, width: f32) -> Self {
-        for step in [HUGE, LARGE] {
+        Self::first_that_fits(&[HUGE, LARGE], title, width)
+    }
+
+    pub(super) fn smaller(title: &str, width: f32) -> Self {
+        Self::first_that_fits(&[LARGE], title, width)
+    }
+
+    fn first_that_fits(steps: &[Step], title: &str, width: f32) -> Self {
+        for step in steps {
             let lines = lines(title, width / step.size);
             if lines <= step.lines {
                 return Self::balanced(title, step.size, lines, width);

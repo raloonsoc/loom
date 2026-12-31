@@ -1,7 +1,7 @@
 use rune::{Key, KeyEvent, Mods, Tx};
 
+use super::MenuPage;
 use super::view::{COMMAND_PREFIX, PLAYLIST_PREFIX};
-use super::{MenuCommand, MenuPage};
 use crate::shell::Shell;
 
 pub(super) fn menu_keys(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -14,7 +14,7 @@ pub(super) fn menu_keys(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> boo
     if event.mods != Mods::NONE {
         return event.key == Key::Tab;
     }
-    let commands = MenuCommand::available(&menu.target, browser.extras.shares.available());
+    let commands = menu.subject.commands(browser.extras.shares.available());
     let playlists = &browser.playlists.entries;
     let (prefix, length) = match menu.page {
         MenuPage::Actions => (COMMAND_PREFIX, commands.len()),
@@ -42,7 +42,7 @@ pub(super) fn menu_keys(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> boo
                 match menu.page {
                     MenuPage::Actions => {
                         if let Some(command) = commands.get(index) {
-                            shell.run_menu_command(*command);
+                            shell.run_menu_command(*command, tx);
                         }
                     }
                     MenuPage::Playlists => {
@@ -57,9 +57,13 @@ pub(super) fn menu_keys(shell: &mut Shell, event: &KeyEvent, tx: &mut Tx) -> boo
             let Some(command) = commands.iter().find(|command| command.key().keys == letter) else {
                 return false;
             };
-            shell.run_menu_command(*command);
+            shell.run_menu_command(*command, tx);
         }
-        Key::Backspace => shell.run_menu_command(MenuCommand::RemoveFromPlaylist),
+        Key::Backspace => {
+            if let Some(command) = commands.iter().find(|command| command.is_destructive()) {
+                shell.run_menu_command(*command, tx);
+            }
+        }
         Key::Tab => {}
         _ => return false,
     }

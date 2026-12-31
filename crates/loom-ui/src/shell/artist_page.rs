@@ -15,7 +15,7 @@ use super::page_picture::{PagePicture, pictured};
 use super::{PageScroll, Shell};
 use crate::background::Task;
 use crate::page_picture::{self, Framing};
-use crate::{ActiveTheme, CoverCache, TableHeight, TrackTable, status_text};
+use crate::{ActiveTheme, CoverCache, TrackTable, status_text};
 
 pub(super) const PAGE_KEY: &str = "artist-page";
 pub(super) const TOP_SONGS_LIST_ID: &str = "artist-top-songs";
@@ -74,7 +74,7 @@ impl ArtistPage {
         scroll: PageScroll,
         picture: PagePicture,
     ) -> Self {
-        let mut top_songs = TrackTable::new(TOP_SONGS_LIST_ID, TableHeight::Content).with_covers();
+        let mut top_songs = TrackTable::new(TOP_SONGS_LIST_ID).with_covers();
         top_songs.show_at_most(TopSongsShown::Few.most_rows());
         Self {
             id,

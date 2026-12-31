@@ -17,10 +17,13 @@ use crate::visual::truncated_text;
 use crate::{IconName, Palette};
 
 const PADDING_X: f32 = 16.0;
-pub(super) const ROW_RADIUS: f32 = 8.0;
+pub(super) const ROW_RADIUS: f32 = 12.0;
 const NUMBER_WIDTH: f32 = 32.0;
 const GAP: f32 = 16.0;
 pub(super) const ROW_TEXT_SIZE: f32 = 14.0;
+const TITLE_TEXT_SIZE: f32 = 15.0;
+const TITLE_WEIGHT: f32 = 500.0;
+const PLAYING_TITLE_WEIGHT: f32 = 600.0;
 const ALBUM_FRACTION: f32 = 0.3;
 const CONTROL_SIZE: f32 = 28.0;
 const CONTROL_ICON: f32 = 16.0;
@@ -154,11 +157,14 @@ impl Rows {
     }
 
     fn title(&self, shell: &Shell, track: &Track, index: usize, playing: bool) -> El {
-        let mut title =
-            truncated_text(&track.title).font(gpui_text_style(ROW_TEXT_SIZE, REGULAR, self.scale));
-        if playing {
-            title = title.color(self.palette.playing_accent.into());
-        }
+        let (weight, ink) = if playing {
+            (PLAYING_TITLE_WEIGHT, self.palette.playing_accent)
+        } else {
+            (TITLE_WEIGHT, self.palette.text)
+        };
+        let title = truncated_text(&track.title)
+            .font(gpui_text_style(TITLE_TEXT_SIZE, weight, self.scale))
+            .color(ink.into());
         let mut lines = col().grow(1.0).min_w(0.0).gap(LINE_GAP).child(title);
         if self.width == RowWidth::Narrow {
             lines = lines.child(self.album_name(track, DETAIL_SIZE));

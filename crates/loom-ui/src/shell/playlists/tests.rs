@@ -6,7 +6,7 @@ use rune::{Key, KeyEvent, KeyPlatform, Mods, Runtime};
 use super::move_entry;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary};
-use crate::shell::playlist_page::{CONFIRM_DELETE_ID, DELETE_ID, TRACKS_LIST_ID};
+use crate::shell::playlist_page::{CONFIRM_DELETE_ID, MORE_ID, TRACKS_LIST_ID};
 use crate::shell::playlist_shelf::{NEW_PLAYLIST_ID, entry_id};
 use crate::shell::test_support::{click, open_library, pump, require_fixture, settle};
 use crate::shell::{LibraryView, Shell};
@@ -128,7 +128,9 @@ fn deleting_a_playlist_removes_it_from_the_sidebar() {
     create_playlist(&mut runtime, &executor, NEW_PLAYLIST_NAME);
     assert!(runtime.find(&entry_id(NEW_PLAYLIST)).is_some());
 
-    click(&mut runtime, DELETE_ID);
+    click(&mut runtime, MORE_ID);
+    settle(&mut runtime);
+    press(&mut runtime, Key::Backspace);
     click(&mut runtime, CONFIRM_DELETE_ID);
     pump(&mut runtime, &executor);
     settle(&mut runtime);

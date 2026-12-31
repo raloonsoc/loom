@@ -4,6 +4,7 @@ mod title_size;
 
 use super::title_bar::TITLE_BAR_HEIGHT;
 use crate::Palette;
+use crate::visual::shadow_layer;
 use title_size::{MAX_LINES, TitleSize};
 
 pub(super) const PICTURED_HEIGHT: f32 = 368.0;
@@ -18,6 +19,13 @@ pub(super) const SUMMARY_BOTTOM: f32 = 20.0;
 const SUMMARY_HEIGHT: f32 = 48.0;
 const HEADER_BOTTOM: f32 = 24.0;
 const TITLE_WIDTH: f32 = 620.0;
+const SHADOW_INK: f32 = 0.1;
+const SHADOW_WIDE_Y: f32 = 10.0;
+const SHADOW_WIDE_SIGMA: f32 = 15.0;
+const SHADOW_WIDE_SPREAD: f32 = -3.0;
+const SHADOW_NEAR_Y: f32 = 4.0;
+const SHADOW_NEAR_SIGMA: f32 = 6.0;
+const SHADOW_NEAR_SPREAD: f32 = -4.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Backing {
@@ -79,7 +87,38 @@ pub(super) fn title(
     palette: &Palette,
     scale: f32,
 ) -> El {
-    let size = TitleSize::fitting(title, title_width(room));
+    sized_title(
+        key,
+        title,
+        TitleSize::fitting(title, title_width(room)),
+        palette,
+        scale,
+    )
+}
+
+pub(super) fn title_beside(
+    key: &'static str,
+    title: &str,
+    room: f32,
+    palette: &Palette,
+    scale: f32,
+) -> El {
+    sized_title(
+        key,
+        title,
+        TitleSize::smaller(title, title_width(room)),
+        palette,
+        scale,
+    )
+}
+
+fn sized_title(
+    key: &'static str,
+    title: &str,
+    size: TitleSize,
+    palette: &Palette,
+    scale: f32,
+) -> El {
     text(title.to_owned())
         .key(key)
         .max_w(size.width)
@@ -88,4 +127,21 @@ pub(super) fn title(
         .help_when_truncated(title)
         .font(size.style(scale))
         .color(palette.text.into())
+}
+
+pub(super) fn raised(cover: El, palette: &Palette) -> El {
+    let shadow = palette.drop_shadow(SHADOW_INK);
+    cover
+        .box_shadow(shadow_layer(
+            SHADOW_WIDE_Y,
+            SHADOW_WIDE_SIGMA,
+            SHADOW_WIDE_SPREAD,
+            shadow,
+        ))
+        .box_shadow(shadow_layer(
+            SHADOW_NEAR_Y,
+            SHADOW_NEAR_SIGMA,
+            SHADOW_NEAR_SPREAD,
+            shadow,
+        ))
 }

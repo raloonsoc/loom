@@ -1,42 +1,38 @@
-mod actions;
 mod cover;
+mod header;
 
 #[cfg(test)]
 mod tests;
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use loom_domain::{PlaybackState, Playlist, PlaylistDetail, PlaylistId, TrackId};
 use loom_subsonic::SubsonicError;
-use rune::{Cx, El, Tx, col};
+use rune::{Cx, DragAutoScroll, El, ScrollSpec, Tx, col};
 
 use super::Shell;
+use super::album_tile::PAGE_PADDING;
 use super::chrome::PAGE_BOTTOM;
 use super::library::PageId;
 use super::page_scroll::PageScroll;
 use super::playlists::move_entry;
-use super::track_table::{RowEditing, TableEdit, TableHeight, TrackTable};
+use super::track_table::{RowEditing, TableEdit, TrackTable};
 use crate::ActiveTheme;
 use crate::background::{Change, Task};
-use crate::visual::status_text;
+use crate::visual::{fade_edges, status_text};
 
 pub(super) const TRACKS_LIST_ID: &str = "playlist-track";
 pub(super) const PLAY_ID: &str = "playlist-play";
 pub(super) const SHUFFLE_ID: &str = "playlist-shuffle";
-pub(super) const DELETE_ID: &str = "playlist-delete";
+pub(super) const MORE_ID: &str = "playlist-more";
 pub(super) const CONFIRM_DELETE_ID: &str = "playlist-confirm-delete";
 pub(super) const CANCEL_DELETE_ID: &str = "playlist-cancel-delete";
 pub(super) const LOAD_TASK: &str = "loom-playlist-page";
 
 const LOADING_LABEL: &str = "Loading playlist…";
 const FAILED_LABEL: &str = "Couldn't load this playlist from the server.";
-const SUMMARY_SEPARATOR: &str = " · ";
-const SONG_SINGULAR: &str = "song";
-const SONG_PLURAL: &str = "songs";
-const MINUTES_SUFFIX: &str = "min";
-const SECONDS_PER_MINUTE: u64 = 60;
-const PAGE_PADDING: f32 = 40.0;
+const PAGE_ID: &str = "playlist-page";
+const PAGE_TOP: f32 = 20.0;
 
 pub(super) struct LoadedPlaylist {
     pub(super) playlist: Playlist,
@@ -47,7 +43,15 @@ impl From<&PlaylistDetail> for LoadedPlaylist {
     fn from(detail: &PlaylistDetail) -> Self {
         Self {
             playlist: detail.playlist.clone(),
-            summary: summary(detail),
+            summary: header::summary(
+                &detail.playlist,
+                detail.tracks.len(),
+                detail
+                    .tracks
+                    .iter()
+                    .filter_map(|track| track.duration)
+                    .sum(),
+            ),
         }
     }
 }
@@ -83,7 +87,7 @@ impl PlaylistPage {
             scroll,
             state: PlaylistState::Loading,
             confirming_delete: false,
-            tracks: TrackTable::new(TRACKS_LIST_ID, TableHeight::Fill)
+            tracks: TrackTable::new(TRACKS_LIST_ID)
                 .with_covers()
                 .with_editing(editing, playlist_table_edit),
             loading: None,
@@ -95,33 +99,6 @@ fn playlist_table_edit(shell: &mut Shell, edit: TableEdit, _: &mut Tx) {
     shell.edit_open_playlist(edit);
 }
 
-fn summary(detail: &PlaylistDetail) -> String {
-    let songs = detail.tracks.len();
-    let noun = if songs == 1 {
-        SONG_SINGULAR
-    } else {
-        SONG_PLURAL
-    };
-    let minutes = detail
-        .tracks
-        .iter()
-        .filter_map(|track| track.duration)
-        .sum::<Duration>()
-        .as_secs()
-        .div_ceil(SECONDS_PER_MINUTE);
-    detail
-        .playlist
-        .owner
-        .iter()
-        .cloned()
-        .chain([
-            format!("{songs} {noun}"),
-            format!("{minutes} {MINUTES_SUFFIX}"),
-        ])
-        .collect::<Vec<_>>()
-        .join(SUMMARY_SEPARATOR)
-}
-
 pub(super) fn render(
     shell: &Shell,
     cx: &Cx<Shell>,
@@ -129,21 +106,37 @@ pub(super) fn render(
     theme: &ActiveTheme,
     scale: f32,
 ) -> El {
-    let page_el = col()
+    let palette = &theme.palette;
+    let content = col()
+        .key(PAGE_ID)
         .w_full()
-        .h_full()
-        .padding(PAGE_PADDING)
+        .px(PAGE_PADDING)
+        .pt(PAGE_TOP)
         .pb(PAGE_BOTTOM);
-    match &page.state {
-        PlaylistState::Loading => page_el.child(status_text(LOADING_LABEL, &theme.palette, scale)),
-        PlaylistState::Failed => page_el.child(status_text(FAILED_LABEL, &theme.palette, scale)),
-        PlaylistState::Ready(loaded) => page_el
-            .child(actions::header(shell, page, loaded, theme, scale))
-            .child(
-                page.tracks
-                    .render_with_scroll(cx, theme, Some(&page.scroll)),
-            ),
-    }
+    let content = match &page.state {
+        PlaylistState::Loading => content.child(status_text(LOADING_LABEL, palette, scale)),
+        PlaylistState::Failed => content.child(status_text(FAILED_LABEL, palette, scale)),
+        PlaylistState::Ready(loaded) => {
+            let room = shell.page_width(cx) - 2.0 * PAGE_PADDING;
+            content
+                .child(header::render(shell, page, loaded, room, theme, scale))
+                .child(if page.tracks.is_empty() {
+                    header::nothing_here(palette, scale)
+                } else {
+                    page.tracks.render(cx, theme)
+                })
+        }
+    };
+    page.scroll.attach(fade_edges(
+        palette,
+        col()
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec::default())
+            .no_scroll_anchor()
+            .scroll_drag_auto_scroll(DragAutoScroll::default())
+            .child(content),
+    ))
 }
 
 impl Shell {

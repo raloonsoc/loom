@@ -37,6 +37,17 @@ impl Shell {
         Some(artist.or(filtered).unwrap_or(view.label()))
     }
 
+    pub(super) fn shows_a_playlist(&self) -> bool {
+        matches!(
+            &self.screen,
+            Screen::Library {
+                page: Page::Library(LibraryView::Playlists),
+                content: LibraryContent::Ready(browser),
+                ..
+            } if browser.playlist.is_some()
+        )
+    }
+
     pub(super) fn page_shows_its_name(&self) -> bool {
         matches!(
             &self.screen,

@@ -2,19 +2,19 @@ use std::collections::HashSet;
 
 use loom_domain::{CoverArtId, Playlist, PlaylistId};
 use rune::{
-    Align, Cursor, El, Key, KeyEvent, Mods, Spring, TextEdit, TextStyle, Tx, col, el, row, text,
+    Align, Cursor, El, Key, KeyEvent, Mods, Spring, TextEdit, TextStyle, Tx, col, el, icon, row,
+    text,
 };
 
 use super::Shell;
 use super::cover_thumb::{cover_image, cover_key, thumbnail};
 use super::immersive::Immersion;
-use super::playlist_button::{Look, Variant, button};
 use super::sidebar::rail;
 use crate::text_field::text_field_opt;
 use crate::theme::{FOCUS_RING_WIDTH, Rgba, gpui_text_style, mix};
-use crate::visual::hoverable;
 use crate::visual::outline_selected;
 use crate::visual::truncated_text;
+use crate::visual::{button_press, hoverable};
 use crate::{ActiveTheme, CoverArea, IconName};
 
 const SECTION_LABEL: &str = "Playlists";
@@ -35,6 +35,9 @@ const ENTRY_PADDING_Y: f32 = 4.0;
 const ENTRY_RADIUS: f32 = 8.0;
 const THUMB_SIZE: f32 = 32.0;
 const THUMB_GAP: f32 = 10.0;
+const NEW_PLAYLIST_SIZE: f32 = 20.0;
+const NEW_PLAYLIST_RADIUS: f32 = 6.0;
+const NEW_PLAYLIST_ICON: f32 = 12.0;
 const DIVIDER_HEIGHT: f32 = 1.0;
 const NAME_SIZE: f32 = 14.0;
 const COUNT_SIZE: f32 = 12.0;
@@ -156,20 +159,25 @@ fn header(theme: &ActiveTheme, scale: f32) -> El {
                 .color(palette.muted_text.into()),
         )
         .child(
-            button(
-                Look {
-                    key: NEW_PLAYLIST_ID,
-                    label: None,
-                    icon: Some(IconName::Add),
-                    variant: Variant::Ghost,
-                    small: true,
-                },
-                theme,
-                scale,
-                |shell: &mut Shell, tx: &mut Tx| shell.start_playlist_naming(tx),
-            )
-            .label(NEW_PLAYLIST_LABEL)
-            .help(NEW_PLAYLIST_LABEL),
+            button_press(hoverable(row(), palette))
+                .key(NEW_PLAYLIST_ID)
+                .size(NEW_PLAYLIST_SIZE, NEW_PLAYLIST_SIZE)
+                .shrink_by(0.0)
+                .center()
+                .radius(NEW_PLAYLIST_RADIUS)
+                .cursor(Cursor::Pointer)
+                .motion(Spring::NONE)
+                .focusable(true)
+                .keyboard_focus_only()
+                .preserve_focus_on_press(true)
+                .tab_always(true)
+                .press_on_return()
+                .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
+                .role("button")
+                .on_press(|shell: &mut Shell, tx: &mut Tx| shell.start_playlist_naming(tx))
+                .child(icon(IconName::Add.icon(), NEW_PLAYLIST_ICON).color(palette.text.into()))
+                .label(NEW_PLAYLIST_LABEL)
+                .help(NEW_PLAYLIST_LABEL),
         )
 }
 

@@ -1,6 +1,7 @@
 mod commands;
 mod keys;
 mod library;
+mod playlist;
 mod view;
 
 #[cfg(test)]
@@ -18,6 +19,7 @@ use super::{PageId, Shell};
 pub(in crate::shell) use commands::{FAVORITE_LABEL, UNFAVORITE_LABEL};
 
 pub(in crate::shell) use commands::MenuCommand;
+pub(in crate::shell) use playlist::{PlaylistPhoto, PlaylistTarget};
 pub(super) use view::MENU_KEY;
 pub(super) use view::render;
 
@@ -108,9 +110,32 @@ enum MenuPage {
     Playlists,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Subject {
+    Music(MenuTarget),
+    Playlist(Box<PlaylistTarget>),
+}
+
+impl Subject {
+    fn commands(&self, sharing: bool) -> Vec<MenuCommand> {
+        match self {
+            Self::Music(target) => MenuCommand::available(target, sharing),
+            Self::Playlist(target) => target.commands(),
+        }
+    }
+
+    fn cover_art(&self) -> Option<&CoverArtId> {
+        match self {
+            Self::Music(target) => target.cover_art(),
+            Self::Playlist(target) => target.playlist.cover_art.as_ref(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 pub(super) struct OpenMenu {
     owner: PageId,
-    target: MenuTarget,
+    subject: Subject,
     at: (f32, f32),
     page: MenuPage,
     highlighted: Option<usize>,
@@ -118,13 +143,17 @@ pub(super) struct OpenMenu {
 
 impl Shell {
     pub fn open_action_menu(&mut self, target: MenuTarget, at: (f32, f32), tx: &mut Tx) {
+        self.open_menu(Subject::Music(target), at, tx);
+    }
+
+    fn open_menu(&mut self, subject: Subject, at: (f32, f32), tx: &mut Tx) {
         let Some(owner) = self.browser().map(|browser| browser.id) else {
             return;
         };
         self.close_album_sort_menu();
         self.action_menu = Some(OpenMenu {
             owner,
-            target,
+            subject,
             at,
             page: MenuPage::Actions,
             highlighted: None,
@@ -138,7 +167,10 @@ impl Shell {
 
     #[cfg(test)]
     pub(in crate::shell) fn menu_target(&self) -> Option<MenuTarget> {
-        self.current_menu().map(|menu| menu.target.clone())
+        match &self.current_menu()?.subject {
+            Subject::Music(target) => Some(target.clone()),
+            Subject::Playlist(_) => None,
+        }
     }
 
     fn current_menu(&self) -> Option<&OpenMenu> {
@@ -158,14 +190,16 @@ impl Shell {
         self.close_action_menu();
     }
 
-    fn run_menu_command(&mut self, command: MenuCommand) {
+    fn run_menu_command(&mut self, command: MenuCommand, tx: &mut Tx) {
         let Some(menu) = self.current_menu() else {
             return;
         };
         let Some(browser) = self.browser_owned(menu.owner) else {
             return;
         };
-        if !MenuCommand::available(&menu.target, browser.extras.shares.available())
+        if !menu
+            .subject
+            .commands(browser.extras.shares.available())
             .contains(&command)
         {
             return;
@@ -177,8 +211,15 @@ impl Shell {
             }
             return;
         }
-        let target = menu.target.clone();
+        let menu = menu.clone();
         self.close_action_menu();
+        match &menu.subject {
+            Subject::Music(target) => self.run_music_command(target.clone(), command),
+            Subject::Playlist(target) => self.run_playlist_command(&menu, target, command, tx),
+        }
+    }
+
+    fn run_music_command(&mut self, target: MenuTarget, command: MenuCommand) {
         match command {
             MenuCommand::Play | MenuCommand::PlayNext | MenuCommand::AddToQueue => {
                 self.play_menu_target(target, command);
@@ -205,7 +246,10 @@ impl Shell {
                     self.remove_menu_playlist_entry(entry);
                 }
             }
-            MenuCommand::AddToPlaylist => {}
+            MenuCommand::AddToPlaylist
+            | MenuCommand::ChoosePhoto
+            | MenuCommand::RemovePhoto
+            | MenuCommand::DeletePlaylist => {}
         }
     }
 

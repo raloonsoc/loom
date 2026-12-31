@@ -5,7 +5,7 @@ use loom_subsonic::SubsonicError;
 
 use super::Shell;
 use super::library::PageId;
-use super::track_table::{TableHeight, TrackTable};
+use super::track_table::TrackTable;
 use crate::background::{Change, Task};
 
 pub(super) const BACK_ID: &str = "folder-back";
@@ -49,7 +49,7 @@ impl FolderView {
 
     pub(super) fn new() -> Self {
         Self {
-            tracks: TrackTable::new(TRACKS_LIST_ID, TableHeight::Content).with_covers(),
+            tracks: TrackTable::new(TRACKS_LIST_ID).with_covers(),
             path: Vec::new(),
             state: FolderLoad::Loading,
             available: false,

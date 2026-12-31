@@ -3,9 +3,9 @@ use loom_domain::Favorite;
 use super::MenuTarget;
 use crate::IconName;
 use crate::keymap::{
-    MENU_ADD_TO_PLAYLIST_KEY, MENU_ADD_TO_QUEUE_KEY, MENU_FAVORITE_KEY, MENU_GO_TO_ALBUM_KEY,
-    MENU_GO_TO_ARTIST_KEY, MENU_PLAY_KEY, MENU_PLAY_NEXT_KEY, MENU_REMOVE_KEY, MENU_SHARE_KEY,
-    MENU_START_MIX_KEY, MenuKey,
+    MENU_ADD_TO_PLAYLIST_KEY, MENU_ADD_TO_QUEUE_KEY, MENU_CHOOSE_PHOTO_KEY, MENU_FAVORITE_KEY,
+    MENU_GO_TO_ALBUM_KEY, MENU_GO_TO_ARTIST_KEY, MENU_PLAY_KEY, MENU_PLAY_NEXT_KEY,
+    MENU_REMOVE_KEY, MENU_REMOVE_PHOTO_KEY, MENU_SHARE_KEY, MENU_START_MIX_KEY, MenuKey,
 };
 
 const PLAY_LABEL: &str = "Play";
@@ -19,6 +19,9 @@ const GO_TO_ARTIST_LABEL: &str = "Go to artist";
 const START_MIX_LABEL: &str = "Start mix";
 const SHARE_LABEL: &str = "Share link";
 const REMOVE_LABEL: &str = "Remove from playlist";
+const CHOOSE_PHOTO_LABEL: &str = "Choose photo";
+const REMOVE_PHOTO_LABEL: &str = "Remove photo";
+const DELETE_PLAYLIST_LABEL: &str = "Delete playlist";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::shell) enum MenuCommand {
@@ -32,6 +35,9 @@ pub(in crate::shell) enum MenuCommand {
     StartMix,
     Share,
     RemoveFromPlaylist,
+    ChoosePhoto,
+    RemovePhoto,
+    DeletePlaylist,
 }
 
 impl MenuCommand {
@@ -73,6 +79,9 @@ impl MenuCommand {
             (Self::StartMix, _) => START_MIX_LABEL,
             (Self::Share, _) => SHARE_LABEL,
             (Self::RemoveFromPlaylist, _) => REMOVE_LABEL,
+            (Self::ChoosePhoto, _) => CHOOSE_PHOTO_LABEL,
+            (Self::RemovePhoto, _) => REMOVE_PHOTO_LABEL,
+            (Self::DeletePlaylist, _) => DELETE_PLAYLIST_LABEL,
         }
     }
 
@@ -88,7 +97,10 @@ impl MenuCommand {
             (Self::GoToArtist, _) => IconName::Artist,
             (Self::StartMix, _) => IconName::Shuffle,
             (Self::Share, _) => IconName::Share,
-            (Self::RemoveFromPlaylist, _) => IconName::Delete,
+            (Self::ChoosePhoto, _) => IconName::PaintBoard,
+            (Self::RemoveFromPlaylist | Self::RemovePhoto | Self::DeletePlaylist, _) => {
+                IconName::Delete
+            }
         }
     }
 
@@ -103,11 +115,13 @@ impl MenuCommand {
             Self::GoToArtist => MENU_GO_TO_ARTIST_KEY,
             Self::StartMix => MENU_START_MIX_KEY,
             Self::Share => MENU_SHARE_KEY,
-            Self::RemoveFromPlaylist => MENU_REMOVE_KEY,
+            Self::RemoveFromPlaylist | Self::DeletePlaylist => MENU_REMOVE_KEY,
+            Self::ChoosePhoto => MENU_CHOOSE_PHOTO_KEY,
+            Self::RemovePhoto => MENU_REMOVE_PHOTO_KEY,
         }
     }
 
     pub(super) const fn is_destructive(self) -> bool {
-        matches!(self, Self::RemoveFromPlaylist)
+        matches!(self, Self::RemoveFromPlaylist | Self::DeletePlaylist)
     }
 }

@@ -30,7 +30,9 @@ pub use marquee::Marquee;
 pub(crate) use page_section::page_section_with;
 pub use page_section::{page_section, status_text};
 pub use page_transition::page_transition;
-pub(crate) use pill::{PillKind, pill_button, round_button, small_menu_pill, small_pill};
+pub(crate) use pill::{
+    PillKind, pill_button, round_button, small_menu_pill, small_pill, text_pill,
+};
 pub use playing_mark::playing_mark;
 pub(crate) use press::{button_press, surface_press};
 pub use rating_stars::rating_stars;

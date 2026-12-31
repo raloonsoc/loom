@@ -12,14 +12,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use loom_domain::{PlaybackState, PlaylistId, Track, TrackId};
-use rune::{Cx, El, GrowthSpec, ScrollSpec, Tx, col};
+use rune::{Cx, El, GrowthSpec, Tx, col};
 
-use super::page_scroll::PageScroll;
 use super::row_drag::is_move;
 use super::{MenuTarget, PlaylistEntry, Shell};
 use crate::ActiveTheme;
 use crate::CoverArea;
-use crate::visual::fade_edges;
 use crate::visual::playing_heights;
 
 use row_view::Rows;
@@ -32,12 +30,6 @@ static NEXT_TABLE: AtomicU64 = AtomicU64::new(1);
 pub enum TableEdit {
     Remove(usize),
     Move { from: usize, to: usize },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TableHeight {
-    Fill,
-    Content,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,7 +49,6 @@ type Edit = fn(&mut Shell, TableEdit, &mut Tx);
 pub struct TrackTable {
     id: &'static str,
     instance: u64,
-    height: TableHeight,
     editing: RowEditing,
     covers: bool,
     most_rows: usize,
@@ -71,11 +62,10 @@ pub struct TrackTable {
 
 impl TrackTable {
     #[must_use]
-    pub fn new(id: &'static str, height: TableHeight) -> Self {
+    pub fn new(id: &'static str) -> Self {
         Self {
             id,
             instance: NEXT_TABLE.fetch_add(1, Ordering::Relaxed),
-            height,
             editing: RowEditing::Locked,
             covers: false,
             most_rows: usize::MAX,
@@ -151,31 +141,15 @@ impl TrackTable {
 
     #[must_use]
     pub fn render(&self, cx: &Cx<Shell>, theme: &ActiveTheme) -> El {
-        self.render_with_scroll(cx, theme, None)
+        self.render_table(cx, theme, RowWidth::Wide)
     }
 
     #[must_use]
     pub(super) fn render_rows(&self, cx: &Cx<Shell>, theme: &ActiveTheme, width: RowWidth) -> El {
-        self.render_table(cx, theme, None, width)
+        self.render_table(cx, theme, width)
     }
 
-    #[must_use]
-    pub(super) fn render_with_scroll(
-        &self,
-        cx: &Cx<Shell>,
-        theme: &ActiveTheme,
-        scroll: Option<&PageScroll>,
-    ) -> El {
-        self.render_table(cx, theme, scroll, RowWidth::Wide)
-    }
-
-    fn render_table(
-        &self,
-        cx: &Cx<Shell>,
-        theme: &ActiveTheme,
-        scroll: Option<&PageScroll>,
-        width: RowWidth,
-    ) -> El {
+    fn render_table(&self, cx: &Cx<Shell>, theme: &ActiveTheme, width: RowWidth) -> El {
         let id = self.id;
         let len = self.tracks.len().min(self.most_rows);
         let playlist_edit = match self.editing {
@@ -210,7 +184,6 @@ impl TrackTable {
             palette: theme.palette,
             scale: cx.env().scale,
         };
-        let editable = playlist_edit.is_some();
         let revisions = Arc::clone(&self.row_revisions);
         let revision = self.revision;
         let area = self.cover_area();
@@ -231,39 +204,14 @@ impl TrackTable {
             .virtual_rows_version(revision)
             .no_scroll_anchor();
         let list = self.track_visible_rows(list, animated_track, area);
-        let table = col()
+        let rows = f32::from(u16::try_from(len).unwrap_or(u16::MAX));
+        col()
             .key(id)
             .w_full()
-            .min_h(0.0)
+            .h(ROW_HEIGHT * rows)
+            .shrink_by(0.0)
             .growth(GrowthSpec::default())
-            .child(list);
-        match self.height {
-            TableHeight::Fill => {
-                let viewport = fade_edges(
-                    &theme.palette,
-                    col()
-                        .w_full()
-                        .grow(1.0)
-                        .min_h(0.0)
-                        .scroll(ScrollSpec::default())
-                        .no_scroll_anchor()
-                        .child(table),
-                );
-                let viewport = if editable {
-                    viewport.scroll_drag_auto_scroll(rune::DragAutoScroll::default())
-                } else {
-                    viewport
-                };
-                match scroll {
-                    Some(scroll) => scroll.attach(viewport),
-                    None => viewport,
-                }
-            }
-            TableHeight::Content => {
-                let rows = f32::from(u16::try_from(len).unwrap_or(u16::MAX));
-                table.h(ROW_HEIGHT * rows).shrink_by(0.0)
-            }
-        }
+            .child(list)
     }
 
     fn track_visible_rows(&self, list: El, animated_track: Option<TrackId>, area: CoverArea) -> El {

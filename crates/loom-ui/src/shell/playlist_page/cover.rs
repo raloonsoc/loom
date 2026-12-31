@@ -14,23 +14,21 @@ use crate::Palette;
 use crate::shell::Shell;
 use crate::shell::ambience::PageCover;
 use crate::shell::cover_thumb::{cover_image, cover_key, thumbnail};
-use crate::shell::playlist_button::{Look, Variant, button};
+use crate::shell::page_header::raised;
 use crate::theme::{WHITE, gpui_text_style, hex};
 use crate::visual::surface_press;
 
 pub(super) const COVER_ID: &str = "playlist-cover";
-pub(super) const REMOVE_PHOTO_ID: &str = "playlist-remove-photo";
 pub(super) const COVER_AREA: &str = "playlist-cover";
 const ART_KEY_PREFIX: &str = "playlist-cover-art";
 const CHOOSE_PHOTO_LABEL: &str = "Choose photo";
 const CHOOSE_PHOTO_PROMPT: &str = "Choose a playlist photo";
-const REMOVE_PHOTO_LABEL: &str = "Remove photo";
 const MOSAIC_TILES: usize = 4;
 const MOSAIC_COLUMNS: usize = 2;
 
-const COVER_SIZE: f32 = 160.0;
+pub(super) const COVER_SIZE: f32 = 220.0;
 const TILE_SIZE: f32 = COVER_SIZE / 2.0;
-const COVER_RADIUS: f32 = 8.0;
+const COVER_RADIUS: f32 = 22.0;
 const OVERLAY_TEXT_SIZE: f32 = 13.0;
 const OVERLAY_BACKGROUND: u32 = 0x0000_0099;
 const OVERLAY_BACKGROUND_INCREASED: u32 = 0x0000_00cc;
@@ -122,7 +120,7 @@ pub(super) fn cover_art(
             })
             .on_unmount(move |shell: &mut Shell, _| hide_cover_area(shell, owner, area));
     }
-    let art = picture.child(art);
+    let art = picture.child(art.radius(COVER_RADIUS));
     let request = page.playlist.clone();
     let (overlay_background, overlay_text) = match palette.contrast {
         ContrastLevel::Standard => (hex(OVERLAY_BACKGROUND), WHITE),
@@ -147,10 +145,11 @@ pub(super) fn cover_art(
                 ))
                 .color(overlay_text.into()),
         );
-    let mut cover = col()
+    let mut cover = raised(col(), palette)
         .key(COVER_ID)
         .size(COVER_SIZE, COVER_SIZE)
         .shrink_by(0.0)
+        .radius(COVER_RADIUS)
         .on_mount(move |shell: &mut Shell, _| shell.request_playlist_cover(&request))
         .child(art);
     if let (Some(owner), true) = (owner, shell.custom_covers.is_some()) {
@@ -258,34 +257,12 @@ fn hide_cover_area(shell: &mut Shell, owner: PageId, area: CoverArea) {
     }
 }
 
-pub(super) fn remove_photo_button(
-    shell: &Shell,
-    page: &PlaylistPage,
-    theme: &ActiveTheme,
-    scale: f32,
-) -> Option<El> {
-    let has_custom = shell
-        .custom_covers
-        .as_ref()
-        .is_some_and(|covers| covers.has_custom(&page.playlist));
-    has_custom.then(|| {
-        button(
-            Look {
-                key: REMOVE_PHOTO_ID,
-                label: Some(REMOVE_PHOTO_LABEL),
-                icon: Some(IconName::Delete),
-                variant: Variant::Ghost,
-                small: false,
-            },
-            theme,
-            scale,
-            |shell: &mut Shell, _: &mut Tx| shell.remove_playlist_photo(),
-        )
-    })
-}
-
 impl Shell {
-    pub(super) fn choose_playlist_photo(owner: PageId, playlist: PlaylistId, tx: &mut Tx) {
+    pub(in crate::shell) fn choose_playlist_photo(
+        owner: PageId,
+        playlist: PlaylistId,
+        tx: &mut Tx,
+    ) {
         let options = FileDialogOptions {
             title: CHOOSE_PHOTO_PROMPT.to_owned(),
             ..FileDialogOptions::default()
@@ -317,7 +294,7 @@ impl Shell {
         self.flush_cover_rejections();
     }
 
-    pub(super) fn remove_playlist_photo(&mut self) {
+    pub(in crate::shell) fn remove_playlist_photo(&mut self) {
         let Some(playlist) = self
             .browser()
             .and_then(|browser| browser.playlist.as_ref())

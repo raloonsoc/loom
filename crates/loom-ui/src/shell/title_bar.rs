@@ -21,7 +21,7 @@ pub(super) mod window_frame;
 #[cfg(test)]
 pub(in crate::shell) use filter::FILTER_CLEAR_ID;
 
-const TITLE_BAR_KEY: &str = "title-bar";
+pub(super) const TITLE_BAR_KEY: &str = "title-bar";
 pub(super) const TITLE_BAR_BRAND_KEY: &str = "title-bar-brand";
 pub(super) const TITLE_BAR_MAIN_KEY: &str = "title-bar-main";
 const TITLE_BAR_BREADCRUMB_KEY: &str = "title-bar-breadcrumb";
@@ -195,6 +195,7 @@ pub(super) fn render(
     );
     let leading = match shell.way_back().filter(|_| sheet_closed) {
         Some(place) => Some(way_back::render(place, &bar_theme, scale)),
+        None if sheet_closed && shell.shows_a_playlist() => None,
         None if breadcrumb.leaf.is_none() && shell.page_shows_its_name() => breadcrumb
             .caption
             .map(|day| render_day(day, &bar_theme, scale)),
