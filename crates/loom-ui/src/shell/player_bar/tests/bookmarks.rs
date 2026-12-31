@@ -6,6 +6,7 @@ use loom_domain::{AlbumId, Bookmark, PlaybackEvent, PlaybackState, Track, TrackI
 use rune::Runtime;
 
 use super::super::bookmarks::{BOOKMARK_LOOKUP_TASK, RESUME_ID};
+use super::super::view::{BAR_KEY, EXPAND_KEY};
 use super::{deliver, last_command, player, tick};
 use crate::ServerConnector;
 use crate::background::Change;
@@ -19,6 +20,7 @@ use crate::shell::test_support::{
 };
 use crate::shell::{Page, Shell};
 
+const SMALL_WINDOW: (f32, f32) = (940.0, 700.0);
 const ALBUM: &str = "album-0";
 const MIX: &str = "album-0-track-0";
 const MIX_LENGTH: Duration = Duration::from_hours(2);
@@ -103,6 +105,24 @@ fn replaying_a_bookmarked_mix_offers_to_resume_there() {
     assert_eq!(
         player(&runtime).and_then(|player| player.bookmarks.offer.clone()),
         None
+    );
+}
+
+#[test]
+fn the_offer_to_resume_fits_in_a_small_window() {
+    let (mut runtime, _executor, _connector) =
+        play_mix(FakeLibrary::with_bookmark(mix_at(STOPPED_AT)));
+    runtime.set_viewport(SMALL_WINDOW, 1.0);
+    settle(&mut runtime);
+    let [Some(bar), Some(expand), Some(_)] =
+        [BAR_KEY, EXPAND_KEY, RESUME_ID].map(|key| runtime.presented(key).map(|(rect, _)| rect))
+    else {
+        unreachable!("the bar offers to resume");
+    };
+
+    assert!(
+        expand[0] + expand[2] <= bar[0] + bar[2],
+        "{expand:?} in {bar:?}"
     );
 }
 

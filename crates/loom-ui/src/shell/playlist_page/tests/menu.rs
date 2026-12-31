@@ -7,6 +7,7 @@ use crate::shell::Shell;
 use crate::shell::action_menu::MENU_KEY;
 use crate::shell::test_support::{click, pump, require_fixture, settle};
 
+const SMALL_WINDOW: (f32, f32) = (940.0, 700.0);
 const CHOOSE_PHOTO: &str = "Choose photo";
 const REMOVE_PHOTO: &str = "Remove photo";
 const DELETE: &str = "Delete playlist";
@@ -67,6 +68,20 @@ fn deleting_from_the_menu_asks_before_it_happens() {
     settle(&mut runtime);
     assert!(!asks_to_confirm(&runtime));
     assert!(runtime.find(MORE_ID).is_some());
+}
+
+#[test]
+fn the_question_before_deleting_fits_in_a_small_window() {
+    let (mut runtime, executor, _connector) = open_default();
+    open_page(&mut runtime, &executor, SHORT_PLAYLIST);
+    runtime.set_viewport(SMALL_WINDOW, 1.0);
+    runtime.update(|shell, _| shell.set_confirming_delete(true));
+    settle(&mut runtime);
+
+    for key in [CONFIRM_DELETE_ID, CANCEL_DELETE_ID] {
+        let ([x, _, width, _], _) = require_fixture(runtime.presented(key));
+        assert!(x + width <= SMALL_WINDOW.0, "{key} ends at {}", x + width);
+    }
 }
 
 #[test]

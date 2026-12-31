@@ -20,6 +20,9 @@ use crate::visual::button_press;
 use crate::{ActiveTheme, IconName, LineSlider, LineSliderEvent, Palette, Rgba, SliderRange};
 
 mod artists;
+mod bar_sizes;
+
+use bar_sizes::BarSizes;
 
 pub(super) const PROGRESS_KEY: &str = "player-progress";
 pub(super) const BAR_KEY: &str = "player-bar";
@@ -41,10 +44,8 @@ const BAR_HEIGHT: f32 = 60.0;
 const STATUS_BAR_GAP: f32 = 8.0;
 const BAR_PADDING_LEFT: f32 = 8.0;
 const BAR_PADDING_RIGHT: f32 = 12.0;
-const BAR_GAP: f32 = 20.0;
 const COVER_SIZE: f32 = 44.0;
 const COVER_RADIUS: f32 = 10.0;
-const TRACK_WIDTH: f32 = 200.0;
 const TRACK_GAP: f32 = 14.0;
 const ARTIST_LINK_KEY: &str = "player-artist-link";
 const TITLE_SIZE: f32 = 14.0;
@@ -52,9 +53,6 @@ const ARTIST_SIZE: f32 = 12.0;
 const NORMAL: f32 = 400.0;
 const MEDIUM: f32 = 500.0;
 const CONTROL_SIZE: f32 = 15.0;
-const CONTROL_GAP: f32 = 15.0;
-const TOGGLE_SIZE: f32 = 34.0;
-const TOGGLE_ICON_SIZE: f32 = 13.0;
 const EXPAND_SIZE: f32 = 28.0;
 const EXPAND_LABEL: &str = "Show now playing";
 const PLAY_LABEL: &str = "Play";
@@ -97,35 +95,36 @@ pub(super) struct ControlSizes {
     pub(super) toggle_icon: f32,
 }
 
-const BAR_CONTROLS: ControlSizes = ControlSizes {
-    gap: CONTROL_GAP,
-    icon: CONTROL_SIZE,
-    toggle: TOGGLE_SIZE,
-    toggle_icon: TOGGLE_ICON_SIZE,
-};
-
 pub(in crate::shell) fn render(
     browser: &Browser,
     cx: &Cx<Shell>,
+    area: f32,
     theme: &ActiveTheme,
     scale: f32,
 ) -> Option<El> {
     let player = browser.player.as_ref()?;
     let track = player.current()?;
     let palette = &theme.palette;
+    let sizes = BarSizes::for_area(area);
     let bar = row()
         .key(BAR_KEY)
         .h(BAR_HEIGHT)
         .pl(BAR_PADDING_LEFT)
         .pr(BAR_PADDING_RIGHT)
         .items_center()
-        .gap(BAR_GAP)
+        .gap(sizes.gap)
         .hit()
         .wheel_passes_below()
         .on_background_press(|shell: &mut Shell, tx: &mut Tx| shell.expand_now_playing(tx));
     let bar = player_pane(bar, cx, theme)
-        .child(render_track(browser, player, track, cx, palette, scale))
-        .child(render_controls(player, palette, BAR_CONTROLS, false, scale))
+        .child(render_track(browser, player, track, cx, palette, scale).w(sizes.track))
+        .child(render_controls(
+            player,
+            palette,
+            sizes.controls,
+            false,
+            scale,
+        ))
         .child(render_progress(player, palette, scale))
         .children(super::bookmarks::render_resume_offer(
             player, palette, scale,
@@ -194,7 +193,6 @@ fn render_track(
         info = info.child(artists::render(track, palette, scale));
     }
     row()
-        .w(TRACK_WIDTH)
         .shrink_by(0.0)
         .items_center()
         .gap(TRACK_GAP)

@@ -256,7 +256,7 @@ fn blocking_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         );
     if let Some(bar) = shell
         .browser()
-        .and_then(|browser| super::super::render(browser, cx, &theme, scale))
+        .and_then(|browser| super::super::render(browser, cx, shell.page_width(cx), &theme, scale))
     {
         root = root.child(bar);
     }

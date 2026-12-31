@@ -17,6 +17,11 @@ const MIN_PANEL_WIDTH: f32 = 320.0;
 const MIN_COLUMN_AREA: f32 = 448.0;
 const MIN_LYRICS_WIDENING: f32 = 0.8;
 const MAX_LYRICS_WIDENING: f32 = 1.4;
+const USUAL_HEIGHT: f32 = 748.0;
+const TIGHTENING_HEIGHT: f32 = 30.0;
+const BESIDE_COVER_HEIGHT: f32 = USUAL_HEIGHT - COLUMN_WIDTH;
+const COLUMN_MARGIN: f32 = 24.0;
+const MIN_COLUMN_WIDTH: f32 = 300.0;
 const USUAL_GROWTH: f32 = 1.0;
 const MAX_GROWTH: f32 = 2.0;
 
@@ -24,7 +29,7 @@ const MAX_GROWTH: f32 = 2.0;
 pub(in crate::shell) struct SheetScale {
     growth: f32,
     panel_width: f32,
-    column_extra: f32,
+    column_width: f32,
     tightness: f32,
     device: f32,
 }
@@ -70,6 +75,10 @@ fn growth(width: f32, height: f32) -> f32 {
 fn automatic_panel_width(width: f32, growth: f32) -> f32 {
     let left_over = (width - USUAL_WIDTH * growth).max(0.0);
     let usual = PANEL_WIDTH * growth;
+    let beside_column = width - MIN_COLUMN_WIDTH - 2.0 * COLUMN_MARGIN;
+    if beside_column < usual {
+        return beside_column.clamp(MIN_PANEL_WIDTH, usual);
+    }
     (usual + left_over * PANEL_SHARE).min(usual * MAX_PANEL_WIDENING)
 }
 
@@ -95,11 +104,20 @@ impl SheetScale {
         let given = padding_given + gaps_given;
         let tightening = given * (above_usual / padding_given).clamp(0.0, 1.0);
         let column_extra = beside.min(spare_height + tightening);
+        let across = width - panel_width - 2.0 * COLUMN_MARGIN;
+        let down = if height < USUAL_HEIGHT {
+            height - BESIDE_COVER_HEIGHT
+        } else {
+            f32::INFINITY
+        };
+        let room = across.min(down).max(MIN_COLUMN_WIDTH);
+        let widened = (column_extra - spare_height).max(0.0) / given;
+        let shortened = ((USUAL_HEIGHT - height) / TIGHTENING_HEIGHT).clamp(0.0, 1.0);
         Self {
             growth,
             panel_width,
-            column_extra,
-            tightness: (column_extra - spare_height).max(0.0) / given,
+            column_width: (COLUMN_WIDTH * growth + column_extra).min(room),
+            tightness: widened.max(shortened),
             device,
         }
     }
@@ -109,7 +127,7 @@ impl SheetScale {
         Self {
             growth: USUAL_GROWTH,
             panel_width: PANEL_WIDTH,
-            column_extra: 0.0,
+            column_width: COLUMN_WIDTH,
             tightness: 0.0,
             device,
         }
@@ -124,7 +142,7 @@ impl SheetScale {
     }
 
     pub(super) fn column_width(self) -> f32 {
-        (COLUMN_WIDTH * self.growth + self.column_extra).round()
+        self.column_width.round()
     }
 
     pub(super) fn column_padding(self) -> f32 {
@@ -159,13 +177,31 @@ mod tests {
     const LINE: f32 = 1.2;
 
     #[test]
-    fn small_and_usual_areas_keep_the_designed_sizes() {
-        for (width, height) in [(0.0, 0.0), (728.0, 548.0), (1048.0, 748.0)] {
-            assert_eq!(
-                SheetScale::for_area(width, height, None, DEVICE),
-                SheetScale::usual(DEVICE)
-            );
-        }
+    fn the_usual_area_keeps_the_designed_sizes() {
+        assert_eq!(
+            SheetScale::for_area(USUAL_WIDTH, USUAL_HEIGHT, None, DEVICE),
+            SheetScale::usual(DEVICE)
+        );
+    }
+
+    #[test]
+    fn a_short_area_makes_the_playing_column_smaller() {
+        let column = |height| {
+            let sheet = SheetScale::for_area(USUAL_WIDTH, height, None, DEVICE);
+            (sheet.column_width(), sheet.column_padding())
+        };
+
+        assert_eq!(column(USUAL_HEIGHT), (COLUMN_WIDTH, COLUMN_PADDING_Y));
+        assert_eq!(column(700.0), (352.0, TIGHT_COLUMN_PADDING_Y));
+        assert_eq!(column(400.0), (MIN_COLUMN_WIDTH, TIGHT_COLUMN_PADDING_Y));
+    }
+
+    #[test]
+    fn a_narrow_area_leaves_room_for_the_playing_column() {
+        let sheet = SheetScale::for_area(700.0, USUAL_HEIGHT, None, DEVICE);
+
+        assert_eq!(sheet.column_width(), MIN_COLUMN_WIDTH);
+        assert_eq!(sheet.panel_width(), 352.0);
     }
 
     #[test]
@@ -196,7 +232,7 @@ mod tests {
 
     #[test]
     fn the_playing_column_only_widens_with_room_on_both_sides() {
-        for (width, height) in [(728.0, 548.0), (1048.0, 748.0), (1048.0, 1600.0)] {
+        for (width, height) in [(1048.0, 748.0), (1048.0, 1600.0)] {
             let sheet = SheetScale::for_area(width, height, None, DEVICE);
 
             assert_eq!(sheet.column_width(), sheet.px(COLUMN_WIDTH));

@@ -133,7 +133,11 @@ fn actions(
     scale: f32,
 ) -> El {
     let playable = !page.tracks.is_empty();
-    let actions = row().items_center().gap(ACTIONS_GAP);
+    let actions = row()
+        .max_w_full()
+        .flex_wrap()
+        .items_center()
+        .gap(ACTIONS_GAP);
     let actions = if playable {
         actions
             .child(

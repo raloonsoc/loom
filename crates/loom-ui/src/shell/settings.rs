@@ -36,6 +36,7 @@ const NAV_LABEL_PADDING_BOTTOM: f32 = 10.0;
 const NAV_APART_GAP: f32 = 16.0;
 const NAV_VERSION_SIZE: f32 = 12.0;
 const PAGE_PADDING_X: f32 = 40.0;
+const HEADER_GAP: f32 = 24.0;
 const PAGE_GAP: f32 = 24.0;
 const PAGE_MAX_WIDTH: f32 = 880.0;
 
@@ -147,12 +148,13 @@ pub(super) fn render(
     section: SettingsSection,
     server: &Server,
     content: &LibraryContent,
+    page_width: f32,
     theme: &ActiveTheme,
     scale: f32,
 ) -> El {
     let palette = &theme.palette;
     let header = header(section, theme, scale);
-    let body = section_body(shell, section, server, content, theme, scale);
+    let body = section_body(shell, section, server, content, page_width, theme, scale);
     let content = col()
         .w_full()
         .max_w(PAGE_MAX_WIDTH)
@@ -250,7 +252,8 @@ fn header(section: SettingsSection, theme: &ActiveTheme, scale: f32) -> El {
         .w_full()
         .items_end()
         .justify_between()
-        .child(left)
+        .gap(HEADER_GAP)
+        .child(left.grow(1.0))
         .children(action)
 }
 
@@ -259,13 +262,14 @@ fn section_body(
     section: SettingsSection,
     server: &Server,
     content: &LibraryContent,
+    page_width: f32,
     theme: &ActiveTheme,
     scale: f32,
 ) -> El {
     match section {
         SettingsSection::General => general::render(shell, theme, scale),
         SettingsSection::Library => library::render(shell, content, theme, scale),
-        SettingsSection::Servers => servers::render(server, content, theme, scale),
+        SettingsSection::Servers => servers::render(server, content, page_width, theme, scale),
         SettingsSection::Playback => playback::render(shell, theme, scale),
         SettingsSection::Shortcuts => shortcuts::render(theme, scale),
         SettingsSection::Appearance => appearance::render(shell, theme, scale),

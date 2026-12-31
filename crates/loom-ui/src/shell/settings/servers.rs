@@ -6,7 +6,7 @@ use super::controls::{
 };
 use crate::theme::gpui_text_style;
 use crate::visual::{PillKind, card_surface, text_pill};
-use crate::{ActiveTheme, IconName, LibraryContent, Palette, Shell};
+use crate::{ActiveTheme, IconName, LibraryContent, Palette, Rgba, Shell};
 
 const SIGN_OUT_ID: &str = "sign-out";
 const SIGN_OUT_LABEL: &str = "Sign out";
@@ -18,6 +18,10 @@ const BODY_TEXT_SIZE: f32 = 14.0;
 const USER_WIDTH: f32 = 140.0;
 const AUTH_WIDTH: f32 = 90.0;
 const STATUS_WIDTH: f32 = 120.0;
+
+const FULL_TABLE_PAGE_WIDTH: f32 = 900.0;
+const DETAIL_TEXT_SIZE: f32 = 13.0;
+const DETAIL_SEPARATOR: &str = " · ";
 
 const SERVER_ICON_BOX: f32 = 32.0;
 const SERVER_ICON_RADIUS: f32 = 10.0;
@@ -55,7 +59,7 @@ impl ServerStatus {
         }
     }
 
-    fn colors(self, palette: &Palette) -> (crate::Rgba, crate::Rgba) {
+    fn colors(self, palette: &Palette) -> (Rgba, Rgba) {
         match self {
             Self::Connected => (palette.positive_surface, palette.playing_accent),
             Self::Connecting => (palette.chip_fill(), palette.muted_text),
@@ -64,9 +68,26 @@ impl ServerStatus {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Columns {
+    All,
+    Folded,
+}
+
+impl Columns {
+    fn for_page(width: f32) -> Self {
+        if width < FULL_TABLE_PAGE_WIDTH {
+            Self::Folded
+        } else {
+            Self::All
+        }
+    }
+}
+
 pub(super) fn render(
     server: &Server,
     content: &LibraryContent,
+    page_width: f32,
     theme: &ActiveTheme,
     scale: f32,
 ) -> El {
@@ -76,14 +97,15 @@ pub(super) fn render(
         LibraryContent::Connecting => ServerStatus::Connecting,
         LibraryContent::Failed(_) => ServerStatus::Offline,
     };
+    let columns = Columns::for_page(page_width);
     card_surface(col(), CARD_RADIUS, palette)
         .w_full()
         .clip_rounded(CARD_RADIUS)
-        .child(table_header(palette, scale))
-        .child(server_row(server, status, palette, scale))
+        .child(table_header(columns, palette, scale))
+        .child(server_row(server, status, columns, palette, scale))
 }
 
-fn table_header(palette: &Palette, scale: f32) -> El {
+fn table_header(columns: Columns, palette: &Palette, scale: f32) -> El {
     let cell = |width: Option<f32>, label: &'static str| -> El {
         let text_el = text(label)
             .font(gpui_text_style(HEADER_TEXT_SIZE, NORMAL, scale))
@@ -99,12 +121,29 @@ fn table_header(palette: &Palette, scale: f32) -> El {
         .px(CARD_PADDING_X)
         .items_center()
         .child(cell(None, COL_SERVER))
-        .child(cell(Some(USER_WIDTH), COL_USER))
-        .child(cell(Some(AUTH_WIDTH), COL_AUTH))
+        .children((columns == Columns::All).then(|| cell(Some(USER_WIDTH), COL_USER)))
+        .children((columns == Columns::All).then(|| cell(Some(AUTH_WIDTH), COL_AUTH)))
         .child(cell(Some(STATUS_WIDTH), COL_STATUS))
 }
 
-fn server_row(server: &Server, status: ServerStatus, palette: &Palette, scale: f32) -> El {
+fn server_row(
+    server: &Server,
+    status: ServerStatus,
+    columns: Columns,
+    palette: &Palette,
+    scale: f32,
+) -> El {
+    let (detail, cells) = match columns {
+        Columns::All => (None, Some(account_cells(server, palette, scale))),
+        Columns::Folded => (Some(account_line(server, palette, scale)), None),
+    };
+    let address = line(
+        server.url.as_str(),
+        BODY_TEXT_SIZE,
+        SEMIBOLD,
+        palette.text,
+        scale,
+    );
     row()
         .w_full()
         .h(TABLE_ROW_HEIGHT)
@@ -118,45 +157,61 @@ fn server_row(server: &Server, status: ServerStatus, palette: &Palette, scale: f
                 .min_w(0.0)
                 .items_center()
                 .gap(SERVER_CELL_GAP)
-                .child(
-                    row()
-                        .size(SERVER_ICON_BOX, SERVER_ICON_BOX)
-                        .center()
-                        .radius(SERVER_ICON_RADIUS)
-                        .shrink_by(0.0)
-                        .fill(palette.chip_fill().into())
-                        .child(
-                            icon(IconName::Server.icon(), SERVER_ICON_SIZE)
-                                .color(palette.text.into()),
-                        ),
-                )
-                .child(
-                    text(server.url.as_str().to_owned())
-                        .truncate()
-                        .motion(Spring::NONE)
-                        .font(gpui_text_style(BODY_TEXT_SIZE, SEMIBOLD, scale))
-                        .color(palette.text.into()),
-                ),
+                .child(server_icon(palette))
+                .child(col().min_w(0.0).child(address).children(detail)),
         )
-        .child(
-            row().w(USER_WIDTH).child(
-                text(server.username.clone())
-                    .truncate()
-                    .motion(Spring::NONE)
-                    .font(gpui_text_style(BODY_TEXT_SIZE, NORMAL, scale))
-                    .color(palette.text.into()),
-            ),
-        )
-        .child(
-            row()
-                .w(AUTH_WIDTH)
-                .child(badge(auth_label(server.credential_kind), palette, scale)),
-        )
+        .children(cells.into_iter().flatten())
         .child(
             row()
                 .w(STATUS_WIDTH)
                 .child(status_pill(status, palette, scale)),
         )
+}
+
+fn server_icon(palette: &Palette) -> El {
+    row()
+        .size(SERVER_ICON_BOX, SERVER_ICON_BOX)
+        .center()
+        .radius(SERVER_ICON_RADIUS)
+        .shrink_by(0.0)
+        .fill(palette.chip_fill().into())
+        .child(icon(IconName::Server.icon(), SERVER_ICON_SIZE).color(palette.text.into()))
+}
+
+fn account_cells(server: &Server, palette: &Palette, scale: f32) -> [El; 2] {
+    let user = line(
+        &server.username,
+        BODY_TEXT_SIZE,
+        NORMAL,
+        palette.text,
+        scale,
+    );
+    [
+        row().w(USER_WIDTH).child(user),
+        row()
+            .w(AUTH_WIDTH)
+            .child(badge(auth_label(server.credential_kind), palette, scale)),
+    ]
+}
+
+fn account_line(server: &Server, palette: &Palette, scale: f32) -> El {
+    let account =
+        [server.username.as_str(), auth_label(server.credential_kind)].join(DETAIL_SEPARATOR);
+    line(
+        &account,
+        DETAIL_TEXT_SIZE,
+        NORMAL,
+        palette.muted_text,
+        scale,
+    )
+}
+
+fn line(content: &str, size: f32, weight: f32, color: Rgba, scale: f32) -> El {
+    text(content.to_owned())
+        .truncate()
+        .motion(Spring::NONE)
+        .font(gpui_text_style(size, weight, scale))
+        .color(color.into())
 }
 
 fn auth_label(kind: CredentialKind) -> &'static str {

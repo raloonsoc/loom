@@ -56,7 +56,7 @@ pub(crate) fn render(
     let bar = shell
         .browser()
         .filter(|browser| browser.sheet() != player_bar::Sheet::Open)
-        .and_then(|browser| player_bar::render(browser, cx, theme, scale));
+        .and_then(|browser| player_bar::render(browser, cx, shell.page_width(cx), theme, scale));
     let hidden_edge = if bar.is_some() { BEHIND_PLAYER } else { 0.0 };
     let main = col()
         .key(PAGE_LAYER_ID)
@@ -135,7 +135,15 @@ fn page_body(
     match page {
         Page::Settings(section) => (
             format!("{TRANSITION_PREFIX}{}", section.entry_id()),
-            super::super::settings::render(shell, section, server, content, theme, scale),
+            super::super::settings::render(
+                shell,
+                section,
+                server,
+                content,
+                shell.page_width(cx),
+                theme,
+                scale,
+            ),
         ),
         Page::Library(view) => library_body(shell, cx, view, server, content, theme, scale),
     }
