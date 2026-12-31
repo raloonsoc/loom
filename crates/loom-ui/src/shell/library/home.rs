@@ -115,6 +115,11 @@ impl Home {
         self.featured.as_ref()?.cover_art.as_ref()
     }
 
+    #[cfg(test)]
+    pub(in crate::shell) fn card_colors(&self) -> Option<rune::Image> {
+        self.card.image()
+    }
+
     fn nothing_to_show(&self) -> Option<&'static str> {
         if self.settled.len() < HomeShelf::ALL.len() {
             None

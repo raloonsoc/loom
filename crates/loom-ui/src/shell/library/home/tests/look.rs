@@ -1,9 +1,10 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use loom_domain::{ContrastPreference, HomeShelf, Settings};
 use loom_subsonic::AlbumListType;
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, Image, Runtime};
 
 use super::{home_browser, shelf_album_ids};
 use crate::background::manual::ManualExecutor;
@@ -167,6 +168,28 @@ fn the_card_takes_the_colors_of_another_album_when_the_featured_one_changes() {
     assert_ne!(first.0, second.0);
     assert!(second.1.is_some());
     assert_ne!(first.1, second.1);
+}
+
+#[test]
+fn a_capture_waits_for_the_colors_of_the_card_and_for_every_cover() {
+    let library = FakeLibrary::with_albums(40).with_full_size_covers();
+    let (runtime, _, _) = opened(library, WIDE);
+    let awaited: HashSet<_> = runtime
+        .state
+        .window_pictures()
+        .iter()
+        .map(Image::id)
+        .collect();
+    let browser = home_browser(&runtime);
+    let card = require_fixture(browser.home.card.image());
+    let cover = require_fixture(
+        browser
+            .home
+            .featured_cover()
+            .and_then(|cover| browser.covers.image(cover)),
+    );
+    assert!(awaited.contains(&card.id()));
+    assert!(awaited.contains(&cover.id()));
 }
 
 #[test]

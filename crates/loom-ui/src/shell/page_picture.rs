@@ -230,15 +230,17 @@ impl Shell {
 
     #[cfg(test)]
     pub(in crate::shell) fn window_pictures(&self) -> Vec<Image> {
-        let pages = self.browser().into_iter().flat_map(|browser| {
+        let drawn = self.browser().into_iter().flat_map(|browser| {
             let album = browser.album.as_ref().map(|album| &album.picture);
             let artist = browser.artist.as_ref().map(|artist| &artist.picture);
-            album.into_iter().chain(artist)
+            album
+                .into_iter()
+                .chain(artist)
+                .filter_map(PagePicture::image)
+                .chain(browser.home.card_colors())
+                .chain(browser.covers.ready())
         });
-        pages
-            .filter_map(PagePicture::image)
-            .chain(self.ambience.pictures())
-            .collect()
+        drawn.chain(self.ambience.pictures()).collect()
     }
 }
 

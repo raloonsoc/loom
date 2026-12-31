@@ -341,6 +341,17 @@ impl<S: 'static> CoverCache<S> {
     }
 
     #[cfg(test)]
+    pub(crate) fn ready(&self) -> impl Iterator<Item = Image> {
+        [CoverSize::Standard, CoverSize::Large]
+            .into_iter()
+            .flat_map(|size| self.covers.of(size).values())
+            .filter_map(|cover| match cover {
+                Cover::Ready(cover) => Some(cover.image.clone()),
+                _ => None,
+            })
+    }
+
+    #[cfg(test)]
     pub(crate) fn shows(&self, area: impl Into<CoverArea>) -> bool {
         self.shown.contains_key(&area.into())
     }
