@@ -92,6 +92,16 @@ class SubsonicClient(
         call("updatePlaylist", "playlistId" to id, "songIndexToRemove" to "${at.index}")
     }
 
+    /** Moves the song at [index] to [place] in a playlist whose songs were [seen] in that order. */
+    suspend fun moveInPlaylist(id: String, seen: List<String>, index: Int, place: Int) {
+        val all = call("getPlaylist", "id" to id).need<Playlist>("playlist").entry.mapTo(ArrayList()) { it.id }
+        val shown = all.indices.filter { inLibrary(all[it]) }
+        // The whole list is sent, so what another device did in the meantime would be lost.
+        if (shown.map { all[it] } != seen || index !in seen.indices || place !in seen.indices) throw ServerException(0, "The playlist has changed on the server")
+        shown.zip(seen.moved(index, place)) { at, song -> all[at] = song }
+        call("createPlaylist", listOf("playlistId" to id) + all.map { "songId" to it })
+    }
+
     suspend fun deletePlaylist(id: String) {
         call("deletePlaylist", "id" to id)
     }
@@ -165,6 +175,23 @@ class SubsonicClient(
     /** Not every server knows this, so failing to answer is the same as having none. */
     suspend fun topSongs(artist: String, count: Int): List<Song> = try {
         call("getTopSongs", "artist" to artist, "count" to "$count").at<TopSongs>("topSongs")?.song.orEmpty().inLibrary()
+    } catch (_: ServerException) {
+        emptyList()
+    }
+
+    /** Not every server knows this either. */
+    suspend fun artistInfo(id: String): ArtistInfo = try {
+        val info = call("getArtistInfo2", "id" to id).at<Info>("artistInfo2") ?: Info()
+        // Some servers also name artists they do not have, without an id or with an empty one.
+        val similar = info.similarArtist.filter { (it["id"] as? JsonPrimitive)?.contentOrNull?.isNotEmpty() == true }.map { decode<Artist>(it) }
+        ArtistInfo(plainText(info.biography).ifEmpty { null }, similar.filter { inLibrary(it.id) })
+    } catch (_: ServerException) {
+        ArtistInfo()
+    }
+
+    /** Songs of the artist and of others like them. Not every server knows this either. */
+    suspend fun mixOfArtist(id: String, count: Int): List<Song> = try {
+        call("getSimilarSongs2", "id" to id, "count" to "$count").at<TopSongs>("similarSongs2")?.song.orEmpty().inLibrary()
     } catch (_: ServerException) {
         emptyList()
     }
@@ -405,6 +432,7 @@ class SubsonicClient(
 
     @Serializable private class Playlists(val playlist: List<Playlist> = emptyList())
     @Serializable private class Albums(val album: List<Album> = emptyList())
+    @Serializable private class Info(val biography: String = "", val similarArtist: List<JsonObject> = emptyList())
     @Serializable private class Genres(val genre: List<Genre> = emptyList())
     @Serializable private class Indexes(val index: List<Letter> = emptyList(), val child: List<JsonObject> = emptyList())
     @Serializable private class Letter(val artist: List<Folder> = emptyList())

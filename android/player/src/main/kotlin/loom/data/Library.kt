@@ -23,6 +23,7 @@ import loom.core.Album
 import loom.core.AlbumList
 import loom.core.AlbumSource
 import loom.core.Artist
+import loom.core.ArtistInfo
 import loom.core.Catalog
 import loom.core.CatalogIndex
 import loom.core.Episode
@@ -40,6 +41,8 @@ import loom.core.Song
 import loom.core.SubsonicClient
 import loom.core.SubsonicClient.StarKind
 import loom.core.joined
+import loom.core.moved
+import loom.core.newestFirst
 import loom.core.wholeAlbum
 
 /** [error] can come with data: what is shown is then the last known answer. */
@@ -66,6 +69,7 @@ class Library(private val graph: Engine) {
     private val catalogTurn = Mutex()
     private var catalogReadAt = 0L
     private val feeds = HashMap<AlbumSource, AlbumFeed>()
+    private var open: Pair<String, OpenPlaylists>? = null
     /** For each album the server has split, the ids of all its parts. */
     private val albumParts = MutableStateFlow<Map<String, List<String>>>(emptyMap())
 
@@ -154,7 +158,18 @@ class Library(private val graph: Engine) {
         }
     }
 
-    fun playlist(id: String): Flow<Loaded<Playlist>> = remembered("playlist-$id") { playlist(id) }
+    private val opened: OpenPlaylists
+        get() {
+            val account = account
+            open?.let { (key, lists) -> if (key == account.key) return lists }
+            val lists = OpenPlaylists({ files.read(account.key, "playlist-$it") }, { files.write(account.key, "playlist-${it.id}", it) }) {
+                graph.accounts.client(account).playlist(it)
+            }
+            open = account.key to lists
+            return lists
+        }
+
+    fun playlist(id: String): Flow<Loaded<Playlist>> = opened.open(id)
 
     fun album(id: String): Flow<Loaded<Album>> = remembered("album-$id") { whole(id) }
 
@@ -205,7 +220,20 @@ class Library(private val graph: Engine) {
         }
     }
 
-    fun topSongs(artist: Artist): Flow<Loaded<List<Song>>> = remembered("top-${artist.id}") { topSongs(artist.name, 5) }
+    fun topSongs(artist: Artist): Flow<Loaded<List<Song>>> = remembered("top-${artist.id}") { topSongs(artist.name, TOP_SONGS) }
+
+    fun artistInfo(id: String): Flow<Loaded<ArtistInfo>> = remembered("info-$id") { artistInfo(id) }
+
+    suspend fun mixOf(artist: Artist): List<Song> = client().mixOfArtist(artist.id, MIX_SIZE)
+
+    /** The songs of an artist: the most heard or, if the server does not know them, all from the newest album. */
+    suspend fun songsOf(artist: Artist): List<Song> = coroutineScope {
+        val client = client()
+        client.topSongs(artist.name, TOP_SONGS).ifEmpty {
+            val whole = client.artist(artist.id)
+            whole.copy(album = joinParts(whole.album)).newestFirst.map { async { client.whole(it.id).song } }.awaitAll().flatten()
+        }
+    }
 
     private suspend fun SubsonicClient.allAlbums(): List<Album> = buildList {
         var next: Int? = 0
@@ -232,7 +260,8 @@ class Library(private val graph: Engine) {
 
     /** The current songs of a playlist, from the server if it answers. */
     suspend fun songsOf(id: String): List<Song> = try {
-        client().playlist(id).also { files.write(account.key, "playlist-$id", it) }.entry
+        opened.refresh(id)
+        opened.songs(id).orEmpty()
     } catch (error: IOException) {
         knownPlaylist(id)?.entry ?: throw error
     }
@@ -298,6 +327,7 @@ class Library(private val graph: Engine) {
         client().deletePlaylist(id)
         graph.downloads.remove(id)
         files.drop(account.key, "playlist-$id")
+        opened.forget(id)
         lists.update { it.copy(data = it.data?.filterNot { list -> list.id == id }) }
         refresh()
     }
@@ -308,21 +338,31 @@ class Library(private val graph: Engine) {
             val repeated = songs.filter { it.id in there }
             if (repeated.isNotEmpty()) return AddResult.Duplicates(repeated)
         }
-        client().addToPlaylist(id, songs.map { it.id })
-        afterChange(id)
+        change(id, { it + songs }) { addToPlaylist(id, songs.map { it.id }) }
         return AddResult.Added
     }
 
     suspend fun removeFromPlaylist(id: String, song: Song, index: Int) {
-        client().removeFromPlaylist(id, song.id, index)
-        afterChange(id)
+        change(id, { all -> if (all.getOrNull(index)?.id == song.id) all.filterIndexed { i, _ -> i != index } else all }) { removeFromPlaylist(id, song.id, index) }
     }
 
-    private suspend fun afterChange(id: String) {
-        val fresh = client().playlist(id)
-        files.write(account.key, "playlist-$id", fresh)
-        graph.downloads.playlistChanged(fresh)
-        refresh()
+    /** Moves the song at [index] to [place]. */
+    suspend fun moveInPlaylist(id: String, index: Int, place: Int) {
+        val seen = opened.songs(id)?.map { it.id } ?: return
+        if (index != place) change(id, { it.moved(index, place) }) { moveInPlaylist(id, seen, index, place) }
+    }
+
+    private suspend fun change(id: String, edit: (List<Song>) -> List<Song>, tell: suspend SubsonicClient.() -> Unit) {
+        val lists = opened
+        val client = client()
+        try {
+            lists.change(id, edit) { client.tell() }
+        } finally {
+            graph.scope.launch {
+                lists.known(id)?.let { graph.downloads.playlistChanged(it) }
+                refresh()
+            }
+        }
     }
 
     suspend fun setCover(id: String, image: ByteArray?) {
@@ -380,6 +420,8 @@ class Library(private val graph: Engine) {
         const val LYRICS_AGE = 6 * HOUR
         const val MOST_SONGS = 30_000
         const val NEW_EPISODES = 10
+        const val TOP_SONGS = 50
+        const val MIX_SIZE = 50
         // Not "canMix": older versions saved a yes there for servers that cannot.
         const val MIX_SUPPORT = "mixSupport"
         val PARTS = kotlinx.serialization.serializer<Map<String, List<String>>>()

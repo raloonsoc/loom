@@ -116,6 +116,35 @@ class SubsonicClientTest {
         assertEquals("1", removed("a", 7))
     }
 
+    private fun servePlaylist() {
+        ok(""""playlist":{"id":"p","entry":[{"id":"yt:1"},{"id":"a"},{"id":"b"},{"id":"yt:2"},{"id":"a"},{"id":"c"}]}""")
+        ok(""""playlist":{"id":"p"}""")
+    }
+
+    @Test fun aSongMovesAndWhatIsNotShownStaysInItsPlace() = runBlocking {
+        val moves = mapOf(
+            (0 to 3) to listOf("yt:1", "b", "a", "yt:2", "c", "a"), (3 to 0) to listOf("yt:1", "c", "a", "yt:2", "b", "a"),
+            (1 to 2) to listOf("yt:1", "a", "a", "yt:2", "b", "c"),
+        )
+        for ((move, sent) in moves) {
+            servePlaylist()
+            client.moveInPlaylist("p", listOf("a", "b", "a", "c"), move.first, move.second)
+            server.takeRequest()
+            val url = server.takeRequest().url
+            assertEquals("/music/rest/createPlaylist", url.encodedPath)
+            assertEquals(listOf("p", null), listOf(url.queryParameter("playlistId"), url.queryParameter("name")))
+            assertEquals(sent, url.queryParameterValues("songId"))
+        }
+    }
+
+    @Test fun nothingMovesInAPlaylistThatIsNoLongerLikeThat() = runBlocking {
+        for (seen in listOf(listOf("a", "b", "c"), listOf("a", "b", "a", "c", "d"), listOf("b", "a", "a", "c"))) {
+            ok(""""playlist":{"id":"p","entry":[{"id":"yt:1"},{"id":"a"},{"id":"b"},{"id":"yt:2"},{"id":"a"},{"id":"c"}]}""")
+            assertFailsWith<ServerException> { client.moveInPlaylist("p", seen, 0, 1) }
+        }
+        assertEquals(3, server.requestCount)
+    }
+
     @Test fun theWholeLibraryIsReadPastWhatIsLeftOut() = runBlocking {
         ok(""""searchResult3":{"song":$mixed}""")
         ok(""""searchResult3":{"song":[{"id":"last"}]}""")

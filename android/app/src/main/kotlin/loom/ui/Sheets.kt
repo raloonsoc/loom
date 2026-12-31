@@ -183,7 +183,11 @@ private fun PlaylistMenu(graph: Graph, actions: Actions, list: Playlist, close: 
     Choice(R.drawable.ic_queue_01, "Add to queue") { close(); actions.withPlaylist(list.id, actions::addToQueue) }
     if (progress == null) Choice(R.drawable.ic_download, "Download") { close(); actions.download(list) }
     else Choice(R.drawable.ic_delete_02, "Remove download", "Stays in your playlists") { close(); actions.removeDownload(list) }
-    if (covers) {
+    // From its own page, songs are added with a button of the bar.
+    val here = (actions.nav.route as? Route.PlaylistPage)?.id == list.id
+    if (!list.readonly && here && list.songCount > 1) Choice(R.drawable.ic_grip, "Edit songs", "Move or remove them") { actions.nav.open(Route.PlaylistEdit(list.id, list.name)) }
+    if (!list.readonly && !here) Choice(R.drawable.ic_add_01, "Add songs") { close(); actions.findSongs() }
+    if (covers && !list.readonly) {
         Choice(R.drawable.ic_paint_board, "Change cover") { close(); pickCover() }
         Choice(R.drawable.ic_refresh, "Use automatic cover") {
             close()
@@ -193,7 +197,6 @@ private fun PlaylistMenu(graph: Graph, actions: Actions, list: Playlist, close: 
             }
         }
     }
-    Choice(R.drawable.ic_search_01, "Add songs") { close(); actions.nav.select(Tab.Search); actions.nav.searchFocus++ }
     if (!list.readonly) {
         Choice(R.drawable.ic_list_view, "Rename") { actions.nav.sheet = Sheet.NameList(list) }
         Choice(R.drawable.ic_delete_02, "Delete playlist") { actions.nav.sheet = Sheet.DeleteList(list) }

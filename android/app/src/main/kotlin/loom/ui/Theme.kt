@@ -54,7 +54,7 @@ class Palette(
     val playingRow get() = Color(ground.rowOf(accent.toArgb(), page.toArgb()))
 
     /** The same over a [page] of another color, with an accent that can be read on it. */
-    fun on(page: Color, lit: State<Color>) = Palette(dark, page, surface, raised, border, text, muted, track, veil, veilStrong, danger, heart, ground, lit)
+    fun on(page: Color, lit: State<Color>, raised: Color) = Palette(dark, page, surface, raised, border, text, muted, track, veil, veilStrong, danger, heart, ground, lit)
 }
 
 val Green = Color(0xFF8BD14A)

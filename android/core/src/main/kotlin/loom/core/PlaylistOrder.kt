@@ -19,3 +19,14 @@ data class PlaylistOrder(val sort: PlaylistSort = PlaylistSort.Name, val custom:
         }
     }
 }
+
+/** With what is at [from] moved to [to]. The same if there is nothing there. */
+fun <T> List<T>.moved(from: Int, to: Int): List<T> =
+    if (from !in indices || to !in indices) this else toMutableList().apply { add(to, removeAt(from)) }
+
+/** Its cover or, if the server has none for it, those of the first four albums in it. With fewer than four, the first one. */
+fun Playlist.pictures(songs: List<Song>): List<String> {
+    if (coverArt != null) return listOf(coverArt)
+    val found = songs.asSequence().filter { it.coverArt != null }.distinctBy { it.albumId ?: it.id }.mapNotNull { it.coverArt }.take(4).toList()
+    return if (found.size == 4) found else found.take(1)
+}
