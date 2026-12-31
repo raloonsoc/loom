@@ -1,5 +1,8 @@
-use super::{Bitmap, Framing, Look, PICTURE_HEIGHT, prepare};
-use crate::{Appearance, DARK, LIGHT, Palette, Rgba, contrast};
+use loom_domain::{AccentColor, WindowMaterial};
+
+use super::{Bitmap, CHANNELS, Framing, Look, PICTURE_HEIGHT, middle, prepare, wash_picture};
+use crate::theme::{Tint, hex};
+use crate::{ActiveTheme, Appearance, ContrastLevel, DARK, LIGHT, Palette, Rgba, contrast};
 
 const SIDE: u16 = 1200;
 const WIDE: f32 = 1440.0;
@@ -280,6 +283,32 @@ fn the_shade_never_changes_pace_abruptly() {
                 let change = (after - before).abs();
                 assert!(change <= BIGGEST_CHANGE, "{appearance:?} {level}: {change}");
             }
+        }
+    }
+}
+
+#[test]
+fn the_glows_keep_their_colors_without_steps_between_neighbours() {
+    let theme = ActiveTheme::new(
+        Appearance::Dark,
+        WindowMaterial::Opaque,
+        AccentColor::Theme,
+        ContrastLevel::Standard,
+    );
+    let tones = [hex(0xd946_56ff), hex(0x1e4f_d8ff)];
+    let Some(wash) = theme.tinted(&tones, Tint::Glowing).wash(&tones) else {
+        unreachable!("a cover with colors has glows");
+    };
+    let picture = wash_picture(&wash);
+    let row = usize::from(picture.width) * CHANNELS;
+    assert_eq!(picture.rgba.len(), row * usize::from(picture.height));
+    for (y, line) in (0..picture.height).zip(picture.rgba.chunks_exact(row)) {
+        for (x, pixel) in (0..picture.width).zip(line.as_chunks::<CHANNELS>().0) {
+            let expected = bytes(wash.at(middle(x, picture.width), middle(y, picture.height)));
+            for (byte, level) in pixel.iter().zip(expected) {
+                assert!((f32::from(*byte) - level).abs() <= 1.0);
+            }
+            assert_eq!(pixel[CHANNELS - 1], u8::MAX);
         }
     }
 }

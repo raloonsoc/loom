@@ -5,6 +5,7 @@ use std::sync::Arc;
 use rune::Image;
 
 use crate::Rgba;
+use crate::theme::vividness;
 
 const FIRST_FRAME: usize = 0;
 const BYTES_PER_PIXEL: usize = 4;
@@ -12,6 +13,7 @@ const VISIBLE_ALPHA: u8 = 128;
 const BUCKET_SHIFT: u8 = 4;
 const CHANNEL_MAX: f64 = 255.0;
 const OPAQUE: f32 = 1.0;
+const GREY_WEIGHT: f32 = 0.15;
 const DISTINCT_DISTANCE: f32 = 0.2;
 
 pub const MOST_COLORS: usize = 3;
@@ -20,6 +22,7 @@ pub const MOST_COLORS: usize = 3;
 pub struct CoverColors {
     primary: Rgba,
     all: Arc<[Rgba]>,
+    tones: Arc<[Rgba]>,
 }
 
 impl CoverColors {
@@ -30,6 +33,11 @@ impl CoverColors {
 
     pub fn iter(&self) -> impl Iterator<Item = Rgba> + Clone + '_ {
         self.all.iter().copied()
+    }
+
+    #[must_use]
+    pub(crate) fn tones(&self) -> Arc<[Rgba]> {
+        Arc::clone(&self.tones)
     }
 }
 
@@ -70,7 +78,7 @@ fn distance(first: Rgba, second: Rgba) -> f32 {
         .sqrt()
 }
 
-pub(super) fn extract_colors(image: &Image) -> Option<CoverColors> {
+pub(crate) fn extract_colors(image: &Image) -> Option<CoverColors> {
     let frame = image.frame_rgba(FIRST_FRAME)?;
     dominant_colors(&frame.rgba)
 }
@@ -85,6 +93,7 @@ fn dominant_colors(rgba: &[u8]) -> Option<CoverColors> {
         }
     }
 
+    let tones = common_and_vivid(&buckets);
     let mut ranked: Vec<_> = buckets.into_iter().collect();
     ranked.sort_unstable_by_key(|(key, bucket)| (Reverse(bucket.pixels), *key));
     let mut picked = Vec::with_capacity(MOST_COLORS);
@@ -103,7 +112,35 @@ fn dominant_colors(rgba: &[u8]) -> Option<CoverColors> {
     Some(CoverColors {
         primary: *picked.first()?,
         all: picked.into(),
+        tones: tones.into(),
     })
+}
+
+fn common_and_vivid(buckets: &HashMap<[u8; 3], Bucket>) -> Vec<Rgba> {
+    let mut ranked: Vec<_> = buckets
+        .iter()
+        .map(|(key, bucket)| {
+            let color = bucket.average();
+            let weight = f64::from(bucket.pixels) * f64::from(GREY_WEIGHT + vividness(color));
+            (weight, *key, color)
+        })
+        .collect();
+    ranked.sort_unstable_by(|(one, first, _), (other, second, _)| {
+        other.total_cmp(one).then_with(|| first.cmp(second))
+    });
+    let mut picked: Vec<Rgba> = Vec::with_capacity(MOST_COLORS);
+    for (_, _, color) in ranked {
+        if picked.len() == MOST_COLORS {
+            break;
+        }
+        if picked
+            .iter()
+            .all(|&chosen| distance(chosen, color) >= DISTINCT_DISTANCE)
+        {
+            picked.push(color);
+        }
+    }
+    picked
 }
 
 #[cfg(test)]

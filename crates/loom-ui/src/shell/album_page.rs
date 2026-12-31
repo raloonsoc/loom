@@ -18,6 +18,7 @@ pub(in crate::shell) use menus::MORE_TRACK_LABEL;
 mod tests;
 
 use super::Shell;
+use super::ambience::PageCover;
 use super::cover_flight::CoverFlight;
 use super::library::{Browser, PageId};
 use super::page_picture::{PagePicture, pictured};
@@ -176,6 +177,13 @@ impl AlbumPage {
         }
     }
 
+    pub(super) fn page_cover(&self) -> PageCover<'_> {
+        match (&self.state, self.cover_art()) {
+            (AlbumState::Loading, None) => PageCover::Arriving,
+            (_, cover) => cover.into(),
+        }
+    }
+
     fn show_album(&mut self, state: AlbumState) {
         let previous = std::mem::replace(&mut self.state, state);
         match (&mut self.state, previous) {
@@ -296,7 +304,7 @@ pub(crate) fn render(
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(palette.surface.into())
+            .fill(palette.page_surface.into())
             .child(content),
     );
     let hidden = page.cover_hidden;

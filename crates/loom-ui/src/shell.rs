@@ -28,6 +28,7 @@ pub use album_tile::{AlbumSubtitle, Tile, TileShape, TileStyle, render_cover, ti
 
 mod album_tile;
 mod albums;
+mod ambience;
 mod annotation_sync;
 mod artist_grid;
 mod artist_links;
@@ -127,6 +128,7 @@ pub struct Startup {
 }
 
 pub struct Shell {
+    ambience: ambience::Ambience,
     background: Background<Shell>,
     album_sort_menu: Option<albums::sort::SortMenu>,
     connector: Arc<dyn crate::ServerConnector>,
@@ -217,6 +219,7 @@ fn app_with_view(
             None => (None, None),
         };
         let mut shell = Shell {
+            ambience: ambience::Ambience::new(background.clone()),
             background,
             album_sort_menu: None,
             connector,
@@ -357,10 +360,12 @@ fn poll(shell: &mut Shell, clock: f64, tx: &mut Tx) -> bool {
 fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
     #[cfg(test)]
     test_support::record_view();
-    let theme = shell.theme_for(cx);
-    window_material::apply_dark(shell, theme.appearance.is_dark());
+    let plain = shell.theme_for(cx);
+    window_material::apply_dark(shell, plain.appearance.is_dark());
     let reduced = shell.reduces_motion(cx.system_reduced_motion());
     shell.motion_reduced.set(reduced);
+    let themes = shell.ambience.dress(shell, &plain, reduced);
+    let theme = themes.window;
     let scale = cx.env().scale;
     cx.foreground(theme.palette.text.into());
     cx.reduced_motion(reduced);
@@ -380,18 +385,15 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .key_context(APP_SHELL_CONTEXT)
         .w_full()
         .h_full()
-        .fill(theme.kit_background().into());
+        .fill(shell.ambience.ground(&theme).into());
     root = shell_keys(root);
     root = root
         .children(window_material::layer(theme.material))
-        .children(window_material::tint(
-            theme.material,
-            theme.palette.page_background,
-        ))
-        .children(immersive::render_backdrop(shell, cx, &theme, immersion));
+        .children(shell.ambience.layers(&theme, immersion))
+        .children(immersive::render_backdrop(shell, cx, &plain, immersion));
     let content = match &shell.screen {
         Screen::Connect(_) => connect::render(shell, &theme, scale),
-        Screen::Library { .. } => library::render(shell, cx, &theme, scale, immersion),
+        Screen::Library { .. } => library::render(shell, cx, &plain, &themes, scale, immersion),
     };
     root = root
         .child(title_bar::render(shell, cx, &theme, scale, immersion))

@@ -8,6 +8,7 @@ use rune::{Env, Image, Runtime};
 use super::{PICTURE_KEY, PREPARE_TASK, RESIZE_REST};
 use crate::MusicLibrary;
 use crate::background::manual::ManualExecutor;
+use crate::cover_cache::COLORS_TASK;
 use crate::fixtures::{FakeConnector, FakeLibrary};
 use crate::page_picture::PICTURE_HEIGHT;
 use crate::shell::Shell;
@@ -246,4 +247,29 @@ fn a_picture_that_cannot_be_scheduled_leaves_the_page_working() {
     pump(&mut runtime, &executor);
     assert!(album_picture(&runtime).is_none());
     assert!(rect(&runtime, COVER_KEY).is_some());
+}
+
+#[test]
+fn the_picture_waits_for_the_colors_of_the_page() {
+    let (mut runtime, executor, _) =
+        require_fixture(open_library(FakeLibrary::default(), albums_settings()));
+    executor.hold(COLORS_TASK);
+    let album = require_fixture(AlbumId::try_from(FIRST_ALBUM).ok());
+    runtime.update(|shell, _| shell.open_album(album));
+    pump(&mut runtime, &executor);
+    assert!(executor.pending_named(COLORS_TASK));
+    assert!(!executor.pending_named(PREPARE_TASK));
+
+    executor.release();
+    pump(&mut runtime, &executor);
+    assert!(album_picture(&runtime).is_some());
+    let page = require_fixture(runtime.state.ambience.themes())
+        .page
+        .palette
+        .page_background;
+    let picture = pixels(album_picture(&runtime));
+    let last = require_fixture(picture.last_chunk::<4>());
+    for (byte, channel) in last.iter().zip([page.r, page.g, page.b]) {
+        assert!((f32::from(*byte) - channel * f32::from(u8::MAX)).abs() < TOLERANCE);
+    }
 }

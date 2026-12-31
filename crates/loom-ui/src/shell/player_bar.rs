@@ -304,7 +304,7 @@ impl Player {
         (self.shuffle, self.repeat)
     }
 
-    fn current(&self) -> Option<&Track> {
+    pub(super) fn current(&self) -> Option<&Track> {
         let id = if self.stream_status.health.is_disrupted() {
             self.requested.as_ref().or(self.now.as_ref())
         } else {

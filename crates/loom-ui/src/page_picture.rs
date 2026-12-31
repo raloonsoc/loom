@@ -4,9 +4,11 @@ mod crop;
 mod shade;
 #[cfg(test)]
 mod tests;
+mod wash;
 
 use crop::crop;
 use shade::Shade;
+pub(crate) use wash::wash_picture;
 
 pub(crate) const PICTURE_HEIGHT: f32 = 600.0;
 

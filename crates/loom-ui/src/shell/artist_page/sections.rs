@@ -13,7 +13,7 @@ use crate::shell::action_menu::MenuTarget;
 use crate::shell::album_tile::{
     AlbumSubtitle, COLUMN_GAP, Tile, TileShape, TileStyle, album_grid_layout, render_cover,
 };
-use crate::shell::annotation_sync::favorite_label;
+use crate::shell::annotation_sync::{favorite_label, heart_color, heart_icon};
 use crate::shell::cover_flight::CoverFlight;
 use crate::shell::library::PageId;
 use crate::theme::{FOCUS_RING_WIDTH, gpui_text_style};
@@ -199,10 +199,6 @@ fn render_actions(
 
 fn heart_button(theme: &ActiveTheme, favorite: Favorite, artist: ArtistId) -> El {
     let colors = theme.outline_button_colors();
-    let glyph = match favorite {
-        Favorite::Starred => IconName::HeartFilled,
-        Favorite::Unstarred => IconName::Heart,
-    };
     let button = hoverable_button(row(), &colors)
         .key(ARTIST_HEART_ID)
         .size(HEART_SIZE, HEART_SIZE)
@@ -225,7 +221,10 @@ fn heart_button(theme: &ActiveTheme, favorite: Favorite, artist: ArtistId) -> El
         .on_press(move |shell: &mut Shell, _: &mut Tx| {
             shell.toggle_artist_favorite(artist.clone());
         })
-        .child(icon(glyph.icon(), HEART_ICON_SIZE).color(colors.label.into()));
+        .child(
+            icon(heart_icon(favorite).icon(), HEART_ICON_SIZE)
+                .color(heart_color(favorite, theme).into()),
+        );
     button_press(button)
 }
 

@@ -114,10 +114,6 @@ impl Shell {
             .and_then(Player::current)
             .and_then(|track| track.cover_art.clone());
         let cover_changed = cover != previous.cover;
-        let sheet_open = browser
-            .player
-            .as_ref()
-            .is_some_and(|player| player.sheet != Sheet::Closed);
         self.apply_cover_and_now_playing(
             owner,
             cover_changed,
@@ -125,8 +121,7 @@ impl Shell {
             now_playing_changed,
             after,
         );
-        if sheet_open
-            && let Some(cover) = cover
+        if let Some(cover) = cover
             && let Some(browser) = self.browser_owned_mut(owner)
         {
             browser.covers.request_colors(&cover);

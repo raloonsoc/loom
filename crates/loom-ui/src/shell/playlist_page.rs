@@ -134,7 +134,7 @@ pub(super) fn render(
         .h_full()
         .padding(PAGE_PADDING)
         .pb(PAGE_BOTTOM_PADDING)
-        .fill(theme.palette.surface.into());
+        .fill(theme.palette.page_surface.into());
     match &page.state {
         PlaylistState::Loading => page_el.child(status_text(LOADING_LABEL, &theme.palette, scale)),
         PlaylistState::Failed => page_el.child(status_text(FAILED_LABEL, &theme.palette, scale)),

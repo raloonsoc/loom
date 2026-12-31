@@ -43,6 +43,7 @@ fn table_and_grid_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
                     shell,
                     cx,
                     &theme,
+                    &shell.ambience.dress(shell, &theme, true),
                     scale,
                     crate::shell::immersive::Immersion::default(),
                 )),

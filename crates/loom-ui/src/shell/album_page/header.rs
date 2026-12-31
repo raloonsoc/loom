@@ -5,7 +5,7 @@ use rune::{Cursor, El, Image, Spring, SurfaceFit, Tx, col, icon, row, text};
 use super::menus::album_more_button;
 use super::{AlbumPage, LoadedAlbum, SUMMARY_SEPARATOR};
 use crate::shell::Shell;
-use crate::shell::annotation_sync::{favorite_label, heart_icon};
+use crate::shell::annotation_sync::{favorite_label, heart_color, heart_icon};
 use crate::shell::artist_links;
 use crate::shell::cover_flight::flying;
 use crate::shell::library::{Browser, PageId};
@@ -13,7 +13,7 @@ use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
 use crate::visual::button_press;
 use crate::visual::hoverable_button;
 use crate::visual::{rating_stars, shadow_layer};
-use crate::{ActiveTheme, IconName, Palette, TileShape, render_cover};
+use crate::{ActiveTheme, IconName, Palette, Rgba, TileShape, render_cover};
 
 pub(super) const COVER_KEY: &str = "album-cover";
 pub(in crate::shell) const PLAY_ID: &str = "album-play";
@@ -265,7 +265,7 @@ fn render_actions(
     );
     let shuffle = outline_button(
         SHUFFLE_ID,
-        IconName::Shuffle,
+        button_glyph(IconName::Shuffle, theme.outline_button_colors().label),
         Some(SHUFFLE_LABEL),
         theme,
         scale,
@@ -274,7 +274,7 @@ fn render_actions(
     let heart_id = album_id.clone();
     let heart = outline_button(
         ALBUM_HEART_ID,
-        heart_icon(favorite),
+        button_glyph(heart_icon(favorite), heart_color(favorite, theme)),
         None,
         theme,
         scale,
@@ -350,9 +350,13 @@ fn solid_button(
     }
 }
 
+fn button_glyph(glyph: IconName, color: Rgba) -> El {
+    icon(glyph.icon(), BUTTON_ICON_SIZE).color(color.into())
+}
+
 fn outline_button(
     key: &'static str,
-    glyph: IconName,
+    glyph: El,
     label: Option<&'static str>,
     theme: &ActiveTheme,
     scale: f32,
@@ -383,7 +387,7 @@ fn outline_button(
         .press_on_return()
         .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
         .role("button")
-        .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(colors.label.into()));
+        .child(glyph);
     let button = button_press(button);
     match label {
         Some(label) => button

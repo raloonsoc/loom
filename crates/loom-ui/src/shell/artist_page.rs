@@ -2,10 +2,11 @@ mod sections;
 
 use std::sync::Arc;
 
-use loom_domain::{ArtistDetail, ArtistId, ArtistInfo, PlaybackState, Track, TrackId};
+use loom_domain::{ArtistDetail, ArtistId, ArtistInfo, CoverArtId, PlaybackState, Track, TrackId};
 use loom_subsonic::{SongCount, StarTarget, SubsonicError};
 use rune::{Cx, El, ScrollSpec, col};
 
+use super::ambience::PageCover;
 use super::instant_mix::MixSeed;
 use super::library::PageId;
 use super::page_picture::{PagePicture, pictured};
@@ -81,6 +82,20 @@ impl ArtistPage {
             detail_task: None,
             info_task: None,
             top_songs_task: None,
+        }
+    }
+
+    fn portrait(&self) -> Option<&CoverArtId> {
+        match &self.state {
+            ArtistState::Ready(detail) => detail.artist.cover_art.as_ref(),
+            ArtistState::Loading | ArtistState::Failed => None,
+        }
+    }
+
+    pub(super) fn page_cover(&self) -> PageCover<'_> {
+        match &self.state {
+            ArtistState::Loading => PageCover::Arriving,
+            ArtistState::Ready(_) | ArtistState::Failed => self.portrait().into(),
         }
     }
 
@@ -336,10 +351,7 @@ impl Shell {
 pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, page: &ArtistPage) -> El {
     let palette = &theme.palette;
     let scale = cx.env().scale;
-    let portrait = match &page.state {
-        ArtistState::Ready(detail) => pictured(theme, detail.artist.cover_art.as_ref()),
-        ArtistState::Loading | ArtistState::Failed => None,
-    };
+    let portrait = pictured(theme, page.portrait());
     if let Some(browser) = shell.browser() {
         let framing = Framing {
             width: shell.page_width(cx),
@@ -373,7 +385,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, page: &
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(palette.surface.into())
+            .fill(palette.page_surface.into())
             .child(content),
     );
     let owner = page.id;

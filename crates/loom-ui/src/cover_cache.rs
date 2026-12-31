@@ -16,7 +16,7 @@ use rune::{Image, ImageCache};
 
 use crate::{Background, Change, MusicLibrary, Task};
 
-use colors::extract_colors;
+pub(crate) use colors::extract_colors;
 pub use colors::{CoverColors, CoverTint, MOST_COLORS};
 use encoded::EncodedCovers;
 use format::{decode, decode_within};
@@ -327,6 +327,9 @@ impl<S: 'static> CoverCache<S> {
         for cover in &requested {
             self.request(&cover.id, cover.size);
         }
+        if let Some(large) = large {
+            self.request_colors(large);
+        }
     }
 
     pub fn hide(&mut self, area: impl Into<CoverArea>) {
@@ -437,7 +440,7 @@ impl<S: 'static> CoverCache<S> {
         if cover.extracting.is_some() {
             return tint;
         }
-        let id = id.clone();
+        let extracted = id.clone();
         let select = self.select;
         match self.background.run(
             COLORS_TASK,
@@ -447,17 +450,18 @@ impl<S: 'static> CoverCache<S> {
                     return Change::Silent;
                 };
                 if let Some(Cover::Ready(cover)) =
-                    cache.covers.of_mut(CoverSize::Standard).get_mut(&id)
+                    cache.covers.of_mut(CoverSize::Standard).get_mut(&extracted)
                 {
                     cover.extracting = None;
                 }
-                cache.colors.insert(id, colors);
+                cache.colors.insert(extracted, colors);
                 Change::Visible
             },
         ) {
             Ok(task) => cover.extracting = Some(task),
             Err(error) => {
                 tracing::warn!(%error, "could not schedule cover color extraction");
+                self.colors.insert(id.clone(), None);
                 return CoverTint::Missing;
             }
         }

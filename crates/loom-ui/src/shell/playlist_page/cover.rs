@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use loom_domain::{CoverArtId, PlaylistId, Track};
 use rune::{Cursor, El, FileDialogOptions, Spring, SurfaceFit, Tx, col, row, text};
 
-use super::{LoadedPlaylist, PlaylistPage};
+use super::{LoadedPlaylist, PlaylistPage, PlaylistState};
 use crate::ActiveTheme;
 use crate::ContrastLevel;
 use crate::CoverArea;
@@ -12,6 +12,7 @@ use crate::IconName;
 use crate::PageId;
 use crate::Palette;
 use crate::shell::Shell;
+use crate::shell::ambience::PageCover;
 use crate::shell::cover_thumb::{cover_image, cover_key, thumbnail};
 use crate::shell::playlist_button::{Look, Variant, button};
 use crate::theme::{WHITE, gpui_text_style, hex};
@@ -47,6 +48,30 @@ pub(super) fn mosaic_covers(tracks: &[Track]) -> Vec<CoverArtId> {
         }
     }
     covers
+}
+
+impl PlaylistPage {
+    pub(in crate::shell) fn page_cover<'a>(&'a self, shell: &'a Shell) -> PageCover<'a> {
+        let photo = shell
+            .custom_covers
+            .as_ref()
+            .and_then(|covers| covers.image(&self.playlist));
+        match (photo, &self.state) {
+            (Some(photo), _) => PageCover::Photo(photo),
+            (None, PlaylistState::Loading) => PageCover::Arriving,
+            (None, PlaylistState::Failed) => PageCover::Without,
+            (None, PlaylistState::Ready(loaded)) => self.lead_cover(loaded).into(),
+        }
+    }
+
+    fn lead_cover<'a>(&'a self, loaded: &'a LoadedPlaylist) -> Option<&'a CoverArtId> {
+        loaded.playlist.cover_art.as_ref().or_else(|| {
+            self.tracks
+                .tracks()
+                .iter()
+                .find_map(|track| track.cover_art.as_ref())
+        })
+    }
 }
 
 pub(super) fn cover_art(
@@ -90,9 +115,10 @@ pub(super) fn cover_art(
         .shrink_by(0.0);
     if let Some(owner) = owner {
         let shown = visible.clone();
+        let lead = covers.first().cloned();
         picture = picture
             .on_mount(move |shell: &mut Shell, _| {
-                show_cover_area(shell, owner, page_id, area, shown.clone());
+                show_cover_area(shell, owner, page_id, area, shown.clone(), lead.as_ref());
             })
             .on_unmount(move |shell: &mut Shell, _| hide_cover_area(shell, owner, area));
     }
@@ -208,6 +234,7 @@ fn show_cover_area(
     page_id: PageId,
     area: CoverArea,
     covers: HashSet<CoverArtId>,
+    lead: Option<&CoverArtId>,
 ) {
     let Some(browser) = shell.browser_owned_mut(owner) else {
         return;
@@ -220,6 +247,9 @@ fn show_cover_area(
         return;
     }
     browser.covers.show(area, covers);
+    if let Some(lead) = lead {
+        browser.covers.request_colors(lead);
+    }
 }
 
 fn hide_cover_area(shell: &mut Shell, owner: PageId, area: CoverArea) {

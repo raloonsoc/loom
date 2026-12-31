@@ -174,13 +174,13 @@ pub(super) fn render(
             .px(PAGE_PADDING_X)
             .pt(PAGE_PADDING_TOP)
             .pb(PAGE_PADDING_BOTTOM)
-            .fill(palette.surface.into())
+            .fill(palette.page_surface.into())
             .child(content),
     );
     row()
         .w_full()
         .h_full()
-        .fill(palette.surface.into())
+        .fill(palette.page_surface.into())
         .child(settings_nav(section, theme, scale))
         .child(shell.settings_scroll.attach(viewport))
 }

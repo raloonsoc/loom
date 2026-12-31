@@ -185,13 +185,14 @@ fn render_disc_title(disc: u32, title: &str, palette: &Palette, scale: f32) -> E
 }
 
 fn stuck_backing(palette: &Palette) -> El {
+    let ground = palette.page_ground();
     let backing = el()
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .motion(Spring::NONE)
-        .fill(palette.surface.into())
+        .fill(ground.into())
         .border_sides([0.0, 0.0, HAIRLINE, 0.0], palette.border.into())
         .stuck_reveal(STUCK_REVEAL_SPAN);
-    if palette.surface.a < 1.0 {
+    if ground.a < 1.0 {
         backing.backdrop_blur(BackdropBlur::new(STUCK_BLUR_SIGMA))
     } else {
         backing

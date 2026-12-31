@@ -486,9 +486,10 @@ fn secondary_text_darkens_over_the_backdrop_in_light_mode() {
         ..Settings::default()
     };
     let (closed, _executor, _connector) = playing(settings);
+    let window = closed.state.ambience.themes();
     assert_eq!(
         text_color_in(&closed, BREADCRUMB_ROOT_ID),
-        Some(LIGHT.muted_text.into())
+        window.map(|themes| themes.window.palette.muted_text.into())
     );
 
     let (open, _executor, _connector) = expanded(settings);

@@ -358,7 +358,7 @@ pub(super) fn render(
         .h_full()
         .px(PAGE_PADDING)
         .pt(PAGE_PADDING)
-        .fill(palette.surface.into())
+        .fill(palette.page_surface.into())
         .child(heading(title, &summary, palette, scale).pb(HEADER_BOTTOM))
         .child(body)
 }

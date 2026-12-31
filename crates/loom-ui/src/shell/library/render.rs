@@ -1,6 +1,7 @@
 use loom_domain::Server;
 use rune::{Anim, Cx, El, Transition, col, el, row, text};
 
+use super::super::ambience::Themes;
 use super::super::immersive::Immersion;
 use super::super::player_bar;
 use super::super::screen::{Page, Screen};
@@ -10,11 +11,10 @@ use crate::ActiveTheme;
 use crate::Shell;
 use crate::page_transition;
 use crate::shell::albums::{self, Listing};
-use crate::theme::gpui_text_style;
+use crate::theme::{TRANSPARENT, gpui_text_style};
 
 pub(in crate::shell) const PAGE_AREA_KEY: &str = "page-area";
 const PAGE_AREA_BORDER: f32 = 1.0;
-const PAGE_AREA_BORDER_SIDES: [f32; 4] = [PAGE_AREA_BORDER, 0.0, 0.0, 0.0];
 const EMPTY_PAGE_KEY: &str = "page-empty";
 const CONNECTING_PAGE_KEY: &str = "page-connecting";
 const FAILED_PAGE_KEY: &str = "page-failed";
@@ -31,7 +31,8 @@ const TRANSITION_PREFIX: &str = "page-";
 pub(crate) fn render(
     shell: &Shell,
     cx: &Cx<Shell>,
-    theme: &ActiveTheme,
+    plain: &ActiveTheme,
+    themes: &Themes,
     scale: f32,
     immersion: Immersion,
 ) -> El {
@@ -43,9 +44,10 @@ pub(crate) fn render(
     else {
         return el();
     };
+    let theme = &themes.window;
     let palette = &theme.palette;
     let shown = (!immersion.covers_page())
-        .then(|| page_body(shell, cx, *page, server, content, theme, scale));
+        .then(|| page_body(shell, cx, *page, server, content, &themes.page, scale));
     let main = col()
         .key(PAGE_LAYER_ID)
         .w_full()
@@ -61,7 +63,12 @@ pub(crate) fn render(
     let sheet = shell
         .browser()
         .filter(|browser| browser.sheet() != player_bar::Sheet::Closed)
-        .and_then(|browser| player_bar::render_sheet(shell, browser, cx, theme, scale, immersion));
+        .and_then(|browser| player_bar::render_sheet(shell, browser, cx, plain, scale, immersion));
+    let line = if palette.chrome_line == TRANSPARENT {
+        0.0
+    } else {
+        PAGE_AREA_BORDER
+    };
     let page_area = col()
         .key(PAGE_AREA_KEY)
         .grow(1.0)
@@ -69,8 +76,8 @@ pub(crate) fn render(
         .h_full()
         .border_layout()
         .border_sides(
-            PAGE_AREA_BORDER_SIDES,
-            immersion.chrome(palette.border).into(),
+            [line, 0.0, 0.0, 0.0],
+            immersion.chrome(palette.chrome_line).into(),
         )
         .clip_corners([0.0; 4])
         .child(main)
@@ -257,7 +264,7 @@ fn placeholder(
         .h_full()
         .padding(PAGE_PADDING)
         .gap(SECTION_GAP)
-        .fill(palette.surface.into())
+        .fill(palette.page_surface.into())
         .child(
             text(title)
                 .w_full()

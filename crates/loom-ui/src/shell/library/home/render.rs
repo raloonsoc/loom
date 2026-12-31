@@ -120,7 +120,7 @@ pub(in crate::shell::library) fn home_page(
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(theme.palette.surface.into())
+            .fill(theme.palette.page_surface.into())
             .child(content),
     );
     page.scroll.attach(viewport)

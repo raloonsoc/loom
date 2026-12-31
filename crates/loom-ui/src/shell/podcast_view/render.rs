@@ -56,7 +56,7 @@ pub(in crate::shell) fn render(
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(palette.surface.into())
+            .fill(palette.page_surface.into())
             .child(content),
     );
     scroll.attach(viewport)

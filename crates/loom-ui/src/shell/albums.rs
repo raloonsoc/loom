@@ -204,7 +204,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
         .h_full()
         .px(PAGE_PADDING)
         .pt(PAGE_PADDING)
-        .fill(palette.surface.into())
+        .fill(palette.page_surface.into())
         .child(header(shell, cx, theme, shown, scale))
         .child(viewport)
 }

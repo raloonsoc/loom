@@ -10,7 +10,7 @@ use super::library::PageId;
 use crate::background::{Background, Change, Task};
 use crate::page_picture::{Bitmap, Framing, Look, PICTURE_HEIGHT, prepare};
 use crate::visual::entrance::{entrance, rise};
-use crate::{ActiveTheme, CoverCache};
+use crate::{ActiveTheme, CoverCache, CoverTint};
 
 pub(in crate::shell) const PICTURE_KEY: &str = "page-picture";
 pub(in crate::shell) const PREPARE_TASK: &str = "loom-page-picture";
@@ -88,13 +88,16 @@ impl PagePicture {
         let Some(image) = covers.sharpest(cover) else {
             return;
         };
+        if matches!(covers.tint(cover), CoverTint::Pending) {
+            return;
+        }
         let wanted = Wanted {
             cover: cover.clone(),
             size: image.size(),
             framing,
             look: Look {
                 appearance: theme.appearance,
-                page: theme.palette.surface,
+                page: theme.palette.page_ground(),
                 text: theme.palette.text,
                 small_text: theme.palette.muted_text,
             },

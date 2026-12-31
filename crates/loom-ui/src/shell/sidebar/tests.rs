@@ -158,7 +158,7 @@ fn sidebar_and_title_bar_metrics() {
     );
     assert_eq!(
         rect(&runtime, "page-layer"),
-        Some([232.0, 53.0, 1048.0, 747.0])
+        Some([232.0, 52.0, 1048.0, 748.0])
     );
     assert_eq!(
         rect(&runtime, SEARCH_BUTTON_ID),

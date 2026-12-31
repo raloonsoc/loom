@@ -28,6 +28,7 @@ mod window_material;
 
 pub use app_menu::{SETTINGS_LABEL, settings_item};
 pub use background::{Background, Change, Executor, Job, Task, ThreadExecutor, Tick};
+pub(crate) use cover_cache::extract_colors;
 pub use cover_cache::{CoverArea, CoverCache, CoverColors, CoverTint, MOST_COLORS};
 pub use custom_covers::{CoverRejected, CustomCovers};
 pub use icons::{IconName, LOGO};

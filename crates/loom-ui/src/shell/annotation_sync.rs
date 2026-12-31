@@ -8,8 +8,8 @@ use super::Shell;
 use super::action_menu::MenuTarget;
 use super::action_menu::{FAVORITE_LABEL, UNFAVORITE_LABEL};
 use super::library::PageId;
-use crate::IconName;
 use crate::background::{Change, Task};
+use crate::{ActiveTheme, IconName, Rgba};
 
 pub(in crate::shell) const SET_FAVORITE_TASK: &str = "loom-menu-set-favorite";
 pub(in crate::shell) const SET_RATING_TASK: &str = "loom-set-rating";
@@ -40,6 +40,14 @@ pub(in crate::shell) const fn heart_icon(favorite: Favorite) -> IconName {
     match favorite {
         Favorite::Starred => IconName::HeartFilled,
         Favorite::Unstarred => IconName::Heart,
+    }
+}
+
+#[must_use]
+pub(in crate::shell) fn heart_color(favorite: Favorite, theme: &ActiveTheme) -> Rgba {
+    match favorite {
+        Favorite::Starred => theme.palette.playing_accent,
+        Favorite::Unstarred => theme.outline_button_colors().label,
     }
 }
 

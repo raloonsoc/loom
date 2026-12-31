@@ -242,7 +242,7 @@ pub(super) fn render(
         .gap(SECTION_GAP)
         .fill(immersion.chrome(palette.sidebar_background).into())
         .border_layout()
-        .border_sides(SIDEBAR_BORDER_SIDES, palette.border.into());
+        .border_sides(SIDEBAR_BORDER_SIDES, palette.chrome_line.into());
     if matches!(content, LibraryContent::Ready(_)) {
         sidebar = sidebar.child(search_button(mode, theme, scale));
     }

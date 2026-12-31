@@ -91,6 +91,7 @@ impl Palette {
         let accent = ground.text(self.accent);
         let switch_on = ground.text(self.switch_on);
         Self {
+            chrome_line: ground.shape(self.border),
             border: ground.shape(self.border),
             text: ground.text(self.text),
             muted_text: ground.text(self.muted_text),

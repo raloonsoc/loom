@@ -219,7 +219,7 @@ pub(super) fn render_on(
                     .min_w(0.0)
                     .h_full()
                     .items_center()
-                    .fill(immersion.chrome(palette.surface).into())
+                    .fill(immersion.chrome(palette.page_surface).into())
                     .child(render_sidebar_toggle(shell.settings.sidebar, theme))
                     .child(render_breadcrumb(
                         breadcrumb,
@@ -281,7 +281,10 @@ fn render_brand(
         .shrink_by(0.0)
         .fill(immersion.chrome(palette.sidebar_background).into())
         .border_layout()
-        .border_sides(BRAND_BORDER_SIDES, immersion.chrome(palette.border).into())
+        .border_sides(
+            BRAND_BORDER_SIDES,
+            immersion.chrome(palette.chrome_line).into(),
+        )
         .child(
             row()
                 .grow(1.0)

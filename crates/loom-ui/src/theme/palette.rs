@@ -1,4 +1,4 @@
-use super::color::Rgba;
+use super::color::{Rgba, TRANSPARENT};
 use super::contrast_level::ContrastLevel;
 
 const CHANNEL_MAX: f32 = 255.0;
@@ -13,7 +13,9 @@ pub struct BackdropInk {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Palette {
     pub page_background: Rgba,
+    pub page_surface: Rgba,
     pub surface: Rgba,
+    pub chrome_line: Rgba,
     pub border: Rgba,
     pub icon_surface: Rgba,
     pub text: Rgba,
@@ -53,7 +55,9 @@ pub struct Palette {
 
 pub const LIGHT: Palette = Palette {
     page_background: hex(0xf7f6_f3ff),
+    page_surface: hex(0xffff_ffff),
     surface: hex(0xffff_ffff),
+    chrome_line: TRANSPARENT,
     border: hex(0xebeb_ebff),
     icon_surface: hex(0xf4f4_f5ff),
     text: hex(0x1818_1bff),
@@ -97,7 +101,9 @@ pub const LIGHT: Palette = Palette {
 
 pub const DARK: Palette = Palette {
     page_background: hex(0x0d0d_0fff),
+    page_surface: hex(0x1717_1aff),
     surface: hex(0x1717_1aff),
+    chrome_line: TRANSPARENT,
     border: hex(0x2626_2bff),
     icon_surface: hex(0x2222_26ff),
     text: hex(0xf5f5_f7ff),
@@ -145,8 +151,18 @@ impl Palette {
         let mut palette = self;
         palette.page_background.a = shell;
         palette.sidebar_background.a = pane;
+        palette.page_surface.a = pane;
         palette.surface.a = pane;
         palette
+    }
+
+    #[must_use]
+    pub(crate) fn page_ground(&self) -> Rgba {
+        if self.page_surface == TRANSPARENT {
+            self.page_background
+        } else {
+            self.page_surface
+        }
     }
 }
 
@@ -195,7 +211,9 @@ mod tests {
             LIGHT,
             Palette {
                 page_background: hex(0xf7f6_f3ff),
+                page_surface: hex(0xffff_ffff),
                 surface: hex(0xffff_ffff),
+                chrome_line: TRANSPARENT,
                 border: hex(0xebeb_ebff),
                 icon_surface: hex(0xf4f4_f5ff),
                 text: hex(0x1818_1bff),
@@ -241,7 +259,9 @@ mod tests {
             DARK,
             Palette {
                 page_background: hex(0x0d0d_0fff),
+                page_surface: hex(0x1717_1aff),
                 surface: hex(0x1717_1aff),
+                chrome_line: TRANSPARENT,
                 border: hex(0x2626_2bff),
                 icon_surface: hex(0x2222_26ff),
                 text: hex(0xf5f5_f7ff),

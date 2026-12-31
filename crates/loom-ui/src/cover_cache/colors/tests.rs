@@ -50,3 +50,16 @@ fn nearby_shades_are_skipped_and_the_palette_is_capped() {
     assert!(matches!(picked.as_slice(), [red, blue, green]
         if red.r > red.b && blue.b > blue.r && green.g > green.r));
 }
+
+#[test]
+fn a_vivid_color_goes_before_a_grey_that_is_somewhat_more_common() {
+    const GREY: [u8; 4] = [120, 120, 120, 255];
+    const RED: [u8; 4] = [224, 32, 32, 255];
+    let pixels = [[GREY; 3].concat(), [RED; 2].concat()].concat();
+    let Some(colors) = dominant_colors(&pixels) else {
+        unreachable!("the pixels have colors");
+    };
+    assert!((colors.primary().r - colors.primary().g).abs() < 0.01);
+    assert!(colors.tones()[0].r > colors.tones()[0].g);
+    assert_eq!(colors.tones().len(), 2);
+}
