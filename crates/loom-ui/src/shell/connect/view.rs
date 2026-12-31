@@ -15,6 +15,7 @@ use super::{
 };
 use crate::text_field::{secret_field, text_field_opt};
 use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
+use crate::visual::card_surface;
 use crate::{ActiveTheme, Choice, IconName, Palette, segmented, shadow_sm};
 
 const TITLE: &str = "Connect to a server";
@@ -33,13 +34,12 @@ const URL_PLACEHOLDER: &str = "https://music.example.com";
 
 const CARD_WIDTH: f32 = 420.0;
 const CARD_PADDING: f32 = 32.0;
-const CARD_RADIUS: f32 = 16.0;
-const CARD_BORDER: f32 = 1.0;
+const CARD_RADIUS: f32 = 28.0;
 const SECTION_GAP: f32 = 24.0;
 const FIELD_GAP: f32 = 16.0;
 const LABEL_GAP: f32 = 6.0;
 const ICON_BOX_SIZE: f32 = 40.0;
-const ICON_BOX_RADIUS: f32 = 10.0;
+const ICON_BOX_RADIUS: f32 = 12.0;
 const ICON_BOX_MARGIN_BOTTOM: f32 = 16.0;
 const ICON_SIZE: f32 = 20.0;
 const TITLE_SIZE: f32 = 26.0;
@@ -50,18 +50,18 @@ const ERROR_TITLE_WEIGHT: f32 = 600.0;
 const LABEL_SIZE: f32 = 13.0;
 const LABEL_WEIGHT: f32 = 500.0;
 const ERROR_PADDING: f32 = 12.0;
-const ERROR_RADIUS: f32 = 10.0;
+const ERROR_RADIUS: f32 = 14.0;
 const ERROR_BORDER: f32 = 1.0;
 const ERROR_DOT_SIZE: f32 = 8.0;
-const INPUT_HEIGHT: f32 = 32.0;
-const INPUT_PADDING_X: f32 = 10.0;
-const INPUT_RADIUS: f32 = 6.0;
+const INPUT_HEIGHT: f32 = 40.0;
+const INPUT_PADDING_X: f32 = 16.0;
+const INPUT_RADIUS: f32 = INPUT_HEIGHT / 2.0;
 const INPUT_BORDER: f32 = 1.0;
 const INPUT_SIZE: f32 = 14.0;
 const INPUT_WEIGHT: f32 = 400.0;
 const INPUT_LINE_HEIGHT: f32 = 20.0;
 const BUTTON_SIZE: f32 = 14.0;
-const BUTTON_WEIGHT: f32 = 400.0;
+const BUTTON_WEIGHT: f32 = 600.0;
 const BUTTON_LINE_HEIGHT_FACTOR: f32 = 1.25;
 const FOCUS_RING_OFFSET: f32 = 1.0;
 
@@ -101,15 +101,12 @@ pub(crate) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     let connecting = form.status == ConnectStatus::Connecting;
     let styles = Styles::new(scale);
     let palette = &theme.palette;
-    let card = col()
+    let card = card_surface(col(), CARD_RADIUS, palette)
+        .fill(palette.surface.into())
         .key("connect-card")
         .w(CARD_WIDTH)
         .padding(CARD_PADDING)
         .gap(SECTION_GAP)
-        .fill(palette.surface.into())
-        .border_layout()
-        .border(CARD_BORDER, palette.border.into())
-        .radius(CARD_RADIUS)
         .child(header(palette, &styles))
         .child(fields(form, connecting, theme, &styles, scale))
         .children(failure(form.status, palette, &styles))
@@ -133,7 +130,7 @@ fn header(palette: &Palette, styles: &Styles) -> El {
                 .mb(ICON_BOX_MARGIN_BOTTOM)
                 .center()
                 .radius(ICON_BOX_RADIUS)
-                .fill(palette.icon_surface.into())
+                .fill(palette.chip_fill().into())
                 .child(icon(IconName::Server.icon(), ICON_SIZE).color(palette.text.into())),
         )
         .child(
@@ -190,7 +187,7 @@ fn fields(
                 },
             ],
             form.credential_kind,
-            palette,
+            theme,
             scale,
             select_credential_kind,
         ));

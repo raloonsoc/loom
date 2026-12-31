@@ -18,10 +18,10 @@ const ICON_SIZE: f32 = 14.0;
 const WINDOW_MARGIN: f32 = 8.0;
 const MENU_OFFSET_Y: f32 = 6.0;
 const MENU_WIDTH: f32 = 200.0;
-const MENU_RADIUS: f32 = 12.0;
+const MENU_RADIUS: f32 = 18.0;
 const MENU_PADDING: f32 = 6.0;
 const ROW_HEIGHT: f32 = 32.0;
-const ROW_RADIUS: f32 = 8.0;
+const ROW_RADIUS: f32 = 12.0;
 const ROW_PADDING_X: f32 = 8.0;
 
 impl Shell {

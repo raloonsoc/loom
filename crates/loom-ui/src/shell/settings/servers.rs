@@ -1,38 +1,33 @@
 use loom_domain::{CredentialKind, Server};
-use rune::{Cursor, El, Spring, Tx, col, el, icon, row, text};
+use rune::{El, Spring, Tx, col, el, icon, row, text};
 
-use super::controls::{BORDER_WIDTH, MEDIUM, NORMAL, TOP_BORDER_SIDES, badge};
+use super::controls::{
+    CARD_PADDING_X, CARD_RADIUS, MEDIUM, NORMAL, SEMIBOLD, TOP_BORDER_SIDES, badge,
+};
 use crate::theme::gpui_text_style;
-use crate::visual::button_press;
-use crate::visual::hoverable;
+use crate::visual::{PillKind, card_surface, text_pill};
 use crate::{ActiveTheme, IconName, LibraryContent, Palette, Shell};
 
 const SIGN_OUT_ID: &str = "sign-out";
 const SIGN_OUT_LABEL: &str = "Sign out";
-const SIGN_OUT_HEIGHT: f32 = 32.0;
-const SIGN_OUT_PADDING_X: f32 = 14.0;
-const SIGN_OUT_RADIUS: f32 = 8.0;
-const SIGN_OUT_TEXT_SIZE: f32 = 13.0;
 
-const TABLE_RADIUS: f32 = 12.0;
 const HEADER_HEIGHT: f32 = 36.0;
-const TABLE_ROW_HEIGHT: f32 = 56.0;
-const TABLE_PADDING_X: f32 = 16.0;
+const TABLE_ROW_HEIGHT: f32 = 62.0;
 const HEADER_TEXT_SIZE: f32 = 12.0;
 const BODY_TEXT_SIZE: f32 = 14.0;
 const USER_WIDTH: f32 = 140.0;
 const AUTH_WIDTH: f32 = 90.0;
 const STATUS_WIDTH: f32 = 120.0;
 
-const SERVER_ICON_BOX: f32 = 28.0;
-const SERVER_ICON_RADIUS: f32 = 8.0;
+const SERVER_ICON_BOX: f32 = 32.0;
+const SERVER_ICON_RADIUS: f32 = 10.0;
 const SERVER_ICON_SIZE: f32 = 16.0;
 const SERVER_CELL_GAP: f32 = 12.0;
 
 const PILL_HEIGHT: f32 = 22.0;
-const PILL_PADDING_X: f32 = 8.0;
+const PILL_PADDING_X: f32 = 10.0;
 const PILL_GAP: f32 = 6.0;
-const PILL_RADIUS: f32 = 6.0;
+const PILL_RADIUS: f32 = PILL_HEIGHT / 2.0;
 const PILL_DOT_SIZE: f32 = 6.0;
 const PILL_DOT_RADIUS: f32 = PILL_DOT_SIZE / 2.0;
 const PILL_TEXT_SIZE: f32 = 12.0;
@@ -63,7 +58,7 @@ impl ServerStatus {
     fn colors(self, palette: &Palette) -> (crate::Rgba, crate::Rgba) {
         match self {
             Self::Connected => (palette.positive_surface, palette.playing_accent),
-            Self::Connecting => (palette.icon_surface, palette.muted_text),
+            Self::Connecting => (palette.chip_fill(), palette.muted_text),
             Self::Offline => (palette.danger_surface, palette.danger_text),
         }
     }
@@ -81,13 +76,9 @@ pub(super) fn render(
         LibraryContent::Connecting => ServerStatus::Connecting,
         LibraryContent::Failed(_) => ServerStatus::Offline,
     };
-    col()
+    card_surface(col(), CARD_RADIUS, palette)
         .w_full()
-        .radius(TABLE_RADIUS)
-        .border_layout()
-        .border(BORDER_WIDTH, palette.border.into())
-        .fill(palette.surface.into())
-        .clip_rounded(TABLE_RADIUS)
+        .clip_rounded(CARD_RADIUS)
         .child(table_header(palette, scale))
         .child(server_row(server, status, palette, scale))
 }
@@ -105,9 +96,8 @@ fn table_header(palette: &Palette, scale: f32) -> El {
     row()
         .w_full()
         .h(HEADER_HEIGHT)
-        .px(TABLE_PADDING_X)
+        .px(CARD_PADDING_X)
         .items_center()
-        .fill(palette.sidebar_background.into())
         .child(cell(None, COL_SERVER))
         .child(cell(Some(USER_WIDTH), COL_USER))
         .child(cell(Some(AUTH_WIDTH), COL_AUTH))
@@ -118,10 +108,10 @@ fn server_row(server: &Server, status: ServerStatus, palette: &Palette, scale: f
     row()
         .w_full()
         .h(TABLE_ROW_HEIGHT)
-        .px(TABLE_PADDING_X)
+        .px(CARD_PADDING_X)
         .items_center()
         .border_layout()
-        .border_sides(TOP_BORDER_SIDES, palette.border.into())
+        .border_sides(TOP_BORDER_SIDES, palette.card_line().into())
         .child(
             row()
                 .grow(1.0)
@@ -134,7 +124,7 @@ fn server_row(server: &Server, status: ServerStatus, palette: &Palette, scale: f
                         .center()
                         .radius(SERVER_ICON_RADIUS)
                         .shrink_by(0.0)
-                        .fill(palette.icon_surface.into())
+                        .fill(palette.chip_fill().into())
                         .child(
                             icon(IconName::Server.icon(), SERVER_ICON_SIZE)
                                 .color(palette.text.into()),
@@ -144,7 +134,7 @@ fn server_row(server: &Server, status: ServerStatus, palette: &Palette, scale: f
                     text(server.url.as_str().to_owned())
                         .truncate()
                         .motion(Spring::NONE)
-                        .font(gpui_text_style(BODY_TEXT_SIZE, NORMAL, scale))
+                        .font(gpui_text_style(BODY_TEXT_SIZE, SEMIBOLD, scale))
                         .color(palette.text.into()),
                 ),
         )
@@ -198,24 +188,6 @@ fn status_pill(status: ServerStatus, palette: &Palette, scale: f32) -> El {
 }
 
 pub(super) fn sign_out_button(theme: &ActiveTheme, scale: f32) -> El {
-    let palette = &theme.palette;
-    let button = hoverable(row(), palette)
-        .key(SIGN_OUT_ID)
-        .h(SIGN_OUT_HEIGHT)
-        .px(SIGN_OUT_PADDING_X)
-        .items_center()
-        .radius(SIGN_OUT_RADIUS)
-        .border_layout()
-        .border(BORDER_WIDTH, palette.border.into())
-        .fill(palette.surface.into())
-        .cursor(Cursor::Pointer)
-        .motion(Spring::NONE)
-        .on_press(|shell: &mut Shell, _tx: &mut Tx| shell.sign_out())
-        .focusable(false)
-        .child(
-            text(SIGN_OUT_LABEL)
-                .font(gpui_text_style(SIGN_OUT_TEXT_SIZE, MEDIUM, scale))
-                .color(palette.text.into()),
-        );
-    button_press(button)
+    text_pill(SIGN_OUT_ID, SIGN_OUT_LABEL, PillKind::Quiet, theme, scale)
+        .on_press(|shell: &mut Shell, _: &mut Tx| shell.sign_out())
 }

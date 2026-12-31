@@ -2,29 +2,26 @@ use rune::{Cursor, El, Spring, Tx, col, el, row as h_row, text};
 
 use crate::keymap::shortcut_label;
 use crate::theme::gpui_text_style;
-use crate::visual::button_press;
-use crate::visual::hoverable;
-use crate::{Palette, Shell};
+use crate::visual::{button_press, card_surface, hoverable_button};
+use crate::{ActiveTheme, Palette, Shell};
 
 pub(super) const NORMAL: f32 = 400.0;
 pub(super) const MEDIUM: f32 = 500.0;
 pub(super) const SEMIBOLD: f32 = 600.0;
-pub(super) const BOLD: f32 = 700.0;
 pub(super) const BORDER_WIDTH: f32 = 1.0;
 pub(super) const TOP_BORDER_SIDES: [f32; 4] = [BORDER_WIDTH, 0.0, 0.0, 0.0];
 
-const CARD_RADIUS: f32 = 12.0;
-const CARD_PADDING_X: f32 = 16.0;
+pub(super) const CARD_RADIUS: f32 = 22.0;
+pub(super) const CARD_PADDING_X: f32 = 20.0;
 const NO_SIDES: [f32; 4] = [0.0; 4];
 const SECTION_HEADER_GAP: f32 = 8.0;
 const CARD_TITLE_SIZE: f32 = 15.0;
-const CARD_CAPTION_SIZE: f32 = 12.0;
-pub(super) const ROW_MIN_HEIGHT: f32 = 52.0;
-const ROW_PADDING_X: f32 = 16.0;
+const CARD_CAPTION_SIZE: f32 = 13.0;
+pub(super) const ROW_MIN_HEIGHT: f32 = 62.0;
 const ROW_PADDING_Y: f32 = 10.0;
 const ROW_GAP: f32 = 24.0;
-const ROW_LABEL_SIZE: f32 = 14.0;
-const ROW_DESCRIPTION_SIZE: f32 = 12.0;
+const ROW_LABEL_SIZE: f32 = 15.0;
+const ROW_DESCRIPTION_SIZE: f32 = 13.0;
 const SWITCH_WIDTH: f32 = 36.0;
 const SWITCH_HEIGHT: f32 = 20.0;
 const SWITCH_KNOB: f32 = 16.0;
@@ -34,15 +31,14 @@ const SWITCH_KNOB_RADIUS: f32 = SWITCH_KNOB / 2.0;
 const SHOWN: f32 = 1.0;
 const SWITCH_DISABLED_OPACITY: f32 = 0.5;
 const BUTTON_HEIGHT: f32 = 32.0;
-const BUTTON_PADDING_X: f32 = 14.0;
-const BUTTON_RADIUS: f32 = 8.0;
+const BUTTON_PADDING_X: f32 = 16.0;
+const BUTTON_RADIUS: f32 = BUTTON_HEIGHT / 2.0;
 const BUTTON_TEXT_SIZE: f32 = 13.0;
 const BADGE_PADDING_X: f32 = 6.0;
 const BADGE_HEIGHT: f32 = 20.0;
-const BADGE_RADIUS: f32 = 4.0;
+const BADGE_RADIUS: f32 = 7.0;
 const BADGE_TEXT_SIZE: f32 = 11.0;
 const KEYCAP_GAP: f32 = 4.0;
-const NOTE_PADDING_X: f32 = 16.0;
 const NOTE_PADDING_Y: f32 = 14.0;
 const NOTE_TEXT_SIZE: f32 = 13.0;
 
@@ -54,12 +50,8 @@ pub(super) fn card(rows: impl IntoIterator<Item = El>, palette: &Palette) -> El 
             row
         }
     });
-    col()
+    card_surface(col(), CARD_RADIUS, palette)
         .w_full()
-        .radius(CARD_RADIUS)
-        .border_layout()
-        .border(BORDER_WIDTH, palette.border.into())
-        .fill(palette.surface.into())
         .clip_rounded(CARD_RADIUS)
         .children(rows)
 }
@@ -109,7 +101,7 @@ pub(super) fn row(
             text(label.to_owned())
                 .w_full()
                 .wrap()
-                .font(gpui_text_style(ROW_LABEL_SIZE, NORMAL, scale))
+                .font(gpui_text_style(ROW_LABEL_SIZE, SEMIBOLD, scale))
                 .color(palette.text.into()),
         )
         .children(description.map(|desc| {
@@ -122,13 +114,13 @@ pub(super) fn row(
     h_row()
         .w_full()
         .min_h(ROW_MIN_HEIGHT)
-        .px(ROW_PADDING_X)
+        .px(CARD_PADDING_X)
         .py(ROW_PADDING_Y)
         .items_center()
         .justify_between()
         .gap(ROW_GAP)
         .border_layout()
-        .border_sides(TOP_BORDER_SIDES, palette.border.into())
+        .border_sides(TOP_BORDER_SIDES, palette.card_line().into())
         .child(left)
         .child(h_row().shrink_by(0.0).child(control))
 }
@@ -175,16 +167,17 @@ pub(super) fn button(
     key: &'static str,
     label: impl Into<String>,
     press: Press,
-    palette: &Palette,
+    theme: &ActiveTheme,
     scale: f32,
 ) -> El {
+    let colors = theme.quiet_button_colors();
     let text_color = match press {
-        Press::Enabled(_) => palette.text,
-        Press::Disabled => palette.unavailable(SHOWN).0.muted_text,
+        Press::Enabled(_) => colors.label,
+        Press::Disabled => theme.palette.unavailable(SHOWN).0.muted_text,
     };
     let base = match press {
-        Press::Enabled(_) => hoverable(h_row(), palette),
-        Press::Disabled => h_row(),
+        Press::Enabled(_) => hoverable_button(h_row(), &colors),
+        Press::Disabled => h_row().fill(colors.base.into()),
     };
     let button = base
         .key(key)
@@ -195,13 +188,12 @@ pub(super) fn button(
         .items_center()
         .radius(BUTTON_RADIUS)
         .border_layout()
-        .border(BORDER_WIDTH, palette.border.into())
-        .fill(palette.surface.into())
+        .border(theme.quiet_edge_width(), theme.quiet_edge().into())
         .motion(Spring::NONE)
         .focusable(false)
         .child(
             text(label.into())
-                .font(gpui_text_style(BUTTON_TEXT_SIZE, MEDIUM, scale))
+                .font(gpui_text_style(BUTTON_TEXT_SIZE, SEMIBOLD, scale))
                 .color(text_color.into()),
         );
     match press {
@@ -216,7 +208,7 @@ pub(super) fn badge(label: impl Into<String>, palette: &Palette, scale: f32) -> 
         .px(BADGE_PADDING_X)
         .items_center()
         .radius(BADGE_RADIUS)
-        .fill(palette.icon_surface.into())
+        .fill(palette.chip_fill().into())
         .child(
             text(label.into())
                 .font(gpui_text_style(BADGE_TEXT_SIZE, MEDIUM, scale))
@@ -234,10 +226,10 @@ pub(super) fn keycaps(keys: &str, palette: &Palette, scale: f32) -> El {
 pub(super) fn note(body: &str, palette: &Palette, scale: f32) -> El {
     h_row()
         .w_full()
-        .px(NOTE_PADDING_X)
+        .px(CARD_PADDING_X)
         .py(NOTE_PADDING_Y)
         .border_layout()
-        .border_sides(TOP_BORDER_SIDES, palette.border.into())
+        .border_sides(TOP_BORDER_SIDES, palette.card_line().into())
         .child(
             text(body.to_owned())
                 .w_full()

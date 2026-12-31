@@ -113,9 +113,9 @@ const HALF_WIDTH: f32 = 0.5;
 const CUSTOM_CONTROL_GAP: f32 = 8.0;
 const CUSTOM_FIELD_WIDTH: f32 = 112.0;
 
-const INPUT_HEIGHT: f32 = 32.0;
-const INPUT_PADDING_X: f32 = 10.0;
-const INPUT_RADIUS: f32 = 6.0;
+const INPUT_HEIGHT: f32 = 36.0;
+const INPUT_PADDING_X: f32 = 14.0;
+const INPUT_RADIUS: f32 = INPUT_HEIGHT / 2.0;
 const INPUT_BORDER: f32 = 1.0;
 const INPUT_FONT_SIZE: f32 = 14.0;
 const INPUT_LINE_HEIGHT: f32 = 20.0;
@@ -128,25 +128,25 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     let palette = &theme.palette;
     card(
         [
-            theme_row(settings.theme, palette, scale),
+            theme_row(settings.theme, theme, scale),
             setting_row(
                 CONTRAST_LABEL,
                 Some(CONTRAST_DESCRIPTION),
                 segmented(
                     CONTRASTS,
                     settings.contrast,
-                    palette,
+                    theme,
                     scale,
                     on_select_contrast,
                 ),
                 palette,
                 scale,
             ),
-            material_row(settings.window_material, palette, scale),
+            material_row(settings.window_material, theme, scale),
             setting_row(
                 MOTION_LABEL,
                 Some(MOTION_DESCRIPTION),
-                segmented(MOTIONS, settings.motion, palette, scale, on_select_motion),
+                segmented(MOTIONS, settings.motion, theme, scale, on_select_motion),
                 palette,
                 scale,
             ),
@@ -157,16 +157,17 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     )
 }
 
-fn theme_row(chosen: Theme, palette: &Palette, scale: f32) -> El {
+fn theme_row(chosen: Theme, theme: &ActiveTheme, scale: f32) -> El {
+    let palette = &theme.palette;
     let (description, control) = if palette.contrast.theme().is_some() {
         (
             CONTRAST_THEME_DESCRIPTION,
-            disabled_segmented(THEMES, chosen, palette, scale),
+            disabled_segmented(THEMES, chosen, theme, scale),
         )
     } else {
         (
             THEME_DESCRIPTION,
-            segmented(THEMES, chosen, palette, scale, on_select_theme),
+            segmented(THEMES, chosen, theme, scale, on_select_theme),
         )
     };
     setting_row(THEME_LABEL, Some(description), control, palette, scale)
@@ -201,19 +202,20 @@ fn accent_rows(shell: &Shell, theme: &ActiveTheme, scale: f32) -> Vec<El> {
     ]
 }
 
-fn material_row(chosen: WindowMaterial, palette: &Palette, scale: f32) -> El {
+fn material_row(chosen: WindowMaterial, theme: &ActiveTheme, scale: f32) -> El {
+    let palette = &theme.palette;
     let offered = MATERIALS
         .into_iter()
         .filter(|choice| offered_materials().contains(&choice.value));
     let (description, control) = if palette.contrast.is_increased() {
         (
             MATERIAL_DESCRIPTION_CONTRAST,
-            disabled_segmented(offered, chosen, palette, scale),
+            disabled_segmented(offered, chosen, theme, scale),
         )
     } else {
         (
             material_description(chosen),
-            segmented(offered, chosen, palette, scale, on_select_material),
+            segmented(offered, chosen, theme, scale, on_select_material),
         )
     };
     setting_row(MATERIAL_LABEL, Some(description), control, palette, scale)
@@ -332,7 +334,7 @@ fn custom_accent_row(shell: &Shell, theme: &ActiveTheme) -> El {
     {
         control = control.child(dot(color));
     }
-    let colors = theme.input_colors();
+    let colors = theme.card_input_colors();
     let input = text_field(
         &shell.settings_ui.custom_accent,
         INPUT_FONT,

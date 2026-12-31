@@ -14,19 +14,20 @@ pub(super) const UNAVAILABLE_LABEL: &str = "Not downloaded";
 const DETAIL_SEPARATOR: &str = " · ";
 const DATE_FORMAT: &str = "%b %-d, %Y";
 const SECONDS_PER_MINUTE: u64 = 60;
-const ROW_HEIGHT: f32 = 52.0;
+const ROW_HEIGHT: f32 = 60.0;
 const ROW_PADDING_X: f32 = 12.0;
 const ROW_GAP: f32 = 12.0;
-const ROW_RADIUS: f32 = 8.0;
+const ROW_RADIUS: f32 = 14.0;
 const NAME_SIZE: f32 = 14.0;
-const DETAIL_SIZE: f32 = 12.0;
+const DETAIL_SIZE: f32 = 13.0;
+const NAME_WEIGHT: f32 = 600.0;
 const TEXT_WEIGHT: f32 = 400.0;
-const ICON_BOX: f32 = 32.0;
-const ICON_RADIUS: f32 = 8.0;
-const ICON_SIZE: f32 = 16.0;
+const ICON_BOX: f32 = 40.0;
+const ICON_RADIUS: f32 = 12.0;
+const ICON_SIZE: f32 = 18.0;
 const BADGE_HEIGHT: f32 = 20.0;
 const BADGE_PADDING_X: f32 = 6.0;
-const BADGE_RADIUS: f32 = 4.0;
+const BADGE_RADIUS: f32 = 7.0;
 const BADGE_TEXT_SIZE: f32 = 11.0;
 const UNAVAILABLE_OPACITY: f32 = 0.6;
 
@@ -62,7 +63,7 @@ fn labels(name: String, detail: String, palette: &Palette, scale: f32) -> El {
         .child(
             text(name)
                 .truncate()
-                .font(gpui_text_style(NAME_SIZE, TEXT_WEIGHT, scale))
+                .font(gpui_text_style(NAME_SIZE, NAME_WEIGHT, scale))
                 .color(palette.text.into()),
         )
         .child(

@@ -1,12 +1,15 @@
-use super::active::{ActiveTheme, Appearance, ButtonColors};
+use super::active::{ActiveTheme, Appearance, ButtonColors, InputColors};
 use super::color::Rgba;
 use super::contrast::{WHITE, mix};
+use super::palette::Palette;
 
 const DARK_VEILS: [f32; 3] = [0.11, 0.17, 0.22];
 const LIGHT_VEILS: [f32; 3] = [0.62, 0.78, 0.90];
 const DARK_TRACK: f32 = 0.12;
 const DARK_SEGMENT: f32 = 0.20;
 const LIGHT_TRACK: f32 = 0.085;
+const CARD_VEIL: f32 = 0.05;
+const CARD_LINE_VEIL: f32 = 0.08;
 const DANGER_HOVER: f32 = 0.08;
 const DANGER_ACTIVE: f32 = 0.14;
 const EDGE: f32 = 1.0;
@@ -16,6 +19,33 @@ const THEME_EDGE: f32 = 2.0;
 pub(crate) struct SegmentColors {
     pub track: Rgba,
     pub selected: Rgba,
+}
+
+impl Palette {
+    pub(crate) fn card_fill(&self) -> Rgba {
+        if self.contrast.is_increased() {
+            return self.surface;
+        }
+        self.veil(CARD_VEIL)
+    }
+
+    pub(crate) fn card_line(&self) -> Rgba {
+        if self.contrast.is_increased() {
+            return self.border;
+        }
+        self.veil(CARD_LINE_VEIL)
+    }
+
+    pub(crate) fn chip_fill(&self) -> Rgba {
+        if self.contrast.is_increased() {
+            return self.icon_surface;
+        }
+        self.veil(CARD_VEIL)
+    }
+
+    fn veil(&self, a: f32) -> Rgba {
+        Rgba { a, ..self.text }
+    }
 }
 
 impl ActiveTheme {
@@ -45,6 +75,17 @@ impl ActiveTheme {
                 },
                 selected: WHITE,
             },
+        }
+    }
+
+    pub(crate) fn card_input_colors(&self) -> InputColors {
+        let colors = self.input_colors();
+        if self.palette.contrast.is_increased() || self.appearance == Appearance::Light {
+            return colors;
+        }
+        InputColors {
+            background: self.segment_colors().track,
+            ..colors
         }
     }
 

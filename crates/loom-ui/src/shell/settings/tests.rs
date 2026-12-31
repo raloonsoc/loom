@@ -256,7 +256,7 @@ fn settings_nav_entries_expose_subtitles_icons_and_ids() {
             section.entry_id()
         );
     }
-    assert!(text_present(&opened.runtime, "SETTINGS"));
+    assert!(text_present(&opened.runtime, "Settings"));
 }
 
 #[test]

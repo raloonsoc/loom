@@ -28,12 +28,11 @@ pub(super) fn radio_page(
 
 pub(super) fn podcasts_page(
     shell: &Shell,
-    cx: &Cx<Shell>,
     scroll: &PageScroll,
     theme: &ActiveTheme,
     scale: f32,
 ) -> El {
-    podcast_view::render(shell, scroll, cx, theme, scale)
+    podcast_view::render(shell, scroll, theme, scale)
 }
 
 pub(super) fn favorites_page(

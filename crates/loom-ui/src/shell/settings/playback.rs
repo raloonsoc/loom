@@ -152,7 +152,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
             segmented(
                 BITRATES,
                 settings.stream_quality.bitrate(),
-                palette,
+                theme,
                 scale,
                 on_select_bitrate,
             ),
@@ -164,7 +164,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
         rows.push(setting_row(
             FORMAT_LABEL,
             Some(FORMAT_DESCRIPTION),
-            segmented(FORMATS, format, palette, scale, on_select_format),
+            segmented(FORMATS, format, theme, scale, on_select_format),
             palette,
             scale,
         ));
@@ -176,7 +176,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
             segmented(
                 SPATIAL_AUDIO_CHOICES,
                 settings.spatial_audio,
-                palette,
+                theme,
                 scale,
                 on_select_spatial_audio,
             ),
@@ -190,7 +190,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
         segmented(
             NORMALIZATIONS,
             settings.normalization.mode,
-            palette,
+            theme,
             scale,
             on_select_normalization,
         ),

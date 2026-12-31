@@ -24,6 +24,7 @@ use crate::fixtures::captures::{
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
 mod contrast_themes;
+mod rounded_look;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type SceneRoute = (&'static str, fn(&mut Shell));

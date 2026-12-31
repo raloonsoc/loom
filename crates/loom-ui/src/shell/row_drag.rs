@@ -10,7 +10,7 @@ use crate::theme::gpui_text_style;
 const REORDER_HAPTIC: Haptic = Haptic::Impact(ImpactStrength::Light);
 const PREVIEW_PADDING: f32 = 8.0;
 const PREVIEW_BORDER: f32 = 1.0;
-const PREVIEW_RADIUS: f32 = 8.0;
+const PREVIEW_RADIUS: f32 = 14.0;
 const PREVIEW_TEXT_SIZE: f32 = 14.0;
 const PREVIEW_TEXT_WEIGHT: f32 = 400.0;
 

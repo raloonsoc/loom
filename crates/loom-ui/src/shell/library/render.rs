@@ -135,7 +135,7 @@ fn page_body(
     match page {
         Page::Settings(section) => (
             format!("{TRANSITION_PREFIX}{}", section.entry_id()),
-            super::super::settings::render(shell, section, server, content, cx, theme, scale),
+            super::super::settings::render(shell, section, server, content, theme, scale),
         ),
         Page::Library(view) => library_body(shell, cx, view, server, content, theme, scale),
     }
@@ -256,7 +256,7 @@ fn ready_body(
                         super::pages::radio_page(shell, &page.scroll, theme, scale)
                     }
                     LibraryView::Podcasts => {
-                        super::pages::podcasts_page(shell, cx, &page.scroll, theme, scale)
+                        super::pages::podcasts_page(shell, &page.scroll, theme, scale)
                     }
                     LibraryView::Favorites => {
                         super::pages::favorites_page(shell, cx, &page.scroll, theme, scale)
