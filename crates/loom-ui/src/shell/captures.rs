@@ -456,10 +456,9 @@ fn pixels(
     executor.run_pending();
     stepper.step_by(0.0)?;
     settle_stepper(&mut stepper, &executor)?;
+    pictures::wait_for_upload(&stepper.runtime().state)?;
     executor.advance(SETTLED);
     stepper.step_by(SETTLED.as_secs_f64())?;
-    pictures::wait_for_upload(&stepper.runtime().state)?;
-    stepper.step_by(0.0)?;
     let frame = stepper.read_rgba_buffer()?;
     assert_eq!(frame.size(), capture.dimensions(), "{}", capture.name());
     Ok(Some(frame))

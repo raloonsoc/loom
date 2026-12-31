@@ -10,12 +10,14 @@ use crate::shell::Shell;
 
 const LONGEST_UPLOAD: Duration = Duration::from_secs(10);
 const UPLOAD_CHECK: Duration = Duration::from_millis(1);
+const LARGEST_SHARED_SIDE: u32 = 512;
 const CHANNELS: usize = 4;
 const ACROSS: usize = 2;
 const DOWN: usize = 8;
 
 pub(super) fn wait_for_upload(shell: &Shell) -> TestResult {
-    let pictures = shell.window_pictures();
+    let mut pictures = shell.window_pictures();
+    pictures.retain(uploads_on_its_own);
     for picture in &pictures {
         picture.warm();
     }
@@ -27,6 +29,12 @@ pub(super) fn wait_for_upload(shell: &Shell) -> TestResult {
         thread::sleep(UPLOAD_CHECK);
     }
     Ok(())
+}
+
+fn uploads_on_its_own(picture: &Image) -> bool {
+    picture
+        .size()
+        .is_some_and(|size| size.into_iter().any(|side| side > LARGEST_SHARED_SIDE))
 }
 
 #[test]
