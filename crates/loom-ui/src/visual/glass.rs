@@ -1,10 +1,14 @@
-use rune::{BackdropBlur, El, Shadow, Spring, el};
+use std::time::Duration;
 
-use crate::theme::WHITE;
-use crate::{Palette, Rgba};
+use rune::{BackdropBlur, Beat, El, Shadow, Spring, el};
+
+use super::entrance::{entrance, fade_in};
+use crate::theme::{PanelOver, WHITE};
+use crate::{ActiveTheme, Rgba};
 
 const BORDER_WIDTH: f32 = 1.0;
 const GLASS_ANGLE: f32 = 180.0;
+const PANEL_ANGLE: f32 = 155.0;
 const SHINE_SHARE: f32 = 0.42;
 const BEHIND_THE_CONTENT: i16 = -1;
 const SHADOW_OFFSET_Y: f32 = 16.0;
@@ -16,6 +20,8 @@ const HIGHLIGHT_SPREAD: f32 = 0.5;
 const CSS_BLUR_PER_SIGMA: f32 = 2.0;
 const BACKDROP_SIGMA: f32 = 24.0;
 const BACKDROP_SATURATION: f32 = 1.6;
+const SCRIM_FADE: Duration = Duration::from_millis(140);
+const DARKENING: [Beat; 2] = fade_in(SCRIM_FADE);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Pane {
@@ -27,7 +33,14 @@ pub(crate) struct Pane {
 }
 
 #[must_use]
-pub fn glass_surface(element: El, radius: f32, palette: &Palette) -> El {
+pub fn glass_surface(element: El, radius: f32, theme: &ActiveTheme) -> El {
+    glass_panel(element, radius, theme, PanelOver::Page)
+}
+
+#[must_use]
+pub(crate) fn glass_panel(element: El, radius: f32, theme: &ActiveTheme, over: PanelOver) -> El {
+    let palette = &theme.palette;
+    let stops = theme.panel_glass(over).stops;
     element
         .motion(Spring::NONE)
         .radius(radius)
@@ -35,11 +48,8 @@ pub fn glass_surface(element: El, radius: f32, palette: &Palette) -> El {
         .border_layout()
         .backdrop_blur(frosted())
         .linear_gradient(
-            GLASS_ANGLE.to_radians(),
-            [
-                (0.0, palette.glass_top.into()),
-                (1.0, palette.glass_bottom.into()),
-            ],
+            PANEL_ANGLE.to_radians(),
+            stops.map(|(place, color)| (place, color.into())),
         )
         .box_shadow(Shadow {
             y: SHADOW_OFFSET_Y,
@@ -76,6 +86,17 @@ pub(crate) fn glass_pane(element: El, pane: Pane) -> El {
     } else {
         element
     }
+}
+
+#[must_use]
+pub(crate) fn scrim(key: &'static str, theme: &ActiveTheme) -> El {
+    entrance(
+        key,
+        el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .a11y_hidden()
+            .fill(theme.scrim().into()),
+        &DARKENING,
+    )
 }
 
 fn shine(pane: Pane) -> El {

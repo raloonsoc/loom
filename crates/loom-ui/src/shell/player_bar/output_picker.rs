@@ -104,7 +104,7 @@ impl Shell {
             .transition(Transition::none())
             .on_background_press(|_: &mut Self, tx: &mut Tx| tx.live_only())
             .anchored_margin(WINDOW_MARGIN);
-        let menu = glass_surface(menu, MENU_RADIUS, palette);
+        let menu = glass_surface(menu, MENU_RADIUS, theme);
         let menu = match &output.listing {
             Listing::Unknown => menu.child(status(LOADING_LABEL, palette, scale)),
             Listing::Failed => menu.child(status(FAILED_LABEL, palette, scale)),

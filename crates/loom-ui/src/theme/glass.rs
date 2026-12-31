@@ -133,7 +133,7 @@ fn tint(ground: Rgba, appearance: Appearance, beneath: Beneath) -> Rgba {
     }
 }
 
-fn frosted(tint: Rgba, white: f32) -> Rgba {
+pub(super) fn frosted(tint: Rgba, white: f32) -> Rgba {
     let alpha = white + tint.a * (OPAQUE - white);
     Rgba {
         a: alpha,

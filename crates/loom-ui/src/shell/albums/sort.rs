@@ -7,7 +7,7 @@ use super::super::library::AlbumSlot;
 use super::super::{LibraryView, Shell};
 use crate::theme::gpui_text_style;
 use crate::visual::small_menu_pill;
-use crate::{ActiveTheme, IconName, Palette, glass_surface};
+use crate::{ActiveTheme, IconName, glass_surface};
 
 const SORT_BUTTON_ID: &str = "album-sort";
 const SORT_MENU_ID: &str = "album-sort-menu";
@@ -66,7 +66,8 @@ pub(super) fn button(sort: AlbumSort, theme: &ActiveTheme, scale: f32) -> El {
     )
 }
 
-pub(in crate::shell) fn menu(shell: &Shell, palette: &Palette, scale: f32) -> Option<El> {
+pub(in crate::shell) fn menu(shell: &Shell, theme: &ActiveTheme, scale: f32) -> Option<El> {
+    let palette = &theme.on_glass().palette;
     let menu = shell.album_sort_menu.as_ref()?;
     shell.shown_albums()?;
     let selected = shell.settings.album_sort;
@@ -108,7 +109,7 @@ pub(in crate::shell) fn menu(shell: &Shell, palette: &Palette, scale: f32) -> Op
             .on_key_preview(on_key)
             .children(options),
         MENU_RADIUS,
-        palette,
+        theme,
     );
     let panel = if let Some(anchor) = menu.anchor {
         panel.anchored_rect(anchor, Side::Bottom, Align::End, MENU_OFFSET_Y)

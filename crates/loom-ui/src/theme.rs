@@ -12,6 +12,7 @@ mod glass;
 mod hsl;
 mod increased_contrast;
 mod palette;
+mod panel;
 mod quiet;
 mod text;
 
@@ -37,4 +38,5 @@ pub(crate) use glass::solid;
 pub(crate) use increased_contrast::readable_under_white;
 pub(crate) use palette::hex;
 pub use palette::{BackdropInk, DARK, LIGHT, Palette};
+pub(crate) use panel::PanelOver;
 pub(crate) use text::{gpui_scaled_text_style, gpui_text_style};

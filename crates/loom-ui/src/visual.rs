@@ -20,7 +20,7 @@ mod spinner;
 
 pub use entrance::menu_entrance;
 pub use glass::glass_surface;
-pub(crate) use glass::{Pane, glass_pane};
+pub(crate) use glass::{Pane, glass_pane, glass_panel, scrim};
 pub use header_button::header_button;
 pub(crate) use help::truncated_text;
 pub(crate) use hover_ease::hover_motion;

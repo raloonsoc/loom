@@ -427,7 +427,7 @@ fn view_on(shell: &Shell, cx: &mut Cx<Shell>, frame: WindowFrame) -> El {
                 .child(content),
         );
     root = root.children(shell.render_playback_output_menu(&theme, scale));
-    root = root.children(albums::sort::menu(shell, &theme.palette, scale));
+    root = root.children(albums::sort::menu(shell, &theme, scale));
     if let Some(notice) = &shell.notice {
         root = root.child(notice::render(notice, &theme, scale));
     }

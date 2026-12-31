@@ -121,7 +121,7 @@ impl FakeLibrary {
         })
     }
 
-    pub(super) fn artist_named(index: usize) -> Result<Artist, SubsonicError> {
+    pub(crate) fn artist_named(index: usize) -> Result<Artist, SubsonicError> {
         Ok(Artist {
             id: ArtistId::try_from(format!("{ARTIST_ID_PREFIX}{index}"))?,
             name: format!("Artist {index}"),

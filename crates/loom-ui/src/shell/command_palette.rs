@@ -1,7 +1,9 @@
 mod actions;
+mod best_result;
 mod chips;
 mod entries;
 mod footer;
+mod results;
 mod rows;
 mod search;
 mod view;
@@ -86,6 +88,18 @@ impl CommandPalette {
         self.entries().get(self.selected).copied()
     }
 
+    fn best_cover(&self) -> Option<CoverArtId> {
+        let found = self.found()?;
+        lines(found, self.filter)
+            .into_iter()
+            .find_map(|line| match line {
+                Line::Row {
+                    entry, top: true, ..
+                } => rows::row_for(found, entry, true)?.cover,
+                _ => None,
+            })
+    }
+
     fn covers(&self) -> HashSet<CoverArtId> {
         self.found()
             .map_or_else(HashSet::new, |found| rows::covers(found, self.filter))
@@ -150,6 +164,9 @@ impl Shell {
             browser.covers.hide(PALETTE_COVER_AREA);
         } else {
             browser.covers.show(PALETTE_COVER_AREA, covers);
+            if let Some(best) = browser.palette.best_cover() {
+                browser.covers.request_colors(&best);
+            }
         }
     }
 

@@ -10,22 +10,23 @@ use crate::{ActiveTheme, Palette};
 pub(in crate::shell) const STATS_ID: &str = "palette-stats";
 const FOOTER_ID: &str = "palette-footer";
 const HINTS: [(&str, &str); 4] = [
-    ("↑↓", "NAVIGATE"),
-    ("↵", "OPEN"),
-    ("TAB", "FILTER"),
-    ("ESC", "CLOSE"),
+    ("↑↓", "Navigate"),
+    ("↵", "Open"),
+    ("Tab", "Filter"),
+    ("Esc", "Close"),
 ];
-const TRACKS_SUFFIX: &str = "TRACKS";
-const MILLISECONDS_SUFFIX: &str = "MS";
+const TRACKS_SUFFIX: &str = "songs";
+const MILLISECONDS_SUFFIX: &str = "ms";
 const STATS_SEPARATOR: &str = " · ";
 const THOUSANDS_SEPARATOR: char = ',';
 const DIGIT_GROUP: usize = 3;
 
-const FOOTER_PADDING_X: f32 = 10.0;
-const FOOTER_PADDING_TOP: f32 = 8.0;
-const FOOTER_GAP: f32 = 12.0;
+const FOOTER_PADDING_X: f32 = 12.0;
+const FOOTER_PADDING_TOP: f32 = 12.0;
+const FOOTER_PADDING_BOTTOM: f32 = 4.0;
+const FOOTER_GAP: f32 = 16.0;
 const KEY_GAP: f32 = 4.0;
-const FOOTER_SIZE: f32 = 10.0;
+const FOOTER_SIZE: f32 = 12.0;
 const FOOTER_WEIGHT: f32 = 400.0;
 
 fn group_thousands(value: u64) -> String {
@@ -90,8 +91,7 @@ pub(super) fn render(palette_state: &CommandPalette, theme: &ActiveTheme, scale:
         .justify_between()
         .px(FOOTER_PADDING_X)
         .pt(FOOTER_PADDING_TOP)
-        .border_layout()
-        .border_sides([1.0, 0.0, 0.0, 0.0], palette.border.into())
+        .pb(FOOTER_PADDING_BOTTOM)
         .child(hints)
         .children(stats)
 }
@@ -121,13 +121,13 @@ mod tests {
 
         assert_eq!(
             stats_label(count, Some(LATENCY)).as_deref(),
-            Some("12,482 TRACKS · 18 MS")
+            Some("12,482 songs · 18 ms")
         );
     }
 
     #[test]
     fn leaves_out_an_unknown_track_count() {
-        assert_eq!(stats_label(None, Some(LATENCY)).as_deref(), Some("18 MS"));
+        assert_eq!(stats_label(None, Some(LATENCY)).as_deref(), Some("18 ms"));
         assert_eq!(stats_label(None, None), None);
     }
 }

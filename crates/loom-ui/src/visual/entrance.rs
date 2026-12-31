@@ -15,6 +15,10 @@ pub(crate) const fn rise(duration: Duration, distance: f32) -> [Beat; 2] {
     ]
 }
 
+pub(crate) const fn fade_in(duration: Duration) -> [Beat; 2] {
+    rise(duration, 0.0)
+}
+
 #[must_use]
 pub fn menu_entrance(panel: El) -> El {
     play(panel, &MENU_BEATS)

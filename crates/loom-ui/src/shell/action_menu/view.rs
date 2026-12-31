@@ -68,7 +68,7 @@ pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveThem
     let browser = shell.browser_owned(menu.owner)?;
     let playlists = &browser.playlists.entries;
     let commands = menu.subject.commands(browser.extras.shares.available());
-    let palette = &theme.palette;
+    let palette = &theme.on_glass().palette;
     let scale = cx.env().scale;
     let body_height = match menu.page {
         MenuPage::Actions => {
@@ -141,7 +141,7 @@ pub(in crate::shell) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveThem
         .key(FRAME_KEY)
         .motion(Spring::NONE)
         .transition(Transition::none())
-        .child(menu_entrance(glass_surface(panel, RADIUS, palette)))
+        .child(menu_entrance(glass_surface(panel, RADIUS, theme)))
         .absolute(left, top)
         .w(w)
         .h(h);

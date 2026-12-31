@@ -88,7 +88,7 @@ fn the_footer_shows_the_library_size_and_the_search_time() {
     assert!(
         stats
             .as_deref()
-            .is_some_and(|stats| stats.starts_with("12,482 TRACKS · ") && stats.ends_with(" MS")),
+            .is_some_and(|stats| stats.starts_with("12,482 songs · ") && stats.ends_with(" ms")),
         "{stats:?} shows {LIBRARY_TRACKS} tracks and the search time"
     );
 }
@@ -105,7 +105,7 @@ fn a_server_without_scan_status_shows_no_track_count() {
     assert!(
         stats
             .as_deref()
-            .is_some_and(|stats| !stats.contains("TRACKS")),
+            .is_some_and(|stats| !stats.contains("songs")),
         "{stats:?} hides the track count"
     );
 }
