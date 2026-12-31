@@ -3,7 +3,7 @@ use rune::Runtime;
 
 use super::super::header::{ARTIST_AVATAR_ID, ARTIST_LINK_ID, EXPLICIT_BADGE_ID, PLAY_ID};
 use super::super::tracks::{CLOCK_HEADER_ID, disc_title_id, duration_id, track_id};
-use super::{FIRST_ALBUM, open_index, page, texts, top};
+use super::{FIRST_ALBUM, details, open_index, page, top};
 use crate::MusicLibrary;
 use crate::background::Change;
 use crate::background::manual::ManualExecutor;
@@ -88,10 +88,8 @@ fn a_reissue_shows_its_original_year_release_type_label_and_explicit_badge() {
     else {
         unreachable!("the test setup is available");
     };
-    let Some((eyebrow, details)) = texts(&runtime) else {
-        unreachable!("the album loaded");
-    };
-    assert_eq!(eyebrow, "ALBUM · COMPILATION");
+    let details = details(&runtime);
+    assert!(details.starts_with("Compilation · "), "{details}");
     assert!(details.contains(&format!("Originally released {REISSUE_ORIGINAL_YEAR}")));
     assert!(details.contains(REISSUE_LABEL));
     assert!(runtime.presented(EXPLICIT_BADGE_ID).is_some());
@@ -104,10 +102,7 @@ fn an_album_without_extended_metadata_shows_no_empty_headers() {
     else {
         unreachable!("the test setup is available");
     };
-    let Some((eyebrow, details)) = texts(&runtime) else {
-        unreachable!("the album loaded");
-    };
-    assert_eq!(eyebrow, "ALBUM");
+    let details = details(&runtime);
     assert!(!details.contains("Originally"));
     assert_eq!(top(&runtime, &disc_title_id(1)), None);
     assert!(runtime.presented(EXPLICIT_BADGE_ID).is_none());
@@ -197,7 +192,7 @@ fn artist_links_are_not_keyboard_focus_stops() {
     );
 }
 
-fn apply_detail(
+pub(super) fn apply_detail(
     runtime: &mut Runtime<Shell>,
     executor: &ManualExecutor,
     connector: &FakeConnector,

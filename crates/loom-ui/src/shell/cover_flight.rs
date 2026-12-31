@@ -12,6 +12,7 @@ const NOW_PLAYING_AREA: &str = "now-playing";
 pub(super) struct CoverFlight {
     pub(super) key: String,
     pub(super) cover: Option<CoverArtId>,
+    pub(super) title: String,
 }
 
 impl CoverFlight {
@@ -23,6 +24,7 @@ impl CoverFlight {
                 album.id
             ),
             cover: album.cover_art.clone(),
+            title: album.name.clone(),
         }
     }
 }

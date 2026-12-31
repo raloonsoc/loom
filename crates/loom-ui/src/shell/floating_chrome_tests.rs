@@ -180,26 +180,23 @@ fn the_picture_of_an_album_crosses_the_window_and_its_content_does_not() {
 }
 
 #[test]
-fn the_way_back_is_as_strong_as_the_title_while_a_picture_is_behind_it() {
-    let color = |runtime: &Runtime<Shell>, words: &str| {
+fn the_way_back_is_as_strong_as_the_title() {
+    let color = |runtime: &Runtime<Shell>, words: &str, below: f32| {
         let text = runtime
             .elements()
             .into_iter()
-            .filter(|element| element.rect[1] < TITLE_BAR_BOTTOM && element.rect[0] > 240.0)
+            .filter(|element| element.rect[1] >= below && element.rect[0] > 240.0)
             .find(|element| element.text.as_deref() == Some(words));
         require_fixture(text).text_color
     };
     let (mut runtime, executor, _connector) = album(albums_settings());
-    assert_eq!(color(&runtime, "Albums"), color(&runtime, "/"));
-    let over_a_picture = color(&runtime, "Albums");
-
-    runtime.update(|shell, _| shell.settings.contrast = ContrastPreference::Increased);
-    pump(&mut runtime, &executor);
-    settle(&mut runtime);
-    assert!(found(&runtime, PICTURE).is_none());
-    let title = require_fixture(found(&runtime, "title-bar-leaf")).text_color;
-    assert_ne!(color(&runtime, "Albums"), title);
-    assert_ne!(color(&runtime, "Albums"), over_a_picture);
+    for contrast in [ContrastPreference::Standard, ContrastPreference::Increased] {
+        runtime.update(|shell, _| shell.settings.contrast = contrast);
+        pump(&mut runtime, &executor);
+        settle(&mut runtime);
+        let title = color(&runtime, "Album 00000", TITLE_BAR_BOTTOM);
+        assert_eq!(color(&runtime, "Albums", 0.0), title, "{contrast:?}");
+    }
 }
 
 #[test]

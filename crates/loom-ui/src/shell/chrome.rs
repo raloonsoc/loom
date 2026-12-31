@@ -5,7 +5,7 @@ use super::Shell;
 use super::immersive::Immersion;
 use super::sidebar::rail;
 use super::title_bar::TITLE_BAR_HEIGHT;
-use crate::theme::{Beneath, TRANSPARENT, Veil, WHITE, blend, solid, veil};
+use crate::theme::{Beneath, TRANSPARENT, Veil, WHITE, blend, veil};
 use crate::visual::{Pane, fade_edges, glass_pane};
 use crate::{ActiveTheme, Appearance, Palette, Rgba};
 
@@ -41,6 +41,7 @@ pub(super) fn sidebar_pane(
         element,
         Pane {
             fill: blend(glass.fill, sheen, level),
+            sheen: glass.sheen.map(|strength| strength * (1.0 - level)),
             edge: blend(glass.edge, faint, level),
             blurred: !immersion.covers_page(),
             ..glass
@@ -54,16 +55,17 @@ pub(super) fn player_pane(element: El, cx: &Cx<Shell>, theme: &ActiveTheme) -> E
 
 fn pane(cx: &Cx<Shell>, theme: &ActiveTheme, beneath: Beneath) -> Pane {
     let glass = theme.chrome_glass(beneath);
-    let fill = if cx.system_reduced_transparency() {
-        solid(glass)
+    let glass = if cx.system_reduced_transparency() {
+        glass.solid()
     } else {
         glass
     };
     Pane {
         radius: PANE_RADIUS,
-        fill,
+        fill: glass.tint,
+        sheen: glass.sheen,
         edge: theme.palette.glass_edge,
-        blurred: fill.a < 1.0,
+        blurred: glass.tint.a < 1.0,
     }
 }
 
@@ -92,7 +94,7 @@ pub(super) fn below_title_bar(mode: SidebarMode, page: El) -> El {
 pub(super) fn under_the_chrome(
     palette: &Palette,
     mode: SidebarMode,
-    picture: Option<El>,
+    picture: impl IntoIterator<Item = El>,
     header_top: f32,
     content: El,
 ) -> El {

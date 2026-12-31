@@ -22,6 +22,7 @@ const FRAMING: Framing = Framing {
     width: WIDE,
     left: PAGE_LEFT,
     focus: CENTER,
+    title_top: TITLE_TOP,
 };
 const THEMES: [(Appearance, Palette); 2] = [(Appearance::Light, LIGHT), (Appearance::Dark, DARK)];
 
@@ -32,17 +33,23 @@ fn look(appearance: Appearance, palette: &Palette) -> Look {
         text: palette.text,
         small_text: palette.muted_text,
         glass: glass(appearance),
+        control: theme(appearance).quiet_button_colors().base,
     }
 }
 
-fn glass(appearance: Appearance) -> Rgba {
+fn theme(appearance: Appearance) -> ActiveTheme {
     ActiveTheme::new(
         appearance,
         WindowMaterial::Opaque,
         AccentColor::Theme,
         ContrastLevel::Standard,
     )
-    .chrome_glass(Beneath::ShadedPicture)
+}
+
+fn glass(appearance: Appearance) -> Rgba {
+    theme(appearance)
+        .chrome_glass(Beneath::ShadedPicture)
+        .hardest_to_read_on()
 }
 
 fn cover(side: u16, color: impl Fn(u16, u16) -> [u8; 4]) -> Bitmap {
@@ -257,6 +264,7 @@ fn the_cover_is_cropped_to_the_shape_of_the_page_and_never_squeezed() {
                 width,
                 left: PAGE_LEFT,
                 focus,
+                title_top: TITLE_TOP,
             },
             &look,
         ) else {
@@ -309,6 +317,7 @@ fn a_cover_without_pixels_or_a_page_without_width_has_no_picture() {
             width,
             left: PAGE_LEFT,
             focus: CENTER,
+            title_top: TITLE_TOP,
         };
         assert_eq!(prepare(&cover(4, |_, _| gray(9)), framing, &look), None);
     }

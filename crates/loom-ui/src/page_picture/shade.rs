@@ -22,12 +22,11 @@ const LIGHT_VEIL: [Stop; 5] = [
 ];
 const DARK_SIDE: [Stop; 2] = [(0.0, 0.34), (0.60, 0.0)];
 const LIGHT_SIDE: [Stop; 2] = [(0.0, 0.55), (0.62, 0.0)];
-const TITLE_TOP: f32 = 0.29;
 const SMALL_TEXT_TOP: f32 = 0.38;
 const TEXT_BOTTOM: f32 = 0.74;
 const TEXT_RAMP: f32 = 0.20;
 const TITLE_BAR_BOTTOM: f32 = 0.10;
-const TITLE_BAR_RAMP: f32 = 0.20;
+const TITLE_BAR_RAMP: f32 = 0.32;
 const SIDEBAR_RAMP: f32 = 0.12;
 const SOFTNESS: f32 = 0.05;
 const SOFTENING: [f32; 9] = [-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0];
@@ -70,7 +69,7 @@ fn smooth(at: f32) -> f32 {
 }
 
 impl Shade {
-    pub(super) fn over(cover: &Bitmap, look: &Look, page_left: f32) -> Self {
+    pub(super) fn over(cover: &Bitmap, look: &Look, page_left: f32, title_top: f32) -> Self {
         let (veil, side) = match look.appearance {
             Appearance::Dark => (DARK_VEIL.as_slice(), DARK_SIDE.as_slice()),
             Appearance::Light => (LIGHT_VEIL.as_slice(), LIGHT_SIDE.as_slice()),
@@ -93,7 +92,7 @@ impl Shade {
             veil,
             side,
             text: [
-                (TITLE_TOP, look.text, TITLE_CONTRAST),
+                (title_top, look.text, TITLE_CONTRAST),
                 (SMALL_TEXT_TOP, look.small_text, SMALL_TEXT_CONTRAST),
             ]
             .map(|(top, text, needed)| Behind {
@@ -105,7 +104,15 @@ impl Shade {
             title_bar: share_behind(
                 &cells(cover, 0.0..=TITLE_BAR_BOTTOM, ACROSS),
                 page,
-                |shaded| reads(look.text, shaded, page, SMALL_TEXT_CONTRAST),
+                |shaded| {
+                    let control = Rgba {
+                        a: WHOLE,
+                        ..look.control
+                    };
+                    [shaded, mix(shaded, control, look.control.a)]
+                        .into_iter()
+                        .all(|shown| reads(look.text, shown, page, SMALL_TEXT_CONTRAST))
+                },
             ),
             sidebar: share_behind(&under_the_sidebar, page, |shaded| {
                 let shown = mix(shaded, glass, look.glass.a);

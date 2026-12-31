@@ -1,9 +1,12 @@
-use rune::{BackdropBlur, El, Shadow, Spring};
+use rune::{BackdropBlur, Color, El, Shadow, Spring};
 
+use crate::theme::WHITE;
 use crate::{Palette, Rgba};
 
 const BORDER_WIDTH: f32 = 1.0;
 const GLASS_ANGLE: f32 = 180.0;
+const SHEEN_ANGLE: f32 = 155.0;
+const SHEEN_MIDDLE: f32 = 0.42;
 const SHADOW_OFFSET_Y: f32 = 16.0;
 const SHADOW_BLUR: f32 = 44.0;
 const SHADOW_NEAR_OFFSET_Y: f32 = 2.0;
@@ -18,6 +21,7 @@ const BACKDROP_SATURATION: f32 = 1.6;
 pub(crate) struct Pane {
     pub(crate) radius: f32,
     pub(crate) fill: Rgba,
+    pub(crate) sheen: [f32; 3],
     pub(crate) edge: Rgba,
     pub(crate) blurred: bool,
 }
@@ -65,12 +69,18 @@ pub(crate) fn glass_pane(element: El, pane: Pane) -> El {
         .radius(pane.radius)
         .border(BORDER_WIDTH, pane.edge.into())
         .border_layout()
-        .fill(pane.fill.into());
+        .fill(pane.fill.into())
+        .linear_gradient(SHEEN_ANGLE.to_radians(), sheen_stops(pane.sheen));
     if pane.blurred {
         element.backdrop_blur(frosted())
     } else {
         element
     }
+}
+
+fn sheen_stops(strengths: [f32; 3]) -> [(f32, Color); 3] {
+    let [start, middle, end] = strengths.map(|a| Rgba { a, ..WHITE }.into());
+    [(0.0, start), (SHEEN_MIDDLE, middle), (1.0, end)]
 }
 
 fn frosted() -> BackdropBlur {

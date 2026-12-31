@@ -103,7 +103,10 @@ impl PagePicture {
                 page: theme.palette.page_ground(),
                 text: theme.palette.text,
                 small_text: theme.palette.muted_text,
-                glass: theme.chrome_glass(Beneath::ShadedPicture),
+                glass: theme
+                    .chrome_glass(Beneath::ShadedPicture)
+                    .hardest_to_read_on(),
+                control: theme.quiet_button_colors().base,
             },
         };
         if state.wanted.as_ref() == Some(&wanted) {

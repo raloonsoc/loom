@@ -11,6 +11,7 @@ mod glass;
 mod hsl;
 mod increased_contrast;
 mod palette;
+mod quiet;
 mod text;
 
 pub use accent::{accent_color, hue_color, with_accent};
@@ -28,7 +29,9 @@ pub use contrast_theme::ContrastTheme;
 pub(crate) use contrast_theme::samples as contrast_samples;
 pub(crate) use cover_tones::{Tint, Wash, vividness};
 pub use fonts::{FONT_FAMILIES, FONTS, MONO_FONT_FAMILY, UI_FONT_FAMILY};
-pub(crate) use glass::{Beneath, solid};
+pub(crate) use glass::Beneath;
+#[cfg(test)]
+pub(crate) use glass::solid;
 pub(crate) use increased_contrast::readable_under_white;
 pub(crate) use palette::hex;
 pub use palette::{BackdropInk, DARK, LIGHT, Palette};

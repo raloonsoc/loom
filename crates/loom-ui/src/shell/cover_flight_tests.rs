@@ -272,3 +272,13 @@ fn tile_at(runtime: &Runtime<Shell>, y: f32) -> Option<String> {
                     .is_some_and(|([_, top, _, height], _)| top <= y && y <= top + height)
         })
 }
+
+#[test]
+fn the_cover_stays_in_sight_when_it_leaves_the_grid() {
+    let (mut runtime, _, _) =
+        require_fixture(open_library(FakeLibrary::default(), albums_settings()));
+    press(&mut runtime, ALBUM_KEY);
+    runtime.frame(FRAME);
+    let (rect, opacity) = require_fixture(runtime.presented(HEADER_COVER_KEY));
+    assert!(opacity > 0.8, "{rect:?} {opacity}");
+}

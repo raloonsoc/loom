@@ -1,46 +1,37 @@
-use std::borrow::Cow;
-
 use loom_domain::{Album, AlbumMetadata, ReleaseType};
 
-const ALBUM_EYEBROW: &str = "ALBUM";
-const EP_EYEBROW: &str = "EP";
-const SINGLE_EYEBROW: &str = "SINGLE";
-const COMPILATION_EYEBROW: &str = "COMPILATION";
-const LIVE_EYEBROW: &str = "LIVE";
-const SOUNDTRACK_EYEBROW: &str = "SOUNDTRACK";
-const REMIX_EYEBROW: &str = "REMIX";
-const DEMO_EYEBROW: &str = "DEMO";
-const MIXTAPE_EYEBROW: &str = "MIXTAPE";
-const EYEBROW_SEPARATOR: &str = " · ";
+const EP: &str = "EP";
+const SINGLE: &str = "Single";
+const COMPILATION: &str = "Compilation";
+const LIVE: &str = "Live";
+const SOUNDTRACK: &str = "Soundtrack";
+const REMIX: &str = "Remix";
+const DEMO: &str = "Demo";
+const MIXTAPE: &str = "Mixtape";
 const LABEL_SEPARATOR: &str = ", ";
 const ORIGINAL_RELEASE_PREFIX: &str = "Originally released";
 
-pub(super) fn eyebrow(metadata: &AlbumMetadata) -> String {
-    if metadata.release_types.is_empty() {
-        return ALBUM_EYEBROW.to_owned();
-    }
+pub(super) fn special_types(metadata: &AlbumMetadata) -> impl Iterator<Item = String> + '_ {
     metadata
         .release_types
         .iter()
-        .map(release_type_eyebrow)
-        .collect::<Vec<_>>()
-        .join(EYEBROW_SEPARATOR)
+        .filter_map(special_type)
+        .map(str::to_owned)
 }
 
-fn release_type_eyebrow(release_type: &ReleaseType) -> Cow<'static, str> {
-    let known = match release_type {
-        ReleaseType::Album => ALBUM_EYEBROW,
-        ReleaseType::Ep => EP_EYEBROW,
-        ReleaseType::Single => SINGLE_EYEBROW,
-        ReleaseType::Compilation => COMPILATION_EYEBROW,
-        ReleaseType::Live => LIVE_EYEBROW,
-        ReleaseType::Soundtrack => SOUNDTRACK_EYEBROW,
-        ReleaseType::Remix => REMIX_EYEBROW,
-        ReleaseType::Demo => DEMO_EYEBROW,
-        ReleaseType::Mixtape => MIXTAPE_EYEBROW,
-        ReleaseType::Other(label) => return Cow::Owned(label.to_uppercase()),
-    };
-    Cow::Borrowed(known)
+fn special_type(release_type: &ReleaseType) -> Option<&str> {
+    Some(match release_type {
+        ReleaseType::Album => return None,
+        ReleaseType::Ep => EP,
+        ReleaseType::Single => SINGLE,
+        ReleaseType::Compilation => COMPILATION,
+        ReleaseType::Live => LIVE,
+        ReleaseType::Soundtrack => SOUNDTRACK,
+        ReleaseType::Remix => REMIX,
+        ReleaseType::Demo => DEMO,
+        ReleaseType::Mixtape => MIXTAPE,
+        ReleaseType::Other(label) => label,
+    })
 }
 
 pub(super) fn original_release(album: &Album) -> Option<String> {
@@ -91,14 +82,19 @@ mod tests {
     }
 
     #[test]
-    fn names_every_release_type_in_the_eyebrow() {
+    fn names_every_release_type_but_the_plain_album() {
         let metadata = AlbumMetadata {
-            release_types: vec![ReleaseType::Ep, ReleaseType::Live],
+            release_types: vec![
+                ReleaseType::Album,
+                ReleaseType::Ep,
+                ReleaseType::Other("Bootleg".to_owned()),
+            ],
             ..AlbumMetadata::default()
         };
 
-        assert_eq!(eyebrow(&metadata), "EP · LIVE");
-        assert_eq!(eyebrow(&AlbumMetadata::default()), "ALBUM");
+        let named: Vec<String> = special_types(&metadata).collect();
+        assert_eq!(named, ["EP", "Bootleg"]);
+        assert_eq!(special_types(&AlbumMetadata::default()).count(), 0);
     }
 
     #[test]

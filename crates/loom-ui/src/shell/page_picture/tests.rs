@@ -25,6 +25,7 @@ const FIRST_TRACK: &str = "album-0-track-0";
 const ARTIST: &str = "artist-0";
 const PAGE_KEY: &str = "album-page";
 const COVER_KEY: &str = "album-cover";
+const TITLE_KEY: &str = "album-title";
 const PAGE_LAYER: &str = "page-layer";
 const PLAIN_TOP: f32 = 92.0;
 const PAGE_POINT: (f32, f32) = (700.0, 400.0);
@@ -73,10 +74,10 @@ fn assert_covers_the_top_of_the_page(runtime: &Runtime<Shell>) {
     assert!((height - PICTURE_HEIGHT).abs() < TOLERANCE, "{height}");
 }
 
-fn cover_top(runtime: &Runtime<Shell>) -> f32 {
-    let cover = require_fixture(rect(runtime, COVER_KEY));
+fn top_in_the_page(runtime: &Runtime<Shell>, key: &str) -> f32 {
+    let element = require_fixture(rect(runtime, key));
     let page = require_fixture(rect(runtime, PAGE_LAYER));
-    cover[1] - page[1]
+    element[1] - page[1]
 }
 
 fn resize(runtime: &mut Runtime<Shell>, width: f32) {
@@ -88,8 +89,8 @@ fn resize(runtime: &mut Runtime<Shell>, width: f32) {
 fn an_album_has_its_cover_across_the_top_behind_the_header() {
     let (runtime, _, _) = open(FakeLibrary::default());
     assert_covers_the_top_of_the_page(&runtime);
-    assert!(place(&runtime, PICTURE_KEY) < place(&runtime, COVER_KEY));
-    assert!(cover_top(&runtime) > PLAIN_TOP);
+    assert!(place(&runtime, PICTURE_KEY) < place(&runtime, TITLE_KEY));
+    assert!(top_in_the_page(&runtime, TITLE_KEY) > PLAIN_TOP);
 }
 
 #[test]
@@ -163,7 +164,7 @@ fn increased_contrast_leaves_the_page_plain_until_it_is_turned_off() {
     settle(&mut runtime);
     assert!(album_picture(&runtime).is_none());
     assert_eq!(rect(&runtime, PICTURE_KEY), None);
-    assert!((cover_top(&runtime) - PLAIN_TOP).abs() < TOLERANCE);
+    assert!((top_in_the_page(&runtime, COVER_KEY) - PLAIN_TOP).abs() < TOLERANCE);
 
     runtime.update(|shell, _| shell.settings.contrast = ContrastPreference::Standard);
     pump(&mut runtime, &executor);
@@ -234,7 +235,7 @@ fn an_album_without_a_cover_keeps_its_plain_page() {
     settle(&mut runtime);
     assert!(album_picture(&runtime).is_none());
     assert!(rect(&runtime, PAGE_KEY).is_some());
-    assert!((cover_top(&runtime) - PLAIN_TOP).abs() < TOLERANCE);
+    assert!((top_in_the_page(&runtime, TITLE_KEY) - PLAIN_TOP).abs() < TOLERANCE);
 }
 
 #[test]
@@ -246,7 +247,7 @@ fn a_picture_that_cannot_be_scheduled_leaves_the_page_working() {
     runtime.update(|shell, _| shell.open_album(album));
     pump(&mut runtime, &executor);
     assert!(album_picture(&runtime).is_none());
-    assert!(rect(&runtime, COVER_KEY).is_some());
+    assert!(rect(&runtime, TITLE_KEY).is_some());
 }
 
 #[test]

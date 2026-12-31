@@ -11,6 +11,7 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 mod covers;
 mod edits;
 mod header;
+mod hero;
 mod large_cover;
 mod loading;
 mod menus;
@@ -123,9 +124,9 @@ fn top(runtime: &Runtime<Shell>, key: &str) -> Option<f32> {
     runtime.presented(key).map(|(rect, _)| rect[1])
 }
 
-fn texts(runtime: &Runtime<Shell>) -> Option<(String, String)> {
-    let album = page(runtime)?.loaded()?;
-    Some((album.eyebrow.clone(), album.details.clone()))
+fn details(runtime: &Runtime<Shell>) -> String {
+    let album = page(runtime).and_then(AlbumPage::loaded);
+    require_fixture(album).details.clone()
 }
 
 fn right_click(runtime: &mut Runtime<Shell>, key: &str) {

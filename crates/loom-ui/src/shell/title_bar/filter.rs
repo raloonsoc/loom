@@ -13,12 +13,12 @@ use crate::{ActiveTheme, IconName, Rgba};
 pub(in crate::shell) const FILTER_CLEAR_ID: &str = "album-filter-clear";
 const FILTER_LABEL: &str = "Filter songs";
 const CLEAR_LABEL: &str = "Clear filter";
-const FILTER_WIDTH: f32 = 220.0;
-const FILTER_HEIGHT: f32 = 32.0;
-const FILTER_MARGIN_RIGHT: f32 = 16.0;
-const FILTER_PADDING_X: f32 = 10.0;
-const FILTER_GAP: f32 = 6.0;
-const FILTER_RADIUS: f32 = 6.0;
+const FILTER_WIDTH: f32 = 210.0;
+const FILTER_HEIGHT: f32 = 36.0;
+const FILTER_MARGIN_RIGHT: f32 = 8.0;
+const FILTER_PADDING_X: f32 = 14.0;
+const FILTER_GAP: f32 = 8.0;
+const FILTER_RADIUS: f32 = FILTER_HEIGHT / 2.0;
 const FILTER_BORDER: f32 = 1.0;
 const FILTER_ICON_SIZE: f32 = 14.0;
 const FILTER_TEXT_SIZE: f32 = 14.0;
@@ -37,14 +37,14 @@ static CLEAR_ICON: Icon = Icon::svg(
 
 pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> Option<El> {
     let edit = album_filter(shell)?;
-    let colors = theme.input_colors();
+    let palette = &theme.palette;
     let empty = edit.text.is_empty();
     let field = text_field_opt(edit, INPUT_FONT, FILTER_LABEL, album_filter_mut)
         .key(FILTER_ID)
         .grow(1.0)
         .min_w(0.0)
-        .placeholder(FILTER_PLACEHOLDER, colors.placeholder.into())
-        .color(colors.foreground.into());
+        .placeholder(FILTER_PLACEHOLDER, palette.muted_text.into())
+        .color(palette.text.into());
     Some(
         row()
             .w(FILTER_WIDTH)
@@ -56,17 +56,14 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> Option<El> {
             .items_center()
             .radius(FILTER_RADIUS)
             .border_layout()
-            .border(FILTER_BORDER, colors.border.into())
-            .fill(colors.background.into())
-            .color(colors.foreground.into())
+            .border(FILTER_BORDER, theme.quiet_edge().into())
+            .fill(theme.quiet_button_colors().base.into())
+            .color(palette.text.into())
             .motion(Spring::NONE)
             .focus_within_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
-            .child(
-                icon(IconName::Search.icon(), FILTER_ICON_SIZE)
-                    .color(theme.palette.muted_text.into()),
-            )
+            .child(icon(IconName::Search.icon(), FILTER_ICON_SIZE).color(palette.muted_text.into()))
             .child(field)
-            .children((!empty).then(|| clear_button(&theme.palette, colors.foreground))),
+            .children((!empty).then(|| clear_button(palette, palette.text))),
     )
 }
 

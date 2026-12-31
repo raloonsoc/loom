@@ -32,6 +32,7 @@ const FAILED_LABEL: &str = "Couldn't load this artist from the server.";
 const TOP_SONG_COUNT: u16 = 10;
 const PAGE_PADDING: f32 = 40.0;
 const HEADER_TOP: f32 = 172.0;
+const TITLE_TOP: f32 = 189.0;
 const PORTRAIT_FOCUS: f32 = 0.55;
 
 pub struct ArtistPage {
@@ -357,6 +358,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, page: &
             width: cx.window_width(),
             left: page_left(mode),
             focus: PORTRAIT_FOCUS,
+            title_top: TITLE_TOP,
         };
         page.picture
             .follow(&browser.covers, portrait, framing, theme);

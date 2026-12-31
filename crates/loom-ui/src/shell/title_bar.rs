@@ -9,13 +9,13 @@ use super::settings::SettingsSection;
 use super::sidebar::{LibraryView, SIDEBAR_PADDING, rail};
 use super::{LibraryContent, Shell};
 use crate::keymap::{REFRESH_LIBRARY_KEYS, TOGGLE_SIDEBAR_KEYS, shortcut_keycaps};
-use crate::theme::{FOCUS_RING_WIDTH, TRANSPARENT, gpui_text_style, hex};
-use crate::visual::button_press;
-use crate::visual::hoverable_button;
-use crate::{ActiveTheme, ButtonColors, IconName, LOGO, Palette, Rgba};
+use crate::theme::gpui_text_style;
+use crate::visual::round_button;
+use crate::{ActiveTheme, IconName, LOGO, Palette};
 
 mod album_layout;
 mod filter;
+mod way_back;
 pub(super) mod window_frame;
 
 #[cfg(test)]
@@ -56,16 +56,8 @@ const BREADCRUMB_WEIGHT: f32 = 400.0;
 const CAPTION_SIZE: f32 = 11.0;
 const CAPTION_WEIGHT: f32 = 400.0;
 const BUTTON_MARGIN: f32 = 8.0;
-const BUTTON_SIZE: f32 = 32.0;
-const BUTTON_RADIUS: f32 = 6.0;
-const BUTTON_ICON_SIZE: f32 = 16.0;
+const BUTTON_SIZE: f32 = 36.0;
 const REFRESH_LABEL: &str = "Refresh library";
-const GHOST_FOREGROUND_LIGHT: Rgba = hex(0x1717_17ff);
-const GHOST_FOREGROUND_DARK: Rgba = hex(0xfafa_faff);
-const GHOST_HOVER_LIGHT: Rgba = hex(0xf5f5_f5ff);
-const GHOST_HOVER_DARK: Rgba = hex(0x2626_2680);
-const GHOST_ACTIVE_LIGHT: Rgba = hex(0xe5e5_e5b3);
-const GHOST_ACTIVE_DARK: Rgba = hex(0x2f2f_2fb3);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Breadcrumb {
@@ -198,6 +190,14 @@ pub(super) fn render(
     let sheet_closed = shell
         .browser()
         .is_none_or(|browser| browser.sheet() == Sheet::Closed);
+    let bar_theme = over_the_page(
+        &immersion.theme(theme),
+        sheet_closed && shell.shows_picture(),
+    );
+    let leading = match shell.way_back().filter(|_| sheet_closed) {
+        Some(place) => way_back::render(place, &bar_theme, scale),
+        None => render_breadcrumb(breadcrumb, &bar_theme, scale),
+    };
     let main = row()
         .key(TITLE_BAR_MAIN_KEY)
         .grow(1.0)
@@ -206,16 +206,9 @@ pub(super) fn render(
         .items_center()
         .hit()
         .child(render_sidebar_toggle(mode, theme))
-        .child(render_breadcrumb(
-            breadcrumb,
-            &over_the_page(
-                &immersion.theme(theme),
-                sheet_closed && shell.shows_picture(),
-            ),
-            scale,
-        ))
+        .child(leading)
         .child(drag)
-        .children(filter::render(shell, theme).filter(|_| sheet_closed))
+        .children(filter::render(shell, &bar_theme).filter(|_| sheet_closed))
         .children(album_layout::render(shell, theme).filter(|_| sheet_closed))
         .children(shell.render_update_pill(theme, scale))
         .children(shell.library_ready().then(|| render_refresh_button(theme)))
@@ -375,28 +368,6 @@ fn render_sidebar_toggle(mode: SidebarMode, theme: &ActiveTheme) -> El {
         ))
 }
 
-fn ghost_colors(theme: &ActiveTheme) -> ButtonColors {
-    if theme.palette.contrast.theme().is_some() {
-        return theme.outline_button_colors();
-    }
-    let (label, hover, active) = if theme.appearance.is_dark() {
-        (GHOST_FOREGROUND_DARK, GHOST_HOVER_DARK, GHOST_ACTIVE_DARK)
-    } else {
-        (
-            GHOST_FOREGROUND_LIGHT,
-            GHOST_HOVER_LIGHT,
-            GHOST_ACTIVE_LIGHT,
-        )
-    };
-    ButtonColors {
-        base: TRANSPARENT,
-        hover,
-        active,
-        label,
-        hover_edge: None,
-    }
-}
-
 fn icon_button(
     key: &'static str,
     glyph: IconName,
@@ -405,28 +376,9 @@ fn icon_button(
     theme: &ActiveTheme,
     on_press: fn(&mut Shell, &mut Tx),
 ) -> El {
-    let colors = ghost_colors(theme);
-    button_press(
-        hoverable_button(row(), &colors)
-            .key(key)
-            .size(BUTTON_SIZE, BUTTON_SIZE)
-            .center()
-            .radius(BUTTON_RADIUS)
-            .cursor(Cursor::Default)
-            .motion(Spring::NONE)
-            .focusable(true)
-            .keyboard_focus_only()
-            .preserve_focus_on_press(true)
-            .tab_always(true)
-            .press_on_return()
-            .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
-            .role("button")
-            .label(label)
-            .help(label)
-            .help_keys(shortcut_keycaps(keys))
-            .on_press(on_press)
-            .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(colors.label.into())),
-    )
+    round_button(key, BUTTON_SIZE, glyph, theme.palette.text, label, theme)
+        .help_keys(shortcut_keycaps(keys))
+        .on_press(on_press)
 }
 
 fn render_window_controls(

@@ -44,6 +44,7 @@ fn below_the_title_bar(runtime: &Runtime<Shell>) -> f32 {
 fn scroll_down(runtime: &mut Runtime<Shell>, distance: f32) {
     runtime.wheel(POINT.0, POINT.1, -distance);
     settle(runtime);
+    runtime.frame(0.0);
 }
 
 #[test]

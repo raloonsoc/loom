@@ -92,8 +92,8 @@ fn the_opaque_title_bar_shows_the_page_background_like_gpui() {
 fn the_library_title_bar_shows_the_page_and_keeps_the_window_buttons_in_their_place() {
     use crate::theme::{DARK, LIGHT};
 
-    const MACOS_REFRESH: [f32; 4] = [1224.0, 10.0, 32.0, 32.0];
-    const OWN_CONTROLS_REFRESH: [f32; 4] = [1172.0, 10.0, 32.0, 32.0];
+    const MACOS_REFRESH: [f32; 4] = [1220.0, 8.0, 36.0, 36.0];
+    const OWN_CONTROLS_REFRESH: [f32; 4] = [1168.0, 8.0, 36.0, 36.0];
     const FRAMES: [(WindowFrame, [f32; 4]); 2] = [
         (WindowFrame::Macos, MACOS_REFRESH),
         (WindowFrame::OwnControls, OWN_CONTROLS_REFRESH),
@@ -207,7 +207,7 @@ fn the_title_bar_names_the_open_album_and_returns_to_the_grid() {
             caption: None,
         })
     );
-    assert!(runtime.presented(BREADCRUMB_LEAF_ID).is_some());
+    assert!(runtime.presented(BREADCRUMB_LEAF_ID).is_none());
 
     click(&mut runtime, BREADCRUMB_ROOT_ID);
     settle(&mut runtime);

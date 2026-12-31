@@ -34,6 +34,7 @@ pub(crate) struct Look {
     pub(crate) text: Rgba,
     pub(crate) small_text: Rgba,
     pub(crate) glass: Rgba,
+    pub(crate) control: Rgba,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -41,12 +42,18 @@ pub(crate) struct Framing {
     pub(crate) width: f32,
     pub(crate) left: f32,
     pub(crate) focus: f32,
+    pub(crate) title_top: f32,
 }
 
 pub(crate) fn prepare(cover: &Bitmap, framing: Framing, look: &Look) -> Option<Bitmap> {
     let page = [look.page.r, look.page.g, look.page.b].map(|channel| byte(channel * CHANNEL_MAX));
     let mut picture = crop(cover, framing, page)?;
-    let shade = Shade::over(&picture, look, framing.left / framing.width);
+    let shade = Shade::over(
+        &picture,
+        look,
+        framing.left / framing.width,
+        framing.title_top / PICTURE_HEIGHT,
+    );
     let page = page.map(f32::from);
     let sides: Vec<f32> = (0..picture.width)
         .map(|x| shade.side(middle(x, picture.width)))

@@ -26,8 +26,10 @@ use super::cover_flight::CoverFlight;
 use super::library::{Browser, PageId};
 use super::page_picture::{PagePicture, pictured};
 use super::page_scroll::PageScroll;
+use super::title_bar::TITLE_BAR_HEIGHT;
 use crate::page_picture::Framing;
 use crate::{ActiveTheme, CoverArea, status_text};
+use header::Backing;
 
 pub(in crate::shell) const ALBUM_COVER_AREA: &str = "album-page";
 pub(in crate::shell) const FILTER_ID: &str = "album-filter";
@@ -45,7 +47,6 @@ const MINUTES_SUFFIX: &str = "min";
 const SECONDS_PER_MINUTE: u64 = 60;
 
 const PAGE_PADDING: f32 = 40.0;
-const HEADER_TOP: f32 = 212.0;
 const COVER_FOCUS: f32 = 0.5;
 
 struct TrackRow {
@@ -59,7 +60,6 @@ struct TrackRow {
 struct LoadedAlbum {
     album: Album,
     title: String,
-    eyebrow: String,
     artist_cover: Option<CoverArtId>,
     details: String,
     cover_art: Option<CoverArtId>,
@@ -89,7 +89,6 @@ impl From<AlbumDetail> for LoadedAlbum {
 
         Self {
             title: detail.album.name.clone(),
-            eyebrow: release::eyebrow(&detail.album.metadata),
             details: details(&detail),
             artist_cover: None,
             cover_art: detail.album.cover_art.clone(),
@@ -226,6 +225,13 @@ impl AlbumPage {
             .collect()
     }
 
+    fn known_title(&self) -> &str {
+        self.title
+            .as_deref()
+            .or_else(|| Some(self.flight.as_ref()?.title.as_str()))
+            .unwrap_or_default()
+    }
+
     fn loaded(&self) -> Option<&LoadedAlbum> {
         match &self.state {
             AlbumState::Ready(album) => Some(album),
@@ -244,6 +250,13 @@ impl AlbumPage {
     }
 }
 
+struct Shape {
+    backing: Backing,
+    top: f32,
+    covered_after: f32,
+    gone_after: f32,
+}
+
 pub(crate) fn render(
     browser: &Browser,
     page: &AlbumPage,
@@ -254,30 +267,50 @@ pub(crate) fn render(
 ) -> El {
     let palette = &theme.palette;
     let cover = pictured(theme, page.cover_art());
+    let room = cx.window_width() - page_left(mode) - 2.0 * PAGE_PADDING;
+    let title_top = header::title_top(page.known_title(), room, scale);
     let framing = Framing {
         width: cx.window_width(),
         left: page_left(mode),
         focus: COVER_FOCUS,
+        title_top,
     };
     page.picture.follow(&browser.covers, cover, framing, theme);
-    let top = if cover.is_some() {
-        HEADER_TOP
+    let shape = if cover.is_some() {
+        Shape {
+            backing: Backing::Picture,
+            top: 0.0,
+            covered_after: title_top - TITLE_BAR_HEIGHT,
+            gone_after: header::PICTURED_HEIGHT,
+        }
     } else {
-        PAGE_PADDING
+        Shape {
+            backing: Backing::Page,
+            top: PAGE_PADDING,
+            covered_after: PAGE_PADDING,
+            gone_after: PAGE_PADDING + header::COVER_SIZE,
+        }
     };
     let body = match &page.state {
-        AlbumState::Loading => col()
-            .w_full()
-            .children(
-                page.flight
-                    .as_ref()
-                    .map(|_| header::render_arriving(browser, page, palette)),
-            )
-            .child(status_text(LOADING_LABEL, palette, scale)),
+        AlbumState::Loading => header::arriving(
+            browser,
+            page,
+            shape.backing,
+            palette,
+            status_text(LOADING_LABEL, palette, scale),
+        ),
         AlbumState::Failed => status_text(FAILED_LABEL, palette, scale),
         AlbumState::Ready(album) => col()
             .w_full()
-            .child(header::render(browser, page, album, theme, scale))
+            .child(header::render(
+                browser,
+                page,
+                album,
+                shape.backing,
+                room,
+                theme,
+                scale,
+            ))
             .child(tracks::render(browser, page, album, cx, theme, scale)),
     };
     let owner = browser.id;
@@ -286,7 +319,7 @@ pub(crate) fn render(
     let content = col()
         .key(PAGE_ID)
         .w_full()
-        .pt(top)
+        .pt(shape.top)
         .px(PAGE_PADDING)
         .pb(PAGE_BOTTOM)
         .on_mount(move |shell: &mut Shell, _| {
@@ -298,11 +331,18 @@ pub(crate) fn render(
             }
         })
         .child(body);
-    let viewport = under_the_chrome(palette, mode, page.picture.render(), top, content);
+    let flown = cover.and_then(|_| header::dissolving(browser, page, page_left(mode)));
+    let viewport = under_the_chrome(
+        palette,
+        mode,
+        page.picture.render().into_iter().chain(flown),
+        shape.covered_after,
+        content,
+    );
     let hidden = page.cover_hidden;
     page.scroll
         .attach_watching(viewport, move |shell: &mut Shell, offset, tx| {
-            let now_hidden = offset >= top + header::COVER_SIZE;
+            let now_hidden = offset >= shape.gone_after;
             if now_hidden == hidden {
                 tx.live_only();
                 return;
@@ -343,10 +383,8 @@ fn details(detail: &AlbumDetail) -> String {
     let counts = format!("{songs} {noun}, {minutes} {MINUTES_SUFFIX}");
 
     let album = &detail.album;
-    album
-        .year
-        .map(|year| year.to_string())
-        .into_iter()
+    release::special_types(&album.metadata)
+        .chain(album.year.map(|year| year.to_string()))
         .chain(release::original_release(album))
         .chain([counts])
         .chain(release::record_labels(&album.metadata))

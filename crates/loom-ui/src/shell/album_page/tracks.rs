@@ -23,18 +23,23 @@ const RATING_ID_PREFIX: &str = "album-track-rating";
 const MORE_ID_PREFIX: &str = "album-track-more";
 const DISC_TITLE_ID_PREFIX: &str = "album-disc-title";
 const NUMBER_HEADER: &str = "#";
-const TITLE_HEADER: &str = "TITLE";
+const TITLE_HEADER: &str = "Title";
 
-const ROW_HEIGHT: f32 = 42.0;
+const HEADER_HEIGHT: f32 = 32.0;
+const ROW_HEIGHT: f32 = 46.0;
 const ROW_PADDING_X: f32 = 16.0;
-const ROW_RADIUS: f32 = 8.0;
+const ROW_RADIUS: f32 = 12.0;
 const NUMBER_WIDTH: f32 = 32.0;
 const ROW_TEXT_SIZE: f32 = 14.0;
 const ROW_TEXT_WEIGHT: f32 = 400.0;
-const HEADER_TEXT_SIZE: f32 = 11.0;
-const CLOCK_SIZE: f32 = 13.0;
+const TITLE_TEXT_SIZE: f32 = 15.0;
+const TITLE_WEIGHT: f32 = 500.0;
+const PLAYING_TITLE_WEIGHT: f32 = 600.0;
+const HEADER_TEXT_SIZE: f32 = 13.0;
+const HEADER_TEXT_WEIGHT: f32 = 500.0;
+const CLOCK_SIZE: f32 = 16.0;
 const ROW_PLAY_ICON_SIZE: f32 = 11.0;
-const FEATURING_GAP: f32 = 6.0;
+const FEATURING_GAP: f32 = 8.0;
 const HEART_SIZE: f32 = 14.0;
 const HEART_GAP: f32 = 20.0;
 const RATING_STAR_SIZE: f32 = 12.0;
@@ -131,14 +136,12 @@ pub(super) fn render(
 }
 
 fn header_row(palette: &Palette, scale: f32) -> El {
-    let style = gpui_text_style(HEADER_TEXT_SIZE, ROW_TEXT_WEIGHT, scale);
+    let style = gpui_text_style(HEADER_TEXT_SIZE, HEADER_TEXT_WEIGHT, scale);
     row()
         .w_full()
-        .h(ROW_HEIGHT)
+        .h(HEADER_HEIGHT)
         .px(ROW_PADDING_X)
         .items_center()
-        .border_layout()
-        .border_sides([0.0, 0.0, 1.0, 0.0], palette.border.into())
         .child(
             row().w(NUMBER_WIDTH).shrink_by(0.0).child(
                 text(NUMBER_HEADER)
@@ -295,10 +298,10 @@ fn number_cell(
 
 fn title_cell(row_data: &TrackRow, playing: bool, palette: &Palette, scale: f32) -> El {
     let style = gpui_text_style(ROW_TEXT_SIZE, ROW_TEXT_WEIGHT, scale);
-    let title_color = if playing {
-        palette.playing_accent
+    let (title_color, title_weight) = if playing {
+        (palette.playing_accent, PLAYING_TITLE_WEIGHT)
     } else {
-        palette.text
+        (palette.text, TITLE_WEIGHT)
     };
     let mut cell = row()
         .grow(1.0)
@@ -309,7 +312,7 @@ fn title_cell(row_data: &TrackRow, playing: bool, palette: &Palette, scale: f32)
             truncated_text(&row_data.title)
                 .shrink_by(0.0)
                 .max_w_full()
-                .font(style)
+                .font(gpui_text_style(TITLE_TEXT_SIZE, title_weight, scale))
                 .color(title_color.into()),
         );
     if let Some(featuring) = &row_data.featuring {
