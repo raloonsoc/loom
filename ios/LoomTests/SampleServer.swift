@@ -4,6 +4,7 @@ import LoomCore
 import Network
 import Synchronization
 import Testing
+import UIKit
 
 /// Serves the songs of the test bundle like a Subsonic server does: over HTTP, by byte ranges and
 /// without a file extension in the address. Whoever signs in needs the password "secret".
@@ -242,7 +243,11 @@ final class SampleServer: Sendable {
   }
 
   private static func response(to request: String) -> Data {
-    if request.contains("/rest/getCoverArt?") { return ok(cover) }
+    if request.contains("/rest/getCoverArt?") {
+      if request.contains("id=missing") { return missing }
+      if request.contains("id=green") { return ok(plain(.systemGreen)) }
+      return ok(request.contains("id=blue") ? plain(.systemBlue) : cover)
+    }
     if request.contains("/rest/download?"), request.contains("id=refused") {
       return typed("application/json", Data(no(50).utf8))
     }
@@ -301,6 +306,14 @@ final class SampleServer: Sendable {
 
   private static func ok(_ body: Data) -> Data {
     Data("HTTP/1.1 200 OK\r\nContent-Length: \(body.count)\r\n\r\n".utf8) + body
+  }
+
+  private static func plain(_ color: UIColor) -> Data {
+    let size = CGSize(width: 8, height: 8)
+    return UIGraphicsImageRenderer(size: size).pngData { context in
+      color.setFill()
+      context.fill(CGRect(origin: .zero, size: size))
+    }
   }
 
   /// A red dot.
