@@ -19,12 +19,13 @@ struct LibraryScreen: View {
       .background { Glow() }
       .navigationTitle("Library")
       .toolbarTitleDisplayMode(.inlineLarge)
+      .toolbar { if section == .albums { AlbumLayoutPicker() } }
       .task { await library.openSections() }
   }
 
   @ViewBuilder private func shown(_ section: LibrarySection) -> some View {
     switch section {
-    case .albums: AlbumFeedGrid(source: .sorted(order), order: $order)
+    case .albums: AlbumFeedGrid(source: .sorted(order), order: $order, isWhole: true)
     case .artists: ArtistsList()
     case .genres: GenreTiles()
     case .years: DecadeTiles()

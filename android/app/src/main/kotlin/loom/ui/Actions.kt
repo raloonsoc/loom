@@ -6,11 +6,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import loom.Graph
 import loom.core.Artist
 import loom.core.PlayQueue
 import loom.core.Playlist
+import loom.core.Shuffle
 import loom.core.Song
 import loom.core.SubsonicClient.StarKind
 import loom.data.AddResult
@@ -40,6 +43,16 @@ class Actions(val graph: Graph, val nav: Nav) {
     fun play(songs: List<Song>, at: Int, source: String?) = replacing { playback.playSongs(songs, at, source) }
 
     fun shuffle(songs: List<Song>, source: String?) = replacing { playback.shuffleSongs(songs, source) }
+
+    /** Any songs of the library. Without connection, only those that can be heard. */
+    fun shuffleLibrary() = attempt {
+        val all = library.allSongs() ?: return@attempt say("Couldn't read your library")
+        if (all.isEmpty()) return@attempt say("Your library is empty")
+        val songs = if (graph.connected) all else withContext(Dispatchers.IO) { all.filter(graph.audio::onPhone) }
+        if (songs.isEmpty()) return@attempt say("Nothing is downloaded to play offline")
+        // The whole queue is saved each time it changes.
+        shuffle(Shuffle.some(songs, MOST_SHUFFLED), "Library")
+    }
 
     /** Losing songs picked by hand can be undone. */
     private fun replacing(start: () -> Unit) {
@@ -121,5 +134,7 @@ class Actions(val graph: Graph, val nav: Nav) {
         say("Download removed", "Undo") { download(playlist) }
     }
 }
+
+private const val MOST_SHUFFLED = 500
 
 val LocalActions = staticCompositionLocalOf<Actions> { error("No actions") }

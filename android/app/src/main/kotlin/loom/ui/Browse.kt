@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -24,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -61,10 +64,30 @@ fun Segments(
     }
 }
 
+/** The one of the song that plays. */
+@Composable
+private fun playingAlbum(graph: Graph): State<String?> {
+    val queue = graph.playback.queue.collectAsState()
+    return remember { derivedStateOf { queue.value.current?.song?.albumPage } }
+}
+
+@Composable
+fun AlbumList(graph: Graph, albums: List<Album>, state: LazyListState, head: @Composable () -> Unit) {
+    val now by playingAlbum(graph)
+    LazyColumn(Modifier.fillMaxSize(), state, contentPadding = pagePadding()) {
+        item("head") { Box(Modifier.padding(horizontal = 20.dp)) { head() } }
+        items(albums, { it.id }) { album ->
+            if (now != null && now in album.ids) {
+                val playing by graph.playback.playing.collectAsState()
+                AlbumRow(album, mark = { PlayingBars(playing, Modifier.padding(horizontal = 8.dp)) })
+            } else AlbumRow(album)
+        }
+    }
+}
+
 @Composable
 fun AlbumGrid(graph: Graph, albums: List<Album>, state: LazyGridState = rememberLazyGridState(), ofArtist: Boolean = false, head: @Composable () -> Unit) {
-    val queue = graph.playback.queue.collectAsState()
-    val now by remember { derivedStateOf { queue.value.current?.song?.albumPage } }
+    val now by playingAlbum(graph)
     val tile: @Composable (Album) -> Unit = { album ->
         AlbumTile(album, note = if (ofArtist) album.yearAndSongs else album.artist.orEmpty(), mark = if (now != null && now in album.ids) ({ PlayingMark(graph) }) else null)
     }
@@ -122,12 +145,13 @@ fun ArtistRow(artist: Artist, subtitle: String? = artist.albumCount.takeIf { it 
 }
 
 @Composable
-fun AlbumRow(album: Album) {
+fun AlbumRow(album: Album, mark: (@Composable () -> Unit)? = null) {
     val nav = LocalActions.current.nav
     ItemRow(
         album.name, album.artist, onClick = { nav.open(Route.AlbumPage(album.id)) }, onLongClick = { nav.sheet = Sheet.OfAlbum(album) },
-        cover = { Cover(album.coverArt, 44.dp, icon = R.drawable.ic_disc_3) },
+        playing = mark != null, cover = { Cover(album.coverArt, 44.dp, icon = R.drawable.ic_disc_3) },
     ) {
+        mark?.invoke()
         IconAction(R.drawable.ic_more_horizontal, "More options", size = 20.dp, tint = palette.muted) { nav.sheet = Sheet.OfAlbum(album) }
     }
 }

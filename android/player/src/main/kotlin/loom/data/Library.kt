@@ -285,6 +285,12 @@ class Library(private val graph: Engine) {
         }
     }
 
+    /** What was kept is good enough. Null if there is nothing yet and the server does not answer. */
+    suspend fun allSongs(): List<Song>? {
+        if (catalog.value == null) openCatalog()
+        return catalog.value?.catalog?.songs
+    }
+
     private suspend fun show(account: Account, new: Catalog) {
         val index = withContext(Dispatchers.Default) { CatalogIndex(new) }
         if (account.key != listsFor) return

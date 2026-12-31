@@ -4,6 +4,13 @@ public enum Shuffle {
     songs.indices.shuffled(using: &random)
   }
 
+  /// At most so many of them, any of them.
+  public static func some(
+    of songs: [Song], most: Int, using random: inout some RandomNumberGenerator
+  ) -> [Song] {
+    Array(songs.shuffled(using: &random).prefix(most))
+  }
+
   public static let week = 7 * 24 * 3600 * 1000
 
   /// Random, but spreads each artist evenly over the list and pushes back what was heard lately. `heard` says

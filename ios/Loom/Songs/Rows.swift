@@ -22,6 +22,8 @@ struct ArtistRow: View {
 
 struct AlbumRow: View {
   let album: Album
+  /// Some song of it plays.
+  var isPlaying = false
   @Environment(Downloads.self) private var downloads
 
   var body: some View {
@@ -30,7 +32,7 @@ struct AlbumRow: View {
       NavigationLink(value: Page.album(album)) {
         RowLabel(
           title: album.name, note: album.artist,
-          isDownloaded: downloads.progress[key]?.isComplete ?? false
+          isDownloaded: downloads.progress[key]?.isComplete ?? false, isPlaying: isPlaying
         ) {
           CoverView(id: album.coverArt, corner: .rowCorner, icon: .disc3)
         }
@@ -38,6 +40,7 @@ struct AlbumRow: View {
       .rowLink()
       MoreButton(label: "Options for \(album.name)") { AlbumMenu(album: album) }
     }
+    .playingRow(isPlaying)
     .contextMenu { AlbumMenu(album: album) }
   }
 }
@@ -63,16 +66,19 @@ struct RowLabel<Cover: View>: View {
   let title: String
   let note: String?
   var isDownloaded = false
+  var isPlaying = false
   /// At its end.
   var end: String?
   var side: CGFloat = 44
   @ViewBuilder let cover: Cover
+  @Environment(\.accent) private var accent
 
   var body: some View {
     HStack(spacing: 12) {
       cover.frame(width: side, height: side)
       VStack(alignment: .leading, spacing: 1) {
         Text(title).font(.loom(.body, .medium))
+          .foregroundStyle(isPlaying ? accent.color : .primary)
         if let note {
           HStack(spacing: 4) {
             if isDownloaded { DownloadedMark() }
@@ -88,6 +94,7 @@ struct RowLabel<Cover: View>: View {
         Text(end).font(.loom(.caption, .semibold)).foregroundStyle(Color.muted).lineLimit(1)
           .fixedSize()
       }
+      if isPlaying { PlayingMark() }
     }
     .contentShape(.rect)
   }

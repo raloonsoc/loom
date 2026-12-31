@@ -20,14 +20,15 @@ extension AppTests {
       #expect(settings.crossfade == 0 && settings.wifiQuality == 0 && settings.patience == 15)
       #expect(settings.balancesShuffle && settings.levelsVolume && settings.skipsWhenOffline)
       #expect(settings.updatesDownloads && !settings.downloadsOnMobile)
-      #expect(settings.appearance == .system)
+      #expect(settings.appearance == .system && settings.albumLayout == .grid)
       settings.crossfade = 6
       settings.mobileQuality = 128
       settings.levelsVolume = false
       settings.appearance = .dark
+      settings.albumLayout = .list
       let later = Settings(defaults)
       #expect(later.crossfade == 6 && later.mobileQuality == 128 && !later.levelsVolume)
-      #expect(later.appearance == .dark && later.balancesShuffle)
+      #expect(later.appearance == .dark && later.balancesShuffle && later.albumLayout == .list)
     }
   }
 }

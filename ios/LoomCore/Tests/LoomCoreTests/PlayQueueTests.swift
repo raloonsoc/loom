@@ -176,6 +176,20 @@ struct PlayQueueTests {
     #expect(Shuffle.balanced([], heard: [:], now: 0, using: &random).isEmpty)
   }
 
+  @Test func someSongsOfAHugeLibraryAreTakenFromAllOfIt() {
+    let library = (0..<2000).map { Song(id: "\($0)", title: "\($0)") }
+    var random = SeededGenerator(seed: 1)
+    let some = Shuffle.some(of: library, most: 500, using: &random)
+    #expect(some.count == 500 && Set(some.map(\.id)).count == 500)
+    // A quarter of them, more or less, comes from each quarter of the library.
+    let quarters = Dictionary(grouping: some) { (Int($0.id) ?? 0) / 500 }.mapValues(\.count)
+    #expect(quarters.count == 4 && quarters.values.allSatisfy { (90...160).contains($0) })
+    #expect(Shuffle.some(of: library, most: 500, using: &random) != some)
+    let few = Array(library.prefix(3))
+    #expect(Set(Shuffle.some(of: few, most: 500, using: &random)) == Set(few))
+    #expect(Shuffle.some(of: [], most: 500, using: &random).isEmpty)
+  }
+
   @Test func onlySongsNobodyPlacedAreBroughtForward() {
     let plain = PlayQueue(Self.songs("A", "B", "C", "D"))
     #expect(plain.bringNext(plain.id("D")).ids == "A B C D")

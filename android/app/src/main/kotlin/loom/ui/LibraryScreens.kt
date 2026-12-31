@@ -7,12 +7,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -44,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -65,6 +68,7 @@ import loom.core.AlbumList
 import loom.core.AlbumSource
 import loom.core.LibrarySection
 import loom.core.decades
+import loom.data.AlbumLayout
 import loom.data.Loaded
 
 private val LibrarySection.icon get() = when (this) {
@@ -87,10 +91,10 @@ fun LibraryScreen(graph: Graph) {
     // The server may have stopped offering the one that was open.
     val section = nav.section.takeIf { it in offered } ?: LibrarySection.Albums
     val holder = rememberSaveableStateHolder()
-    UnderTitle(section, title = { TabTitle("Library") }, tabs = { Sections(offered, section) { nav.section = it } }) {
+    UnderTitle(section, title = { TabTitle("Library") { if (section == LibrarySection.Albums) LayoutPicker(graph) } }, tabs = { Sections(offered, section) { nav.section = it } }) {
         holder.SaveableStateProvider(section) {
             when (section) {
-                LibrarySection.Albums -> Albums(graph, AlbumSource.Sorted(AlbumList.Name))
+                LibrarySection.Albums -> Albums(graph, AlbumSource.Sorted(AlbumList.Name), whole = true)
                 LibrarySection.Artists -> Artists(graph)
                 LibrarySection.Genres -> Genres(graph)
                 LibrarySection.Years -> Years(graph)
@@ -128,6 +132,24 @@ private fun Sections(all: List<LibrarySection>, chosen: LibrarySection, onChoose
     }
 }
 
+private val AlbumLayout.icon get() = if (this == AlbumLayout.Grid) R.drawable.ic_grid_view else R.drawable.ic_list_view
+
+/** How the albums are shown, which is remembered. */
+@Composable
+private fun LayoutPicker(graph: Graph) {
+    val chosen by graph.settings.albumLayout.flow.collectAsState()
+    Row(Modifier.background(palette.raised, CircleShape).border(1.dp, palette.edge, CircleShape).padding(4.dp)) {
+        AlbumLayout.entries.forEach { layout ->
+            val on = layout == chosen
+            Box(
+                Modifier.size(48.dp, 40.dp).clip(CircleShape).background(if (on) palette.veilStrong else Color.Transparent)
+                    .clickable(role = Role.Tab) { graph.settings.albumLayout.value = layout }.semantics { selected = on },
+                contentAlignment = Alignment.Center,
+            ) { Glyph(layout.icon, size = 20.dp, label = layout.name) }
+        }
+    }
+}
+
 @Composable
 private fun Title(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp), style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -147,8 +169,9 @@ fun AlbumsScreen(graph: Graph, source: AlbumSource) = Column(Modifier.fillMaxSiz
     Albums(graph, source)
 }
 
+/** The [whole] library, or something in it. */
 @Composable
-private fun Albums(graph: Graph, source: AlbumSource) {
+private fun Albums(graph: Graph, source: AlbumSource, whole: Boolean = false) {
     var list by rememberSaveable { mutableStateOf((source as? AlbumSource.Sorted)?.list) }
     val chosen = list?.let(AlbumSource::Sorted) ?: source
     val feed = remember(chosen) { graph.library.feed(chosen) }
@@ -157,36 +180,65 @@ private fun Albums(graph: Graph, source: AlbumSource) {
     val catalog by graph.library.searchable.collectAsState()
     // The server never says how many there are. The most played are only those that have been played.
     val total = read ?: catalog?.albums?.size?.takeIf { list != null && list != AlbumList.MostPlayed }
+    val layout by graph.settings.albumLayout.flow.collectAsState()
     val scope = rememberCoroutineScope()
     val all = albums.data
     LaunchedEffect(feed) { feed.open() }
-    val head = @Composable { AlbumsHead(total, list) { list = it } }
+    val head = @Composable { AlbumsHead(total, whole, list) { list = it } }
     if (all.isNullOrEmpty()) return Column(Modifier.padding(horizontal = 20.dp)) {
         head()
         if (albums.loading) Busy() else if (albums.error != null) Failed(albums.error) { scope.launch { feed.open() } } else Notice("No albums here.")
     }
-    key(chosen) {
-        val state = rememberLazyGridState()
-        val nearEnd by remember { derivedStateOf { state.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - AHEAD } } }
+    // Each list starts from its beginning.
+    key(chosen, layout) {
+        val nearEnd = when (layout) {
+            AlbumLayout.Grid -> {
+                val state = rememberLazyGridState()
+                AlbumGrid(graph, all, state = state, head = head)
+                remember { derivedStateOf { state.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - AHEAD } } }
+            }
+            AlbumLayout.List -> {
+                val state = rememberLazyListState()
+                AlbumList(graph, all, state, head)
+                remember { derivedStateOf { state.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - AHEAD } } }
+            }
+        }.value
         LaunchedEffect(nearEnd, all) { if (nearEnd) feed.more() }
-        AlbumGrid(graph, all, state = state, head = head)
     }
 }
 
-/** How many albums there are, if it is known, and their order, if it can be changed. */
+/** How many albums there are, if it is known, and what can be done with all of them. */
 @Composable
-private fun AlbumsHead(total: Int?, list: AlbumList?, onSort: (AlbumList) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Text(total?.let { count(it, "album") }.orEmpty(), Modifier.weight(1f), style = Type.body, color = palette.muted)
-    if (list == null) return@Row
+private fun AlbumsHead(total: Int?, whole: Boolean, list: AlbumList?, onSort: (AlbumList) -> Unit) =
+    // Very large text needs more than one line.
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(total?.let { count(it, "album") }.orEmpty(), style = Type.body, color = palette.muted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (whole) ShuffleLibrary()
+            if (list != null) Sort(list, onSort)
+        }
+    }
+
+@Composable
+private fun ShuffleLibrary() {
+    val actions = LocalActions.current
+    val scope = rememberCoroutineScope()
+    // The library may have to be read first.
+    var starting by remember { mutableStateOf(false) }
+    HeadButton(R.drawable.ic_shuffle, "Shuffle", "Shuffle library", Role.Button, !starting) {
+        scope.launch {
+            starting = true
+            actions.shuffleLibrary().join()
+            starting = false
+        }
+    }
+}
+
+@Composable
+private fun Sort(list: AlbumList, onSort: (AlbumList) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Row(
-            Modifier.clip(CircleShape).clickable(onClickLabel = "Sort albums", role = Role.DropdownList) { open = true }.heightIn(min = 48.dp).padding(start = 12.dp),
-            Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
-        ) {
-            Glyph(R.drawable.ic_arrow_up_down, size = 18.dp)
-            Line(SORTS.first { it.first == list }.second, Type.button)
-        }
+        HeadButton(R.drawable.ic_arrow_up_down, SORTS.first { it.first == list }.second, "Sort albums", Role.DropdownList) { open = true }
         DropdownMenu(open, { open = false }, shape = RoundedCornerShape(18.dp), containerColor = palette.raised) {
             SORTS.forEach { (sort, label) ->
                 DropdownMenuItem(
@@ -196,6 +248,15 @@ private fun AlbumsHead(total: Int?, list: AlbumList?, onSort: (AlbumList) -> Uni
             }
         }
     }
+}
+
+@Composable
+private fun HeadButton(icon: Int, text: String, label: String, role: Role, enabled: Boolean = true, onClick: () -> Unit) = Row(
+    Modifier.clip(CircleShape).clickable(enabled, label, role, onClick = onClick).heightIn(min = 48.dp).padding(start = 12.dp).alpha(if (enabled) 1f else 0.4f),
+    Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
+) {
+    Glyph(icon, size = 18.dp)
+    Line(text, Type.button)
 }
 
 /** How many albums before the end the next ones are asked for. */

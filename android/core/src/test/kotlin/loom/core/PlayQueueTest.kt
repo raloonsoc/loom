@@ -158,6 +158,20 @@ class PlayQueueTest {
         assertEquals(emptyList(), Shuffle.balanced(emptyList(), emptyMap(), 0))
     }
 
+    @Test fun someSongsOfAHugeLibraryAreTakenFromAllOfIt() {
+        val library = (0 until 2000).map { Song("$it", "$it") }
+        val random = Random(1)
+        val some = Shuffle.some(library, 500, random)
+        assertEquals(500, some.map { it.id }.toSet().size)
+        // A quarter of them, more or less, comes from each quarter of the library.
+        val quarters = some.groupingBy { it.id.toInt() / 500 }.eachCount()
+        assertEquals(4, quarters.size)
+        assertTrue(quarters.values.all { it in 90..160 }, "$quarters")
+        assertTrue(Shuffle.some(library, 500, random) != some)
+        assertEquals(library.take(3).toSet(), Shuffle.some(library.take(3), 500, random).toSet())
+        assertEquals(emptyList(), Shuffle.some(emptyList(), 500, random))
+    }
+
     @Test fun onlySongsNobodyPlacedAreBroughtForward() {
         val plain = PlayQueue.of(songs("A", "B", "C", "D"))
         assertEquals("A B C D", plain.bringNext(plain.uid("D")).ids())

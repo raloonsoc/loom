@@ -125,6 +125,26 @@ final class Actions {
     }
   }
 
+  // MARK: - The whole library
+
+  /// Any songs of it. Without connection, only those that can be heard.
+  @discardableResult
+  func shuffleLibrary(_ connection: Connection? = nil) -> Task<Void, Never> {
+    attempt { [self] in
+      guard var songs = await library.allSongs() else {
+        return say("Couldn't read your library")
+      }
+      if songs.isEmpty { return say("Your library is empty") }
+      let connection = if let connection { connection } else { await Connection.current() }
+      if connection.isOffline { songs = songs.filter(downloads.has) }
+      if songs.isEmpty { return say("Nothing is downloaded to play offline") }
+      var random = SystemRandomNumberGenerator()
+      // The whole queue is saved each time it changes.
+      let some = Shuffle.some(of: songs, most: Self.mostShuffled, using: &random)
+      playback.shuffle(some, source: "Library")
+    }
+  }
+
   // MARK: - Artists
 
   func play(_ artist: Artist) {
@@ -291,6 +311,8 @@ final class Actions {
   func move(_ index: Int, to place: Int, in list: Playlist) {
     attempt { [playlists] in try await playlists.move(index, to: place, in: list.id) }
   }
+
+  private static let mostShuffled = 500
 }
 
 extension Page {
