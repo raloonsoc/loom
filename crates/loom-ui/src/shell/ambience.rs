@@ -263,7 +263,10 @@ fn page_cover<'a>(
 ) -> Option<(PageCover<'a>, Tint)> {
     match shown? {
         ShownPage::Album(_) => Some((browser.album.as_ref()?.page_cover(), Tint::Even)),
-        ShownPage::Artist(_) => Some((browser.artist.as_ref()?.page_cover(), Tint::Even)),
+        ShownPage::Artist(_) => Some((
+            browser.artist.as_ref()?.page_cover(&browser.covers),
+            Tint::Even,
+        )),
         ShownPage::Playlist(_) => {
             Some((browser.playlist.as_ref()?.page_cover(shell), Tint::Glowing))
         }

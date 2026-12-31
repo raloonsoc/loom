@@ -1,8 +1,6 @@
 use loom_domain::ArtistId;
 use rune::{Image, Runtime};
 
-use super::super::ArtistState;
-use super::super::sections::portrait;
 use super::{ARTIST, artist_settings, browser, open_library, page, require_fixture};
 use crate::fixtures::FakeLibrary;
 use crate::shell::Shell;
@@ -12,10 +10,10 @@ const LARGE_SIDE: u32 = 1200;
 const OPENING_FRAMES: usize = 8;
 
 fn shown_side(runtime: &Runtime<Shell>) -> Option<u32> {
-    let ArtistState::Ready(detail) = &page(runtime)?.state else {
-        return None;
-    };
-    portrait(browser(runtime)?, detail)
+    let covers = &browser(runtime)?.covers;
+    page(runtime)?
+        .picture(covers)
+        .and_then(|id| covers.sharpest(id))
         .and_then(Image::size)
         .map(|[width, _]| width)
 }

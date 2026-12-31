@@ -4,7 +4,7 @@ use std::time::Duration;
 use loom_domain::{Track, TrackId};
 use rune::{Cursor, El, Spring, Tx, col, el, icon, row, text};
 
-use super::{Edit, ROW_HEIGHT, RowEditing, menu_target};
+use super::{Edit, ROW_HEIGHT, RowEditing, RowWidth, menu_target};
 use crate::shell::Shell;
 use crate::shell::album_page::MORE_TRACK_LABEL;
 use crate::shell::artist_links;
@@ -39,6 +39,7 @@ pub(super) struct Rows {
     pub(super) editing: RowEditing,
     pub(super) playlist_edit: Option<Edit>,
     pub(super) covers: bool,
+    pub(super) width: RowWidth,
     pub(super) playing: Option<(TrackId, [f32; 3])>,
     pub(super) palette: Palette,
     pub(super) scale: f32,
@@ -92,7 +93,7 @@ impl Rows {
                     .child(number),
             )
             .child(self.title(shell, track, index, playing.is_some()))
-            .child(self.album(track))
+            .children((self.width == RowWidth::Wide).then(|| self.album(track)))
             .child(
                 self.label(
                     track.duration.map_or_else(String::new, clock),
@@ -157,7 +158,9 @@ impl Rows {
             title = title.color(self.palette.playing_accent.into());
         }
         let mut lines = col().grow(1.0).min_w(0.0).gap(LINE_GAP).child(title);
-        if track.artists.display.is_some() {
+        if self.width == RowWidth::Narrow {
+            lines = lines.child(self.album_name(track, DETAIL_SIZE));
+        } else if track.artists.display.is_some() {
             let link_prefix = format!("{}-artist-{index}", self.id);
             lines = lines.child(artist_links::render(
                 &track.artists,
@@ -183,13 +186,18 @@ impl Rows {
     }
 
     fn album(&self, track: &Track) -> El {
-        row().w_frac(ALBUM_FRACTION).min_w(0.0).child(
-            truncated_text(track.album.as_deref().unwrap_or_default())
-                .font(gpui_text_style(ROW_TEXT_SIZE, REGULAR, self.scale))
-                .w_full()
-                .min_w(0.0)
-                .color(self.palette.muted_text.into()),
-        )
+        row()
+            .w_frac(ALBUM_FRACTION)
+            .min_w(0.0)
+            .child(self.album_name(track, ROW_TEXT_SIZE))
+    }
+
+    fn album_name(&self, track: &Track, size: f32) -> El {
+        truncated_text(track.album.as_deref().unwrap_or_default())
+            .font(gpui_text_style(size, REGULAR, self.scale))
+            .w_full()
+            .min_w(0.0)
+            .color(self.palette.muted_text.into())
     }
 }
 

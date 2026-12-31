@@ -7,6 +7,7 @@ use super::super::menus::album_more_button;
 use crate::shell::Shell;
 use crate::shell::annotation_sync::{favorite_label, heart_color, heart_icon};
 use crate::shell::library::{Browser, PageId};
+use crate::shell::page_header::{ACTIONS_GAP, ACTIONS_HEIGHT};
 use crate::visual::{PillKind, pill_button, rating_stars, round_button};
 use crate::{ActiveTheme, IconName};
 
@@ -16,8 +17,6 @@ pub(in crate::shell) const ALBUM_HEART_ID: &str = "album-heart";
 const ALBUM_RATING_ID: &str = "album-rating";
 const PLAY_LABEL: &str = "Play";
 const SHUFFLE_LABEL: &str = "Shuffle";
-const ACTIONS_GAP: f32 = 8.0;
-pub(super) const ACTIONS_HEIGHT: f32 = 40.0;
 const RATING_STAR_SIZE: f32 = 18.0;
 const RATING_GAP: f32 = 8.0;
 

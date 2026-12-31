@@ -348,7 +348,7 @@ impl MusicLibrary for FakeLibrary {
             .unwrap_or_else(PoisonError::into_inner);
         let count = fetches.entry(id.clone()).or_default();
         *count += 1;
-        if *count <= self.missing_cover_fetches {
+        if *count <= self.missing_cover_fetches || self.refused_cover == Some(id.as_ref()) {
             return Err(SubsonicError::Server {
                 code: ErrorCode::NotFound,
                 message: None,

@@ -516,7 +516,7 @@ impl Shell {
     }
 }
 
-fn random_seed() -> ShuffleSeed {
+pub(in crate::shell) fn random_seed() -> ShuffleSeed {
     ShuffleSeed(RandomState::new().hash_one(()))
 }
 

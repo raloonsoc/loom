@@ -35,6 +35,7 @@ mod annotation_sync;
 mod artist_grid;
 mod artist_links;
 mod artist_page;
+mod artist_songs;
 
 mod command_palette;
 mod connect;
@@ -60,6 +61,7 @@ mod music_folders;
 mod navigation;
 mod notice;
 mod output_device;
+mod page_header;
 mod page_picture;
 mod page_scroll;
 mod player_bar;

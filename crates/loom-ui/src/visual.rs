@@ -27,6 +27,7 @@ pub(crate) use hover_ease::hover_card_with_motion;
 pub use hover_ease::{hover_card, hover_surface};
 pub use line_slider::{LineSlider, LineSliderEvent, SliderRange};
 pub use marquee::Marquee;
+pub(crate) use page_section::page_section_with;
 pub use page_section::{page_section, status_text};
 pub use page_transition::page_transition;
 pub(crate) use pill::{PillKind, pill_button, round_button};

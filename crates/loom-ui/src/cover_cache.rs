@@ -400,17 +400,19 @@ impl<S: 'static> CoverCache<S> {
     }
 
     #[must_use]
+    pub(crate) fn is_unavailable(&self, id: &CoverArtId) -> bool {
+        matches!(
+            self.covers.of(CoverSize::Standard).get(id),
+            Some(Cover::Unavailable(_))
+        )
+    }
+
+    #[must_use]
     pub fn tint(&self, id: &CoverArtId) -> CoverTint {
         match self.colors.get(id) {
             Some(Some(colors)) => CoverTint::Ready(colors.clone()),
             Some(None) => CoverTint::Missing,
-            None if matches!(
-                self.covers.of(CoverSize::Standard).get(id),
-                Some(Cover::Unavailable(_))
-            ) =>
-            {
-                CoverTint::Missing
-            }
+            None if self.is_unavailable(id) => CoverTint::Missing,
             None => CoverTint::Pending,
         }
     }

@@ -3,22 +3,22 @@ use rune::{El, Spring, col, row, text};
 
 mod actions;
 mod cover;
-mod title_size;
 
 #[cfg(test)]
 pub(super) use actions::album_star_id;
 #[cfg(test)]
 pub(in crate::shell) use actions::{ALBUM_HEART_ID, PLAY_ID, SHUFFLE_ID};
+pub(super) use cover::dissolving;
 #[cfg(test)]
 pub(super) use cover::{COVER_KEY, shown_cover};
-pub(super) use cover::{COVER_SIZE, dissolving};
 
-use self::actions::ACTIONS_HEIGHT;
-use self::title_size::{MAX_LINES, TitleSize};
 use super::{AlbumPage, LoadedAlbum, SUMMARY_SEPARATOR};
 use crate::shell::artist_links;
 use crate::shell::library::Browser;
-use crate::shell::title_bar::TITLE_BAR_HEIGHT;
+use crate::shell::page_header::{
+    self, Backing, FRAMED_GAP, FRAMED_SIZE, SUMMARY_BOTTOM, SUMMARY_SIZE, SUMMARY_TOP,
+    SUMMARY_WEIGHT, frame,
+};
 use crate::theme::gpui_text_style;
 use crate::{ActiveTheme, IconName, Palette, TileShape, render_cover};
 
@@ -28,16 +28,7 @@ pub(in crate::shell) const ARTIST_LINK_ID: &str = "album-artist-link";
 pub(in crate::shell) const EXPLICIT_BADGE_ID: &str = "album-explicit";
 const EXPLICIT_BADGE: &str = "E";
 
-pub(super) const PICTURED_HEIGHT: f32 = 368.0;
-const HEADER_BOTTOM: f32 = 24.0;
-const HEADER_LEFT: f32 = 8.0;
-const TITLE_WIDTH: f32 = 620.0;
-const COVER_GAP: f32 = 28.0;
-const SUMMARY_SIZE: f32 = 15.0;
-const SUMMARY_WEIGHT: f32 = 400.0;
-const SUMMARY_TOP: f32 = 14.0;
-const SUMMARY_BOTTOM: f32 = 20.0;
-const SUMMARY_HEIGHT: f32 = 48.0;
+pub(super) const HEADER_LEFT: f32 = 8.0;
 const ARTIST_WEIGHT: f32 = 600.0;
 const AVATAR_SIZE: f32 = 28.0;
 const AVATAR_GAP: f32 = 9.0;
@@ -47,31 +38,6 @@ const BADGE_GAP: f32 = 6.0;
 const BADGE_PADDING_X: f32 = 4.0;
 const BADGE_RADIUS: f32 = 3.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Backing {
-    Picture,
-    Page,
-}
-
-pub(super) fn title_top(title: &str, room: f32, scale: f32) -> f32 {
-    let below = SUMMARY_TOP + SUMMARY_HEIGHT + SUMMARY_BOTTOM + ACTIONS_HEIGHT + HEADER_BOTTOM;
-    let title = TitleSize::fitting(title, title_width(room)).height(scale);
-    (TITLE_BAR_HEIGHT + PICTURED_HEIGHT - below - title).max(TITLE_BAR_HEIGHT)
-}
-
-fn title_width(room: f32) -> f32 {
-    (room - HEADER_LEFT).min(TITLE_WIDTH)
-}
-
-pub(super) fn frame(backing: Backing, content: El) -> El {
-    let frame = col().w_full().pl(HEADER_LEFT).pb(HEADER_BOTTOM);
-    match backing {
-        Backing::Picture => frame.min_h(PICTURED_HEIGHT).justify_end(),
-        Backing::Page => frame,
-    }
-    .child(content)
-}
-
 pub(super) fn arriving(
     browser: &Browser,
     page: &AlbumPage,
@@ -80,10 +46,10 @@ pub(super) fn arriving(
     status: El,
 ) -> El {
     let content = match framed_cover(browser, page, backing, palette) {
-        Some(cover) => col().w_full().gap(COVER_GAP).child(cover).child(status),
+        Some(cover) => col().w_full().gap(FRAMED_GAP).child(cover).child(status),
         None => status,
     };
-    frame(backing, content)
+    frame(backing, content.pl(HEADER_LEFT))
 }
 
 fn framed_cover(
@@ -108,7 +74,7 @@ pub(super) fn render(
     let palette = &theme.palette;
     let cover = framed_cover(browser, page, backing, palette);
     let room = if cover.is_some() {
-        room - COVER_SIZE - COVER_GAP
+        room - FRAMED_SIZE - FRAMED_GAP
     } else {
         room
     };
@@ -116,28 +82,22 @@ pub(super) fn render(
         .grow(1.0)
         .min_w(0.0)
         .items_start()
-        .child(title(&album.title, room, palette, scale))
+        .child(page_header::title(
+            TITLE_ID,
+            &album.title,
+            room,
+            palette,
+            scale,
+        ))
         .child(summary(browser, album, palette, scale))
         .child(actions::render(browser, page.id, album, theme, scale));
     let content = row()
         .w_full()
         .items_end()
-        .gap(COVER_GAP)
+        .gap(FRAMED_GAP)
         .children(cover)
         .child(words);
-    frame(backing, content)
-}
-
-fn title(title: &str, room: f32, palette: &Palette, scale: f32) -> El {
-    let size = TitleSize::fitting(title, title_width(room));
-    text(title.to_owned())
-        .key(TITLE_ID)
-        .max_w(size.width)
-        .wrap()
-        .max_lines(MAX_LINES)
-        .help_when_truncated(title)
-        .font(size.style(scale))
-        .color(palette.text.into())
+    frame(backing, content.pl(HEADER_LEFT))
 }
 
 fn explicit_badge(palette: &Palette, scale: f32) -> El {

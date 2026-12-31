@@ -4,11 +4,11 @@ use super::super::AlbumPage;
 use crate::page_picture::PICTURE_HEIGHT;
 use crate::shell::cover_flight::flying;
 use crate::shell::library::Browser;
+use crate::shell::page_header::FRAMED_SIZE;
 use crate::visual::shadow_layer;
 use crate::{IconName, Palette};
 
 pub(in crate::shell::album_page) const COVER_KEY: &str = "album-cover";
-pub(in crate::shell::album_page) const COVER_SIZE: f32 = 196.0;
 const COVER_RADIUS: f32 = 10.0;
 const PLACEHOLDER_ICON_SIZE: f32 = 40.0;
 const DISSOLVED: f32 = 0.0;
@@ -58,7 +58,7 @@ pub(super) fn framed(browser: &Browser, page: &AlbumPage, palette: &Palette) -> 
     let shadow = palette.drop_shadow(SHADOW_INK);
     let frame = row()
         .key(COVER_KEY)
-        .size(COVER_SIZE, COVER_SIZE)
+        .size(FRAMED_SIZE, FRAMED_SIZE)
         .shrink_by(0.0)
         .center()
         .motion(Spring::NONE)
@@ -83,7 +83,7 @@ pub(super) fn framed(browser: &Browser, page: &AlbumPage, palette: &Palette) -> 
     match shown_cover(browser, page) {
         Some(image) => frame.child(
             row()
-                .size(COVER_SIZE, COVER_SIZE)
+                .size(FRAMED_SIZE, FRAMED_SIZE)
                 .motion(Spring::NONE)
                 .radius(COVER_RADIUS)
                 .pixels_fit(image.pixels(), SurfaceFit::Fill),

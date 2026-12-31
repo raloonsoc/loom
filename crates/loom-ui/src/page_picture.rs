@@ -7,10 +7,12 @@ mod tests;
 mod wash;
 
 use crop::crop;
+pub(crate) use crop::name_room;
 use shade::Shade;
 pub(crate) use wash::wash_picture;
 
 pub(crate) const PICTURE_HEIGHT: f32 = 652.0;
+pub(crate) const FACE_FOCUS: f32 = 0.2;
 
 const CHANNELS: usize = 4;
 const CHANNEL_MAX: f32 = 255.0;
@@ -43,6 +45,7 @@ pub(crate) struct Framing {
     pub(crate) left: f32,
     pub(crate) focus: f32,
     pub(crate) title_top: f32,
+    pub(crate) name_left: Option<f32>,
 }
 
 pub(crate) fn prepare(cover: &Bitmap, framing: Framing, look: &Look) -> Option<Bitmap> {

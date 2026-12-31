@@ -193,7 +193,7 @@ impl PlaybackQueue {
         let mut remaining: Vec<usize> = (0..self.tracks.len())
             .filter(|index| *index != playing && !pending.contains(index))
             .collect();
-        shuffle::shuffle(&mut remaining, seed);
+        seed.shuffle(&mut remaining);
 
         self.manual
             .retain(|index| *index == playing || pending.contains(index));

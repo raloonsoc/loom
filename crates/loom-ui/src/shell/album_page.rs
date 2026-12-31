@@ -24,12 +24,11 @@ use super::ambience::PageCover;
 use super::chrome::{PAGE_BOTTOM, page_left, under_the_chrome};
 use super::cover_flight::CoverFlight;
 use super::library::{Browser, PageId};
+use super::page_header::{self, Shape};
 use super::page_picture::{PagePicture, pictured};
 use super::page_scroll::PageScroll;
-use super::title_bar::TITLE_BAR_HEIGHT;
 use crate::page_picture::Framing;
 use crate::{ActiveTheme, CoverArea, status_text};
-use header::Backing;
 
 pub(in crate::shell) const ALBUM_COVER_AREA: &str = "album-page";
 pub(in crate::shell) const FILTER_ID: &str = "album-filter";
@@ -250,13 +249,6 @@ impl AlbumPage {
     }
 }
 
-struct Shape {
-    backing: Backing,
-    top: f32,
-    covered_after: f32,
-    gone_after: f32,
-}
-
 pub(crate) fn render(
     browser: &Browser,
     page: &AlbumPage,
@@ -267,29 +259,20 @@ pub(crate) fn render(
 ) -> El {
     let palette = &theme.palette;
     let cover = pictured(theme, page.cover_art());
-    let room = cx.window_width() - page_left(mode) - 2.0 * PAGE_PADDING;
-    let title_top = header::title_top(page.known_title(), room, scale);
+    let room = cx.window_width() - page_left(mode) - 2.0 * PAGE_PADDING - header::HEADER_LEFT;
+    let title_top = page_header::title_top(page.known_title(), room, scale);
     let framing = Framing {
         width: cx.window_width(),
         left: page_left(mode),
         focus: COVER_FOCUS,
         title_top,
+        name_left: None,
     };
     page.picture.follow(&browser.covers, cover, framing, theme);
     let shape = if cover.is_some() {
-        Shape {
-            backing: Backing::Picture,
-            top: 0.0,
-            covered_after: title_top - TITLE_BAR_HEIGHT,
-            gone_after: header::PICTURED_HEIGHT,
-        }
+        Shape::over_the_picture(title_top)
     } else {
-        Shape {
-            backing: Backing::Page,
-            top: PAGE_PADDING,
-            covered_after: PAGE_PADDING,
-            gone_after: PAGE_PADDING + header::COVER_SIZE,
-        }
+        Shape::on_the_page(PAGE_PADDING)
     };
     let body = match &page.state {
         AlbumState::Loading => header::arriving(

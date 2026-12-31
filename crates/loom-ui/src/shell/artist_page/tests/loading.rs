@@ -3,8 +3,9 @@ use std::sync::Arc;
 use loom_domain::{ArtistId, ArtistInfo};
 use rune::Runtime;
 
+use super::super::header::TITLE_ID;
+use super::super::load::{DETAIL_TASK, INFO_TASK, TOP_SONGS_TASK};
 use super::super::sections::ArtistSection;
-use super::super::{DETAIL_TASK, INFO_TASK, TOP_SONGS_TASK};
 use super::{
     ARTIST, ArtistState, MISSING_ARTIST, SECOND_ARTIST, artist_page_id, artist_settings, browser,
     open_artist, page, sections,
@@ -16,7 +17,7 @@ use crate::background::manual::ManualExecutor;
 use crate::fixtures::{ARTIST_BIOGRAPHY, FakeConnector, FakeLibrary};
 use crate::shell::Shell;
 use crate::shell::test_support::{click, library_runtime, pump, require_fixture, settle};
-use crate::shell::title_bar::{BREADCRUMB_LEAF_ID, REFRESH_ID};
+use crate::shell::title_bar::REFRESH_ID;
 
 fn manual_library(
     library: FakeLibrary,
@@ -126,10 +127,10 @@ fn the_artist_details_and_top_songs_load_independently() {
     assert_eq!(
         sections(&runtime),
         [
-            ArtistSection::Biography,
             ArtistSection::TopSongs,
             ArtistSection::Albums,
             ArtistSection::SimilarArtists,
+            ArtistSection::Biography,
         ]
     );
 }
@@ -150,9 +151,9 @@ fn top_songs_arrive_without_blocking_the_rest_of_the_page() {
     assert_eq!(
         sections(&runtime),
         [
-            ArtistSection::Biography,
             ArtistSection::Albums,
             ArtistSection::SimilarArtists,
+            ArtistSection::Biography,
         ]
     );
     assert!(runtime.find("artist-section-top-songs").is_none());
@@ -165,7 +166,7 @@ fn top_songs_arrive_without_blocking_the_rest_of_the_page() {
 }
 
 #[test]
-fn the_breadcrumb_names_the_artist_only_once_it_loads() {
+fn the_page_names_the_artist_only_once_it_loads() {
     let Some((mut runtime, executor, _connector)) = manual_library(FakeLibrary::default()) else {
         unreachable!("the test setup is available");
     };
@@ -179,14 +180,14 @@ fn the_breadcrumb_names_the_artist_only_once_it_loads() {
     let breadcrumb = require_fixture(runtime.state.breadcrumb());
     assert_eq!(breadcrumb.root, "Albums");
     assert_eq!(breadcrumb.leaf, None);
-    assert!(runtime.find(BREADCRUMB_LEAF_ID).is_none());
+    assert!(runtime.find(TITLE_ID).is_none());
 
     executor.release();
     pump(&mut runtime, &executor);
     settle(&mut runtime);
     let breadcrumb = require_fixture(runtime.state.breadcrumb());
     assert_eq!(breadcrumb.leaf.as_deref(), Some("Artist 0"));
-    assert!(runtime.find(BREADCRUMB_LEAF_ID).is_some());
+    assert!(runtime.find(TITLE_ID).is_some());
 }
 
 #[test]
@@ -232,10 +233,10 @@ fn the_refresh_button_reloads_the_open_artist() {
     assert_eq!(
         sections(&runtime),
         [
-            ArtistSection::Biography,
             ArtistSection::TopSongs,
             ArtistSection::Albums,
             ArtistSection::SimilarArtists,
+            ArtistSection::Biography,
         ]
     );
 }

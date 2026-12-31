@@ -1,9 +1,10 @@
 use rune::{Image, Runtime};
 
-use super::super::header::{COVER_KEY, COVER_SIZE, shown_cover};
+use super::super::header::{COVER_KEY, shown_cover};
 use super::{FIRST_ALBUM, page};
 use crate::fixtures::FakeLibrary;
 use crate::shell::Shell;
+use crate::shell::page_header::FRAMED_SIZE;
 use crate::shell::test_support::{albums_settings, open_library, pump, require_fixture};
 
 const STANDARD_SIDE: u32 = 400;
@@ -26,7 +27,7 @@ fn cover_is_drawn(runtime: &Runtime<Shell>) -> bool {
     };
     elements
         .iter()
-        .any(|element| element.parent == Some(frame) && element.target[2] >= COVER_SIZE)
+        .any(|element| element.parent == Some(frame) && element.target[2] >= FRAMED_SIZE)
 }
 
 #[test]

@@ -138,6 +138,85 @@ fn an_artist_mix_plays_songs_similar_to_the_artist() {
     }));
 }
 
+fn albums_of(tracks: &[Track]) -> Vec<AlbumId> {
+    let mut albums: Vec<AlbumId> = tracks
+        .iter()
+        .filter_map(|track| track.album_id.clone())
+        .collect();
+    albums.dedup();
+    albums
+}
+
+#[test]
+fn an_artist_the_server_knows_nothing_like_gets_a_mix_of_their_own_songs() {
+    let (mut runtime, executor, connector) =
+        open(FakeLibrary::without_last_fm().with_albums_per_artist(3));
+    let artist = require_fixture(ArtistId::try_from(ARTIST).ok());
+    runtime.update(|shell, _| shell.start_mix(MixSeed::Artist(artist.clone())));
+    pump(&mut runtime, &executor);
+
+    let (current, upcoming) = require_fixture(played(&connector));
+    let queued: Vec<Track> = std::iter::once(current).chain(upcoming).collect();
+    let own = require_fixture(connector.library.artist(&artist).ok()).albums;
+    let expected: usize = own
+        .iter()
+        .filter_map(|album| connector.library.album(&album.id).ok())
+        .map(|detail| detail.tracks.len())
+        .sum();
+    assert_eq!(queued.len(), expected.min(usize::from(MIX_SIZE)));
+    assert!(albums_of(&queued).len() > own.len(), "the songs are mixed");
+    assert!(runtime.state.notice.is_none());
+}
+
+#[test]
+fn an_artist_plays_their_top_songs_or_all_of_their_albums_from_the_newest() {
+    let artist = require_fixture(ArtistId::try_from(ARTIST).ok());
+    for (library, top) in [
+        (FakeLibrary::default(), true),
+        (
+            FakeLibrary::without_last_fm().with_albums_per_artist(9),
+            false,
+        ),
+    ] {
+        let (mut runtime, executor, connector) = open(library);
+        runtime.update(|shell, _| shell.play_artist(artist.clone(), "Artist 0".to_owned()));
+        pump(&mut runtime, &executor);
+        let (current, upcoming) = require_fixture(played(&connector));
+        let queued: Vec<Track> = std::iter::once(current).chain(upcoming).collect();
+        if top {
+            assert_eq!(queued.len(), MIX_SONGS);
+            continue;
+        }
+        let detail = require_fixture(connector.library.artist(&artist).ok()).newest_first();
+        let expected: Vec<AlbumId> = detail.albums.iter().map(|album| album.id.clone()).collect();
+        assert_eq!(albums_of(&queued), expected);
+    }
+}
+
+#[test]
+fn an_artist_without_songs_explains_it_and_keeps_the_queue() {
+    let library = FakeLibrary::without_last_fm().with_albums_per_artist(0);
+    let (mut runtime, executor, connector) = open(library);
+    let artist = require_fixture(ArtistId::try_from(ARTIST).ok());
+    for (mix, message) in [
+        (true, "No mix is available for this artist."),
+        (false, "This artist has no songs."),
+    ] {
+        let artist = artist.clone();
+        runtime.update(move |shell, _| {
+            if mix {
+                shell.start_mix(MixSeed::Artist(artist));
+            } else {
+                shell.play_artist(artist, "Artist 0".to_owned());
+            }
+        });
+        pump(&mut runtime, &executor);
+        assert_eq!(played(&connector), None);
+        let notice = runtime.state.notice.as_ref();
+        assert_eq!(notice.map(|notice| notice.message.as_str()), Some(message));
+    }
+}
+
 #[test]
 fn a_mix_requested_twice_does_not_start_twice() {
     let (mut runtime, executor, connector) = open(FakeLibrary::default());

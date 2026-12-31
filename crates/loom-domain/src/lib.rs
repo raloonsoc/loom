@@ -6,6 +6,7 @@ mod bookmark;
 mod capabilities;
 mod credentials;
 mod credits;
+mod discography;
 mod home_shelf;
 mod id;
 mod library;

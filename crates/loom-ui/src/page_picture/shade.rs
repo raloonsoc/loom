@@ -63,7 +63,7 @@ impl Behind {
     }
 }
 
-fn smooth(at: f32) -> f32 {
+pub(super) fn smooth(at: f32) -> f32 {
     let at = at.clamp(0.0, 1.0);
     at * at * (3.0 - 2.0 * at)
 }

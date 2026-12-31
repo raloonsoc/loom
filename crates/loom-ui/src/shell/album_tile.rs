@@ -25,6 +25,9 @@ const PLACEHOLDER_ICON_SIZE: f32 = 32.0;
 const NAME_SIZE: f32 = 14.0;
 const SUBTITLE_SIZE: f32 = 13.0;
 const TEXT_WEIGHT: f32 = 400.0;
+const DETAIL_SEPARATOR: &str = " · ";
+const SONG_SINGULAR: &str = "song";
+const SONG_PLURAL: &str = "songs";
 pub(super) const PLAYING_MARK_GAP: f32 = 6.0;
 
 pub(super) fn grid_layout(page_width: f32, min_card_width: f32) -> (u16, f32) {
@@ -53,6 +56,7 @@ pub(super) fn album_grid_layout(page_width: f32) -> (u16, f32) {
 pub enum AlbumSubtitle {
     Artist,
     Year,
+    YearAndSongs,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,6 +86,7 @@ impl<'a> Tile<'a> {
                 AlbumSubtitle::Year => album
                     .year
                     .map_or(Cow::Borrowed(""), |year| Cow::Owned(year.to_string())),
+                AlbumSubtitle::YearAndSongs => Cow::Owned(year_and_songs(album)),
             },
             cover,
             placeholder: IconName::Album,
@@ -186,6 +191,24 @@ impl<'a> Tile<'a> {
             style.reduced_motion,
         )
     }
+}
+
+fn year_and_songs(album: &Album) -> String {
+    let songs = album.track_count.filter(|&count| count > 0).map(|count| {
+        let noun = if count == 1 {
+            SONG_SINGULAR
+        } else {
+            SONG_PLURAL
+        };
+        format!("{count} {noun}")
+    });
+    album
+        .year
+        .map(|year| year.to_string())
+        .into_iter()
+        .chain(songs)
+        .collect::<Vec<_>>()
+        .join(DETAIL_SEPARATOR)
 }
 
 #[derive(Clone, Copy)]

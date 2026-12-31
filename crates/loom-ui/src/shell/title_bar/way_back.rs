@@ -24,11 +24,11 @@ impl Shell {
         else {
             return None;
         };
-        browser.album.as_ref()?;
-        let artist = browser
-            .artist
-            .as_ref()
-            .and_then(|artist| artist.title.as_deref());
+        let artist = match (&browser.album, &browser.artist) {
+            (None, None) => return None,
+            (None, Some(_)) => None,
+            (Some(_), artist) => artist.as_ref().and_then(|artist| artist.title.as_deref()),
+        };
         let filtered = browser
             .filtered
             .as_ref()

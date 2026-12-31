@@ -98,6 +98,7 @@ pub struct FakeLibrary {
     cover_fetches: Mutex<HashMap<CoverArtId, usize>>,
     cover_sizes: Mutex<HashSet<(CoverArtId, NonZeroU32)>>,
     missing_cover_fetches: usize,
+    refused_cover: Option<&'static str>,
     favorite_replies: FavoriteReplies,
     favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
     rating_changes: Mutex<Vec<(StarTarget, Rating)>>,
@@ -148,6 +149,16 @@ impl FakeLibrary {
         }
     }
 
+    pub fn without_cover(mut self, cover: &'static str) -> Self {
+        self.refused_cover = Some(cover);
+        self
+    }
+
+    pub fn with_albums_per_artist(mut self, albums: usize) -> Self {
+        self.albums_per_artist = albums;
+        self
+    }
+
     pub fn with_full_size_covers(mut self) -> Self {
         self.cover_artwork = CoverArtwork::FullSize;
         self.track_covers = true;
@@ -170,6 +181,7 @@ impl FakeLibrary {
             cover_fetches: Mutex::new(HashMap::new()),
             cover_sizes: Mutex::default(),
             missing_cover_fetches: 0,
+            refused_cover: None,
             favorite_replies: FavoriteReplies::Accept,
             favorite_changes: Mutex::default(),
             rating_changes: Mutex::default(),

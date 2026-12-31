@@ -40,6 +40,12 @@ pub enum TableHeight {
     Content,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum RowWidth {
+    Wide,
+    Narrow,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowEditing {
     Locked,
@@ -54,6 +60,7 @@ pub struct TrackTable {
     height: TableHeight,
     editing: RowEditing,
     covers: bool,
+    most_rows: usize,
     tracks: Arc<[Track]>,
     revision: u64,
     row_revisions: Arc<[u64]>,
@@ -71,6 +78,7 @@ impl TrackTable {
             height,
             editing: RowEditing::Locked,
             covers: false,
+            most_rows: usize::MAX,
             tracks: Arc::from([]),
             revision: 0,
             row_revisions: Arc::from([]),
@@ -84,6 +92,11 @@ impl TrackTable {
     pub fn with_covers(mut self) -> Self {
         self.covers = true;
         self
+    }
+
+    pub(super) fn show_at_most(&mut self, rows: usize) {
+        self.most_rows = rows;
+        self.revision = self.revision.wrapping_add(1);
     }
 
     #[must_use]
@@ -142,14 +155,29 @@ impl TrackTable {
     }
 
     #[must_use]
+    pub(super) fn render_rows(&self, cx: &Cx<Shell>, theme: &ActiveTheme, width: RowWidth) -> El {
+        self.render_table(cx, theme, None, width)
+    }
+
+    #[must_use]
     pub(super) fn render_with_scroll(
         &self,
         cx: &Cx<Shell>,
         theme: &ActiveTheme,
         scroll: Option<&PageScroll>,
     ) -> El {
+        self.render_table(cx, theme, scroll, RowWidth::Wide)
+    }
+
+    fn render_table(
+        &self,
+        cx: &Cx<Shell>,
+        theme: &ActiveTheme,
+        scroll: Option<&PageScroll>,
+        width: RowWidth,
+    ) -> El {
         let id = self.id;
-        let len = self.tracks.len();
+        let len = self.tracks.len().min(self.most_rows);
         let playlist_edit = match self.editing {
             RowEditing::Locked => None,
             RowEditing::Playlist(_) => self.on_edit,
@@ -177,6 +205,7 @@ impl TrackTable {
             editing: self.editing.clone(),
             playlist_edit,
             covers: self.covers,
+            width,
             playing,
             palette: theme.palette,
             scale: cx.env().scale,

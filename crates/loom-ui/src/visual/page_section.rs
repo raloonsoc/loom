@@ -1,4 +1,4 @@
-use rune::{El, Spring, col, text};
+use rune::{El, Spring, col, row, text};
 
 use crate::Palette;
 use crate::theme::gpui_text_style;
@@ -21,15 +21,32 @@ pub fn status_text(message: impl Into<String>, palette: &Palette, scale: f32) ->
 
 #[must_use]
 pub fn page_section(heading: &'static str, body: El, palette: &Palette, scale: f32) -> El {
+    page_section_with(heading, None, body, palette, scale)
+}
+
+pub(crate) fn page_section_with(
+    heading: &'static str,
+    action: Option<El>,
+    body: El,
+    palette: &Palette,
+    scale: f32,
+) -> El {
+    let heading = text(heading)
+        .grow(1.0)
+        .min_w(0.0)
+        .wrap()
+        .font(gpui_text_style(HEADING_SIZE, HEADING_WEIGHT, scale))
+        .color(palette.text.into());
     col()
         .gap(HEADING_GAP)
         .motion(Spring::NONE)
         .child(
-            text(heading)
+            row()
                 .w_full()
-                .wrap()
-                .font(gpui_text_style(HEADING_SIZE, HEADING_WEIGHT, scale))
-                .color(palette.text.into()),
+                .items_center()
+                .gap(HEADING_GAP)
+                .child(heading)
+                .children(action),
         )
         .child(body)
 }

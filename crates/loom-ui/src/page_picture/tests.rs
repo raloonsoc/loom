@@ -1,6 +1,9 @@
 use loom_domain::{AccentColor, WindowMaterial};
 
-use super::{Bitmap, CHANNELS, Framing, Look, PICTURE_HEIGHT, middle, prepare, wash_picture};
+use super::{
+    Bitmap, CHANNELS, FACE_FOCUS, Framing, Look, PICTURE_HEIGHT, middle, name_room, prepare,
+    wash_picture,
+};
 use crate::theme::{Beneath, Tint, hex, solid};
 use crate::{ActiveTheme, Appearance, ContrastLevel, DARK, LIGHT, Palette, Rgba, contrast, mix};
 
@@ -23,6 +26,7 @@ const FRAMING: Framing = Framing {
     left: PAGE_LEFT,
     focus: CENTER,
     title_top: TITLE_TOP,
+    name_left: None,
 };
 const THEMES: [(Appearance, Palette); 2] = [(Appearance::Light, LIGHT), (Appearance::Dark, DARK)];
 
@@ -265,6 +269,7 @@ fn the_cover_is_cropped_to_the_shape_of_the_page_and_never_squeezed() {
                 left: PAGE_LEFT,
                 focus,
                 title_top: TITLE_TOP,
+                name_left: None,
             },
             &look,
         ) else {
@@ -318,6 +323,7 @@ fn a_cover_without_pixels_or_a_page_without_width_has_no_picture() {
             left: PAGE_LEFT,
             focus: CENTER,
             title_top: TITLE_TOP,
+            name_left: None,
         };
         assert_eq!(prepare(&cover(4, |_, _| gray(9)), framing, &look), None);
     }
@@ -373,4 +379,144 @@ fn the_glows_keep_their_colors_without_steps_between_neighbours() {
             assert_eq!(pixel[CHANNELS - 1], u8::MAX);
         }
     }
+}
+
+const NAME_LEFT: f32 = PAGE_LEFT + 28.0;
+const WINDOWS: [f32; 4] = [900.0, 1280.0, WIDE, 2560.0];
+const NARROWEST_NAME: f32 = 215.0;
+
+fn photo(width: u16, height: u16, color: impl Fn(u16, u16) -> [u8; 4]) -> Bitmap {
+    Bitmap {
+        width,
+        height,
+        rgba: (0..height)
+            .flat_map(|y| (0..width).map(move |x| (x, y)))
+            .flat_map(|(x, y)| color(x, y))
+            .collect(),
+    }
+}
+
+fn beside(width: f32) -> Framing {
+    Framing {
+        width,
+        name_left: Some(NAME_LEFT),
+        ..FRAMING
+    }
+}
+
+#[test]
+fn a_tall_photo_leaves_the_name_beside_the_face() {
+    const FACE: [f32; 4] = [0.32, 0.68, 0.10, 0.45];
+    let palette = DARK;
+    let look = look(Appearance::Dark, &palette);
+    for (across, down) in [(800, 1200), (800, 1000), (600, 1200), (905, 1000)] {
+        let portrait = photo(across, down, |x, y| {
+            let at = [
+                f32::from(x) / f32::from(across),
+                f32::from(y) / f32::from(down),
+            ];
+            let face = (FACE[0]..FACE[1]).contains(&at[0]) && (FACE[2]..FACE[3]).contains(&at[1]);
+            if face {
+                [255, 0, 0, 255]
+            } else {
+                [0, 0, 60, 255]
+            }
+        });
+        for width in WINDOWS {
+            let framing = beside(width);
+            let room = name_room([across, down].map(u32::from), framing);
+            let Some(picture) = prepare(&portrait, framing, &look) else {
+                unreachable!("the photo has pixels");
+            };
+            let points = width / f32::from(picture.width);
+            let red = |x: u16, y: u16| {
+                let shown = pixel(&picture, x, y);
+                shown.r > shown.b + 0.05
+            };
+            let first = (0..picture.width)
+                .find(|&x| (0..picture.height).step_by(5).any(|y| red(x, y)))
+                .map(|x| f32::from(x) * points);
+            let Some(first) = first else {
+                unreachable!("{across}x{down} at {width}: the face is in the picture");
+            };
+            assert!(
+                first >= NAME_LEFT + room,
+                "{across}x{down} {width}: {first} {room}"
+            );
+            assert!(room >= NARROWEST_NAME, "{across}x{down} {width}: {room}");
+            let top = (0..picture.height)
+                .find(|&y| (0..picture.width).any(|x| red(x, y)))
+                .map(|y| f32::from(y) * PICTURE_HEIGHT / f32::from(picture.height));
+            assert!(
+                top.is_some_and(|top| top > 20.0),
+                "the head is whole: {top:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_tall_photo_melts_into_the_page_without_a_step() {
+    let palette = DARK;
+    let look = look(Appearance::Dark, &palette);
+    let white = photo(800, 1200, |_, _| gray(u8::MAX));
+    let Some(picture) = prepare(&white, beside(WIDE), &look) else {
+        unreachable!("the photo has pixels");
+    };
+    let row = picture.height / 4;
+    assert_eq!(bytes(pixel(&picture, 0, row)), bytes(palette.surface));
+    let steps = (1..picture.width).map(|x| {
+        let [before, after] = [x - 1, x].map(|x| pixel(&picture, x, row).g * f32::from(u8::MAX));
+        (after - before).abs()
+    });
+    let biggest = steps.fold(0.0, f32::max);
+    assert!(biggest <= BIGGEST_STEP, "{biggest}");
+}
+
+#[test]
+fn a_square_or_a_wide_photo_still_fills_the_window() {
+    let look = look(Appearance::Dark, &DARK);
+    for (across, down) in [(1000, 1000), (1500, 1000)] {
+        let framing = beside(WIDE);
+        assert!(name_room([across, down].map(u32::from), framing) >= WIDE - NAME_LEFT);
+        let photo = photo(across, down, |_, _| gray(200));
+        assert_eq!(
+            prepare(&photo, framing, &look),
+            prepare(
+                &photo,
+                Framing {
+                    name_left: None,
+                    ..framing
+                },
+                &look
+            )
+        );
+    }
+}
+
+#[test]
+fn a_square_photo_shows_the_whole_face_above_the_details() {
+    const FACE_ROWS: [f32; 2] = [0.12, 0.40];
+    let look = look(Appearance::Dark, &DARK);
+    let portrait = photo(1000, 1000, |_, y| {
+        if (FACE_ROWS[0]..FACE_ROWS[1]).contains(&(f32::from(y) / 1000.0)) {
+            [255, 0, 0, 255]
+        } else {
+            [0, 0, 60, 255]
+        }
+    });
+    let framing = Framing {
+        focus: FACE_FOCUS,
+        ..beside(WIDE)
+    };
+    let Some(picture) = prepare(&portrait, framing, &look) else {
+        unreachable!("the photo has pixels");
+    };
+    let face: Vec<u16> = (0..picture.height)
+        .filter(|&y| {
+            let shown = pixel(&picture, picture.width / 2, y);
+            shown.r > shown.b + 0.05
+        })
+        .collect();
+    assert!(face.first().is_some_and(|&top| top > 0), "{face:?}");
 }
