@@ -240,6 +240,14 @@ impl Canvas {
     }
 
     #[cfg(test)]
+    pub(super) fn pictures(&self) -> Vec<Image> {
+        match self.state.borrow().shown.as_ref().map(|shown| &shown.paint) {
+            Some(Paint::Washed(glows)) => glows.iter().map(|glow| glow.image.clone()).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    #[cfg(test)]
     pub(super) fn changing(&self) -> bool {
         self.state.borrow().under.is_some()
     }

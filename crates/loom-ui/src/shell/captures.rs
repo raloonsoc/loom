@@ -24,6 +24,7 @@ use crate::fixtures::captures::{
 use crate::fixtures::{FIRST_ALBUM_TITLE, MemorySettings, saved_server};
 
 mod contrast_themes;
+mod pictures;
 mod rounded_look;
 mod small_window;
 
@@ -457,6 +458,8 @@ fn pixels(
     settle_stepper(&mut stepper, &executor)?;
     executor.advance(SETTLED);
     stepper.step_by(SETTLED.as_secs_f64())?;
+    pictures::wait_for_upload(&stepper.runtime().state)?;
+    stepper.step_by(0.0)?;
     let frame = stepper.read_rgba_buffer()?;
     assert_eq!(frame.size(), capture.dimensions(), "{}", capture.name());
     Ok(Some(frame))

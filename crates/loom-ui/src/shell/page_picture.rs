@@ -227,6 +227,19 @@ impl Shell {
             .chain(artist)
             .find(|picture| picture.page == page)
     }
+
+    #[cfg(test)]
+    pub(in crate::shell) fn window_pictures(&self) -> Vec<Image> {
+        let pages = self.browser().into_iter().flat_map(|browser| {
+            let album = browser.album.as_ref().map(|album| &album.picture);
+            let artist = browser.artist.as_ref().map(|artist| &artist.picture);
+            album.into_iter().chain(artist)
+        });
+        pages
+            .filter_map(PagePicture::image)
+            .chain(self.ambience.pictures())
+            .collect()
+    }
 }
 
 pub(in crate::shell) fn pictured<'a>(

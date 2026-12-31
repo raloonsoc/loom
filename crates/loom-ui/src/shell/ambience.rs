@@ -244,6 +244,11 @@ impl Ambience {
     }
 
     #[cfg(test)]
+    pub(super) fn pictures(&self) -> Vec<Image> {
+        self.canvas.pictures()
+    }
+
+    #[cfg(test)]
     pub(super) fn themes(&self) -> Option<Themes> {
         self.state
             .borrow()
