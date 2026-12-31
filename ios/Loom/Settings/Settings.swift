@@ -5,6 +5,7 @@ import SwiftUI
 @Observable
 final class Settings {
   enum Appearance: String, CaseIterable { case system, light, dark }
+  enum AlbumLayout: String, CaseIterable { case grid, list }
 
   /// Seconds that a song overlaps the next one.
   var crossfade: Int { didSet { keep(crossfade, Key.crossfade) } }
@@ -17,6 +18,7 @@ final class Settings {
   var wifiQuality: Int { didSet { keep(wifiQuality, Key.wifiQuality) } }
   var mobileQuality: Int { didSet { keep(mobileQuality, Key.mobileQuality) } }
   var appearance: Appearance { didSet { keep(appearance.rawValue, Key.appearance) } }
+  var albumLayout: AlbumLayout { didSet { keep(albumLayout.rawValue, Key.albumLayout) } }
   /// Off until someone wants it: music is a lot of data.
   var downloadsOnMobile: Bool { didSet { keep(downloadsOnMobile, Key.downloadsOnMobile) } }
   /// The new songs of a downloaded playlist download too.
@@ -26,7 +28,7 @@ final class Settings {
 
   private enum Key: String {
     case crossfade, balancesShuffle, levelsVolume, patience, skipsWhenOffline, wifiQuality
-    case mobileQuality, appearance, updatesDownloads
+    case mobileQuality, appearance, albumLayout, updatesDownloads
     case downloadsOnMobile = "downloadsUseMobileData"
   }
 
@@ -43,6 +45,7 @@ final class Settings {
     wifiQuality = kept(.wifiQuality, or: 0)
     mobileQuality = kept(.mobileQuality, or: 0)
     appearance = Appearance(rawValue: kept(.appearance, or: "")) ?? .system
+    albumLayout = AlbumLayout(rawValue: kept(.albumLayout, or: "")) ?? .grid
     downloadsOnMobile = kept(.downloadsOnMobile, or: false)
     updatesDownloads = kept(.updatesDownloads, or: true)
   }

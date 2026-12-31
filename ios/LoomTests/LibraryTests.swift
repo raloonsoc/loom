@@ -56,24 +56,33 @@ extension AppTests {
     }
 
     /// The real screen, moved to its bottom again and again.
-    @Test func theScreenOfAHugeListReachesItsEnd() async throws {
+    @Test(arguments: Settings.AlbumLayout.allCases)
+    func theScreenOfAHugeListReachesItsEnd(layout: Settings.AlbumLayout) async throws {
       serve(albums: 10_000)
+      let settings = Settings(MemoryDefaults())
+      settings.albumLayout = layout
+      let downloads = Downloads(
+        client, files, Transfers(.ephemeral, in: folder), Extras(library, Covers()), settings,
+        account: UUID(), in: folder)
       let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
       let window = UIWindow(windowScene: scene)
       window.rootViewController = UIHostingController(
         rootView: NavigationStack { AlbumsScreen(source: .sorted(.name)) }
-          .environment(library).environment(Covers())
-          .environment(Playback(Settings(MemoryDefaults()))))
+          .environment(library).environment(Covers()).environment(settings)
+          .environment(downloads).environment(Playback(settings)))
       window.makeKeyAndVisible()
       defer { window.isHidden = true }
       let feed = library.feed(.sorted(.name))
       func scrolling(in view: UIView) -> UIScrollView? {
         view as? UIScrollView ?? view.subviews.lazy.compactMap(scrolling).first
       }
-      try await Task.sleep(for: .seconds(1))
+      // Only so that it does not wait forever: a slow computer needs more than half a minute.
+      let limit = ContinuousClock.now + .seconds(120)
+      while feed.albums.isEmpty, ContinuousClock.now < limit {
+        try await Task.sleep(for: .milliseconds(20))
+      }
       #expect(feed.albums.count == 100)
       let list = try #require(scrolling(in: window))
-      let limit = ContinuousClock.now + .seconds(60)
       while feed.hasMore, ContinuousClock.now < limit {
         list.contentOffset.y = max(list.contentSize.height - list.bounds.height, 0)
         try await Task.sleep(for: .milliseconds(20))

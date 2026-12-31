@@ -284,6 +284,12 @@ final class Library {
     }
   }
 
+  /// What was kept is good enough. Nil if there is nothing yet and the server does not answer.
+  func allSongs() async -> [Song]? {
+    if index == nil { await openCatalog() }
+    return index?.catalog.songs
+  }
+
   // MARK: - Search
 
   @concurrent func find(_ text: String) async -> Found { await index?.find(text) ?? Found() }

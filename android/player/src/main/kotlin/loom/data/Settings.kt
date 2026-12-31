@@ -6,10 +6,13 @@ import kotlinx.coroutines.flow.StateFlow
 
 enum class ThemeMode { System, Light, Dark }
 
+enum class AlbumLayout { Grid, List }
+
 class Settings(context: Context, watch: Boolean = false) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     val theme = Entry("theme", ThemeMode.System, { ThemeMode.entries[it as Int] }, { it.ordinal })
+    val albumLayout = Entry("albumLayout", AlbumLayout.Grid, { AlbumLayout.entries[it as Int] }, { it.ordinal })
     val balancedShuffle = plain("balancedShuffle", true)
     /** Only means something on a server that can join songs. */
     val autoMix = plain("autoMix", false)

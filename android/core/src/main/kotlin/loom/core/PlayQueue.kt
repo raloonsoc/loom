@@ -194,6 +194,9 @@ data class PlayQueue(
 object Shuffle {
     fun pure(songs: List<Song>, random: Random = Random): List<Int> = songs.indices.shuffled(random)
 
+    /** At most so many of them, any of them. */
+    fun some(songs: List<Song>, most: Int, random: Random = Random): List<Song> = songs.shuffled(random).take(most)
+
     /**
      * Random, but spreads each artist evenly over the list and pushes back what was heard lately.
      * [heard] maps a song id to when it last played; anything within [memoryMs] counts as recent.

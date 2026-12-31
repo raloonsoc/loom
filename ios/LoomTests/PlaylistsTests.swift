@@ -291,6 +291,55 @@ extension AppTests {
       playback.pause()
     }
 
+    private func serveLibrary(songs: Int) {
+      server.answer("getAlbumList2") { _ in #""albumList2":{}"# }
+      server.answer("getArtists") { _ in #""artists":{}"# }
+      server.answer("search3") { asked in
+        let from = Int(asked["songOffset"] ?? "") ?? 0
+        let page = (from..<max(from, min(from + 500, songs))).map { #"{"id":"\#($0)"}"# }
+        return #""searchResult3":{"song":[\#(page.joined(separator: ","))]}"#
+      }
+    }
+
+    @Test func theWholeLibraryIsShuffled() async throws {
+      let playback = Playback(Settings(MemoryDefaults()))
+      let actions = actions(playback)
+      serveLibrary(songs: 1200)
+      await actions.shuffleLibrary(Connection()).value
+      let songs = playback.queue.items.compactMap { Int($0.song.id) }
+      #expect(songs.count == 500 && Set(songs).count == 500)
+      // Also from the last page.
+      #expect(songs.contains { $0 >= 1000 } && songs != songs.sorted())
+      #expect(playback.queue.isShuffled && playback.queue.source == "Library")
+      // It is read only once.
+      let asked = server.requests(to: "search3").count
+      await actions.shuffleLibrary(Connection()).value
+      #expect(server.requests(to: "search3").count == asked)
+      playback.pause()
+    }
+
+    @Test func aLibraryThatCannotBeShuffledSaysWhy() async throws {
+      let playback = Playback(Settings(MemoryDefaults()))
+      let actions = actions(playback)
+      server.goDown(true)
+      await actions.shuffleLibrary(Connection()).value
+      #expect(actions.message?.text == "Couldn't read your library")
+      server.goDown(false)
+      serveLibrary(songs: 0)
+      await actions.shuffleLibrary(Connection()).value
+      #expect(actions.message?.text == "Your library is empty")
+      #expect(playback.queue.isEmpty)
+    }
+
+    @Test func withoutConnectionOnlyWhatIsOnThePhoneIsShuffled() async throws {
+      let playback = Playback(Settings(MemoryDefaults()))
+      let actions = actions(playback)
+      serveLibrary(songs: 3)
+      await actions.shuffleLibrary(Connection(isOffline: true)).value
+      #expect(actions.message?.text == "Nothing is downloaded to play offline")
+      #expect(playback.queue.isEmpty)
+    }
+
     @Test func aDeletedPlaylistClosesItsPage() async throws {
       let actions = actions(Playback(Settings(MemoryDefaults())))
       await playlists.open()
