@@ -10,7 +10,7 @@ use super::{
 };
 use crate::MusicLibrary;
 use crate::shell::Shell;
-use crate::shell::player_bar::backdrop::{DRIFT_FRAME, DRIFT_KEY};
+use crate::shell::player_bar::backdrop::DRIFT_FRAME;
 use crate::shell::test_support::settle;
 
 const SIZE: (f32, f32) = (1920.0, 1080.0);
@@ -69,15 +69,21 @@ fn the_colors_of_now_playing_move_while_a_song_plays() -> Result<(), Failure> {
     let mut runtime = stage.app.headless_runtime(SIZE, Env::default());
     stage.backstage.open(&mut runtime)?;
     settle(&mut runtime);
-    let field = format!("{DRIFT_KEY}-0");
-    let before = runtime.presented(&field).map(|(rect, _)| rect);
+    let before = colors(&runtime);
     assert!(before.is_some(), "the colors of the cover show");
     for _ in 0..DRIFTED_FRAMES {
         stage.backstage.pass(&mut runtime, DRIFT_FRAME);
         runtime.frame(DRIFT_FRAME.as_secs_f64());
     }
-    assert_ne!(runtime.presented(&field).map(|(rect, _)| rect), before);
+    assert_ne!(colors(&runtime), before);
     Ok(())
+}
+
+fn colors(runtime: &Runtime<Shell>) -> Option<Vec<u8>> {
+    runtime
+        .state
+        .player()
+        .map(|player| player.backdrop.colors_shown())
 }
 
 #[test]

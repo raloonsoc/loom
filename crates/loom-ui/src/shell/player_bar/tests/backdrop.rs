@@ -4,7 +4,7 @@ use std::time::Duration;
 use loom_domain::{MotionPreference, PlaybackEvent, PlaybackState, Settings, Theme, TrackId};
 use rune::Runtime;
 
-use super::super::backdrop::{BACKDROP_KEY, DRIFT_FRAME, DRIFT_KEY, DRIFT_TASK};
+use super::super::backdrop::{BACKDROP_KEY, DRIFT_FRAME, DRIFT_TASK};
 use super::super::sheet::SHEET_SLIDE;
 use super::super::side_panel::TABS_KEY;
 use super::super::side_panel::{LYRICS_TAB_ID, SIDE_PANEL_KEY};
@@ -76,12 +76,8 @@ fn deliver(
     runtime.frame(0.0);
 }
 
-fn field(index: usize) -> String {
-    format!("{DRIFT_KEY}-{index}")
-}
-
-fn field_top(runtime: &Runtime<Shell>, index: usize) -> Option<f32> {
-    runtime.presented(&field(index)).map(|(rect, _)| rect[1])
+fn colors_shown(runtime: &Runtime<Shell>) -> Option<Vec<u8>> {
+    player(runtime).map(|player| player.backdrop.colors_shown())
 }
 
 fn run_drift(runtime: &mut Runtime<Shell>, executor: &ManualExecutor, duration: Duration) {
@@ -245,10 +241,10 @@ fn the_sidebar_surfaces_turn_into_veils_over_the_backdrop() {
 fn the_backdrop_drifts_only_while_motion_is_allowed() {
     let (mut runtime, executor, _connector) = expanded(Settings::default());
     assert!(executor.pending_named(DRIFT_TASK), "the drift timer runs");
-    let start = field_top(&runtime, 1);
+    let start = colors_shown(&runtime);
     reset_view_renders();
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
-    let drifted = field_top(&runtime, 1);
+    let drifted = colors_shown(&runtime);
     assert_eq!(view_renders(), 0, "the drift must not rebuild the view");
 
     runtime.update(|shell, _| {
@@ -256,13 +252,13 @@ fn the_backdrop_drifts_only_while_motion_is_allowed() {
     });
     settle(&mut runtime);
     assert_drift_stopped(&mut runtime, &executor);
-    let still = field_top(&runtime, 1);
+    let still = colors_shown(&runtime);
     reset_view_renders();
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
 
     assert!(start.is_some());
-    assert_ne!(drifted, start, "the field drifts");
-    assert_eq!(field_top(&runtime, 1), still);
+    assert_ne!(drifted, start, "the colors drift");
+    assert_eq!(colors_shown(&runtime), still);
     assert_eq!(view_renders(), 0);
 }
 
@@ -316,11 +312,11 @@ fn the_drift_never_runs_in_pause() {
     );
     settle(&mut runtime);
     assert_drift_stopped(&mut runtime, &executor);
-    let paused = field_top(&runtime, 1);
+    let paused = colors_shown(&runtime);
     reset_view_renders();
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
 
-    assert_eq!(field_top(&runtime, 1), paused, "the field holds still");
+    assert_eq!(colors_shown(&runtime), paused, "the colors hold still");
     assert_eq!(view_renders(), 0, "paused drawing stops");
 }
 
@@ -331,12 +327,12 @@ fn the_backdrop_stops_drifting_while_the_window_is_inactive() {
     settle(&mut runtime);
     runtime.frame(0.0);
     assert_drift_stopped(&mut runtime, &executor);
-    let still = field_top(&runtime, 1);
+    let still = colors_shown(&runtime);
     reset_view_renders();
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
-    let unmoved = field_top(&runtime, 1);
+    let unmoved = colors_shown(&runtime);
 
-    assert_eq!(unmoved, still, "the field holds still while inactive");
+    assert_eq!(unmoved, still, "the colors hold still while inactive");
     assert_eq!(view_renders(), 0, "the inactive backdrop does not draw");
 
     runtime.window_focus(true);
@@ -347,7 +343,7 @@ fn the_backdrop_stops_drifting_while_the_window_is_inactive() {
         "the drift timer resumes"
     );
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
-    let active = field_top(&runtime, 1);
+    let active = colors_shown(&runtime);
 
     assert!(still.is_some());
     assert_ne!(active, still, "the drift resumes once the window is active");
@@ -507,4 +503,16 @@ fn text_color_in(runtime: &Runtime<Shell>, key: &str) -> Option<rune::Color> {
         .into_iter()
         .find(|element| element.text.is_some() && element.path.contains(key))
         .and_then(|element| element.text_color)
+}
+
+#[test]
+fn the_backdrop_covers_the_window_with_a_single_layer() {
+    let (runtime, _executor, _connector) = expanded(Settings::default());
+
+    let layers = runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.path.contains(BACKDROP_KEY))
+        .count();
+    assert_eq!(layers, 1);
 }
