@@ -236,8 +236,10 @@ After modifying anything under `ios/`, run from that folder:
 ```bash
 xcrun swift-format lint --strict --recursive Loom LoomTests LoomCore/Package.swift LoomCore/Sources LoomCore/Tests
 swift test --package-path LoomCore
-xcodebuild -project Loom.xcodeproj -scheme Loom -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build SWIFT_TREAT_WARNINGS_AS_ERRORS=YES test
+xcodebuild -project Loom.xcodeproj -scheme Loom -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build.noindex SWIFT_TREAT_WARNINGS_AS_ERRORS=YES test
 ```
+
+Always build into `build.noindex`: Spotlight skips folders with that suffix, so the builds do not show up as installed copies of Loom.
 
 ---
 
@@ -247,6 +249,17 @@ xcodebuild -project Loom.xcodeproj -scheme Loom -destination 'platform=iOS Simul
 - Do not add, remove, or upgrade crates, or enable new features on existing ones, without asking first.
 - Do not create or modify local editor or linter configurations in the repository (`.vscode/`, `.cursor/`, `.zed/`, `rustfmt.toml`, `clippy.toml`, `[lints]` tables, or pre-commit hooks). Clippy flags are passed via `just`. The only shared tooling files are `rust-toolchain.toml` and `justfile`; modify them only when explicitly asked.
 
+### Leave No Leftovers
+
+Every worktree holds its own builds, often hundreds of megabytes, and every built `Loom.app` can look like another installed copy.
+
+- **One worktree per issue in progress.** Before creating one, run `git worktree list` and remove the `../loom-<N>` worktrees that are finished. Remove yours once its pull request is merged.
+- **A worktree is finished** when its branch is merged into `origin/main`, `git status --short` is empty, and no process or other session is using it (`lsof`, recent file changes). If any of these fails, leave it and say so.
+- **Remove with `git worktree remove <path>`, never with `--force` or `rm -rf`.** It also deletes files Git ignores without warning, so list them first with `git status --short --ignored` and keep anything that is not a build.
+- **`ios/Config/Signing.local.xcconfig` lives in the main checkout.** Copy it from there into each new worktree that needs it, so no worktree holds the only copy.
+- **One installed Loom.** Never leave test builds, old versions or database backups in `~/Applications`, `/Applications` or Loom's data folder. Put them in a temporary folder and delete them before finishing. If the user needs a backup kept, say where it is.
+- **Close what you started:** quit the test copies of Loom and shut down the simulators and emulators you booted. Reuse an existing simulator instead of creating another. Leave those of other sessions alone.
+
 ---
 
 ## Backlog & Issue Workflow
@@ -254,7 +267,7 @@ xcodebuild -project Loom.xcodeproj -scheme Loom -destination 'platform=iOS Simul
 The project backlog lives in **GitHub Issues** (epics and tracking issues linked through native sub-issues; **Milestones** are releases) and follows the conventions in [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md):
 
 1. **Check dependencies first:** query native GitHub `blocked_by` relationships before starting an issue and verify all blockers are closed (`gh api repos/:owner/:repo/issues/N/dependencies/blocked_by -q '.[].number'`).
-2. **Isolated branch / worktree per issue:** work on branch `issue-<N>-<short-slug>` (or an isolated worktree `../loom-<N>`). Never mix multiple issues in one branch.
+2. **Isolated branch / worktree per issue:** work on branch `issue-<N>-<short-slug>` (or an isolated worktree `../loom-<N>`, removed after the merge; see [Leave No Leftovers](#leave-no-leftovers)). Never mix multiple issues in one branch.
 3. **Mandatory Plan Mode:** before writing or modifying code for an issue, explore the relevant crates, design the implementation approach, and present the plan for approval. Do not implement an issue directly without prior plan approval.
 4. **TDD & Falsifiable `Done when`:** implement using Red → Green → Refactor and satisfy the observable, falsifiable `Done when` criterion in the issue.
 5. **Git & PR rules:**

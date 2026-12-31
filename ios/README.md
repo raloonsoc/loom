@@ -9,7 +9,7 @@ Needs a Mac with Xcode 27 and its iOS platform, which `xcodebuild -downloadPlatf
 ```bash
 swift test --package-path LoomCore  # unit tests, without a simulator
 xcrun swift-format format --in-place --recursive Loom LoomTests LoomCore/Package.swift LoomCore/Sources LoomCore/Tests
-xcodebuild -project Loom.xcodeproj -scheme Loom -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build test  # tests of the app
+xcodebuild -project Loom.xcodeproj -scheme Loom -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build.noindex test  # tests of the app
 ```
 
 To install it on an iPhone, add your Apple account in Xcode's settings and create `Config/Signing.local.xcconfig`, which Git ignores:
