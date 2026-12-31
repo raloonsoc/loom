@@ -52,7 +52,7 @@ pub(crate) fn render(
     let palette = &theme.palette;
     let shown = (!immersion.covers_page())
         .then(|| page_body(shell, cx, *page, server, content, &themes.page, scale));
-    let mode = shell.settings.sidebar;
+    let mode = shell.sidebar_mode();
     let bar = shell
         .browser()
         .filter(|browser| browser.sheet() != player_bar::Sheet::Open)
@@ -201,7 +201,7 @@ fn ready_body(
                     cx,
                     theme,
                     scale,
-                    shell.settings.sidebar,
+                    shell.sidebar_mode(),
                 )
             }),
         ShownPage::Artist(id) => browser

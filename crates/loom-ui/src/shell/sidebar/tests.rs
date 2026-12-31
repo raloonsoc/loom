@@ -1,3 +1,4 @@
+mod narrow_window;
 mod rail;
 
 use std::sync::Arc;

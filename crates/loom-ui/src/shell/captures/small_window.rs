@@ -22,7 +22,7 @@ const ROUNDING: f32 = 1.0;
 fn open(capture: Capture, route: fn(&mut Shell), sidebar: SidebarMode) -> Runtime<Shell> {
     let (app, executor) = app(capture);
     let mut runtime = app.headless_runtime(SMALL_WINDOW, Env::default());
-    runtime.state.settings.sidebar = sidebar;
+    runtime.state.narrow_window.sidebar = sidebar;
     route(&mut runtime.state);
     runtime.set_wall_time(UNIX_EPOCH);
     executor.run_pending();

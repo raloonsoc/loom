@@ -185,7 +185,7 @@ pub(super) fn render(
             .children(shell.render_update_pill(theme, scale))
             .child(render_window_controls(&theme.palette, cx, frame));
     };
-    let mode = shell.settings.sidebar;
+    let mode = shell.sidebar_mode();
     let sheet_closed = shell
         .browser()
         .is_none_or(|browser| browser.sheet() == Sheet::Closed);

@@ -198,7 +198,7 @@ pub(super) fn render(
     let page = *page;
     let theme = &immersion.theme(&window.on_glass());
     let palette = &theme.palette;
-    let mode = shell.settings.sidebar;
+    let mode = shell.sidebar_mode();
     let section = col()
         .key(LIBRARY_SECTION_KEY)
         .gap(ENTRY_GAP)

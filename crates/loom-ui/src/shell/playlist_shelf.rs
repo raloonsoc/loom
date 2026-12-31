@@ -122,7 +122,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32, immersion: 
                 browser.covers.hide(area);
             }
         });
-    let mode = shell.settings.sidebar;
+    let mode = shell.sidebar_mode();
     let mut list = col().w_full().gap(ENTRY_GAP).child(
         col()
             .w_full()
@@ -257,7 +257,7 @@ fn entry(
     };
     let count = format!("{} {noun}", playlist.track_count);
     let id = playlist.id.clone();
-    let mode = shell.settings.sidebar;
+    let mode = shell.sidebar_mode();
     let key = entry_id(position);
     let cover = rail::icon_slot(
         &key,

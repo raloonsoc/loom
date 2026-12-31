@@ -57,7 +57,7 @@ fn scroll_y(runtime: &Runtime<Shell>, key: &str) -> f64 {
 
 const ARTIST_GRID_AREA: &str = "artist-grid";
 const WIDE_VIEW: (f32, f32) = (1280.0, 800.0);
-const NARROW_VIEW: (f32, f32) = (900.0, 800.0);
+const NARROW_VIEW: (f32, f32) = (760.0, 800.0);
 const WIDE_COLUMNS: &str = "-5-";
 const NARROW_COLUMNS: &str = "-3-";
 

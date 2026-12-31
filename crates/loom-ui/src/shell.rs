@@ -156,6 +156,7 @@ pub struct Shell {
     row_drop_hover: Option<(&'static str, usize)>,
     custom_covers: Option<crate::CustomCovers<Shell>>,
     motion_reduced: Cell<bool>,
+    narrow_window: sidebar::rail::NarrowWindow,
     media: Option<MediaBridge>,
     artwork: Option<Arc<CoverArtStore>>,
     native_media: media_bridge::NativeMedia,
@@ -248,6 +249,7 @@ fn app_with_view(
             row_drop_hover: None,
             custom_covers: None,
             motion_reduced: Cell::new(false),
+            narrow_window: sidebar::rail::NarrowWindow::default(),
             media: None,
             artwork,
             native_media,
@@ -377,6 +379,7 @@ fn view_on(shell: &Shell, cx: &mut Cx<Shell>, frame: WindowFrame) -> El {
     window_material::apply_dark(shell, plain.appearance.is_dark());
     let reduced = shell.reduces_motion(cx.system_reduced_motion());
     shell.motion_reduced.set(reduced);
+    shell.fit_sidebar(cx.window_width());
     let themes = shell.ambience.dress(shell, &plain, reduced);
     let theme = themes.window;
     let scale = cx.env().scale;

@@ -150,7 +150,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, page: &
     };
     let palette = &theme.palette;
     let scale = cx.env().scale;
-    let mode = shell.settings.sidebar;
+    let mode = shell.sidebar_mode();
     let picture = pictured(theme, page.picture(&browser.covers));
     let photo = picture
         .and_then(|id| browser.covers.sharpest(id))
