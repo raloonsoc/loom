@@ -9,7 +9,7 @@ mod wash;
 use crop::crop;
 pub(crate) use crop::name_room;
 use shade::Shade;
-pub(crate) use wash::wash_picture;
+pub(crate) use wash::{glow_parts, wash_picture};
 
 pub(crate) const PICTURE_HEIGHT: f32 = 652.0;
 pub(crate) const FACE_FOCUS: f32 = 0.2;

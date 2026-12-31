@@ -1,19 +1,15 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use loom_domain::{Album, ArtistId, CoverArtId, DailyMix, Track};
 use loom_subsonic::{SongCount, SubsonicError};
-use rune::{Cursor, El, Spring, Tx, col, row};
+use rune::{El, Tx, row};
 
-use super::super::super::album_tile::{TileShape, render_cover};
 use super::Home;
 use super::shelves::{HomeRow, RowArgs, RowContext, render_row};
 use crate::shell::Shell;
-use crate::shell::album_tile::COLUMN_GAP;
+use crate::shell::album_tile::{COLUMN_GAP, Tile, TileShape};
 use crate::shell::instant_mix::{MIX_SIZE, MixSeed};
-use crate::theme::gpui_text_style;
-use crate::visual::hoverable;
-use crate::visual::surface_press;
-use crate::visual::truncated_text;
 use crate::{CoverCache, IconName, MusicLibrary};
 
 pub(super) const CARD_PREFIX: &str = "home-mix";
@@ -25,18 +21,6 @@ const ON_REPEAT_TITLE: &str = "On repeat";
 const ON_REPEAT_SUBTITLE: &str = "Your most played lately";
 const NAME_SEPARATOR: &str = ", ";
 const MAX_FEATURING: usize = 3;
-
-const CARD_WIDTH: f32 = 220.0;
-const CARD_PADDING: f32 = 16.0;
-const CARD_RADIUS: f32 = 12.0;
-const CARD_GAP: f32 = 12.0;
-const COVER_SIZE: f32 = 56.0;
-const TITLE_SIZE: f32 = 15.0;
-const SUBTITLE_SIZE: f32 = 12.0;
-const SEMIBOLD: f32 = 600.0;
-const REGULAR: f32 = 400.0;
-const ZERO: f32 = 0.0;
-const GROW: f32 = 1.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct MixSource {
@@ -161,51 +145,25 @@ pub(super) fn render_made_for_you(
     ctx: &RowContext<'_>,
 ) -> Option<El> {
     home.cards().next()?;
-    let palette = &ctx.theme.palette;
     let cards: Vec<El> = home
         .cards()
         .enumerate()
         .map(|(position, mix)| {
-            let card = hoverable(row(), palette)
-                .key(format!("{CARD_PREFIX}-{position}"))
-                .w(CARD_WIDTH)
-                .shrink_by(ZERO)
-                .padding(CARD_PADDING)
-                .items_center()
-                .gap(CARD_GAP)
-                .radius(CARD_RADIUS)
-                .fill(palette.icon_surface.into())
-                .cursor(Cursor::Pointer)
-                .motion(Spring::NONE)
-                .on_press(move |shell: &mut Shell, _: &mut Tx| shell.play_mix(position))
-                .focusable(false)
-                .child(render_cover(
-                    mix.cover.as_ref().and_then(|art| covers.image(art)),
-                    mix.icon,
-                    COVER_SIZE,
-                    TileShape::Round,
-                    palette,
-                ))
-                .child(
-                    col()
-                        .grow(GROW)
-                        .min_w(ZERO)
-                        .child(
-                            truncated_text(&mix.title)
-                                .w_full()
-                                .motion(Spring::NONE)
-                                .font(gpui_text_style(TITLE_SIZE, SEMIBOLD, ctx.scale))
-                                .color(palette.text.into()),
-                        )
-                        .child(
-                            truncated_text(&mix.subtitle)
-                                .w_full()
-                                .motion(Spring::NONE)
-                                .font(gpui_text_style(SUBTITLE_SIZE, REGULAR, ctx.scale))
-                                .color(palette.muted_text.into()),
-                        ),
-                );
-            surface_press(card)
+            Tile {
+                name: &mix.title,
+                subtitle: Cow::Borrowed(&mix.subtitle),
+                cover: mix.cover.as_ref().and_then(|art| covers.image(art)),
+                placeholder: mix.icon,
+                shape: TileShape::Square,
+                flight: None,
+                play: None,
+            }
+            .render(
+                ctx.tile_width,
+                &ctx.tiles(),
+                move |shell: &mut Shell, _: &mut Tx| shell.play_mix(position),
+            )
+            .key(format!("{CARD_PREFIX}-{position}"))
         })
         .collect();
     let ids: HashSet<CoverArtId> = home.cards().filter_map(|mix| mix.cover.clone()).collect();

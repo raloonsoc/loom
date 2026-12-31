@@ -1,5 +1,6 @@
 mod catalog;
 mod featured;
+mod featured_card;
 mod greeting;
 mod load;
 mod local_mixes;
@@ -18,18 +19,24 @@ pub(in crate::shell::library) use render::home_page;
 use std::collections::{HashMap, HashSet};
 use std::time::SystemTime;
 
-use loom_domain::{Album, HomeShelf, Rating, ServerId};
+use loom_domain::{Album, CoverArtId, HomeShelf, Rating, ServerId};
 use loom_subsonic::SubsonicError;
 
 use self::featured::{FeaturedDay, featured_album, forgotten_favorites};
+use self::featured_card::FeaturedCard;
 use self::greeting::Today;
 use self::local_mixes::LocalMixes;
 use self::made_for_you::{Card, Mix, MixSource, mix_sources};
 use self::on_this_day::{Anniversary, anniversaries};
 use self::row_arrows::RowMetrics;
 use self::shelves::{DiscoveryShelf, HomeRow};
-use crate::background::Task;
+use super::PageId;
+use crate::background::{Background, Task};
+use crate::shell::Shell;
 
+const EMPTY_LIBRARY: &str =
+    "Your library has no albums yet. Add music to your server to see it here.";
+const LOAD_FAILED: &str = "Couldn't load your music from the server.";
 const FEATURED_SOURCES: [HomeShelf; 3] = [
     HomeShelf::Starred,
     HomeShelf::HighestRated,
@@ -41,7 +48,9 @@ pub struct Home {
     today: Today,
     shelves: HashMap<HomeShelf, Vec<Album>>,
     settled: HashSet<HomeShelf>,
+    failed: HashSet<HomeShelf>,
     featured: Option<Album>,
+    card: FeaturedCard,
     rediscover: Vec<Album>,
     catalog: Option<Vec<Album>>,
     on_this_day: Vec<Anniversary>,
@@ -49,7 +58,6 @@ pub struct Home {
     mixes: Vec<Mix>,
     fallback_sources: Vec<MixSource>,
     local: LocalMixes,
-    played_labels: Vec<Option<String>>,
     row_metrics: [RowMetrics; HomeRow::COUNT],
     cover_revisions: HashMap<&'static str, u64>,
     loading: Vec<Task>,
@@ -59,13 +67,20 @@ pub struct Home {
 }
 
 impl Home {
-    pub(super) fn new(server: ServerId, now: SystemTime) -> Self {
+    pub(super) fn new(
+        server: ServerId,
+        now: SystemTime,
+        owner: PageId,
+        background: Background<Shell>,
+    ) -> Self {
         Self {
             server,
             today: Today::at(now),
             shelves: HashMap::new(),
             settled: HashSet::new(),
+            failed: HashSet::new(),
             featured: None,
+            card: FeaturedCard::new(owner, background),
             rediscover: Vec::new(),
             catalog: None,
             on_this_day: Vec::new(),
@@ -73,7 +88,6 @@ impl Home {
             mixes: Vec::new(),
             fallback_sources: Vec::new(),
             local: LocalMixes::default(),
-            played_labels: Vec::new(),
             row_metrics: [RowMetrics::default(); HomeRow::COUNT],
             cover_revisions: HashMap::new(),
             loading: Vec::new(),
@@ -97,6 +111,20 @@ impl Home {
             .chain(&self.local.on_repeat)
     }
 
+    pub(in crate::shell) fn featured_cover(&self) -> Option<&CoverArtId> {
+        self.featured.as_ref()?.cover_art.as_ref()
+    }
+
+    fn nothing_to_show(&self) -> Option<&'static str> {
+        if self.settled.len() < HomeShelf::ALL.len() {
+            None
+        } else if self.failed.is_empty() {
+            Some(EMPTY_LIBRARY)
+        } else {
+            Some(LOAD_FAILED)
+        }
+    }
+
     fn cover_revision(&self, area: &'static str) -> u64 {
         self.cover_revisions.get(area).copied().unwrap_or_default()
     }
@@ -109,6 +137,7 @@ impl Home {
     fn finish_shelf(&mut self, kind: HomeShelf, result: Result<Vec<Album>, SubsonicError>) {
         match result {
             Ok(mut albums) => {
+                self.failed.remove(&kind);
                 if kind == HomeShelf::HighestRated {
                     albums.retain(|album| album.rating != Rating::Unrated);
                 }
@@ -120,7 +149,6 @@ impl Home {
                 } else {
                     if kind == HomeShelf::RecentlyPlayed {
                         recent::most_recent_first(&mut albums);
-                        self.played_labels = recent::played_labels(&self.today.now, &albums);
                         self.bump_cover(recent::ROW_PREFIX);
                     }
                     self.shelves.insert(kind, albums);
@@ -134,6 +162,7 @@ impl Home {
             }
             Err(error) => {
                 tracing::warn!(%error, ?kind, "could not load a home shelf");
+                self.failed.insert(kind);
             }
         }
         self.settled.insert(kind);

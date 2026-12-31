@@ -1,10 +1,10 @@
 use loom_domain::{AccentColor, WindowMaterial};
 
 use super::{
-    Bitmap, CHANNELS, FACE_FOCUS, Framing, Look, PICTURE_HEIGHT, middle, name_room, prepare,
-    wash_picture,
+    Bitmap, CHANNELS, FACE_FOCUS, Framing, Look, PICTURE_HEIGHT, glow_parts, middle, name_room,
+    prepare, wash_picture,
 };
-use crate::theme::{Beneath, Tint, hex, solid};
+use crate::theme::{Beneath, Tint, Wash, hex, solid};
 use crate::{ActiveTheme, Appearance, ContrastLevel, DARK, LIGHT, Palette, Rgba, contrast, mix};
 
 const SIDE: u16 = 1200;
@@ -379,6 +379,75 @@ fn the_glows_keep_their_colors_without_steps_between_neighbours() {
             assert_eq!(pixel[CHANNELS - 1], u8::MAX);
         }
     }
+}
+
+fn glows(material: WindowMaterial) -> Wash {
+    let theme = ActiveTheme::new(
+        Appearance::Dark,
+        material,
+        AccentColor::Theme,
+        ContrastLevel::Standard,
+    );
+    let tones = [hex(0xd946_56ff), hex(0x1e4f_d8ff)];
+    let Some(wash) = theme.tinted(&tones, Tint::Glowing).wash(&tones) else {
+        unreachable!("a cover with colors has glows");
+    };
+    wash
+}
+
+#[test]
+fn the_window_paints_glows_only_where_they_can_be_seen() {
+    const MOST_OF_THE_WINDOW: f32 = 0.7;
+    const LEAST_VISIBLE: f32 = 0.5;
+    let wash = glows(WindowMaterial::Opaque);
+    let whole = wash_picture(&wash);
+    let levels = |color: Rgba| [color.r, color.g, color.b].map(|channel| channel * 255.0);
+    let ground = levels(wash.ground());
+    let parts = glow_parts(&wash);
+    let mut painted = vec![false; usize::from(whole.width) * usize::from(whole.height)];
+    let row = usize::from(whole.width);
+    let texel = |share: f32, length: u16| {
+        (0..=length)
+            .find(|&index| f32::from(index) / f32::from(length) >= share)
+            .map_or(0, usize::from)
+    };
+    for part in &parts {
+        let [left, top] = [
+            texel(part.from[0], whole.width),
+            texel(part.from[1], whole.height),
+        ];
+        let width = usize::from(part.picture.width);
+        for (y, line) in part.picture.rgba.chunks_exact(width * CHANNELS).enumerate() {
+            let start = (top + y) * row + left;
+            assert_eq!(
+                line,
+                &whole.rgba[start * CHANNELS..(start + width) * CHANNELS]
+            );
+            assert!(!painted[start..start + width].contains(&true));
+            painted[start..start + width].fill(true);
+        }
+    }
+    let share = parts
+        .iter()
+        .map(|part| (part.to[0] - part.from[0]) * (part.to[1] - part.from[1]));
+    assert!(share.sum::<f32>() < MOST_OF_THE_WINDOW);
+    for y in 0..whole.height {
+        for x in 0..whole.width {
+            if painted[usize::from(y) * row + usize::from(x)] {
+                continue;
+            }
+            let color = levels(wash.at(middle(x, whole.width), middle(y, whole.height)));
+            for (level, under) in color.into_iter().zip(ground) {
+                assert!((level - under).abs() <= LEAST_VISIBLE);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_window_that_lets_the_desktop_through_gets_its_glows_in_one_piece() {
+    let parts = glow_parts(&glows(WindowMaterial::Glass));
+    assert_eq!(parts.len(), 1);
 }
 
 const NAME_LEFT: f32 = PAGE_LEFT + 28.0;

@@ -13,6 +13,8 @@ use crate::background::manual::ManualExecutor;
 use crate::cover_cache::CoverArea;
 use crate::fixtures::{FakeConnector, FakeLibrary, saved_server};
 use crate::shell::Shell;
+use crate::shell::album_tile::COLUMN_GAP;
+use crate::shell::page_heading::HEADING_BOTTOM;
 use crate::shell::screen::Page;
 use crate::shell::sidebar::LibraryView;
 use crate::shell::test_support::{
@@ -22,8 +24,8 @@ use crate::shell::title_bar::{BREADCRUMB_ROOT_ID, REFRESH_ID};
 
 use super::super::load;
 use super::super::render::{
-    FEATURED_SECTION_KEY, GREETING_SECTION_KEY, MADE_FOR_YOU_SECTION_KEY, ON_THIS_DAY_SECTION_KEY,
-    RECENT_SECTION_KEY, SECTION_GAP, shelf_section_key,
+    GREETING_SECTION_KEY, LEAD_SECTION_KEY, MADE_FOR_YOU_SECTION_KEY, ON_THIS_DAY_SECTION_KEY,
+    SECTION_GAP, shelf_section_key,
 };
 use super::super::row_arrows::Direction;
 use super::super::shelves::{DiscoveryShelf, HomeRow};
@@ -128,8 +130,8 @@ fn an_arrow_pages_by_the_visible_covers() {
     pump(&mut runtime, &executor);
     let after_next = scroll_pair(&runtime, row_key).0;
     assert!(
-        (after_next - initial - f64::from(metrics.width)).abs() < SCROLL_EPSILON,
-        "next arrow pages by visible width {} (got {initial} -> {after_next})",
+        (after_next - initial - f64::from(metrics.width + COLUMN_GAP)).abs() < SCROLL_EPSILON,
+        "next arrow pages past the visible width {} (got {initial} -> {after_next})",
         metrics.width
     );
 
@@ -264,7 +266,7 @@ fn arrows_page_and_enable_correctly_after_a_window_resize() {
     settle(&mut runtime);
     let after_wide_next = scroll_pair(&runtime, row_key).0;
     assert!(
-        (after_wide_next - f64::from(wide_width)).abs() < SCROLL_EPSILON,
+        (after_wide_next - f64::from(wide_width + COLUMN_GAP)).abs() < SCROLL_EPSILON,
         "after widening, next pages by the new visible width {wide_width}: got {after_wide_next}"
     );
     assert!(
@@ -282,12 +284,15 @@ fn arrows_page_and_enable_correctly_after_a_window_resize() {
             < runtime.scroll_max_f64(row_key).map_or(0.0, |m| m.0)
     );
 
+    runtime.update(|_, tx| tx.scroll_into_view(next_key.clone()));
+    settle(&mut runtime);
     click(&mut runtime, &next_key);
     pump(&mut runtime, &executor);
     settle(&mut runtime);
     let after_narrow_next = scroll_pair(&runtime, row_key).0;
     assert!(
-        (after_narrow_next - after_wide_next - f64::from(narrow_width)).abs() < SCROLL_EPSILON,
+        (after_narrow_next - after_wide_next - f64::from(narrow_width + COLUMN_GAP)).abs()
+            < SCROLL_EPSILON,
         "after narrowing, next pages by the narrower visible width {narrow_width}: {after_wide_next} -> {after_narrow_next}"
     );
 
@@ -306,7 +311,7 @@ fn arrows_page_and_enable_correctly_after_a_window_resize() {
     settle(&mut runtime);
     let after_end_previous = scroll_pair(&runtime, row_key).0;
     assert!(
-        (after_end_previous - f64::from(max_x - narrow_width)).abs() < SCROLL_EPSILON,
+        (after_end_previous - f64::from(max_x - narrow_width - COLUMN_GAP)).abs() < SCROLL_EPSILON,
         "previous pages back from the end by the visible width"
     );
     assert!((arrow_opacity(&runtime, &next_key) - ENABLED_ARROW_OPACITY).abs() < SCROLL_EPSILON);
@@ -316,8 +321,7 @@ fn assert_uniform_section_gaps(library: FakeLibrary) {
     let (runtime, _, _) = require_fixture(open_library(library, Settings::default()));
     let mut keys = vec![
         GREETING_SECTION_KEY.to_owned(),
-        FEATURED_SECTION_KEY.to_owned(),
-        RECENT_SECTION_KEY.to_owned(),
+        LEAD_SECTION_KEY.to_owned(),
         MADE_FOR_YOU_SECTION_KEY.to_owned(),
         ON_THIS_DAY_SECTION_KEY.to_owned(),
     ];
@@ -335,7 +339,7 @@ fn assert_uniform_section_gaps(library: FakeLibrary) {
     for (key, rect) in &rects {
         assert!(rect[3] > 0.0, "rendered section {key} has positive height");
     }
-    for pair in rects.windows(2) {
+    for (position, pair) in rects.windows(2).enumerate() {
         let Some((_, first)) = pair.first() else {
             continue;
         };
@@ -343,9 +347,14 @@ fn assert_uniform_section_gaps(library: FakeLibrary) {
             continue;
         };
         let gap = second[1] - (first[1] + first[3]);
+        let expected = if position == 0 {
+            HEADING_BOTTOM
+        } else {
+            SECTION_GAP
+        };
         assert!(
-            (gap - SECTION_GAP).abs() < 1.5,
-            "gap before {second_key} is SECTION_GAP ({SECTION_GAP}), got {gap}; rects: {rects:?}"
+            (gap - expected).abs() < 1.5,
+            "gap before {second_key} is {expected}, got {gap}; rects: {rects:?}"
         );
     }
 }
@@ -560,8 +569,4 @@ fn refresh_updates_the_date_caption() {
     settle(&mut runtime);
 
     assert_eq!(home_browser(&runtime).home_caption, expected_caption);
-    assert_eq!(
-        Some(home_browser(&runtime).home.today.caption.clone()),
-        expected_caption
-    );
 }

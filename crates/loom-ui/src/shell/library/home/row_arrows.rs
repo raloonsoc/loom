@@ -1,21 +1,18 @@
-use rune::{Cursor, Cx, El, Spring, Tx, el, icon, row};
+use rune::{Cursor, El, Spring, Tx, el, icon, row};
 
 use super::shelves::HomeRow;
-use crate::ActiveTheme;
 use crate::shell::Shell;
-use crate::visual::button_press;
-use crate::visual::hover_surface;
-use crate::visual::outline_hovered;
-use crate::{IconName, Palette};
+use crate::shell::album_tile::COLUMN_GAP;
+use crate::visual::{button_press, hoverable_button};
+use crate::{ActiveTheme, IconName, Rgba};
 
 pub(super) const PREVIOUS_ID: &str = "home-row-previous";
 pub(super) const NEXT_ID: &str = "home-row-next";
 const PREVIOUS_LABEL: &str = "Previous page";
 const NEXT_LABEL: &str = "Next page";
-const ARROW_SIZE: f32 = 28.0;
-const ARROW_RADIUS: f32 = ARROW_SIZE / 2.0;
+const ARROW_SIZE: f32 = 30.0;
 const ARROW_ICON_SIZE: f32 = 16.0;
-const ARROW_GAP: f32 = 4.0;
+const ARROW_GAP: f32 = 6.0;
 const SHOWN: f32 = 1.0;
 const DISABLED_OPACITY: f32 = 0.35;
 
@@ -63,8 +60,8 @@ pub(super) struct RowMetrics {
 
 pub(super) fn paged_offset(direction: Direction, metrics: RowMetrics) -> f32 {
     match direction {
-        Direction::Previous => (metrics.offset - metrics.width).max(0.0),
-        Direction::Next => (metrics.offset + metrics.width).min(metrics.max),
+        Direction::Previous => (metrics.offset - metrics.width - COLUMN_GAP).max(0.0),
+        Direction::Next => (metrics.offset + metrics.width + COLUMN_GAP).min(metrics.max),
     }
 }
 
@@ -89,72 +86,53 @@ pub(super) fn page_row(
     tx.scroll_to_instant(home_row.row_id(), next, 0.0);
 }
 
-pub(super) fn render_row_arrows(
-    home_row: HomeRow,
-    metrics: RowMetrics,
-    theme: &ActiveTheme,
-    cx: &Cx<Shell>,
-) -> El {
-    row().items_center().gap(ARROW_GAP).children(
-        Direction::ALL
-            .map(|direction| render_arrow(direction, home_row, metrics, &theme.palette, cx)),
-    )
+pub(super) fn render_row_arrows(home_row: HomeRow, metrics: RowMetrics, theme: &ActiveTheme) -> El {
+    row()
+        .items_center()
+        .gap(ARROW_GAP)
+        .children(Direction::ALL.map(|direction| arrow(direction, home_row, metrics, theme)))
 }
 
-fn render_arrow(
-    direction: Direction,
-    home_row: HomeRow,
-    metrics: RowMetrics,
-    palette: &Palette,
-    cx: &Cx<Shell>,
-) -> El {
-    let arrow = arrow_button(direction, home_row, metrics, palette);
-    if !can_page(direction, metrics) {
-        return arrow;
-    }
-    hover_surface(
-        outline_hovered(arrow, palette),
-        palette.hover_background,
-        cx,
-    )
-}
-
-fn arrow_button(
-    direction: Direction,
-    home_row: HomeRow,
-    metrics: RowMetrics,
-    palette: &Palette,
-) -> El {
+fn arrow(direction: Direction, home_row: HomeRow, metrics: RowMetrics, theme: &ActiveTheme) -> El {
     let can_page = can_page(direction, metrics);
     let (palette, opacity) = if can_page {
-        (*palette, SHOWN)
+        (theme.palette, SHOWN)
     } else {
-        palette.unavailable(DISABLED_OPACITY)
+        theme.palette.unavailable(DISABLED_OPACITY)
+    };
+    let theme = ActiveTheme { palette, ..*theme };
+    let colors = theme.quiet_button_colors();
+    let shown = |color: Rgba| Rgba {
+        a: color.a * opacity,
+        ..color
     };
     let button = el()
         .key(direction.key(home_row))
         .size(ARROW_SIZE, ARROW_SIZE)
         .center()
-        .radius(ARROW_RADIUS)
+        .radius(ARROW_SIZE / 2.0)
         .motion(Spring::NONE)
         .focusable(false)
         .role("button")
         .label(direction.label())
         .help(direction.label())
-        .child(icon(direction.glyph().icon(), ARROW_ICON_SIZE).color(palette.text.into()));
-    if !can_page {
-        return button.opacity(opacity);
+        .child(icon(direction.glyph().icon(), ARROW_ICON_SIZE).color(shown(colors.label).into()));
+    if can_page {
+        button_press(hoverable_button(button, &colors))
+            .cursor(Cursor::Pointer)
+            .on_press(move |shell: &mut Shell, tx: &mut Tx| {
+                shell.page_home_row(home_row, direction, tx);
+            })
+    } else {
+        button.fill(shown(colors.base).into())
     }
-    button_press(button)
-        .cursor(Cursor::Pointer)
-        .on_press(move |shell: &mut Shell, tx: &mut Tx| {
-            shell.page_home_row(home_row, direction, tx);
-        })
+    .border_layout()
+    .border(theme.quiet_edge_width(), shown(theme.quiet_edge()).into())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Direction, RowMetrics, can_page, paged_offset};
+    use super::{COLUMN_GAP, Direction, RowMetrics, can_page, paged_offset};
 
     const MAX: f32 = 1000.0;
     const PAGE: f32 = 400.0;
@@ -171,13 +149,19 @@ mod tests {
 
     #[test]
     fn next_moves_one_page_and_stops_at_the_end() {
-        assert_eq!(paged_offset(Direction::Next, metrics(0.0)), PAGE);
+        assert_eq!(
+            paged_offset(Direction::Next, metrics(0.0)),
+            PAGE + COLUMN_GAP
+        );
         assert_eq!(paged_offset(Direction::Next, metrics(NEAR_END)), MAX);
     }
 
     #[test]
     fn previous_moves_one_page_back_and_stops_at_the_start() {
-        assert_eq!(paged_offset(Direction::Previous, metrics(MAX)), MAX - PAGE);
+        assert_eq!(
+            paged_offset(Direction::Previous, metrics(MAX)),
+            MAX - PAGE - COLUMN_GAP
+        );
         assert_eq!(paged_offset(Direction::Previous, metrics(NEAR_START)), 0.0);
     }
 

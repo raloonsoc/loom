@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use jiff::tz::TimeZone;
 use loom_domain::{AlbumSort, HomeShelf};
 use loom_subsonic::{AlbumListType, Page as ListPage};
 use rune::Tx;
@@ -12,7 +13,7 @@ use super::shelves::{HomeRow, SeeAll};
 use crate::background::{Change, Task};
 use crate::shell::Shell;
 use crate::shell::library::AlbumSlot;
-use crate::shell::library::PageId;
+use crate::shell::library::{PageId, home_caption};
 use crate::shell::screen::{Page, Screen};
 use crate::shell::{LibraryContent, LibraryView};
 
@@ -48,7 +49,7 @@ impl Shell {
         };
         let owner = browser.id;
         browser.home.reload_state(now);
-        browser.home_caption = Some(browser.home.today.caption.clone());
+        browser.home_caption = home_caption(now, TimeZone::system());
         self.start_on_this_day(owner);
         self.start_local_mixes(owner);
         let mut tasks = Vec::new();
@@ -69,7 +70,12 @@ impl Shell {
             move || library.albums(&kind.into(), page),
             move |shell: &mut Shell, result, _tx| {
                 match shell.browser_owned_mut(owner) {
-                    Some(browser) => browser.home.finish_shelf(kind, result),
+                    Some(browser) => {
+                        browser.home.finish_shelf(kind, result);
+                        if let Some(cover) = browser.home.featured_cover().cloned() {
+                            browser.covers.request_colors(&cover);
+                        }
+                    }
                     None => return Change::Silent,
                 }
                 if kind == HomeShelf::MostPlayed {

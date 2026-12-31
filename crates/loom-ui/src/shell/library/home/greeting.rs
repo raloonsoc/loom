@@ -1,13 +1,12 @@
 use std::time::SystemTime;
 
-use jiff::civil::{Date, Time};
+use jiff::civil::Time;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 
 const MORNING_STARTS: i8 = 5;
 const AFTERNOON_STARTS: i8 = 12;
 const EVENING_STARTS: i8 = 18;
-const DATE_CAPTION_FORMAT: &str = "%A · %b %-d";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum DayPart {
@@ -36,16 +35,9 @@ impl DayPart {
     }
 }
 
-pub(super) fn date_caption(date: Date) -> String {
-    date.strftime(DATE_CAPTION_FORMAT)
-        .to_string()
-        .to_uppercase()
-}
-
 pub(super) struct Today {
     pub(super) now: ZonedDateTime,
     pub(super) part: DayPart,
-    pub(super) caption: String,
 }
 
 impl Today {
@@ -54,7 +46,6 @@ impl Today {
         let now = timestamp.to_zoned_datetime(TimeZone::system());
         Self {
             part: DayPart::from(now.time()),
-            caption: date_caption(now.date()),
             now,
         }
     }
@@ -64,7 +55,7 @@ impl Today {
 mod tests {
     use std::error::Error;
 
-    use super::{DayPart, date_caption};
+    use super::DayPart;
 
     #[test]
     fn splits_the_day_into_morning_afternoon_and_evening() {
@@ -92,13 +83,5 @@ mod tests {
         let now: jiff::ZonedDateTime = "2026-12-05T04:30:00Z[America/New_York]".parse()?;
         assert_eq!(DayPart::from(now.time()), DayPart::Evening);
         Ok(())
-    }
-
-    #[test]
-    fn formats_the_date_caption_in_uppercase() {
-        assert_eq!(
-            date_caption(jiff::civil::date(2026, 12, 4)),
-            "FRIDAY · DEC 4"
-        );
     }
 }

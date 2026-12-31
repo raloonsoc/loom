@@ -247,7 +247,7 @@ fn ready_body(
             } else if matches!(view, LibraryView::Years | LibraryView::Genres) {
                 super::browse::render(browser, view, &page.scroll, shell.page_width(cx), cx, theme)
             } else if view == LibraryView::Home {
-                super::pages::home_page(browser, page, theme, scale, cx)
+                super::pages::home_page(browser, page, shell.page_width(cx), theme, cx)
             } else if view == LibraryView::Artists {
                 crate::shell::artist_grid::render(browser, view, shell.page_width(cx), cx, theme)
             } else {

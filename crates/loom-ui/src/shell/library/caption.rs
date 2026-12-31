@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-const DATE_CAPTION_FORMAT: &str = "%A · %b %-d";
+const DATE_CAPTION_FORMAT: &str = "%A, %b %-d";
 
 pub(in crate::shell) fn home_caption(now: SystemTime, zone: TimeZone) -> Option<String> {
     let now = Timestamp::try_from(now).ok()?;
@@ -12,9 +12,7 @@ pub(in crate::shell) fn home_caption(now: SystemTime, zone: TimeZone) -> Option<
 }
 
 fn date_caption(date: Date) -> String {
-    date.strftime(DATE_CAPTION_FORMAT)
-        .to_string()
-        .to_uppercase()
+    date.strftime(DATE_CAPTION_FORMAT).to_string()
 }
 
 #[cfg(test)]
@@ -28,9 +26,9 @@ mod tests {
     #[test]
     fn the_caption_names_the_local_day() {
         for (hours, caption) in [
-            (-1, "WEDNESDAY · DEC 31"),
-            (0, "THURSDAY · JAN 1"),
-            (14, "THURSDAY · JAN 1"),
+            (-1, "Wednesday, Dec 31"),
+            (0, "Thursday, Jan 1"),
+            (14, "Thursday, Jan 1"),
         ] {
             assert_eq!(
                 home_caption(UNIX_EPOCH, TimeZone::fixed(offset(hours))).as_deref(),

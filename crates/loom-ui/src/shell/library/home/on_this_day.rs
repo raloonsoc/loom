@@ -7,7 +7,7 @@ use rune::{El, row};
 
 use super::Home;
 use super::shelves::{HomeRow, RowArgs, RowContext, render_home_tile, render_row};
-use crate::shell::album_tile::{COLUMN_GAP, TileStyle};
+use crate::shell::album_tile::COLUMN_GAP;
 use crate::{CoverCache, MusicLibrary};
 
 pub(super) const TILE_PREFIX: &str = "home-on-this-day";
@@ -72,11 +72,6 @@ pub(super) fn render_on_this_day(
     if home.on_this_day.is_empty() {
         return None;
     }
-    let style = TileStyle {
-        palette: ctx.theme.palette,
-        scale: ctx.scale,
-        reduced_motion: ctx.cx.is_reduced_motion(),
-    };
     let tiles: Vec<El> = home
         .on_this_day
         .iter()
@@ -88,13 +83,12 @@ pub(super) fn render_on_this_day(
                 .as_ref()
                 .and_then(|art| covers.image(art));
             render_home_tile(
-                ctx.owner,
+                ctx,
                 TILE_PREFIX,
                 position,
                 &item.album,
                 Some(item.label.as_str()),
                 cover,
-                &style,
             )
         })
         .collect();

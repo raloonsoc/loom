@@ -53,8 +53,7 @@ const BREADCRUMB_PADDING_X: f32 = 24.0;
 const BREADCRUMB_GAP: f32 = 8.0;
 const BREADCRUMB_SIZE: f32 = 14.0;
 const BREADCRUMB_WEIGHT: f32 = 400.0;
-const CAPTION_SIZE: f32 = 11.0;
-const CAPTION_WEIGHT: f32 = 400.0;
+const DAY_WEIGHT: f32 = 500.0;
 const BUTTON_MARGIN: f32 = 8.0;
 const BUTTON_SIZE: f32 = 36.0;
 const REFRESH_LABEL: &str = "Refresh library";
@@ -196,7 +195,9 @@ pub(super) fn render(
     );
     let leading = match shell.way_back().filter(|_| sheet_closed) {
         Some(place) => Some(way_back::render(place, &bar_theme, scale)),
-        None if breadcrumb.leaf.is_none() && shell.page_shows_its_name() => None,
+        None if breadcrumb.leaf.is_none() && shell.page_shows_its_name() => breadcrumb
+            .caption
+            .map(|day| render_day(day, &bar_theme, scale)),
         None => Some(render_breadcrumb(breadcrumb, &bar_theme, scale)),
     };
     let main = row()
@@ -304,7 +305,6 @@ fn render_breadcrumb(breadcrumb: Breadcrumb, theme: &ActiveTheme, scale: f32) ->
         root
     };
     let text_style = gpui_text_style(BREADCRUMB_SIZE, BREADCRUMB_WEIGHT, scale);
-    let caption_style = gpui_text_style(CAPTION_SIZE, CAPTION_WEIGHT, scale);
     let mut breadcrumb_el = row()
         .key(TITLE_BAR_BREADCRUMB_KEY)
         .h_full()
@@ -328,15 +328,16 @@ fn render_breadcrumb(breadcrumb: Breadcrumb, theme: &ActiveTheme, scale: f32) ->
                     .color(palette.text.into()),
             );
     }
-    if let Some(caption) = breadcrumb.caption {
-        breadcrumb_el = breadcrumb_el.child(
-            text(caption)
-                .key(BREADCRUMB_CAPTION_ID)
-                .font(caption_style)
-                .color(palette.muted_text.into()),
-        );
-    }
     breadcrumb_el
+}
+
+fn render_day(day: String, theme: &ActiveTheme, scale: f32) -> El {
+    text(day)
+        .key(BREADCRUMB_CAPTION_ID)
+        .ml(BREADCRUMB_GAP)
+        .shrink_by(0.0)
+        .font(gpui_text_style(BREADCRUMB_SIZE, DAY_WEIGHT, scale))
+        .color(theme.palette.muted_text.into())
 }
 
 fn render_refresh_button(theme: &ActiveTheme) -> El {

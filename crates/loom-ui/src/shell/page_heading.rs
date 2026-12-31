@@ -5,7 +5,7 @@ use crate::Palette;
 use crate::theme::{gpui_scaled_text_style, gpui_text_style};
 
 pub(super) const HEADING_TOP: f32 = 12.0;
-const HEADING_BOTTOM: f32 = 18.0;
+pub(super) const HEADING_BOTTOM: f32 = 18.0;
 const HEADING_KEY: &str = "page-heading";
 const TITLE_SIZE: f32 = 34.0;
 const TITLE_WEIGHT: f32 = 700.0;
@@ -15,20 +15,26 @@ const SUMMARY_GAP: f32 = 2.0;
 const SUMMARY_SIZE: f32 = 14.0;
 const SUMMARY_WEIGHT: f32 = 400.0;
 
-pub(super) fn heading(title: &str, summary: &str, palette: &Palette, scale: f32) -> El {
-    let title_style = gpui_scaled_text_style(TITLE_SIZE, TITLE_WEIGHT, TITLE_LINE, scale)
+fn title(title: &str, palette: &Palette, scale: f32) -> El {
+    let style = gpui_scaled_text_style(TITLE_SIZE, TITLE_WEIGHT, TITLE_LINE, scale)
         .tracking(TITLE_SIZE * TITLE_TRACKING);
+    text(title.to_owned())
+        .wrap()
+        .font(style)
+        .color(palette.text.into())
+}
+
+pub(super) fn lone_heading(name: &str, palette: &Palette, scale: f32) -> El {
+    title(name, palette, scale).key(HEADING_KEY)
+}
+
+pub(super) fn heading(name: &str, summary: &str, palette: &Palette, scale: f32) -> El {
     let summary_style = gpui_text_style(SUMMARY_SIZE, SUMMARY_WEIGHT, scale);
     col()
         .key(HEADING_KEY)
         .min_w(0.0)
         .gap(SUMMARY_GAP)
-        .child(
-            text(title.to_owned())
-                .wrap()
-                .font(title_style)
-                .color(palette.text.into()),
-        )
+        .child(title(name, palette, scale))
         .child(
             text(summary.to_owned())
                 .wrap()

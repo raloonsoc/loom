@@ -43,26 +43,62 @@ pub(crate) enum Tint {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Glow {
+    pub(super) color: Rgba,
+    pub(super) share: f32,
+    pub(super) center: [f32; 2],
+    pub(super) reach: [f32; 2],
+}
+
+impl Glow {
+    fn share_at(&self, across: f32, down: f32) -> f32 {
+        let away = ((across - self.center[0]) / self.reach[0])
+            .hypot((down - self.center[1]) / self.reach[1]);
+        let near = (OPAQUE - away).max(0.0);
+        self.share * near * near * (3.0 - 2.0 * near)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Wash {
-    ground: Rgba,
-    glows: [(Rgba, f32); GLOWS],
+    pub(super) ground: Rgba,
+    pub(super) glows: [Glow; GLOWS],
 }
 
 impl Wash {
+    pub(crate) const fn ground(&self) -> Rgba {
+        self.ground
+    }
+
     pub(crate) fn at(&self, across: f32, down: f32) -> Rgba {
-        self.glows.iter().zip(GLOW_CENTERS).zip(GLOW_REACH).fold(
-            self.ground,
-            |under, ((&(color, share), center), reach)| {
-                let away = ((across - center[0]) / reach[0]).hypot((down - center[1]) / reach[1]);
-                let near = (OPAQUE - away).max(0.0);
-                mix(under, color, share * near * near * (3.0 - 2.0 * near))
-            },
-        )
+        self.glows.iter().fold(self.ground, |under, glow| {
+            mix(under, glow.color, glow.share_at(across, down))
+        })
+    }
+
+    pub(crate) fn strongest_glow(&self, from: [f32; 2], to: [f32; 2]) -> f32 {
+        let ground = self.ground;
+        self.glows
+            .iter()
+            .map(|glow| {
+                let [across, down] =
+                    [0, 1].map(|axis| glow.center[axis].clamp(from[axis], to[axis]));
+                let apart = [
+                    glow.color.r - ground.r,
+                    glow.color.g - ground.g,
+                    glow.color.b - ground.b,
+                ];
+                apart.into_iter().map(f32::abs).fold(0.0, f32::max) * glow.share_at(across, down)
+            })
+            .sum()
     }
 
     fn dimmed(self, strength: f32) -> Self {
         Self {
-            glows: self.glows.map(|(color, share)| (color, share * strength)),
+            glows: self.glows.map(|glow| Glow {
+                share: glow.share * strength,
+                ..glow
+            }),
             ..self
         }
     }
@@ -127,10 +163,15 @@ impl ActiveTheme {
             return None;
         }
         let second = tones.get(1).copied().unwrap_or(first);
-        let [near, far] = [first, second].map(|tone| pale_enough(tone, self.appearance));
+        let glow = |index: usize, tone| Glow {
+            color: pale_enough(tone, self.appearance),
+            share: GLOW_SHARES[index],
+            center: GLOW_CENTERS[index],
+            reach: GLOW_REACH[index],
+        };
         let wash = Wash {
             ground: self.palette.page_background,
-            glows: [(near, GLOW_SHARES[0]), (far, GLOW_SHARES[1])],
+            glows: [glow(0, first), glow(1, second)],
         };
         shares(OPAQUE)
             .map(|strength| wash.dimmed(strength))

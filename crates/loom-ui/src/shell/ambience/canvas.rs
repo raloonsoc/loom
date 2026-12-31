@@ -6,7 +6,7 @@ use rune::{Beat, El, Image, ImageCache, SurfaceFit, el};
 
 use super::Tones;
 use crate::background::{Background, Change, Task};
-use crate::page_picture::wash_picture;
+use crate::page_picture::glow_parts;
 use crate::shell::immersive::Immersion;
 use crate::shell::{Shell, window_material};
 use crate::visual::entrance::{entrance, rise};
@@ -16,12 +16,21 @@ pub(super) const WASH_TASK: &str = "loom-window-wash";
 pub(super) const COLOR_CHANGE: Duration = Duration::from_millis(180);
 pub(super) const LAYER_PREFIX: &str = "window-color";
 const REST_TASK: &str = "loom-window-color-rest";
+const SEAM: f32 = 1.0;
 const COLOR_BEATS: [Beat; 2] = rise(COLOR_CHANGE, 0.0);
+
+struct Glow {
+    from: [f32; 2],
+    to: [f32; 2],
+    image: Image,
+}
+
+type Glows = Arc<[Glow]>;
 
 #[derive(Clone)]
 enum Paint {
     Flat,
-    Washed(Image),
+    Washed(Glows),
 }
 
 struct Layer {
@@ -33,7 +42,7 @@ struct Layer {
 struct Baked {
     theme: ActiveTheme,
     tones: Tones,
-    image: Image,
+    glows: Glows,
 }
 
 #[derive(Default)]
@@ -77,10 +86,10 @@ impl Canvas {
             .baked
             .as_ref()
             .filter(|baked| baked.theme == *theme && baked.tones == tones)
-            .map(|baked| baked.image.clone());
-        if let Some(image) = baked {
+            .map(|baked| Arc::clone(&baked.glows));
+        if let Some(glows) = baked {
             self.state.borrow_mut().baking = None;
-            self.show(theme, Paint::Washed(image), still);
+            self.show(theme, Paint::Washed(glows), still);
             return;
         }
         let images = Arc::clone(images);
@@ -89,9 +98,9 @@ impl Canvas {
         let scheduled = self.background.run(
             WASH_TASK,
             move || bake(&look, &wanted, &images),
-            move |shell, image, _| {
+            move |shell, glows, _| {
                 let still = shell.motion_reduced();
-                shell.ambience.canvas.finish(&look, tones, image, still);
+                shell.ambience.canvas.finish(&look, tones, glows, still);
                 Change::Visible
             },
         );
@@ -109,8 +118,8 @@ impl Canvas {
         }
     }
 
-    fn finish(&self, theme: &ActiveTheme, tones: Tones, image: Option<Image>, still: bool) {
-        let Some(image) = image else {
+    fn finish(&self, theme: &ActiveTheme, tones: Tones, glows: Option<Glows>, still: bool) {
+        let Some(glows) = glows else {
             self.flat(theme, still);
             return;
         };
@@ -120,10 +129,10 @@ impl Canvas {
             state.baked = Some(Baked {
                 theme: *theme,
                 tones,
-                image: image.clone(),
+                glows: Arc::clone(&glows),
             });
         }
-        self.show(theme, Paint::Washed(image), still);
+        self.show(theme, Paint::Washed(glows), still);
     }
 
     fn shows_the_look_of(&self, theme: &ActiveTheme) -> bool {
@@ -187,7 +196,12 @@ impl Canvas {
         seen.map_or(theme, |layer| &layer.theme).kit_background()
     }
 
-    pub(super) fn layers(&self, theme: &ActiveTheme, immersion: Immersion) -> Vec<El> {
+    pub(super) fn layers(
+        &self,
+        theme: &ActiveTheme,
+        immersion: Immersion,
+        window: (f32, f32),
+    ) -> Vec<El> {
         let state = self.state.borrow();
         let covered = immersion.level() >= 1.0;
         let Some(shown) = state.shown.as_ref().filter(|_| !covered) else {
@@ -196,17 +210,19 @@ impl Canvas {
         let Some(under) = &state.under else {
             let layer = match &shown.paint {
                 Paint::Flat => tint(&shown.theme),
-                Paint::Washed(image) => Some(washed(image).key(shown.key())),
+                Paint::Washed(glows) => Some(washed(glows, window).key(shown.key())),
             };
             return layer.into_iter().collect();
         };
         let under = match &under.paint {
             Paint::Flat => None,
-            Paint::Washed(image) => Some(washed(image).key(under.key())),
+            Paint::Washed(glows) => Some(washed(glows, window).key(under.key())),
         };
         let over = match &shown.paint {
             Paint::Flat => whole_window().fill(shown.theme.palette.page_background.into()),
-            Paint::Washed(image) => washed(image),
+            Paint::Washed(glows) => {
+                washed(glows, window).fill(shown.theme.palette.page_background.into())
+            }
         };
         under
             .into_iter()
@@ -240,7 +256,7 @@ impl Layer {
                 self.theme.material == theme.material
                     && self.theme.palette.page_background == theme.palette.page_background
             }
-            (Paint::Washed(shown), Paint::Washed(next)) => shown.id() == next.id(),
+            (Paint::Washed(shown), Paint::Washed(next)) => Arc::ptr_eq(shown, next),
             _ => false,
         }
     }
@@ -260,18 +276,33 @@ fn whole_window() -> El {
     el().absolute(0.0, 0.0).w_full().h_full()
 }
 
-fn washed(image: &Image) -> El {
-    whole_window().pixels_fit(image.pixels(), SurfaceFit::Fill)
+fn washed(glows: &[Glow], (width, height): (f32, f32)) -> El {
+    whole_window().children(glows.iter().map(|glow| {
+        let [left, right] = [glow.from[0], glow.to[0]].map(|share| (share * width).round());
+        let [top, bottom] = [glow.from[1], glow.to[1]].map(|share| (share * height).round());
+        el().absolute(left, top)
+            .size(right - left, bottom - top + SEAM)
+            .pixels_fit(glow.image.pixels(), SurfaceFit::Fill)
+    }))
 }
 
-fn bake(theme: &ActiveTheme, tones: &[Rgba], images: &ImageCache) -> Option<Image> {
-    let picture = wash_picture(&theme.wash(tones)?);
-    let image = images.rgba(picture.width.into(), picture.height.into(), picture.rgba);
-    match image.wait() {
-        Ok(_) => Some(image),
-        Err(error) => {
-            tracing::warn!(%error, "could not finish the glows of the window");
-            None
-        }
-    }
+fn bake(theme: &ActiveTheme, tones: &[Rgba], images: &ImageCache) -> Option<Glows> {
+    glow_parts(&theme.wash(tones)?)
+        .into_iter()
+        .map(|part| {
+            let picture = part.picture;
+            let image = images.rgba(picture.width.into(), picture.height.into(), picture.rgba);
+            match image.wait() {
+                Ok(_) => Some(Glow {
+                    from: part.from,
+                    to: part.to,
+                    image,
+                }),
+                Err(error) => {
+                    tracing::warn!(%error, "could not finish the glows of the window");
+                    None
+                }
+            }
+        })
+        .collect()
 }

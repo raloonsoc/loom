@@ -5,6 +5,7 @@ mod color;
 mod contrast;
 mod contrast_level;
 mod contrast_theme;
+mod cover_card;
 mod cover_tones;
 mod fonts;
 mod glass;
@@ -27,6 +28,7 @@ pub use contrast_level::ContrastLevel;
 pub use contrast_theme::ContrastTheme;
 #[cfg(test)]
 pub(crate) use contrast_theme::samples as contrast_samples;
+pub(crate) use cover_card::CoverCard;
 pub(crate) use cover_tones::{Tint, Wash, vividness};
 pub use fonts::{FONT_FAMILIES, FONTS, MONO_FONT_FAMILY, UI_FONT_FAMILY};
 pub(crate) use glass::Beneath;

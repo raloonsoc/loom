@@ -1,4 +1,4 @@
-use loom_domain::{ContrastPreference, Settings, Theme, WindowMaterial};
+use loom_domain::{ContrastPreference, Settings, StartView, Theme, WindowMaterial};
 use rune::Runtime;
 
 use super::super::SettingsSection;
@@ -27,6 +27,7 @@ fn open_with(contrast: ContrastPreference) -> Opened {
             contrast,
             theme: Theme::Light,
             window_material: WindowMaterial::Blurred,
+            start_view: StartView::Albums,
             ..Settings::default()
         },
     )

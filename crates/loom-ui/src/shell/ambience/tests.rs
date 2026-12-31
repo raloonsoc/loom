@@ -1,9 +1,9 @@
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use loom_domain::{
     AccentColor, AlbumId, ArtistId, ContrastPreference, CoverArtId, Hue, PlaybackEvent,
-    PlaybackState, PlaylistId, Settings, Theme, WindowMaterial,
+    PlaybackState, PlaylistId, Settings, StartView, Theme, WindowMaterial,
 };
 use rune::Runtime;
 
@@ -140,6 +140,41 @@ fn a_playlist_and_the_song_that_plays_make_the_window_glow() {
         LIGHT.playing_accent
     );
     assert!(washed(&runtime));
+}
+
+#[test]
+fn listen_now_glows_with_the_featured_album_until_a_song_plays() {
+    let (mut runtime, executor, connector) = open(Settings {
+        start_view: StartView::Home,
+        ..albums_settings()
+    });
+    rest(&mut runtime, &executor);
+    let featured = ground(&runtime);
+    assert_ne!(featured, LIGHT.page_background);
+    assert!(washed(&runtime));
+
+    play(&mut runtime, &executor, &connector);
+    let song = themes(&runtime).window;
+    show_albums(&mut runtime);
+    rest(&mut runtime, &executor);
+    assert_eq!(themes(&runtime).window, song);
+}
+
+#[test]
+fn another_featured_album_changes_the_glow_of_listen_now() {
+    let library = FakeLibrary::with_albums(40).with_full_size_covers();
+    let settings = Settings {
+        start_view: StartView::Home,
+        ..albums_settings()
+    };
+    let (mut runtime, executor, _) = require_fixture(open_library(library, settings));
+    rest(&mut runtime, &executor);
+    let before = ground(&runtime);
+    runtime.update(|shell, _| shell.reload_home_at(UNIX_EPOCH + Duration::from_hours(24)));
+    rest(&mut runtime, &executor);
+    rest(&mut runtime, &executor);
+    assert!(washed(&runtime));
+    assert_ne!(ground(&runtime), before);
 }
 
 #[test]

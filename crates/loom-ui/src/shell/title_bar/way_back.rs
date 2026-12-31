@@ -42,7 +42,8 @@ impl Shell {
             &self.screen,
             Screen::Library {
                 page: Page::Library(
-                    LibraryView::Albums
+                    LibraryView::Home
+                        | LibraryView::Albums
                         | LibraryView::Artists
                         | LibraryView::Genres
                         | LibraryView::Years

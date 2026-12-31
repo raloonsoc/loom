@@ -71,11 +71,11 @@ pub(super) fn title_page(title: &str, scroll: &PageScroll, theme: &ActiveTheme, 
 pub(super) fn home_page(
     browser: &Browser,
     page: &ViewPage,
+    page_width: f32,
     theme: &ActiveTheme,
-    scale: f32,
     cx: &Cx<Shell>,
 ) -> El {
-    home::home_page(browser, page, theme, scale, cx)
+    home::home_page(browser, page, page_width, theme, cx)
 }
 
 fn titled_page(

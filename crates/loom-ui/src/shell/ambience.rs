@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use loom_domain::CoverArtId;
+use loom_domain::{CoverArtId, Track};
 use rune::{El, Image, ImageId};
 
 use super::Shell;
@@ -9,6 +9,7 @@ use super::immersive::Immersion;
 use super::library::{Browser, LibraryContent, ShownPage};
 use super::player_bar::Player;
 use super::screen::{Page, Screen};
+use super::sidebar::LibraryView;
 use crate::background::{Background, Change, Task};
 use crate::theme::Tint;
 use crate::{ActiveTheme, CoverTint, Rgba, extract_colors};
@@ -56,7 +57,7 @@ impl From<CoverTint> for Found {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Origin {
     Page,
-    Song,
+    Around,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -142,8 +143,13 @@ impl Ambience {
         self.canvas.ground(theme)
     }
 
-    pub(super) fn layers(&self, theme: &ActiveTheme, immersion: Immersion) -> Vec<El> {
-        self.canvas.layers(theme, immersion)
+    pub(super) fn layers(
+        &self,
+        theme: &ActiveTheme,
+        immersion: Immersion,
+        window: (f32, f32),
+    ) -> Vec<El> {
+        self.canvas.layers(theme, immersion, window)
     }
 
     fn source(&self, shell: &Shell) -> Option<Source> {
@@ -172,11 +178,14 @@ impl Ambience {
                 }
             }
         }
-        let tones = self.state.borrow().song.clone()?;
+        let tones = match current_song(browser) {
+            Some(_) => self.state.borrow().song.clone()?,
+            None => featured_tones(*page, browser)?,
+        };
         Some(Source {
             tones,
             tint: Tint::Glowing,
-            origin: Origin::Song,
+            origin: Origin::Around,
         })
     }
 
@@ -190,11 +199,7 @@ impl Ambience {
     }
 
     fn follow_song(&self, browser: &Browser) {
-        let cover = browser
-            .player
-            .as_ref()
-            .and_then(Player::current)
-            .and_then(|track| track.cover_art.as_ref());
+        let cover = current_song(browser).and_then(|track| track.cover_art.as_ref());
         let found = cover.map_or(Found::Nothing, |cover| browser.covers.tint(cover).into());
         let mut state = self.state.borrow_mut();
         match found {
@@ -254,6 +259,20 @@ fn themes(plain: &ActiveTheme, source: Option<&Source>) -> Themes {
         .filter(|source| source.origin == Origin::Page)
         .map_or(window, |source| window.with_cover_accent(&source.tones));
     Themes { window, page }
+}
+
+fn current_song(browser: &Browser) -> Option<&Track> {
+    browser.player.as_ref().and_then(Player::current)
+}
+
+fn featured_tones(page: Page, browser: &Browser) -> Option<Tones> {
+    if !matches!(page, Page::Library(LibraryView::Home)) {
+        return None;
+    }
+    match browser.covers.tint(browser.home.featured_cover()?) {
+        CoverTint::Ready(colors) => Some(colors.tones()),
+        CoverTint::Pending | CoverTint::Missing => None,
+    }
 }
 
 fn page_cover<'a>(

@@ -221,7 +221,7 @@ impl Browser {
         let covers = CoverCache::new(
             Arc::clone(&library),
             Arc::new(ImageCache::new(Arc::new(|| {}))),
-            background,
+            background.clone(),
             |shell: &mut Shell| Some(&mut shell.browser_mut()?.covers),
         );
         let mut browser = Self {
@@ -238,7 +238,7 @@ impl Browser {
             playlist_shelf: PlaylistShelf::new(),
             next_page,
             home_caption: home_caption(now, TimeZone::system()),
-            home: home::Home::new(server.id.clone(), now),
+            home: home::Home::new(server.id.clone(), now, id, background),
             views,
             album: None,
             artist: None,

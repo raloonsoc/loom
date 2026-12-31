@@ -402,7 +402,7 @@ fn view_on(shell: &Shell, cx: &mut Cx<Shell>, frame: WindowFrame) -> El {
     root = shell_keys(root);
     root = root
         .children(window_material::layer(theme.material))
-        .children(shell.ambience.layers(&theme, immersion))
+        .children(shell.ambience.layers(&theme, immersion, cx.window_size()))
         .children(immersive::render_backdrop(shell, cx, &plain, immersion));
     let content = match &shell.screen {
         Screen::Connect(_) => col()
