@@ -5,7 +5,7 @@ use rune::{Cursor, El, Live, Orientation, Phase, Spring, Tx, el, row};
 use crate::Palette;
 
 const LINE_HIT_HEIGHT: f32 = 16.0;
-const LINE_HEIGHT: f32 = 3.0;
+const LINE_HEIGHT: f32 = 4.0;
 const TRACK_LINE_HEIGHT: f32 = 1.0;
 const TRACK_LINE_TOP: f32 = (LINE_HEIGHT - TRACK_LINE_HEIGHT) / 2.0;
 const LINE_RADIUS: f32 = LINE_HEIGHT / 2.0;

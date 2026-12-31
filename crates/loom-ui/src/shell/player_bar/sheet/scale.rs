@@ -2,7 +2,7 @@ use loom_domain::PanelShare;
 use rune::TextStyle;
 
 use super::render::STACK_GAPS;
-use crate::theme::gpui_text_style;
+use crate::theme::{gpui_scaled_text_style, gpui_text_style};
 
 const COLUMN_WIDTH: f32 = 400.0;
 const COLUMN_PADDING_Y: f32 = 40.0;
@@ -139,10 +139,10 @@ impl SheetScale {
         self.panel_width.round()
     }
 
-    pub(in crate::shell) fn lyrics_text(self, size: f32, weight: f32) -> TextStyle {
+    pub(in crate::shell) fn lyrics_text(self, size: f32, weight: f32, line: f32) -> TextStyle {
         let widening = self.panel_width / (PANEL_WIDTH * self.growth);
         let widening = widening.clamp(MIN_LYRICS_WIDENING, MAX_LYRICS_WIDENING);
-        self.text(size * widening, weight)
+        gpui_scaled_text_style(self.px(size * widening), weight, line, self.device)
     }
 
     pub(in crate::shell) const fn device(self) -> f32 {
@@ -156,6 +156,7 @@ mod tests {
 
     const DEVICE: f32 = 2.0;
     const COVER: f32 = 400.0;
+    const LINE: f32 = 1.2;
 
     #[test]
     fn small_and_usual_areas_keep_the_designed_sizes() {
@@ -233,14 +234,14 @@ mod tests {
         let sheet = SheetScale::for_area(USUAL_WIDTH, 748.0, None, DEVICE);
 
         assert_eq!(sheet.panel_width(), PANEL_WIDTH);
-        assert_eq!(sheet.lyrics_text(26.0, 700.0), sheet.text(26.0, 700.0));
+        assert_eq!(sheet.lyrics_text(26.0, 700.0, LINE).size, sheet.px(26.0));
     }
 
     #[test]
     fn lyrics_grow_with_the_side_panel_up_to_a_limit() {
         let size = |width| {
             SheetScale::for_area(width, 748.0, None, DEVICE)
-                .lyrics_text(26.0, 700.0)
+                .lyrics_text(26.0, 700.0, LINE)
                 .size
         };
 
@@ -262,7 +263,7 @@ mod tests {
             let share = PanelShare::try_from(fraction).ok();
             assert!(share.is_some());
             SheetScale::for_area(1835.0, 1028.0, share, DEVICE)
-                .lyrics_text(26.0, 700.0)
+                .lyrics_text(26.0, 700.0, LINE)
                 .size
         };
 

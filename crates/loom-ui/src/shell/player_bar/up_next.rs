@@ -21,32 +21,31 @@ use crate::{CoverArea, Palette, Rgba};
 pub(super) const ROW_ID_PREFIX: &str = "up-next-row";
 const LIST_ID: &str = "up-next-list";
 pub(super) const COVER_AREA: CoverArea = CoverArea::new(LIST_ID);
-const NOW_PLAYING_HEADING: &str = "NOW PLAYING";
-const NEXT_FROM_HEADING: &str = "NEXT FROM";
-const NEXT_UP_HEADING: &str = "NEXT UP";
+const NOW_PLAYING_HEADING: &str = "Now playing";
+const NEXT_FROM_HEADING: &str = "Next from";
+const NEXT_UP_HEADING: &str = "Next up";
 const EMPTY_LABEL: &str = "Nothing else is queued";
 const EMPTY_HINT_START: &str = "Queue songs from anywhere: press";
 const EMPTY_HINT_MIDDLE: &str = "to search, then";
 const EMPTY_HINT_END: &str = "to add the selected result.";
 const EMPTY_HINT_GAP: f32 = 4.0;
 
-const HEADING_TOP: f32 = 24.0;
-const HEADING_BOTTOM: f32 = 8.0;
-const HEADING_SIZE: f32 = 10.0;
-const CARD_RADIUS: f32 = 10.0;
+const HEADING_TOP: f32 = 18.0;
+const HEADING_BOTTOM: f32 = 6.0;
+const HEADING_SIZE: f32 = 13.0;
+const CARD_RADIUS: f32 = 14.0;
 const CARD_BORDER: f32 = 1.0;
-const CARD_BORDER_ALPHA: f32 = 0.4;
-const ROW_HEIGHT: f32 = 50.0;
-const ROW_PADDING_X: f32 = 8.0;
-const ROW_RADIUS: f32 = 8.0;
-const ROW_GAP: f32 = 12.0;
-const THUMB_SIZE: f32 = 34.0;
-const THUMB_RADIUS: f32 = 6.0;
-const TITLE_SIZE: f32 = 14.0;
-const ARTIST_SIZE: f32 = 12.0;
+const ROW_HEIGHT: f32 = 56.0;
+const ROW_PADDING_X: f32 = 12.0;
+const ROW_RADIUS: f32 = 14.0;
+const ROW_GAP: f32 = 13.0;
+const THUMB_SIZE: f32 = 42.0;
+const THUMB_RADIUS: f32 = 10.0;
+const TITLE_SIZE: f32 = 15.0;
+const ARTIST_SIZE: f32 = 13.0;
 const DURATION_SIZE: f32 = 13.0;
 const NORMAL: f32 = 400.0;
-const MEDIUM: f32 = 500.0;
+const SEMIBOLD: f32 = 600.0;
 const COVER_KEY: &str = "up-next-cover";
 const TABULAR_FEATURES: [([u8; 4], u16); 1] = [(*b"tnum", 1)];
 
@@ -159,7 +158,7 @@ fn heading(label: &str, palette: &Palette, scale: SheetScale) -> El {
         .pb(scale.px(HEADING_BOTTOM))
         .px(scale.px(ROW_PADDING_X))
         .truncate()
-        .font(scale.text(HEADING_SIZE, MEDIUM))
+        .font(scale.text(HEADING_SIZE, SEMIBOLD))
         .color(palette.muted_text.into())
 }
 
@@ -173,7 +172,7 @@ fn up_next_heading(player: &Player) -> String {
             .all(|track| track.album_id.as_ref() == album);
     let name = player.current().and_then(|track| track.album.as_deref());
     match name {
-        Some(name) if same_album => format!("{NEXT_FROM_HEADING} {}", name.to_uppercase()),
+        Some(name) if same_album => format!("{NEXT_FROM_HEADING} {name}"),
         Some(_) | None => NEXT_UP_HEADING.to_owned(),
     }
 }
@@ -186,20 +185,19 @@ fn playing_card(
     palette: &Palette,
     scale: SheetScale,
 ) -> El {
-    let border = match palette.contrast {
-        ContrastLevel::Standard => Rgba {
-            a: CARD_BORDER_ALPHA,
-            ..palette.playing_accent
-        },
-        ContrastLevel::Increased => palette.playing_accent,
-        ContrastLevel::Theme(theme) => theme.highlight,
+    let row = track_row(browser, track, palette, scale).radius(scale.px(CARD_RADIUS));
+    let row = match palette.contrast {
+        ContrastLevel::Standard => row.fill(palette.selected_background.into()),
+        ContrastLevel::Increased => ringed(row, palette, palette.playing_accent),
+        ContrastLevel::Theme(theme) => ringed(row, palette, theme.highlight),
     };
-    track_row(browser, track, palette, scale)
-        .radius(scale.px(CARD_RADIUS))
-        .border_layout()
-        .border(CARD_BORDER, border.into())
+    row.child(playing_mark("playing-mark", player.state, palette, cx))
+}
+
+fn ringed(row: El, palette: &Palette, ring: Rgba) -> El {
+    row.border_layout()
+        .border(CARD_BORDER, ring.into())
         .fill(palette.positive_surface.into())
-        .child(playing_mark("playing-mark", player.state, palette, cx))
 }
 
 fn render_row(shell: &Shell, index: usize, palette: &Palette, scale: SheetScale) -> El {
@@ -257,7 +255,7 @@ fn track_row(browser: &Browser, track: &Track, palette: &Palette, scale: SheetSc
     let mut info = col()
         .grow(1.0)
         .min_w(0.0)
-        .child(truncated_text(&track.title).font(scale.text(TITLE_SIZE, MEDIUM)));
+        .child(truncated_text(&track.title).font(scale.text(TITLE_SIZE, SEMIBOLD)));
     if let Some(artist) = track.artists.display.as_deref() {
         info = info.child(
             truncated_text(artist)

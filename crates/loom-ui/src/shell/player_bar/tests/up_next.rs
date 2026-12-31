@@ -18,15 +18,15 @@ use crate::{ServerConnector, SettingsStore};
 
 const SHUFFLED: [&str; 3] = ["album-0-track-3", "album-0-track-1", "album-0-track-4"];
 const AFTER_THE_JUMP: [&str; 2] = ["album-0-track-1", "album-0-track-4"];
-const NOW_PLAYING_HEADING: &str = "NOW PLAYING";
-const NEXT_UP_HEADING: &str = "NEXT UP";
-const NEXT_FROM_HEADING: &str = "NEXT FROM ALBUM ZERO";
+const NOW_PLAYING_HEADING: &str = "Now playing";
+const NEXT_UP_HEADING: &str = "Next up";
+const NEXT_FROM_HEADING: &str = "Next from Album Zero";
 const EMPTY_LABEL: &str = "Nothing else is queued";
 const DURATION_LABEL: &str = "3:00";
 const WITH_A_REPEAT: [&str; 3] = ["album-0-track-1", "album-0-track-3", "album-0-track-1"];
 const DRAG_THRESHOLD: f32 = 10.0;
 const LONG_QUEUE: usize = 60;
-const ROW_NEAR_THE_BOTTOM_EDGE: &str = "up-next-row-11";
+const ROW_NEAR_THE_BOTTOM_EDGE: &str = "up-next-row-10";
 const SCROLL_FRAMES: u32 = 30;
 const FRAME_SECONDS: f64 = 0.016;
 

@@ -1,15 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use loom_domain::{
-    AudioCodec, BitDepth, DecodedFormat, Hertz, MotionPreference, PlaybackEvent, PlaybackState,
-    Settings, Theme, TrackId,
-};
+use loom_domain::{MotionPreference, PlaybackEvent, PlaybackState, Settings, Theme, TrackId};
 use rune::Runtime;
 
 use super::super::backdrop::{BACKDROP_KEY, DRIFT_FRAME, DRIFT_KEY, DRIFT_TASK};
-use super::super::format_badge::FORMAT_BADGE_KEY;
 use super::super::sheet::SHEET_SLIDE;
+use super::super::side_panel::TABS_KEY;
 use super::super::side_panel::{LYRICS_TAB_ID, SIDE_PANEL_KEY};
 use super::super::tests::{
     EVENT_POLL_INTERVAL, FIRST_TRACK, SECOND_TRACK, advance, clocked_runtime, covered_tracks,
@@ -368,34 +365,17 @@ fn closing_the_sheet_stops_the_drift_timer() {
 }
 
 #[test]
-fn the_veil_sits_behind_the_format_badge_over_the_backdrop()
--> Result<(), Box<dyn std::error::Error>> {
+fn the_veil_sits_behind_the_tabs_over_the_backdrop() {
     let settings = Settings {
         theme: loom_domain::Theme::Light,
         ..Settings::default()
     };
-    let (mut runtime, executor, connector) = expanded(settings);
-    let track = TrackId::try_from(FIRST_TRACK)?;
-    deliver(
-        &mut runtime,
-        &executor,
-        &connector,
-        vec![PlaybackEvent::StreamFormat {
-            track,
-            format: DecodedFormat {
-                codec: Some(AudioCodec::Flac),
-                sample_rate: Some(Hertz::try_from(44_100)?),
-                bit_depth: Some(BitDepth::try_from(16)?),
-                surround: None,
-            },
-        }],
-    );
+    let (runtime, _executor, _connector) = expanded(settings);
 
     assert_eq!(
-        fill(&runtime, FORMAT_BADGE_KEY),
+        fill(&runtime, TABS_KEY),
         Some(veil(&LIGHT, Veil::Faint).into())
     );
-    Ok(())
 }
 
 #[test]

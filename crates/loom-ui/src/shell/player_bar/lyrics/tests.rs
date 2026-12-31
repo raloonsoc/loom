@@ -10,7 +10,7 @@ use rune::render::Kind;
 use rune::{Env, Key, KeyPlatform, Mods, Runtime};
 
 use super::super::SHEET_SLIDE;
-use super::super::side_panel::{LYRICS_TAB_ID, UP_NEXT_TAB_ID};
+use super::super::side_panel::{LYRICS_TAB_ID, SIDE_PANEL_KEY, UP_NEXT_TAB_ID};
 use super::super::tests::{
     EVENT_POLL_INTERVAL, FIRST_TRACK, SECOND_TRACK, clocked_runtime, default_tracks, last_command,
     player, press, start_track, tick,
@@ -42,6 +42,8 @@ const MIDDLE_LINE: u64 = 10;
 const LATE_LINE: u64 = 25;
 const SETTLE_TIME: Duration = Duration::from_secs(2);
 const FOCUS_TOLERANCE: f32 = 1.0;
+const WORDS_OF_A_LONG_LINE: usize = 30;
+const WORDS_OF_AN_ENDLESS_LINE: usize = 400;
 const MID_SCROLL: f32 = 200.0;
 const WIDE_WINDOW: (f32, f32) = (1600.0, 900.0);
 const NOTICEABLE_GROWTH: f32 = 1.2;
@@ -319,7 +321,7 @@ fn the_next_track_brings_its_own_lyrics() {
 }
 
 #[test]
-fn the_current_line_settles_a_third_of_the_way_down_after_scrolling() {
+fn the_current_line_settles_in_the_middle_after_scrolling() {
     let (mut runtime, executor, connector) = lyrics_open(Some(long_synced()));
     settle(&mut runtime);
     run_for(&mut runtime, SETTLE_TIME);
@@ -332,13 +334,70 @@ fn the_current_line_settles_a_third_of_the_way_down_after_scrolling() {
     let viewport = runtime.presented(LINES_KEY);
     assert!(line.is_some() && viewport.is_some());
     if let (Some((line, _)), Some((viewport, _))) = (line, viewport) {
-        let focus = viewport[1] + viewport[3] / 3.0;
-        let distance = (line[1] - focus).abs();
+        let distance = (middle(line) - middle(viewport)).abs();
         assert!(
             distance <= FOCUS_TOLERANCE,
             "the line sits {distance} px away from the focus point"
         );
     }
+}
+
+fn middle(rect: [f32; 4]) -> f32 {
+    rect[1] + rect[3] / 2.0
+}
+
+#[test]
+fn a_very_long_line_is_centered_too_and_never_starts_above_the_panel() {
+    for (words, centered) in [
+        (WORDS_OF_A_LONG_LINE, true),
+        (WORDS_OF_AN_ENDLESS_LINE, false),
+    ] {
+        let lines = (0..LONG_LYRICS_LINES)
+            .map(|index| {
+                LyricLine::new(
+                    Duration::from_millis(index * LONG_LINE_SPACING_MS),
+                    "word ".repeat(words),
+                )
+            })
+            .collect();
+        let lyrics = Lyrics::Synced(SyncedLyrics::new(lines, LyricsOffset::default()));
+        let (mut runtime, executor, connector) = lyrics_open(Some(lyrics));
+        settle(&mut runtime);
+        run_for(&mut runtime, SETTLE_TIME);
+
+        sing_line(&mut runtime, &executor, &connector, MIDDLE_LINE);
+
+        let index = usize::try_from(MIDDLE_LINE).unwrap_or_default();
+        let (Some((line, _)), Some((viewport, _))) = (
+            runtime.presented(&lyrics_line(index)),
+            runtime.presented(LINES_KEY),
+        ) else {
+            unreachable!("the lyrics are shown");
+        };
+        let away = if centered {
+            assert!(line[3] < viewport[3]);
+            middle(line) - middle(viewport)
+        } else {
+            assert!(line[3] > viewport[3]);
+            line[1] - viewport[1]
+        };
+        assert!(away.abs() <= FOCUS_TOLERANCE, "{line:?} in {viewport:?}");
+    }
+}
+
+#[test]
+fn the_lyrics_reach_the_bottom_of_the_window() {
+    let (mut runtime, _, _) = lyrics_open(Some(long_synced()));
+    settle(&mut runtime);
+
+    let (Some((lines, _)), Some((panel, _))) = (
+        runtime.presented(LINES_KEY),
+        runtime.presented(SIDE_PANEL_KEY),
+    ) else {
+        unreachable!("the lyrics are shown");
+    };
+
+    assert_eq!(lines[1] + lines[3], panel[1] + panel[3]);
 }
 
 #[test]
