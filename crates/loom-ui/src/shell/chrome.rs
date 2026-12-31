@@ -1,13 +1,12 @@
 use loom_domain::SidebarMode;
-use rune::{BackdropBlur, Cx, El, ScrollSpec, Spring, col, el, row};
+use rune::{BackdropBlur, El, ScrollSpec, Spring, col, el, row};
 
-use super::Shell;
 use super::immersive::Immersion;
 use super::sidebar::rail;
 use super::title_bar::TITLE_BAR_HEIGHT;
 use crate::theme::{Beneath, TRANSPARENT, Veil, WHITE, blend, veil};
 use crate::visual::{Pane, fade_edges, glass_pane};
-use crate::{ActiveTheme, Appearance, Palette, Rgba};
+use crate::{ActiveTheme, Appearance, Rgba};
 
 pub(super) const EDGE_GAP: f32 = 8.0;
 pub(super) const PANE_BORDER: f32 = 1.0;
@@ -20,12 +19,7 @@ const STRIP_BLUR_SIGMA: f32 = 24.0;
 const STRIP_EDGE: f32 = 12.0;
 const DOWNWARDS_DEGREES: f32 = 180.0;
 
-pub(super) fn sidebar_pane(
-    element: El,
-    cx: &Cx<Shell>,
-    theme: &ActiveTheme,
-    immersion: Immersion,
-) -> El {
+pub(super) fn sidebar_pane(element: El, theme: &ActiveTheme, immersion: Immersion) -> El {
     let palette = &theme.palette;
     let level = immersion.level();
     let faint = veil(palette, Veil::Faint);
@@ -36,7 +30,7 @@ pub(super) fn sidebar_pane(
         },
         ..WHITE
     };
-    let glass = pane(cx, theme, Beneath::ShadedPicture);
+    let glass = pane(theme, Beneath::ShadedPicture);
     glass_pane(
         element,
         Pane {
@@ -49,17 +43,12 @@ pub(super) fn sidebar_pane(
     )
 }
 
-pub(super) fn player_pane(element: El, cx: &Cx<Shell>, theme: &ActiveTheme) -> El {
-    glass_pane(element, pane(cx, theme, Beneath::Anything))
+pub(super) fn player_pane(element: El, theme: &ActiveTheme) -> El {
+    glass_pane(element, pane(theme, Beneath::Anything))
 }
 
-fn pane(cx: &Cx<Shell>, theme: &ActiveTheme, beneath: Beneath) -> Pane {
+fn pane(theme: &ActiveTheme, beneath: Beneath) -> Pane {
     let glass = theme.chrome_glass(beneath);
-    let glass = if cx.system_reduced_transparency() {
-        glass.solid()
-    } else {
-        glass
-    };
     Pane {
         radius: PANE_RADIUS,
         fill: glass.tint,
@@ -92,14 +81,14 @@ pub(super) fn below_title_bar(mode: SidebarMode, page: El) -> El {
 }
 
 pub(super) fn under_the_chrome(
-    palette: &Palette,
+    theme: &ActiveTheme,
     mode: SidebarMode,
     picture: impl IntoIterator<Item = El>,
     header_top: f32,
     content: El,
 ) -> El {
     fade_edges(
-        palette,
+        &theme.palette,
         col()
             .w_full()
             .h_full()
@@ -109,14 +98,15 @@ pub(super) fn under_the_chrome(
                 col()
                     .w_full()
                     .children(picture)
-                    .child(header_strip(palette, header_top))
+                    .child(header_strip(theme, header_top))
                     .child(beside_sidebar(mode, content.grow(1.0).min_w(0.0))),
             ),
     )
 }
 
-fn header_strip(palette: &Palette, header_top: f32) -> El {
-    let ground = palette.page_ground();
+fn header_strip(theme: &ActiveTheme, header_top: f32) -> El {
+    let palette = &theme.palette;
+    let ground = theme.page_cover();
     let cover = el()
         .key(HEADER_STRIP_KEY)
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))

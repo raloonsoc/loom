@@ -4,7 +4,7 @@ use std::sync::Arc;
 use loom_cache::CoverArtStore;
 use loom_domain::{OutputDeviceId, Server, Settings, WindowMaterial};
 use rune::raw_window_handle::WindowHandle as RawWindowHandle;
-use rune::{App, AppSpec, CloseResponse, Cx, El, Tx, WindowHandle, col};
+use rune::{App, AppSpec, BlurPolicy, CloseResponse, Cx, El, Tx, WindowHandle, col};
 use thiserror::Error;
 
 use crate::app_menu::settings_item;
@@ -195,7 +195,8 @@ fn app_with_view(
         families: FONT_FAMILIES,
         poll: Some(poll),
         ..AppSpec::without_init(APP_NAME, INITIAL_SIZE, render)
-    });
+    })
+    .blur_policy(BlurPolicy::Auto);
     let background_handle = app.handle();
     let saves_handle = app.handle();
     let window_handle = app.handle();

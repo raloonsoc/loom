@@ -18,7 +18,7 @@ mod text;
 
 pub use accent::{accent_color, hue_color, with_accent};
 pub(crate) use active::FOCUS_RING_WIDTH;
-pub use active::{ActiveTheme, Appearance, ButtonColors, InputColors};
+pub use active::{ActiveTheme, Appearance, ButtonColors, GlassFinish, InputColors};
 pub(crate) use backdrop::blend;
 pub use backdrop::{Veil, over_backdrop, veil};
 pub use color::Rgba;

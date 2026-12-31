@@ -202,7 +202,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, page: &
         .pb(PAGE_BOTTOM)
         .child(body);
     let viewport = under_the_chrome(
-        palette,
+        theme,
         mode,
         page.picture.render(),
         shape.covered_after,

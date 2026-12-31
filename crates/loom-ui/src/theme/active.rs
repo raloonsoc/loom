@@ -4,6 +4,7 @@ use super::accent::with_accent;
 use super::color::{Rgba, TRANSPARENT};
 use super::contrast::{darken, lighten};
 use super::contrast_level::ContrastLevel;
+use super::glass::solid;
 use super::palette::{DARK, LIGHT, Palette, hex};
 
 const PRESS_SHADE: f32 = 0.1;
@@ -81,12 +82,29 @@ pub struct InputColors {
     pub ring: Rgba,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GlassFinish {
+    #[default]
+    Frosted,
+    Solid,
+}
+
+impl GlassFinish {
+    pub(super) const fn applied_to(self, color: Rgba) -> Rgba {
+        match self {
+            Self::Frosted => color,
+            Self::Solid => solid(color),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ActiveTheme {
     pub appearance: Appearance,
     pub material: WindowMaterial,
     pub accent: AccentColor,
     pub palette: Palette,
+    pub finish: GlassFinish,
 }
 
 impl ActiveTheme {
@@ -103,6 +121,7 @@ impl ActiveTheme {
                 material: WindowMaterial::Opaque,
                 accent,
                 palette: theme.palette(),
+                finish: GlassFinish::default(),
             };
         }
         let material = if contrast.is_increased() {
@@ -120,7 +139,17 @@ impl ActiveTheme {
             } else {
                 palette
             },
+            finish: GlassFinish::default(),
         }
+    }
+
+    #[must_use]
+    pub const fn with_finish(self, finish: GlassFinish) -> Self {
+        Self { finish, ..self }
+    }
+
+    pub(crate) fn page_cover(&self) -> Rgba {
+        self.finish.applied_to(self.palette.page_ground())
     }
 
     #[must_use]

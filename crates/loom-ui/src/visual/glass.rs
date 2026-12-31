@@ -3,7 +3,7 @@ use std::time::Duration;
 use rune::{BackdropBlur, Beat, El, Shadow, Spring, el};
 
 use super::entrance::{entrance, fade_in};
-use crate::theme::{PanelOver, WHITE};
+use crate::theme::{GlassFinish, PanelOver, WHITE};
 use crate::{ActiveTheme, Rgba};
 
 const BORDER_WIDTH: f32 = 1.0;
@@ -41,12 +41,15 @@ pub fn glass_surface(element: El, radius: f32, theme: &ActiveTheme) -> El {
 pub(crate) fn glass_panel(element: El, radius: f32, theme: &ActiveTheme, over: PanelOver) -> El {
     let palette = &theme.palette;
     let stops = theme.panel_glass(over).stops;
+    let element = match theme.finish {
+        GlassFinish::Frosted => element.backdrop_blur(frosted()),
+        GlassFinish::Solid => element,
+    };
     element
         .motion(Spring::NONE)
         .radius(radius)
         .border(BORDER_WIDTH, palette.glass_edge.into())
         .border_layout()
-        .backdrop_blur(frosted())
         .linear_gradient(
             PANEL_ANGLE.to_radians(),
             stops.map(|(place, color)| (place, color.into())),

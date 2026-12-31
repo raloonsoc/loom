@@ -123,7 +123,7 @@ pub(super) fn render(
                 track.disc_number,
                 disc_title(&album.album.metadata, track.disc_number),
             ) {
-                section = section.child(render_disc_title(disc, title, palette, scale));
+                section = section.child(render_disc_title(disc, title, theme, scale));
             }
         }
         section = section.child(render_row(&context, position, index, row_data, track));
@@ -165,7 +165,8 @@ fn header_row(palette: &Palette, scale: f32) -> El {
         .child(row().w(MORE_SIZE).shrink_by(0.0))
 }
 
-fn render_disc_title(disc: u32, title: &str, palette: &Palette, scale: f32) -> El {
+fn render_disc_title(disc: u32, title: &str, theme: &ActiveTheme, scale: f32) -> El {
+    let palette = &theme.palette;
     row()
         .key(disc_title_id(disc))
         .w_full()
@@ -176,7 +177,7 @@ fn render_disc_title(disc: u32, title: &str, palette: &Palette, scale: f32) -> E
         .gap(DISC_TITLE_GAP)
         .sticky_top(TITLE_BAR_HEIGHT)
         .hit()
-        .child(stuck_backing(palette))
+        .child(stuck_backing(theme))
         .child(icon(IconName::Album.icon(), DISC_ICON_SIZE).color(palette.muted_text.into()))
         .child(
             text(title.to_owned())
@@ -188,8 +189,9 @@ fn render_disc_title(disc: u32, title: &str, palette: &Palette, scale: f32) -> E
         )
 }
 
-fn stuck_backing(palette: &Palette) -> El {
-    let ground = palette.page_ground();
+fn stuck_backing(theme: &ActiveTheme) -> El {
+    let palette = &theme.palette;
+    let ground = theme.page_cover();
     let backing = el()
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .motion(Spring::NONE)

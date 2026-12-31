@@ -116,7 +116,7 @@ pub(in crate::shell) fn render(
         .hit()
         .wheel_passes_below()
         .on_background_press(|shell: &mut Shell, tx: &mut Tx| shell.expand_now_playing(tx));
-    let bar = player_pane(bar, cx, theme)
+    let bar = player_pane(bar, theme)
         .child(render_track(browser, player, track, cx, palette, scale).w(sizes.track))
         .child(render_controls(
             player,

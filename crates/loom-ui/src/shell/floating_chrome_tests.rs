@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use loom_domain::{ContrastPreference, PlaybackState, Settings, SidebarMode, Theme};
-use rune::{ElementInfo, Runtime, TitlebarAction};
+use rune::{BlurPolicy, ElementInfo, RenderTier, Runtime, TitlebarAction};
 
 use super::Shell;
+use super::notice::NOTICE_KEY;
 use super::player_bar::tests::{play_first, tick};
 use super::sidebar::LibraryView;
 use super::test_support::{
@@ -162,6 +163,30 @@ fn reduced_transparency_and_increased_contrast_make_both_pieces_solid() {
         for key in [PANEL, BAR] {
             let fill = require_fixture(found(runtime, key)).fill;
             assert!(fill.a >= 1.0, "{key} with {name}: {fill:?}");
+        }
+    }
+}
+
+#[test]
+fn only_a_computer_without_a_graphics_card_draws_solid_glass() {
+    let (mut runtime, _executor, _connector) = playing(albums_settings());
+    assert_eq!(runtime.blur_policy(), BlurPolicy::Auto);
+    for (tier, solid) in [
+        (RenderTier::HardwareGpu, false),
+        (RenderTier::SoftwareGpu, true),
+        (RenderTier::SoftwareCpu, true),
+        (RenderTier::HardwareGpu, false),
+    ] {
+        runtime.set_render_tier(Some(tier));
+        runtime.update(|shell, _| shell.show_notice(NOTICE_KEY));
+        settle(&mut runtime);
+        for key in [PANEL, BAR] {
+            let fill = require_fixture(found(&runtime, key)).fill;
+            assert_eq!(fill.a >= 1.0, solid, "{key} with {tier:?}: {fill:?}");
+        }
+        for key in [PANEL, BAR, NOTICE_KEY] {
+            let blurred = backdrop_blur(&runtime, key) > 0.0;
+            assert_eq!(blurred, !solid, "{key} with {tier:?}");
         }
     }
 }

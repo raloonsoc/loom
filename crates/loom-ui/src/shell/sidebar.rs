@@ -283,7 +283,7 @@ pub(super) fn render(
         .hit()
         .child(title_bar::render_brand(cx, mode, theme, scale, frame))
         .child(entries);
-    sidebar_pane(panel, cx, window, immersion).clip_rounded(PANE_RADIUS)
+    sidebar_pane(panel, window, immersion).clip_rounded(PANE_RADIUS)
 }
 
 fn search_button(mode: SidebarMode, theme: &ActiveTheme, scale: f32) -> El {

@@ -10,6 +10,7 @@ use super::super::player_bar::{Player, tap_on_volume_limit, volume_at};
 use super::super::{Page, Screen};
 use super::{SettingsSection, Shell, section_scroll};
 use crate::background::Change;
+use crate::theme::GlassFinish;
 use crate::window_material;
 use crate::{ActiveTheme, Appearance, ContrastLevel};
 
@@ -50,6 +51,11 @@ impl Shell {
             cx.system_dark(),
             ContrastLevel::of_system(cx.system_contrast(), cx.system_increased_contrast()),
         )
+        .with_finish(if cx.blur_allowed() {
+            GlassFinish::Frosted
+        } else {
+            GlassFinish::Solid
+        })
     }
 
     pub(crate) fn active_theme(&self, system_dark: bool, system: ContrastLevel) -> ActiveTheme {

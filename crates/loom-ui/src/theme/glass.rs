@@ -1,4 +1,4 @@
-use super::active::{ActiveTheme, Appearance};
+use super::active::{ActiveTheme, Appearance, GlassFinish};
 use super::color::{Rgba, TRANSPARENT};
 use super::contrast::{BLACK, WHITE, contrast, mix};
 use super::palette::Palette;
@@ -41,7 +41,7 @@ impl Glass {
         }
     }
 
-    pub(crate) fn solid(self) -> Self {
+    fn solid(self) -> Self {
         Self {
             tint: solid(self.tint),
             shine: NO_SHINE,
@@ -79,9 +79,13 @@ impl ActiveTheme {
             shine,
             appearance,
         };
-        match beneath {
+        let glass = match beneath {
             Beneath::ShadedPicture => glass(LEAST_ALPHA),
             Beneath::Anything => self.clearest(glass),
+        };
+        match self.finish {
+            GlassFinish::Frosted => glass,
+            GlassFinish::Solid => glass.solid(),
         }
     }
 

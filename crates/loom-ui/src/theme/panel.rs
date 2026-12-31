@@ -70,7 +70,10 @@ impl ActiveTheme {
                 ..mix(tint, densest_tint, share)
             };
             PanelGlass {
-                stops: [0, 1, 2].map(|stop| (PLACES[stop], frosted(tint, shine[stop]))),
+                stops: [0, 1, 2].map(|stop| {
+                    let shown = self.finish.applied_to(frosted(tint, shine[stop]));
+                    (PLACES[stop], shown)
+                }),
                 hardest_behind,
             }
         };
@@ -194,7 +197,7 @@ mod tests {
 
     use super::*;
     use crate::theme::palette::hex;
-    use crate::theme::{ContrastLevel, Tint};
+    use crate::theme::{ContrastLevel, GlassFinish, Tint};
 
     const SMALL_TEXT: f32 = 4.5;
     const BUTTON_OVER_PANEL: f32 = 1.1;
@@ -249,6 +252,19 @@ mod tests {
                     .shown_over(theme.under_scrim(behind));
                 for shown in page.into_iter().chain(scrim) {
                     assert_reads(&theme, shown);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn without_blur_a_panel_is_solid_and_reads() {
+        for theme in themes() {
+            let theme = theme.with_finish(GlassFinish::Solid);
+            for over in [PanelOver::Page, PanelOver::Scrim] {
+                for (_, stop) in theme.panel_glass(over).stops {
+                    assert!((stop.a - OPAQUE).abs() < f32::EPSILON, "{stop:?}");
+                    assert_reads(&theme, stop);
                 }
             }
         }

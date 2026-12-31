@@ -316,7 +316,7 @@ pub(crate) fn render(
         .child(body);
     let flown = cover.and_then(|_| header::dissolving(browser, page, page_left(mode)));
     let viewport = under_the_chrome(
-        palette,
+        theme,
         mode,
         page.picture.render().into_iter().chain(flown),
         shape.covered_after,
