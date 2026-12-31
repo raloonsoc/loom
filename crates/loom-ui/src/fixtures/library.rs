@@ -1,4 +1,5 @@
 mod catalog;
+mod covers;
 mod playlists;
 mod service;
 mod songs;
@@ -35,6 +36,9 @@ pub const ARTIST_BIOGRAPHY: &str = "A songwriter from the prairies.";
 pub const SIMILAR_ARTIST: usize = 1;
 pub const FAKE_ARTISTS: usize = 12;
 pub const TRACKS_PER_ALBUM: usize = 5;
+const TRACKS_PER_LONG_ALBUM: usize = 40;
+const ALBUMS_PER_ARTIST: usize = 1;
+const ALBUMS_PER_PROLIFIC_ARTIST: usize = 24;
 pub const FIRST_ALBUM_TITLE: &str = "Album 00000";
 pub const FEATURING_TRACK: usize = 1;
 pub const FEATURED_ARTIST: &str = "Guest";
@@ -85,6 +89,7 @@ enum AlbumKind {
 enum CoverArtwork {
     Solid,
     Illustrated,
+    FullSize,
 }
 
 #[must_use]
@@ -95,6 +100,8 @@ pub struct FakeLibrary {
     favorite_replies: FavoriteReplies,
     favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
     rating_changes: Mutex<Vec<(StarTarget, Rating)>>,
+    tracks_per_album: usize,
+    albums_per_artist: usize,
     track_covers: bool,
     cover_artwork: CoverArtwork,
     titles: TrackTitles,
@@ -132,6 +139,25 @@ impl FakeLibrary {
         self
     }
 
+    pub fn with_long_pages(self) -> Self {
+        Self {
+            tracks_per_album: TRACKS_PER_LONG_ALBUM,
+            albums_per_artist: ALBUMS_PER_PROLIFIC_ARTIST,
+            ..self
+        }
+    }
+
+    pub fn with_full_size_covers(mut self) -> Self {
+        self.cover_artwork = CoverArtwork::FullSize;
+        self.track_covers = true;
+        self.with_playlist_covers()
+    }
+
+    pub fn with_song_lyrics(mut self, lyrics: Lyrics) -> Self {
+        self.lyrics = Some(lyrics);
+        self
+    }
+
     pub fn with_album_orders(mut self, orders: Vec<(AlbumListType, Vec<usize>)>) -> Self {
         self.album_orders = orders;
         self
@@ -145,6 +171,8 @@ impl FakeLibrary {
             favorite_replies: FavoriteReplies::Accept,
             favorite_changes: Mutex::default(),
             rating_changes: Mutex::default(),
+            tracks_per_album: TRACKS_PER_ALBUM,
+            albums_per_artist: ALBUMS_PER_ARTIST,
             track_covers: false,
             cover_artwork: CoverArtwork::Solid,
             titles: TrackTitles::Numbered,

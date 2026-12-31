@@ -29,5 +29,8 @@ gpui-boundary:
     rune_graph="$(tree --workspace --exclude loom-ui --exclude loom-app --edges normal,build,dev)"
     reject 'rune|rune-[^ ]*|loom-ui' "rune may only reach loom-ui and loom-app" "${rune_graph}"
 
+frame-cost:
+    cargo test --release -p loom-ui --lib print_what_each_screen_costs -- --ignored --nocapture
+
 release-preflight: format-check lint gpui-boundary
     cargo test --workspace

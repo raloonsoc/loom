@@ -188,7 +188,11 @@ impl FakeLibrary {
     ///
     /// Returns an error if a fixture track ID is invalid.
     pub fn tracks(album: &AlbumId) -> Result<Vec<Track>, SubsonicError> {
-        (0..TRACKS_PER_ALBUM)
+        Self::first_tracks(album, TRACKS_PER_ALBUM)
+    }
+
+    fn first_tracks(album: &AlbumId, count: usize) -> Result<Vec<Track>, SubsonicError> {
+        (0..count)
             .map(|number| {
                 Ok(Track {
                     id: TrackId::try_from(format!("{album}-track-{number}"))?,
@@ -254,7 +258,7 @@ impl FakeLibrary {
             .parse()
             .unwrap_or_default();
 
-        let mut tracks = Self::tracks(id)?;
+        let mut tracks = Self::first_tracks(id, self.tracks_per_album)?;
         if self.kind == AlbumKind::Reissue {
             for track in &mut tracks {
                 track.disc_number = Some(Self::reissue_disc(track.track_number));

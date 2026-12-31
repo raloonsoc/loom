@@ -1,7 +1,7 @@
 use super::{
     ALBUM_GENRES, ALBUM_WITH_ARTIST_ART, ALBUM_WITHOUT_ARTIST_ART, ARTIST_BIOGRAPHY,
     ARTIST_COVER_PREFIX, ARTIST_ID_PREFIX, CoverArtwork, FAKE_ARTISTS, FakeLibrary,
-    FavoriteReplies, ONE_PIXEL_PNG, SIMILAR_ARTIST,
+    FavoriteReplies, ONE_PIXEL_PNG, SIMILAR_ARTIST, covers,
 };
 use crate::MusicLibrary;
 use loom_domain::{
@@ -331,11 +331,13 @@ impl MusicLibrary for FakeLibrary {
                 cover_art,
                 favorite: Favorite::Unstarred,
             },
-            albums: vec![Self::album(index)?],
+            albums: (index..index + self.albums_per_artist)
+                .map(Self::album)
+                .collect::<Result<_, _>>()?,
         })
     }
 
-    fn cover_art(&self, id: &CoverArtId, _size: NonZeroU32) -> Result<Vec<u8>, SubsonicError> {
+    fn cover_art(&self, id: &CoverArtId, size: NonZeroU32) -> Result<Vec<u8>, SubsonicError> {
         let mut fetches = self
             .cover_fetches
             .lock()
@@ -356,6 +358,7 @@ impl MusicLibrary for FakeLibrary {
                 THIRD_COVER_ID => include_bytes!("cover-2.png").as_slice(),
                 _ => include_bytes!("cover-0.png").as_slice(),
             },
+            CoverArtwork::FullSize => return covers::draw(id, size),
         };
         Ok(cover.to_vec())
     }
