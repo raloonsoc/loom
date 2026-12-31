@@ -24,7 +24,7 @@ mod tests;
 type Failure = Box<dyn std::error::Error>;
 type Render = fn(&Shell, &mut Cx<Shell>) -> El;
 
-const ALBUMS: usize = 5_000;
+const ALBUMS: usize = 10_000;
 const ALBUM: &str = "album-0";
 const ARTIST: &str = "artist-0";
 const PLAYLIST: &str = "playlist-0";

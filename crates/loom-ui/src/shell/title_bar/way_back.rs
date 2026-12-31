@@ -6,6 +6,7 @@ use super::{
 use crate::shell::Shell;
 use crate::shell::library::LibraryContent;
 use crate::shell::screen::{Page, Screen};
+use crate::shell::sidebar::LibraryView;
 use crate::theme::gpui_text_style;
 use crate::visual::button_press;
 use crate::{ActiveTheme, IconName};
@@ -25,7 +26,7 @@ impl Shell {
             return None;
         };
         let artist = match (&browser.album, &browser.artist) {
-            (None, None) => return None,
+            (None, None) => return browser.filtered.as_ref().map(|_| view.label()),
             (None, Some(_)) => None,
             (Some(_), artist) => artist.as_ref().and_then(|artist| artist.title.as_deref()),
         };
@@ -34,6 +35,23 @@ impl Shell {
             .as_ref()
             .map(|filtered| filtered.title.as_str());
         Some(artist.or(filtered).unwrap_or(view.label()))
+    }
+
+    pub(super) fn page_shows_its_name(&self) -> bool {
+        matches!(
+            &self.screen,
+            Screen::Library {
+                page: Page::Library(
+                    LibraryView::Albums
+                        | LibraryView::Artists
+                        | LibraryView::Genres
+                        | LibraryView::Years
+                        | LibraryView::Favorites
+                ),
+                content: LibraryContent::Ready(_),
+                ..
+            }
+        )
     }
 }
 

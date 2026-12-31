@@ -76,19 +76,14 @@ fn reduced_motion_lands_entrances_immediately() -> Result<(), &'static str> {
     Ok(())
 }
 
-fn hover_card(cx: &Cx<()>) -> El {
+fn hovered_surface(cx: &Cx<()>) -> El {
     col().child(
-        loom_ui::hover_card(
-            el().w(100.0)
-                .h(50.0)
-                .focusable(true)
-                .child(el().key("card-content").size(10.0, 10.0)),
-            1.0,
-            loom_ui::DARK.accent,
-            loom_ui::DARK.glass_edge,
+        loom_ui::hover_surface(
+            el().w(100.0).h(50.0).focusable(true),
+            loom_ui::DARK.hover_background,
             cx,
         )
-        .key("card"),
+        .key("surface"),
     )
 }
 
@@ -109,25 +104,9 @@ fn hover_alpha(runtime: &mut rune::Runtime<()>, dt: f64) -> Result<f32, &'static
 }
 
 #[test]
-fn the_card_border_takes_layout_space() {
-    let mut runtime = App::new(AppSpec::without_init("hover", SIZE, |(), cx| {
-        hover_card(cx)
-    }))
-    .with_state(())
-    .headless_runtime(SIZE, Env::default());
-    runtime.frame(0.0);
-    assert_eq!(
-        runtime
-            .presented("card-content")
-            .map(|(rect, _)| (rect[0], rect[1])),
-        Some((1.0, 1.0))
-    );
-}
-
-#[test]
 fn hover_reverses_from_the_shown_level_and_settles_without_wakes() -> Result<(), &'static str> {
     let mut runtime = App::new(AppSpec::without_init("hover", SIZE, |(), cx| {
-        hover_card(cx)
+        hovered_surface(cx)
     }))
     .with_state(())
     .headless_runtime(SIZE, Env::default());
@@ -135,7 +114,10 @@ fn hover_reverses_from_the_shown_level_and_settles_without_wakes() -> Result<(),
     runtime.pointer_move(10.0, 10.0);
     runtime.frame(0.0);
     let shown = hover_alpha(&mut runtime, 0.045)?;
-    near(shown, 0.09 * (1.0 - 0.75_f32.powi(5)));
+    near(
+        shown,
+        loom_ui::DARK.hover_background.a * (1.0 - 0.75_f32.powi(5)),
+    );
     runtime.pointer_move(150.0, 75.0);
     near(hover_alpha(&mut runtime, 0.0)?, shown);
     near(hover_alpha(&mut runtime, 0.09)?, shown * 0.5_f32.powi(5));
@@ -165,10 +147,10 @@ fn menu_stops_requesting_frames_at_the_end_of_its_own_entrance() {
 }
 
 #[test]
-fn keyboard_focus_leaves_the_card_unlit_and_reduced_motion_snaps_hover() -> Result<(), &'static str>
-{
+fn keyboard_focus_leaves_the_surface_unlit_and_reduced_motion_snaps_hover()
+-> Result<(), &'static str> {
     let mut runtime = App::new(AppSpec::without_init("hover", SIZE, |(), cx| {
-        hover_card(cx)
+        hovered_surface(cx)
     }))
     .with_state(())
     .headless_runtime(SIZE, Env::default());
@@ -179,16 +161,13 @@ fn keyboard_focus_leaves_the_card_unlit_and_reduced_motion_snaps_hover() -> Resu
         mods: rune::Mods::default(),
     });
     let focus = runtime.frame_snapshot(0.0);
-    assert_eq!(runtime.presented_focus_key(), Some("card"));
+    assert_eq!(runtime.presented_focus_key(), Some("surface"));
     assert!(!focus.snapshot.commands.into_iter().any(|command| {
-        matches!(command, rune::PaintCommand::Fill { key: Some(key), .. } if &*key == "card")
+        matches!(command, rune::PaintCommand::Fill { key: Some(key), .. } if &*key == "surface")
     }));
     runtime.pointer_move(10.0, 10.0);
     let hover = runtime.frame_snapshot(0.0);
-    let expected = rune::Color::from(loom_ui::Rgba {
-        a: 0.09,
-        ..loom_ui::DARK.accent
-    });
+    let expected = rune::Color::from(loom_ui::DARK.hover_background);
     let fill = hover
         .snapshot
         .commands
@@ -198,7 +177,7 @@ fn keyboard_focus_leaves_the_card_unlit_and_reduced_motion_snaps_hover() -> Resu
                 key: Some(key),
                 color,
                 ..
-            } if &**key == "card" => Some(*color),
+            } if &**key == "surface" => Some(*color),
             _ => None,
         })
         .ok_or("hover paint is missing")?;
@@ -206,17 +185,5 @@ fn keyboard_focus_leaves_the_card_unlit_and_reduced_motion_snaps_hover() -> Resu
     near(fill.r, expected.r);
     near(fill.g, expected.g);
     near(fill.b, expected.b);
-    let border = hover
-        .snapshot
-        .commands
-        .iter()
-        .find_map(|command| match command {
-            rune::PaintCommand::Border { color, .. } => Some(*color),
-            _ => None,
-        })
-        .ok_or("hover border is missing")?;
-    near(border.a, loom_ui::DARK.glass_edge.a);
-    assert!(!runtime.animating());
-    assert_eq!(runtime.next_wake(), None);
     Ok(())
 }

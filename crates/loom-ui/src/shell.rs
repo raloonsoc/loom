@@ -42,6 +42,7 @@ mod connect;
 mod cover_flight;
 #[cfg(test)]
 mod cover_flight_tests;
+mod cover_marks;
 mod cover_thumb;
 mod favorites;
 #[cfg(test)]
@@ -62,6 +63,7 @@ mod navigation;
 mod notice;
 mod output_device;
 mod page_header;
+mod page_heading;
 mod page_picture;
 mod page_scroll;
 mod player_bar;

@@ -4,7 +4,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use loom_domain::PlaybackState;
 use rune::{Cx, El, Spring, Transition, el, row};
 
-use crate::Palette;
+use crate::{Palette, Rgba};
 
 const BAR_WIDTH: f32 = 2.0;
 const BAR_GAP: f32 = 1.5;
@@ -24,7 +24,7 @@ pub fn playing_mark<S: 'static>(
     palette: &Palette,
     cx: &Cx<S>,
 ) -> El {
-    playing_bars(key, palette, playing_heights(playback, cx))
+    playing_bars(key, palette.playing_accent, playing_heights(playback, cx))
 }
 
 pub(crate) fn playing_heights<S: 'static>(playback: PlaybackState, cx: &Cx<S>) -> [f32; 3] {
@@ -48,7 +48,7 @@ pub(crate) fn playing_heights<S: 'static>(playback: PlaybackState, cx: &Cx<S>) -
     }
 }
 
-pub(crate) fn playing_bars(key: impl Into<String>, palette: &Palette, heights: [f32; 3]) -> El {
+pub(crate) fn playing_bars(key: impl Into<String>, ink: Rgba, heights: [f32; 3]) -> El {
     row()
         .key(key.into())
         .shrink_by(0.0)
@@ -62,6 +62,6 @@ pub(crate) fn playing_bars(key: impl Into<String>, palette: &Palette, heights: [
                 .w(BAR_WIDTH)
                 .h(height)
                 .radius(BAR_WIDTH * HALF)
-                .fill(palette.playing_accent.into())
+                .fill(ink.into())
         }))
 }

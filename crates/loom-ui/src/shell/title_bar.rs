@@ -195,8 +195,9 @@ pub(super) fn render(
         sheet_closed && shell.shows_picture(),
     );
     let leading = match shell.way_back().filter(|_| sheet_closed) {
-        Some(place) => way_back::render(place, &bar_theme, scale),
-        None => render_breadcrumb(breadcrumb, &bar_theme, scale),
+        Some(place) => Some(way_back::render(place, &bar_theme, scale)),
+        None if breadcrumb.leaf.is_none() && shell.page_shows_its_name() => None,
+        None => Some(render_breadcrumb(breadcrumb, &bar_theme, scale)),
     };
     let main = row()
         .key(TITLE_BAR_MAIN_KEY)
@@ -206,7 +207,7 @@ pub(super) fn render(
         .items_center()
         .hit()
         .child(render_sidebar_toggle(mode, theme))
-        .child(leading)
+        .children(leading)
         .child(drag)
         .children(filter::render(shell, &bar_theme).filter(|_| sheet_closed))
         .children(album_layout::render(shell, theme).filter(|_| sheet_closed))

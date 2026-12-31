@@ -9,11 +9,13 @@ const PLAYER_DARK_SHARE: f32 = 0.35;
 const LIGHT_SHARE: f32 = 0.5;
 const ALPHA_STEPS: u8 = 100;
 const OPAQUE: f32 = 1.0;
-const NO_SHEEN: [f32; 3] = [0.0; 3];
-const SIDEBAR_SHEEN_DARK: [f32; 3] = [0.12, 0.035, 0.06];
-const SIDEBAR_SHEEN_LIGHT: [f32; 3] = [0.40, 0.08, 0.22];
-const PLAYER_SHEEN_DARK: [f32; 3] = [0.03, 0.01, 0.02];
-const PLAYER_SHEEN_LIGHT: [f32; 3] = [0.30, 0.0, 0.16];
+const NO_SHINE: f32 = 0.0;
+const SIDEBAR_SHINE_DARK: f32 = 0.09;
+const SIDEBAR_SHINE_LIGHT: f32 = 0.35;
+const SIDEBAR_FROST_DARK: f32 = 0.035;
+const SIDEBAR_FROST_LIGHT: f32 = 0.08;
+const PLAYER_FROST_DARK: f32 = 0.02;
+const PLAYER_FROST_LIGHT: f32 = 0.12;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Beneath {
@@ -24,28 +26,22 @@ pub(crate) enum Beneath {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Glass {
     pub(crate) tint: Rgba,
-    pub(crate) sheen: [f32; 3],
+    pub(crate) shine: f32,
     appearance: Appearance,
 }
 
 impl Glass {
     pub(crate) fn hardest_to_read_on(self) -> Rgba {
-        let strengths = self.sheen.into_iter();
-        let sheen = match self.appearance {
-            Appearance::Dark => strengths.fold(0.0, f32::max),
-            Appearance::Light => strengths.fold(OPAQUE, f32::min),
-        };
-        let alpha = sheen + self.tint.a * (OPAQUE - sheen);
-        Rgba {
-            a: alpha,
-            ..mix(solid(self.tint), WHITE, sheen / alpha.max(f32::EPSILON))
+        match self.appearance {
+            Appearance::Dark => frosted(self.tint, self.shine),
+            Appearance::Light => self.tint,
         }
     }
 
     pub(crate) fn solid(self) -> Self {
         Self {
             tint: solid(self.tint),
-            sheen: NO_SHEEN,
+            shine: NO_SHINE,
             ..self
         }
     }
@@ -58,7 +54,7 @@ impl ActiveTheme {
         if palette.contrast.is_increased() {
             return Glass {
                 tint: palette.glass_top,
-                sheen: NO_SHEEN,
+                shine: NO_SHINE,
                 appearance,
             };
         }
@@ -67,15 +63,17 @@ impl ActiveTheme {
         } else {
             palette.glass_bottom
         };
-        let sheen = match (beneath, appearance) {
-            (Beneath::ShadedPicture, Appearance::Dark) => SIDEBAR_SHEEN_DARK,
-            (Beneath::ShadedPicture, Appearance::Light) => SIDEBAR_SHEEN_LIGHT,
-            (Beneath::Anything, Appearance::Dark) => PLAYER_SHEEN_DARK,
-            (Beneath::Anything, Appearance::Light) => PLAYER_SHEEN_LIGHT,
+        let (frost, shine) = match (beneath, appearance) {
+            (Beneath::ShadedPicture, Appearance::Dark) => (SIDEBAR_FROST_DARK, SIDEBAR_SHINE_DARK),
+            (Beneath::ShadedPicture, Appearance::Light) => {
+                (SIDEBAR_FROST_LIGHT, SIDEBAR_SHINE_LIGHT)
+            }
+            (Beneath::Anything, Appearance::Dark) => (PLAYER_FROST_DARK, NO_SHINE),
+            (Beneath::Anything, Appearance::Light) => (PLAYER_FROST_LIGHT, NO_SHINE),
         };
         let glass = |a: f32| Glass {
-            tint: Rgba { a, ..tint },
-            sheen,
+            tint: frosted(Rgba { a, ..tint }, frost),
+            shine,
             appearance,
         };
         match beneath {
@@ -108,6 +106,14 @@ fn tint(ground: Rgba, appearance: Appearance, beneath: Beneath) -> Rgba {
         (Appearance::Dark, Beneath::ShadedPicture) => mix(ground, BLACK, SIDEBAR_DARK_SHARE),
         (Appearance::Dark, Beneath::Anything) => mix(ground, BLACK, PLAYER_DARK_SHARE),
         (Appearance::Light, _) => mix(ground, WHITE, LIGHT_SHARE),
+    }
+}
+
+fn frosted(tint: Rgba, white: f32) -> Rgba {
+    let alpha = white + tint.a * (OPAQUE - white);
+    Rgba {
+        a: alpha,
+        ..mix(solid(tint), WHITE, white / alpha.max(f32::EPSILON))
     }
 }
 

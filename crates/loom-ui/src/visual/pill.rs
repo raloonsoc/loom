@@ -12,6 +12,12 @@ const PILL_GAP: f32 = 8.0;
 const PILL_ICON_SIZE: f32 = 17.0;
 const PILL_TEXT_SIZE: f32 = 14.0;
 const PILL_TEXT_WEIGHT: f32 = 600.0;
+const SMALL_HEIGHT: f32 = 36.0;
+const SMALL_PADDING_LEFT: f32 = 13.0;
+const SMALL_PADDING_RIGHT: f32 = 16.0;
+const SMALL_MENU_PADDING_RIGHT: f32 = 11.0;
+const SMALL_GAP: f32 = 7.0;
+const SMALL_ICON_SIZE: f32 = 15.0;
 const ROUND_ICON_SIZE: f32 = 18.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,12 +81,45 @@ pub(crate) fn pill_button(
         PillKind::Quiet => edged(button, theme),
     }
     .child(icon(glyph.icon(), PILL_ICON_SIZE).color(colors.label.into()))
-    .child(
-        text(label)
-            .truncate()
-            .font(gpui_text_style(PILL_TEXT_SIZE, PILL_TEXT_WEIGHT, scale))
-            .color(colors.label.into()),
-    )
+    .child(pill_label(label, &colors, scale))
+}
+
+fn pill_label(label: &'static str, colors: &ButtonColors, scale: f32) -> El {
+    text(label)
+        .truncate()
+        .font(gpui_text_style(PILL_TEXT_SIZE, PILL_TEXT_WEIGHT, scale))
+        .color(colors.label.into())
+}
+
+#[must_use]
+pub(crate) fn small_pill(
+    key: &'static str,
+    glyph: IconName,
+    label: &'static str,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    let colors = theme.quiet_button_colors();
+    edged(control(key, SMALL_HEIGHT, label, &colors, theme), theme)
+        .pl(SMALL_PADDING_LEFT)
+        .pr(SMALL_PADDING_RIGHT)
+        .gap(SMALL_GAP)
+        .child(icon(glyph.icon(), SMALL_ICON_SIZE).color(colors.label.into()))
+        .child(pill_label(label, &colors, scale))
+}
+
+#[must_use]
+pub(crate) fn small_menu_pill(
+    key: &'static str,
+    glyph: IconName,
+    label: &'static str,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    let ink = theme.quiet_button_colors().label;
+    small_pill(key, glyph, label, theme, scale)
+        .pr(SMALL_MENU_PADDING_RIGHT)
+        .child(icon(IconName::Collapse.icon(), SMALL_ICON_SIZE).color(ink.into()))
 }
 
 #[must_use]

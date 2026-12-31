@@ -1,3 +1,5 @@
+mod grid;
+mod header;
 mod list;
 mod shuffle;
 pub(super) mod sort;
@@ -6,43 +8,19 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use loom_domain::{Album, AlbumId, AlbumLayout, PlaybackState};
-use rune::{
-    Cursor, Cx, El, GrowthSpec, ScrollSpec, Spring, TextDecoration, Transition, Tx, col, el, icon,
-    row, text,
-};
+use rune::{Cx, El, GrowthSpec, ScrollSpec, Transition, col};
 
-use super::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, album_grid_layout};
+use super::album_tile::{ROW_GAP, album_grid_layout};
 use super::chrome::PAGE_BOTTOM;
-use super::cover_flight::CoverFlight;
-use super::library::{AlbumList, AlbumLoad, AlbumSlot, Browser, PageId};
+use super::cover_marks::PlayingNow;
+use super::library::{AlbumList, AlbumSlot, Browser, PageId};
+use super::page_heading::headed_page;
 use super::{PageScroll, Shell};
-use crate::theme::gpui_text_style;
-use crate::visual::button_press;
-use crate::visual::fade_edges;
-use crate::visual::{playing_bars, playing_heights};
-use crate::{
-    ActiveTheme, AlbumSubtitle, CoverArea, IconName, MenuTarget, Palette, Tile, TileStyle,
-    shadow_sm,
-};
+use crate::visual::{fade_edges, playing_heights};
+use crate::{ActiveTheme, CoverArea, MenuTarget, Palette, TileStyle};
 
 const GRID_KEY: &str = "album-grid";
 const LIST_KEY: &str = "album-list";
-const HEADER_GAP: f32 = 4.0;
-pub(super) const HEADER_BOTTOM: f32 = 24.0;
-const HEADER_ACTIONS_GAP: f32 = 8.0;
-const TITLE_SIZE: f32 = 32.0;
-const TITLE_WEIGHT: f32 = 700.0;
-const SUBTITLE_SIZE: f32 = 14.0;
-const SUBTITLE_WEIGHT: f32 = 400.0;
-const LOADING: &str = "Loading albums…";
-const FAILED: &str = "Couldn't load the albums from the server.";
-const PLAYING_MARK_KEY: &str = "playing-mark";
-pub(in crate::shell) const NOW_PLAYING_TOGGLE_KEY: &str = "album-card-toggle";
-const TOGGLE_SIZE: f32 = 28.0;
-const TOGGLE_ICON_SIZE: f32 = 11.0;
-const TOGGLE_INSET: f32 = 10.0;
-const TOGGLE_BORDER: f32 = 1.0;
-
 #[derive(Clone, Copy)]
 struct Location {
     slot: AlbumSlot,
@@ -154,7 +132,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
                         format!("album-grid-row-{revision}-{columns}-{index}").into()
                     },
                     move |shell, index| {
-                        render_grid_row(
+                        grid::render_row(
                             shell,
                             location,
                             index * columns..(index + 1) * columns,
@@ -201,13 +179,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
         });
     let viewport = shown.scroll.attach(viewport(rows, &style.palette));
 
-    col()
-        .w_full()
-        .h_full()
-        .px(PAGE_PADDING)
-        .pt(PAGE_PADDING)
-        .child(header(shell, cx, theme, shown, scale))
-        .child(viewport)
+    headed_page(header::render(shell, theme, shown, scale), viewport)
 }
 
 fn animated_playing_album(shell: &Shell, cx: &Cx<Shell>) -> Option<AlbumId> {
@@ -253,169 +225,11 @@ fn cover_area(layout: AlbumLayout, page: PageId) -> CoverArea {
     CoverArea::owned(name, page.value())
 }
 
-fn header(
-    shell: &Shell,
-    cx: &Cx<Shell>,
-    theme: &ActiveTheme,
-    shown: Listing<'_>,
-    scale: f32,
-) -> El {
-    let mut header = row()
-        .w_full()
-        .items_end()
-        .justify_between()
-        .pb(HEADER_BOTTOM)
-        .child(heading(
-            shown.title,
-            subtitle(shown.list),
-            &theme.palette,
-            scale,
-        ));
-    if shown.slot != AlbumSlot::Filtered {
-        header = header.child(actions(shell, cx, theme));
-    }
-    header
-}
-
-fn actions(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme) -> El {
-    row()
-        .gap(HEADER_ACTIONS_GAP)
-        .items_center()
-        .child(shuffle::button(cx, &theme.palette))
-        .child(sort::button(
-            shell.settings.album_sort,
-            &theme.palette,
-            cx.env().scale,
-        ))
-}
-
-fn subtitle(list: &AlbumList) -> &str {
-    match list.load {
-        AlbumLoad::Failed => FAILED,
-        AlbumLoad::Loading if list.albums.is_empty() => LOADING,
-        AlbumLoad::Loading | AlbumLoad::Complete => &list.count_label,
-    }
-}
-
-pub(super) fn heading(title: &str, subtitle: &str, palette: &Palette, scale: f32) -> El {
-    let title_style = gpui_text_style(TITLE_SIZE, TITLE_WEIGHT, scale);
-    let subtitle_style = gpui_text_style(SUBTITLE_SIZE, SUBTITLE_WEIGHT, scale);
-    col()
-        .gap(HEADER_GAP)
-        .child(
-            text(title.to_owned())
-                .wrap()
-                .font(title_style)
-                .color(palette.text.into()),
-        )
-        .child(
-            text(subtitle.to_owned())
-                .wrap()
-                .min_h(subtitle_style.line_px())
-                .font(subtitle_style)
-                .color(palette.muted_text.into()),
-        )
-}
-
 type PlayingAlbum = (AlbumId, PlaybackState, [f32; 3]);
 
-fn render_grid_row(
-    shell: &Shell,
-    location: Location,
-    range: Range<usize>,
-    style: &TileStyle,
-    width: f32,
-    playing: Option<&PlayingAlbum>,
-) -> El {
-    let Some(browser) = shell.browser() else {
-        return el();
-    };
-    let area = format!("{GRID_KEY}-{}", range.len());
-    let cards = range.filter_map(|index| {
-        let album = location.album(shell, index)?;
-        let flight = CoverFlight::new(location.page, &area, index, album);
-        let flight_key = flight.key.clone();
-        let tile = Tile {
-            flight: Some(&flight_key),
-            ..Tile::album(album, AlbumSubtitle::Artist, cover(browser, album))
-        };
-        let subtitle = style.subtitle(&tile.subtitle);
-        let artist_line = if let Some(artist) = album.artists.primary_id() {
-            let artist = artist.clone();
-            col()
-                .key("album-card-artist")
-                .hover_group_pointer()
-                .child(subtitle.group_opacity(1.0, 0.0))
-                .child(
-                    style
-                        .subtitle(&tile.subtitle)
-                        .pin(Some(0.0), Some(0.0), Some(0.0), None)
-                        .text_decoration(TextDecoration::underline(0..tile.subtitle.len()))
-                        .group_opacity(0.0, 1.0),
-                )
-                .cursor(Cursor::Pointer)
-                .on_press(move |shell: &mut Shell| shell.open_artist(artist.clone()))
-                .focusable(false)
-        } else {
-            subtitle
-        };
-        let playing = album_playing_state(playing, album);
-        let mark =
-            playing.map(|(_, heights)| playing_bars(PLAYING_MARK_KEY, &style.palette, heights));
-        let overlay = playing.map(|(state, _)| now_playing_toggle(state, &style.palette));
-        let id = album.id.clone();
-        let card = tile
-            .render_album_card(width, style, artist_line, mark, overlay)
-            .key(id.as_ref())
-            .on_press(move |shell: &mut Shell| {
-                shell.open_album_from_cover(id.clone(), flight.clone());
-            })
-            .focusable(false);
-        Some(with_menu(card, album))
-    });
-    row()
-        .w_full()
-        .h(style.height(width) + ROW_GAP)
-        .items_start()
-        .gap(COLUMN_GAP)
-        .pb(ROW_GAP)
-        .motion(Spring::NONE)
-        .children(cards)
-}
-
-fn album_playing_state(
-    playing: Option<&PlayingAlbum>,
-    album: &Album,
-) -> Option<(PlaybackState, [f32; 3])> {
+fn album_playing_state(playing: Option<&PlayingAlbum>, album: &Album) -> Option<PlayingNow> {
     let (id, state, heights) = playing?;
     (id == &album.id).then_some((*state, *heights))
-}
-
-fn now_playing_toggle(state: PlaybackState, palette: &Palette) -> El {
-    let icon_name = match state {
-        PlaybackState::Playing | PlaybackState::Loading => IconName::Pause,
-        PlaybackState::Paused | PlaybackState::Stopped => IconName::Play,
-    };
-    let button = button_press(
-        row()
-            .key(NOW_PLAYING_TOGGLE_KEY)
-            .size(TOGGLE_SIZE, TOGGLE_SIZE)
-            .shrink_by(0.0)
-            .pin(Some(TOGGLE_INSET), None, None, Some(TOGGLE_INSET))
-            .items_center()
-            .justify_center()
-            .radius(TOGGLE_SIZE / 2.0)
-            .border_layout()
-            .border(TOGGLE_BORDER, palette.glass_edge.into())
-            .fill(palette.accent.into())
-            .cursor(Cursor::Pointer)
-            .on_press(|shell: &mut Shell, tx: &mut Tx| {
-                shell.toggle_playback();
-                tx.live_only();
-            })
-            .child(icon(icon_name.icon(), TOGGLE_ICON_SIZE).color(palette.on_accent.into())),
-    );
-    shadow_sm(button, palette)
 }
 
 fn with_menu(card: El, album: &Album) -> El {

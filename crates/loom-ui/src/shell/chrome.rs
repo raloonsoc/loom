@@ -41,7 +41,7 @@ pub(super) fn sidebar_pane(
         element,
         Pane {
             fill: blend(glass.fill, sheen, level),
-            sheen: glass.sheen.map(|strength| strength * (1.0 - level)),
+            shine: glass.shine * (1.0 - level),
             edge: blend(glass.edge, faint, level),
             blurred: !immersion.covers_page(),
             ..glass
@@ -63,7 +63,7 @@ fn pane(cx: &Cx<Shell>, theme: &ActiveTheme, beneath: Beneath) -> Pane {
     Pane {
         radius: PANE_RADIUS,
         fill: glass.tint,
-        sheen: glass.sheen,
+        shine: glass.shine,
         edge: theme.palette.glass_edge,
         blurred: glass.tint.a < 1.0,
     }

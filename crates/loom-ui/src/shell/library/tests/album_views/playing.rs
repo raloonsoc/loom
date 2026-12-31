@@ -13,9 +13,11 @@ use crate::shell::test_support::{click, pump, require_fixture, settle};
 const PLAYING_ALBUM: &str = "album-0";
 const PLAYING_ALBUM_NAME: &str = "Album 00000";
 const PLAYING_MARK_KEY: &str = "playing-mark";
+const PLAYING_BADGE_KEY: &str = "playing-badge";
 const NOW_PLAYING_TOGGLE_KEY: &str = "album-card-toggle";
-const PLAYING_MARK_GAP: f32 = 6.0;
-const TOGGLE_SIZE: f32 = 28.0;
+const TOGGLE_SIZE: f32 = 40.0;
+const CORNER_GAP: f32 = 10.0;
+const TOLERANCE: f32 = 0.5;
 
 fn album_tracks(album: &str) -> Vec<Track> {
     let id = require_fixture(AlbumId::try_from(album).ok());
@@ -56,12 +58,25 @@ fn element_rect(runtime: &rune::Runtime<crate::Shell>, key: &str) -> Option<[f32
         .map(|element| element.rect)
 }
 
-fn assert_mark_precedes_title(mark: [f32; 4], title: [f32; 4]) {
-    let gap = title[0] - (mark[0] + mark[2]);
-    assert!(
-        (gap - PLAYING_MARK_GAP).abs() <= 0.5,
-        "the playing mark sits {gap} points before the album title"
-    );
+fn cover_of_the_playing_album(runtime: &rune::Runtime<crate::Shell>, key: &str) -> [f32; 4] {
+    let [left, top, width, height] = require_fixture(element_rect(runtime, PLAYING_ALBUM));
+    let cover = runtime.elements().into_iter().find(|element| {
+        let [x, y, ..] = element.rect;
+        element.key.as_deref() == Some(key)
+            && (left..left + width).contains(&x)
+            && (top..top + height).contains(&y)
+    });
+    require_fixture(cover).rect
+}
+
+fn assert_inside(mark: [f32; 4], cover: [f32; 4]) {
+    for axis in [0, 1] {
+        assert!(mark[axis] >= cover[axis], "{mark:?} {cover:?}");
+        assert!(
+            mark[axis] + mark[axis + 2] <= cover[axis] + cover[axis + 2],
+            "{mark:?} {cover:?}"
+        );
+    }
 }
 
 #[test]
@@ -73,11 +88,18 @@ fn a_playing_album_card_shows_the_mark_and_toggles_playback() {
     };
     start_playing_album(&mut runtime, &executor, &connector, PLAYING_ALBUM);
     let mark = require_fixture(element_rect(&runtime, PLAYING_MARK_KEY));
-    let title = require_fixture(text_rect(&runtime, PLAYING_ALBUM_NAME));
-    assert_mark_precedes_title(mark, title);
+    let cover = cover_of_the_playing_album(&runtime, "card-cover");
+    assert_inside(mark, cover);
+    let badge = require_fixture(element_rect(&runtime, PLAYING_BADGE_KEY));
+    assert!((badge[0] - cover[0] - CORNER_GAP).abs() <= TOLERANCE);
+    assert!((cover[1] + cover[3] - badge[1] - badge[3] - CORNER_GAP).abs() <= TOLERANCE);
     let (toggle, _) = require_fixture(runtime.presented(NOW_PLAYING_TOGGLE_KEY));
-    assert!((toggle[2] - TOGGLE_SIZE).abs() <= 0.5);
-    assert!((toggle[3] - TOGGLE_SIZE).abs() <= 0.5);
+    assert!((toggle[2] - TOGGLE_SIZE).abs() <= TOLERANCE);
+    assert!((toggle[3] - TOGGLE_SIZE).abs() <= TOLERANCE);
+    assert!(
+        badge[0] + badge[2] < toggle[0],
+        "the mark and pause fit side by side"
+    );
     assert_eq!(
         runtime.state.now_playing_album().map(|(_, state)| state),
         Some(PlaybackState::Playing)
@@ -126,7 +148,8 @@ fn a_playing_album_list_row_shows_the_mark_without_a_toggle() {
     settle(&mut runtime);
     let mark = require_fixture(element_rect(&runtime, PLAYING_MARK_KEY));
     let title = require_fixture(text_rect(&runtime, PLAYING_ALBUM_NAME));
-    assert_mark_precedes_title(mark, title);
+    assert_inside(mark, cover_of_the_playing_album(&runtime, "list-cover"));
+    assert!(mark[0] + mark[2] < title[0]);
     assert!(
         runtime.presented(NOW_PLAYING_TOGGLE_KEY).is_none(),
         "the list row has no cover toggle"

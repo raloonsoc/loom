@@ -52,7 +52,9 @@ impl Rows {
         };
         let playing = self.playing.as_ref().filter(|(id, _)| id == &track.id);
         let number = match playing {
-            Some((_, heights)) => playing_bars("playing-mark", &self.palette, *heights),
+            Some((_, heights)) => {
+                playing_bars("playing-mark", self.palette.playing_accent, *heights)
+            }
             None => self
                 .label((index + 1).to_string(), ROW_TEXT_SIZE)
                 .font_features(TABULAR)

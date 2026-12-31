@@ -6,17 +6,12 @@ use rune::{
 use super::super::library::AlbumSlot;
 use super::super::{LibraryView, Shell};
 use crate::theme::gpui_text_style;
-use crate::visual::button_press;
-use crate::visual::hoverable;
-use crate::{IconName, Palette, glass_surface};
+use crate::visual::small_menu_pill;
+use crate::{ActiveTheme, IconName, Palette, glass_surface};
 
 const SORT_BUTTON_ID: &str = "album-sort";
 const SORT_MENU_ID: &str = "album-sort-menu";
 const SORT_OPTION_PREFIX: &str = "album-sort-option";
-const BUTTON_HEIGHT: f32 = 32.0;
-const BUTTON_PADDING_X: f32 = 10.0;
-const BUTTON_GAP: f32 = 6.0;
-const BUTTON_RADIUS: f32 = 8.0;
 const TEXT_SIZE: f32 = 13.0;
 const TEXT_WEIGHT: f32 = 400.0;
 const ICON_SIZE: f32 = 14.0;
@@ -50,19 +45,9 @@ const fn label(sort: AlbumSort) -> &'static str {
     }
 }
 
-pub(super) fn button(sort: AlbumSort, palette: &Palette, scale: f32) -> El {
-    let glyph = |name: IconName| icon(name.icon(), ICON_SIZE).color(palette.muted_text.into());
-    let button = hoverable(row(), palette)
-        .key(SORT_BUTTON_ID)
-        .h(BUTTON_HEIGHT)
-        .shrink_by(0.0)
-        .items_center()
-        .px(BUTTON_PADDING_X)
-        .gap(BUTTON_GAP)
-        .radius(BUTTON_RADIUS)
-        .cursor(Cursor::Pointer)
-        .motion(Spring::NONE)
-        .on_press(|shell: &mut Shell, tx: &mut Tx| {
+pub(super) fn button(sort: AlbumSort, theme: &ActiveTheme, scale: f32) -> El {
+    small_menu_pill(SORT_BUTTON_ID, IconName::Sort, label(sort), theme, scale).on_press(
+        |shell: &mut Shell, tx: &mut Tx| {
             if shell.album_sort_menu.is_some() {
                 close(shell);
                 return;
@@ -77,12 +62,8 @@ pub(super) fn button(sort: AlbumSort, palette: &Palette, scale: f32) -> El {
                     .unwrap_or_default(),
             });
             tx.focus(SORT_MENU_ID, false);
-        })
-        .focusable(false)
-        .child(glyph(IconName::Sort))
-        .child(text(label(sort)).font(gpui_text_style(TEXT_SIZE, TEXT_WEIGHT, scale)))
-        .child(glyph(IconName::Collapse));
-    button_press(button)
+        },
+    )
 }
 
 pub(in crate::shell) fn menu(shell: &Shell, palette: &Palette, scale: f32) -> Option<El> {

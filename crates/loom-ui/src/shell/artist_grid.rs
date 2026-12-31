@@ -6,10 +6,10 @@ use std::sync::Arc;
 use loom_domain::Artist;
 use rune::{Cx, El, GrowthSpec, ScrollSpec, Spring, Transition, col, row};
 
-use super::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, Tile, TileStyle, grid_layout};
-use super::albums::{HEADER_BOTTOM, heading};
+use super::album_tile::{COLUMN_GAP, ROW_GAP, Tile, TileStyle, grid_layout};
 use super::chrome::PAGE_BOTTOM;
 use super::library::Browser;
+use super::page_heading::{headed_page, heading};
 use super::{LibraryView, Shell};
 use crate::background::{Change, Task};
 use crate::visual::fade_edges;
@@ -133,18 +133,12 @@ pub(super) fn render(
         reduced_motion: cx.is_reduced_motion(),
     };
     let grid = &browser.artists;
-    let header = heading(TITLE, &grid.subtitle(), palette, scale).pb(HEADER_BOTTOM);
+    let header = heading(TITLE, &grid.subtitle(), palette, scale);
     let body = match grid.status() {
         Some(message) => status_text(message, palette, scale),
         None => grid_body(browser, view, page_width, &style),
     };
-    col()
-        .w_full()
-        .h_full()
-        .px(PAGE_PADDING)
-        .pt(PAGE_PADDING)
-        .child(header)
-        .child(body)
+    headed_page(header, body)
 }
 
 fn grid_body(browser: &Browser, view: LibraryView, page_width: f32, style: &TileStyle) -> El {

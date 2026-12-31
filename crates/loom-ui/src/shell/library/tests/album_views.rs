@@ -47,6 +47,7 @@ const COVER_GRID: &str = "album-grid";
 const COVER_LIST: &str = "album-list";
 const ALBUMS: usize = 40;
 
+mod cards;
 mod playing;
 
 #[test]
@@ -199,7 +200,7 @@ fn a_full_grid_keeps_the_same_card_width_and_restores_the_gpui_pixel_offset() {
     };
     assert!((first[0] - 280.0).abs() <= 0.5);
     assert!((last[0] + last[2] - 1240.0).abs() <= 0.5);
-    assert!((next[1] - first[1] - 255.4).abs() <= 0.5);
+    assert!((next[1] - first[1] - 245.0).abs() <= 0.5);
     let Some(key) = albums_scroll_key(&runtime) else {
         unreachable!("the test setup is available");
     };

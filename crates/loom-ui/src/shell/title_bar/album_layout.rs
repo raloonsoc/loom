@@ -10,11 +10,11 @@ use crate::{ActiveTheme, IconName};
 const TOGGLE_ID: &str = "album-layout";
 const GRID_LAYOUT_ID: &str = "album-layout-grid";
 const LIST_LAYOUT_ID: &str = "album-layout-list";
-const TOGGLE_GAP: f32 = 4.0;
 const TOGGLE_MARGIN_RIGHT: f32 = 8.0;
-const BUTTON_SIZE: f32 = 32.0;
-const BUTTON_RADIUS: f32 = 8.0;
-const BORDER: f32 = 1.0;
+const TRACK_PADDING: f32 = 3.0;
+const SEGMENT_GAP: f32 = 2.0;
+const SEGMENT_WIDTH: f32 = 36.0;
+const SEGMENT_HEIGHT: f32 = 30.0;
 const ICON_SIZE: f32 = 16.0;
 
 impl Shell {
@@ -47,51 +47,53 @@ impl Shell {
 
 pub(super) fn render(shell: &Shell, theme: &ActiveTheme) -> Option<El> {
     shell.shown_albums()?;
-    let palette = &theme.palette;
-    let button = |key, glyph: IconName, layout, label| {
+    let segments = theme.segment_colors();
+    let segment = |key, glyph: IconName, layout, label| {
         let active = layout == shell.settings.album_layout;
-        let (fill, tint) = if active {
-            (palette.hover_background.into(), palette.text)
-        } else {
-            (Color::TRANSPARENT, palette.muted_text)
-        };
-        let button = hoverable(row(), palette)
+        let segment = hoverable(row(), &theme.palette)
             .key(key)
-            .size(BUTTON_SIZE, BUTTON_SIZE)
+            .size(SEGMENT_WIDTH, SEGMENT_HEIGHT)
             .center()
-            .radius(BUTTON_RADIUS)
-            .border_layout()
-            .border(BORDER, palette.border.into())
-            .fill(fill)
+            .radius(SEGMENT_HEIGHT / 2.0)
             .cursor(Cursor::Pointer)
             .motion(Spring::NONE)
             .label(label)
             .help(label)
             .on_press(move |shell: &mut Shell, tx: &mut Tx| shell.set_album_layout(layout, tx))
             .focusable(false)
-            .child(icon(glyph.icon(), ICON_SIZE).color(tint.into()));
-        let button = if active {
-            outline_selected(button, palette)
+            .child(icon(glyph.icon(), ICON_SIZE).color(theme.palette.text.into()));
+        let segment = if active {
+            outline_selected(
+                segment
+                    .fill(segments.selected.into())
+                    .hover_fill(segments.selected.into()),
+                &theme.palette,
+            )
+        } else if theme.palette.contrast.theme().is_some() {
+            segment.border(theme.quiet_edge_width(), Color::TRANSPARENT)
         } else {
-            button
+            segment
         };
-        button_press(button)
+        button_press(segment)
     };
     Some(
         row()
             .key(TOGGLE_ID)
             .transition(Transition::none())
             .mount_whole()
-            .gap(TOGGLE_GAP)
+            .padding(TRACK_PADDING)
+            .gap(SEGMENT_GAP)
             .mr(TOGGLE_MARGIN_RIGHT)
             .shrink_by(0.0)
-            .child(button(
+            .radius(SEGMENT_HEIGHT / 2.0 + TRACK_PADDING)
+            .fill(segments.track.into())
+            .child(segment(
                 GRID_LAYOUT_ID,
                 IconName::GridView,
                 AlbumLayout::Grid,
                 "Grid view",
             ))
-            .child(button(
+            .child(segment(
                 LIST_LAYOUT_ID,
                 IconName::ListView,
                 AlbumLayout::List,

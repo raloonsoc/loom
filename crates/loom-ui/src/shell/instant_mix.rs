@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use loom_domain::{ArtistId, Track};
+use loom_domain::{AlbumId, ArtistId, Track};
 use loom_subsonic::{RandomSongFilter, SongCount, SubsonicError};
 
 use super::Shell;
@@ -18,6 +18,8 @@ const NO_LIBRARY_SONGS: &str = "The server has no songs to shuffle.";
 const MIX_FAILED: &str = "Couldn't start the mix.";
 const NO_ARTIST_SONGS: &str = "This artist has no songs.";
 const PLAY_FAILED: &str = "Couldn't play this artist.";
+const NO_ALBUM_SONGS: &str = "This album has no songs.";
+const ALBUM_FAILED: &str = "Couldn't play this album.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MixSeed {
@@ -116,6 +118,16 @@ impl Shell {
         };
         self.play_once_found(messages, move |library| {
             artist_songs::best_known(library, &artist, &name, count).map(non_empty)
+        });
+    }
+
+    pub(in crate::shell) fn play_album(&mut self, album: AlbumId) {
+        let messages = Messages {
+            empty: NO_ALBUM_SONGS,
+            failed: ALBUM_FAILED,
+        };
+        self.play_once_found(messages, move |library| {
+            library.album(&album).map(|album| non_empty(album.tracks))
         });
     }
 
