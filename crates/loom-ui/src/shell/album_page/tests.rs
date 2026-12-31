@@ -11,6 +11,7 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 mod covers;
 mod edits;
 mod header;
+mod large_cover;
 mod loading;
 mod menus;
 

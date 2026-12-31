@@ -13,6 +13,13 @@ pub(in crate::shell) const ALBUM_DETAIL_TASK: &str = "loom-album-detail";
 pub(in crate::shell) const ALBUM_ARTIST_TASK: &str = "loom-album-artist";
 
 impl super::AlbumPage {
+    fn large_cover(&self) -> Option<CoverArtId> {
+        match &self.state {
+            AlbumState::Ready(album) => album.cover_art.clone(),
+            AlbumState::Loading | AlbumState::Failed => None,
+        }
+    }
+
     fn cover_ids(&self) -> HashSet<CoverArtId> {
         match &self.state {
             AlbumState::Ready(album) => [album.cover_art.clone(), album.artist_cover.clone()]
@@ -114,16 +121,16 @@ impl Shell {
         let Some(browser) = self.browser_owned_mut(owner) else {
             return;
         };
-        let (area, ids) = {
+        let (area, ids, large) = {
             let Some(album) = browser.album.as_ref().filter(|album| album.id == page) else {
                 return;
             };
-            (album.cover_area, album.cover_ids())
+            (album.cover_area, album.cover_ids(), album.large_cover())
         };
         if ids.is_empty() {
             browser.covers.hide(area);
         } else {
-            browser.covers.show(area, ids);
+            browser.covers.show_with_large(area, ids, large.as_ref());
         }
     }
 

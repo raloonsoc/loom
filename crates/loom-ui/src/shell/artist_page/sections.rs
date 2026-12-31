@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use loom_domain::{Album, Artist, ArtistDetail, ArtistId, CoverArtId, Favorite};
 use loom_subsonic::StarTarget;
-use rune::{Cursor, Cx, El, Spring, Tx, col, icon, row, text};
+use rune::{Cursor, Cx, El, Image, Spring, Tx, col, icon, row, text};
 
 use super::{
     ALBUM_TILE_PREFIX, ARTIST_HEART_ID, ArtistPage, SIMILAR_TILE_PREFIX, START_MIX_ID,
@@ -119,13 +119,8 @@ fn render_header(
 ) -> El {
     let palette = &theme.palette;
     let scale = cx.env().scale;
-    let portrait = detail
-        .artist
-        .cover_art
-        .as_ref()
-        .and_then(|id| browser.covers.image(id));
     let cover = render_cover(
-        portrait,
+        portrait(browser, detail),
         IconName::Artist,
         PORTRAIT_SIZE,
         TileShape::Round,
@@ -136,6 +131,7 @@ fn render_header(
         ARTIST_PORTRAIT_AREA,
         page.id,
         detail.artist.cover_art.iter().cloned().collect(),
+        detail.artist.cover_art.clone(),
         page.detail_revision,
     );
     let count = detail.albums.len();
@@ -266,6 +262,7 @@ fn render_section(
                 .iter()
                 .filter_map(|album| album.cover_art.clone())
                 .collect(),
+            None,
             page.detail_revision,
         ),
         ArtistSection::SimilarArtists => show_covers(
@@ -277,6 +274,7 @@ fn render_section(
                 .iter()
                 .filter_map(|artist| artist.cover_art.clone())
                 .collect(),
+            None,
             page.info_revision,
         ),
         ArtistSection::Biography | ArtistSection::TopSongs => body,
@@ -377,11 +375,16 @@ fn tile_style(cx: &Cx<Shell>, theme: &ActiveTheme) -> TileStyle {
     }
 }
 
+pub(super) fn portrait<'a>(browser: &'a Browser, detail: &ArtistDetail) -> Option<&'a Image> {
+    browser.covers.sharpest(detail.artist.cover_art.as_ref()?)
+}
+
 fn show_covers(
     el: El,
     name: &'static str,
     page: PageId,
     ids: HashSet<CoverArtId>,
+    large: Option<CoverArtId>,
     revision: u64,
 ) -> El {
     el.key(format!("{name}-{revision}"))
@@ -396,7 +399,9 @@ fn show_covers(
             if ids.is_empty() {
                 browser.covers.hide(area);
             } else {
-                browser.covers.show(area, ids.clone());
+                browser
+                    .covers
+                    .show_with_large(area, ids.clone(), large.as_ref());
             }
         })
 }

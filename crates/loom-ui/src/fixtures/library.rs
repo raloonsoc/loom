@@ -11,8 +11,8 @@ use loom_domain::{
     SavedQueue, ScanPermission, SearchQuery, Submission, Track, TrackCount, TrackId,
 };
 use loom_subsonic::{AlbumListType, Page, StarTarget};
-use std::collections::HashMap;
-use std::num::NonZeroU64;
+use std::collections::{HashMap, HashSet};
+use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
@@ -96,6 +96,7 @@ enum CoverArtwork {
 pub struct FakeLibrary {
     album_count: AtomicUsize,
     cover_fetches: Mutex<HashMap<CoverArtId, usize>>,
+    cover_sizes: Mutex<HashSet<(CoverArtId, NonZeroU32)>>,
     missing_cover_fetches: usize,
     favorite_replies: FavoriteReplies,
     favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
@@ -167,6 +168,7 @@ impl FakeLibrary {
         Self {
             album_count: AtomicUsize::new(album_count),
             cover_fetches: Mutex::new(HashMap::new()),
+            cover_sizes: Mutex::default(),
             missing_cover_fetches: 0,
             favorite_replies: FavoriteReplies::Accept,
             favorite_changes: Mutex::default(),
@@ -410,6 +412,13 @@ impl FakeLibrary {
 
     pub fn scrobbles(&self) -> Vec<(TrackId, Submission)> {
         self.scrobbles
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn cover_sizes(&self) -> HashSet<(CoverArtId, NonZeroU32)> {
+        self.cover_sizes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()

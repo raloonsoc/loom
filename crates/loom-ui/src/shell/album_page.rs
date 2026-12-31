@@ -198,7 +198,6 @@ impl AlbumPage {
             .collect()
     }
 
-    #[cfg(test)]
     fn loaded(&self) -> Option<&LoadedAlbum> {
         match &self.state {
             AlbumState::Ready(album) => Some(album),
@@ -225,20 +224,21 @@ pub(crate) fn render(
     scale: f32,
 ) -> El {
     let palette = &theme.palette;
-    let body =
-        match &page.state {
-            AlbumState::Loading => col()
-                .w_full()
-                .children(page.flight.as_ref().map(|flight| {
-                    header::render_arriving(browser, flight, page.flight_key(), palette)
-                }))
-                .child(status_text(LOADING_LABEL, palette, scale)),
-            AlbumState::Failed => status_text(FAILED_LABEL, palette, scale),
-            AlbumState::Ready(album) => col()
-                .w_full()
-                .child(header::render(browser, page, album, theme, scale))
-                .child(tracks::render(browser, page, album, cx, theme, scale)),
-        };
+    let body = match &page.state {
+        AlbumState::Loading => col()
+            .w_full()
+            .children(
+                page.flight
+                    .as_ref()
+                    .map(|_| header::render_arriving(browser, page, palette)),
+            )
+            .child(status_text(LOADING_LABEL, palette, scale)),
+        AlbumState::Failed => status_text(FAILED_LABEL, palette, scale),
+        AlbumState::Ready(album) => col()
+            .w_full()
+            .child(header::render(browser, page, album, theme, scale))
+            .child(tracks::render(browser, page, album, cx, theme, scale)),
+    };
     let owner = browser.id;
     let page_id = page.id;
     let cover_area = page.cover_area;

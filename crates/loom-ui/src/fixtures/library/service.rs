@@ -338,6 +338,10 @@ impl MusicLibrary for FakeLibrary {
     }
 
     fn cover_art(&self, id: &CoverArtId, size: NonZeroU32) -> Result<Vec<u8>, SubsonicError> {
+        self.cover_sizes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert((id.clone(), size));
         let mut fetches = self
             .cover_fetches
             .lock()

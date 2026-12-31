@@ -8,6 +8,8 @@ use crate::background::manual::ManualExecutor;
 
 use super::*;
 
+mod large;
+
 const TEST_SIZE: (f32, f32) = (10.0, 10.0);
 const FRAME: f64 = 0.0;
 const BEFORE_RETRY: Duration = Duration::from_secs(29);
@@ -37,18 +39,28 @@ fn view(_: &TestState, _: &mut Cx<TestState>) -> El {
 fn open(
     read: impl Fn(&CoverArtId) -> Result<Vec<u8>, SubsonicError> + Send + Sync + 'static,
 ) -> (Runtime<TestState>, Arc<ManualExecutor>, Arc<ImageCache>) {
+    open_sized(move |id, size| {
+        assert_eq!(size.get(), REQUESTED_SIZE);
+        read(id)
+    })
+}
+
+fn open_sized(
+    read: impl Fn(&CoverArtId, NonZeroU32) -> Result<Vec<u8>, SubsonicError> + Send + Sync + 'static,
+) -> (Runtime<TestState>, Arc<ManualExecutor>, Arc<ImageCache>) {
     let images = Arc::new(ImageCache::new(Arc::new(|| {})));
     let executor = Arc::new(ManualExecutor::new());
     let app = App::new(AppSpec::without_init("covers", TEST_SIZE, view));
     let background = Background::new(app.handle(), executor.clone());
     let cache_images = Arc::clone(&images);
-    let read = Arc::new(move |id: &CoverArtId, size: NonZeroU32| {
-        assert_eq!(size.get(), REQUESTED_SIZE);
-        read(id)
-    });
     let runtime = app
         .init(move || TestState {
-            cache: Some(Cache::with_source(read, cache_images, background, select)),
+            cache: Some(Cache::with_source(
+                Arc::new(read),
+                cache_images,
+                background,
+                select,
+            )),
         })
         .headless_runtime(TEST_SIZE, Env::default());
     (runtime, executor, images)
@@ -61,7 +73,7 @@ fn request(runtime: &mut Runtime<TestState>, id: &CoverArtId) -> Option<Image> {
 fn retain(runtime: &mut Runtime<TestState>, ids: &HashSet<CoverArtId>) {
     runtime.update(|state, _| {
         if let Some(cache) = select(state) {
-            cache.retain_visible(ids);
+            cache.retain_visible(&ids.iter().cloned().map(SizedCover::standard).collect());
         }
     });
 }
@@ -93,7 +105,7 @@ fn a_failed_cover_is_retried_only_on_request_after_thirty_seconds()
             .encoded
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(&id)
+            .get(&SizedCover::standard(id.clone()))
             .is_none()
     }));
     executor.advance(BEFORE_RETRY);
@@ -335,7 +347,7 @@ fn stalled_downloads_expire_and_let_the_other_covers_load() -> Result<(), Box<dy
     assert!(request(&mut runtime, &downloaded).is_none());
     let decoding = |cache: &mut Cache| {
         matches!(
-            cache.covers.get(&downloaded),
+            cache.covers.of(CoverSize::Standard).get(&downloaded),
             Some(Cover::Loading {
                 stage: Stage::Decoding { .. },
                 ..
@@ -347,7 +359,7 @@ fn stalled_downloads_expire_and_let_the_other_covers_load() -> Result<(), Box<dy
     let last = ids.last().ok_or("no cover was requested")?;
     let waiting = |cache: &mut Cache| {
         matches!(
-            cache.covers.get(last),
+            cache.covers.of(CoverSize::Standard).get(last),
             Some(Cover::Loading {
                 stage: Stage::Waiting,
                 ..

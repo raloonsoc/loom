@@ -1,13 +1,13 @@
 use loom_domain::{ExplicitStatus, Rating};
 use loom_subsonic::StarTarget;
-use rune::{Cursor, El, Spring, SurfaceFit, Tx, col, icon, row, text};
+use rune::{Cursor, El, Image, Spring, SurfaceFit, Tx, col, icon, row, text};
 
 use super::menus::album_more_button;
 use super::{AlbumPage, LoadedAlbum, SUMMARY_SEPARATOR};
 use crate::shell::Shell;
 use crate::shell::annotation_sync::{favorite_label, heart_icon};
 use crate::shell::artist_links;
-use crate::shell::cover_flight::{CoverFlight, flying};
+use crate::shell::cover_flight::flying;
 use crate::shell::library::{Browser, PageId};
 use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
 use crate::visual::button_press;
@@ -15,7 +15,7 @@ use crate::visual::hoverable_button;
 use crate::visual::{rating_stars, shadow_layer};
 use crate::{ActiveTheme, IconName, Palette, TileShape, render_cover};
 
-const COVER_KEY: &str = "album-cover";
+pub(super) const COVER_KEY: &str = "album-cover";
 pub(in crate::shell) const PLAY_ID: &str = "album-play";
 pub(in crate::shell) const SHUFFLE_ID: &str = "album-shuffle";
 pub(in crate::shell) const ALBUM_HEART_ID: &str = "album-heart";
@@ -71,17 +71,21 @@ pub(super) fn album_star_id(star: Rating) -> String {
     format!("{ALBUM_RATING_ID}/rating-{}", u8::from(star))
 }
 
-pub(super) fn render_arriving(
-    browser: &Browser,
-    flight: &CoverFlight,
-    key: Option<&str>,
-    palette: &Palette,
-) -> El {
-    let cover = flight
-        .cover
-        .as_ref()
-        .and_then(|id| browser.covers.image(id));
-    header_row(cover_frame(cover, key, palette))
+pub(super) fn render_arriving(browser: &Browser, page: &AlbumPage, palette: &Palette) -> El {
+    header_row(cover_frame(
+        shown_cover(browser, page),
+        page.flight_key(),
+        palette,
+    ))
+}
+
+pub(super) fn shown_cover<'a>(browser: &'a Browser, page: &AlbumPage) -> Option<&'a Image> {
+    page.loaded()
+        .and_then(|album| browser.covers.sharpest(album.cover_art.as_ref()?))
+        .or_else(|| {
+            let id = page.flight.as_ref()?.cover.as_ref()?;
+            browser.covers.sharpest(id)
+        })
 }
 
 fn header_row(cover: El) -> El {
@@ -101,15 +105,8 @@ pub(super) fn render(
     scale: f32,
 ) -> El {
     let palette = &theme.palette;
-    let cover = album
-        .cover_art
-        .as_ref()
-        .and_then(|id| browser.covers.image(id))
-        .or_else(|| {
-            let id = page.flight.as_ref()?.cover.as_ref()?;
-            browser.covers.image(id)
-        });
-    header_row(cover_frame(cover, page.flight_key(), palette)).child(
+    let cover = cover_frame(shown_cover(browser, page), page.flight_key(), palette);
+    header_row(cover).child(
         col()
             .grow(1.0)
             .min_w(0.0)
@@ -128,7 +125,7 @@ pub(super) fn render(
     )
 }
 
-fn cover_frame(cover: Option<&rune::Image>, flight: Option<&str>, palette: &Palette) -> El {
+fn cover_frame(cover: Option<&Image>, flight: Option<&str>, palette: &Palette) -> El {
     let shadow = palette.drop_shadow(SHADOW_INK);
     let frame = row()
         .key(COVER_KEY)

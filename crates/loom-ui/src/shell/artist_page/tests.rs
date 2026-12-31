@@ -17,6 +17,7 @@ use crate::fixtures::{
 use crate::shell::test_support::{click, open_library, pump, require_fixture, settle};
 use crate::shell::{Browser, LibraryView, PageId, Shell};
 
+mod large_portrait;
 mod loading;
 mod playing;
 mod review;

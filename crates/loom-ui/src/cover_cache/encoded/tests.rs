@@ -12,7 +12,7 @@ const OVERSIZED: &[u8] = b"oversized";
 #[test]
 fn the_encoded_budget_evicts_the_least_recently_used_cover() -> Result<(), IdError> {
     let [first, second, third] = ["first", "second", "third"].map(CoverArtId::try_from);
-    let (first, second, third) = (first?, second?, third?);
+    let [first, second, third] = [first?, second?, third?].map(SizedCover::standard);
     let mut cache = EncodedCovers::new(BUDGET);
     let first_bytes = Arc::<[u8]>::from(SMALL);
     cache.insert(&first, Arc::clone(&first_bytes));
@@ -35,7 +35,7 @@ fn the_encoded_budget_evicts_the_least_recently_used_cover() -> Result<(), IdErr
 #[test]
 fn the_encoded_budget_accounts_for_size_and_skips_oversized_covers() -> Result<(), IdError> {
     let [first, second, third] = ["first", "second", "third"].map(CoverArtId::try_from);
-    let (first, second, third) = (first?, second?, third?);
+    let [first, second, third] = [first?, second?, third?].map(SizedCover::standard);
     let mut cache = EncodedCovers::new(BUDGET);
     cache.insert(&first, Arc::from(SMALL));
     cache.insert(&second, Arc::from(LARGE));
