@@ -25,8 +25,8 @@ struct MixCover: View {
   var body: some View {
     switch mix.light {
     case .picture(let picture): Picture(picture, corner: corner)
-    case .cover(let cover):
-      CoverView(id: cover, size: size, corner: corner)
+    case .covers(let covers):
+      CoverView(id: covers.first, size: size, corner: corner)
         .overlay(alignment: .bottomLeading) {
           Text(mix.name).font(.loom(.caption, .semibold)).foregroundStyle(.white)
             .padding(.horizontal, 9).padding(.vertical, 4)

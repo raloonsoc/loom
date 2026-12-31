@@ -19,17 +19,19 @@ struct Glow: View {
 
 /// What gives its colors to a page.
 enum ColorSource: Hashable {
-  case cover(String?)
+  /// All of them together.
+  case covers([String])
   /// A picture of the app.
   case picture(ImageResource)
+
+  static func cover(_ id: String?) -> ColorSource { .covers([id].compactMap(\.self)) }
 }
 
 extension Covers {
   fileprivate func colors(of source: ColorSource) async -> CoverColors? {
     switch source {
-    case .cover(let id?): await colors(id)
-    case .cover(nil): nil
-    case .picture(let picture): await .of(UIImage(resource: picture))
+    case .covers(let ids): await colors(ids)
+    case .picture(let picture): await .of([UIImage(resource: picture)])
     }
   }
 }

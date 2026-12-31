@@ -18,4 +18,20 @@ struct PlaylistOrderTests {
   @Test func byHandWithNewAndDeletedOnes() {
     #expect(ids(PlaylistOrder(sort: .custom, custom: ["1", "gone", "2"])) == "312")
   }
+
+  private func song(_ id: String, _ album: String?, hasCover: Bool = true) -> Song {
+    Song(id: id, albumId: album, coverArt: hasCover ? "c\(id)" : nil)
+  }
+
+  @Test func aPlaylistWithoutCoverHasThoseOfItsSongs() {
+    let songs = [
+      song("1", "a"), song("2", "a"), song("3", "b"), song("4", "c", hasCover: false),
+      song("5", nil), song("6", "d"), song("7", "e"),
+    ]
+    #expect(Playlist(id: "p", coverArt: "mine").pictures(songs) == ["mine"])
+    #expect(Playlist(id: "p").pictures(songs) == ["c1", "c3", "c5", "c6"])
+    // Three would leave a hole.
+    #expect(Playlist(id: "p").pictures(Array(songs.prefix(5))) == ["c1"])
+    #expect(Playlist(id: "p").pictures([]) == [])
+  }
 }

@@ -116,5 +116,19 @@ extension AppTests {
       covers.use(nil, account: nil)
       #expect(await covers.colors("c") == nil)
     }
+
+    @Test func severalCoversGiveTheirColorsTogether() async throws {
+      let covers = Covers(in: .temporaryDirectory.appending(component: UUID().uuidString))
+      covers.use(client, account: UUID())
+      let green = try #require(await covers.colors("green")).all[0]
+      let blue = try #require(await covers.colors("blue")).all[0]
+      #expect(green != blue)
+      let both = try #require(await covers.colors(["green", "blue"]))
+      #expect(both.all.contains(green) && both.all.contains(blue))
+      // One that cannot be read does not leave the page without color.
+      #expect(await covers.colors(["missing", "blue"])?.all[0] == blue)
+      #expect(await covers.colors(["missing"]) == nil)
+      #expect(await covers.colors([]) == nil)
+    }
   }
 }

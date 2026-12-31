@@ -15,7 +15,7 @@ final class Covers {
   @ObservationIgnored private var client: SubsonicClient?
   @ObservationIgnored private var folder: URL?
   @ObservationIgnored private var loading: [String: Task<UIImage?, Never>] = [:]
-  @ObservationIgnored private var colors: [String: CoverColors] = [:]
+  @ObservationIgnored private var colors: [[String]: CoverColors] = [:]
   @ObservationIgnored private let ready = NSCache<NSString, UIImage>()
   @ObservationIgnored private let root: URL
 
@@ -64,14 +64,20 @@ final class Covers {
   }
 
   /// Nil if there is no cover.
-  func colors(_ id: String) async -> CoverColors? {
-    if let known = colors[id] { return known }
+  func colors(_ id: String) async -> CoverColors? { await colors([id]) }
+
+  /// Those of all the covers together. The ones that cannot be read do not count.
+  func colors(_ ids: [String]) async -> CoverColors? {
+    if let known = colors[ids] { return known }
     let owner = folder
-    guard let image = await image(id, .small), let new = await CoverColors.of(image) else {
-      return nil
+    let reads = ids.map { id in Task { await image(id, .small) } }
+    var images: [UIImage] = []
+    for read in reads {
+      if let image = await read.value { images.append(image) }
     }
+    guard let new = await CoverColors.of(images) else { return nil }
     // Another account may have come meanwhile.
-    if folder == owner { colors[id] = new }
+    if folder == owner, images.count == ids.count { colors[ids] = new }
     return new
   }
 

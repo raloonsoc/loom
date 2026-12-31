@@ -5,8 +5,13 @@ import UIKit
 extension CoverColors {
   nonisolated private static let side = 24
 
-  @concurrent static func of(_ image: UIImage) async -> CoverColors? {
-    guard let picture = image.cgImage else { return nil }
+  /// The colors of all of them together, each one with the same weight.
+  @concurrent static func of(_ images: [UIImage]) async -> CoverColors? {
+    CoverColors(images.flatMap(pixels))
+  }
+
+  nonisolated private static func pixels(of image: UIImage) -> [RGB] {
+    guard let picture = image.cgImage else { return [] }
     var pixels = [UInt8](repeating: 0, count: side * side * 4)
     let isDrawn = pixels.withUnsafeMutableBytes { bytes in
       let context = CGContext(
@@ -16,11 +21,10 @@ extension CoverColors {
       context?.draw(picture, in: CGRect(x: 0, y: 0, width: side, height: side))
       return context != nil
     }
-    guard isDrawn else { return nil }
-    return CoverColors(
-      stride(from: 0, to: pixels.count, by: 4).map {
-        RGB(red: Int(pixels[$0]), green: Int(pixels[$0 + 1]), blue: Int(pixels[$0 + 2]))
-      })
+    guard isDrawn else { return [] }
+    return stride(from: 0, to: pixels.count, by: 4).map {
+      RGB(red: Int(pixels[$0]), green: Int(pixels[$0 + 1]), blue: Int(pixels[$0 + 2]))
+    }
   }
 }
 

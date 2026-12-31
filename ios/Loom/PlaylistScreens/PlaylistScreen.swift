@@ -17,9 +17,12 @@ struct PlaylistScreen: View {
   }
 
   var body: some View {
-    let list = playlists.all?.first { $0.id == playlist.id } ?? playlist
+    let known = playlists.all?.first { $0.id == playlist.id }
+    let list = known ?? playlist
     let inside = playlists.opened[playlist.id]
     let songs = inside?.songs ?? []
+    // A downloaded one may be opened before knowing if it has a cover.
+    let pictures = (known ?? inside ?? playlist).pictures(songs)
     SongsPage(
       title: list.name, songs: songs, playlist: list,
       gap: inside == nil ? gap : .empty("This playlist is empty."), page: .clear
@@ -30,11 +33,11 @@ struct PlaylistScreen: View {
           actions.download(list)
         }
       ) {
-        CoverView(id: list.coverArt, size: .large, corner: 26, icon: .playlist01)
+        PlaylistCover(pictures: pictures)
       }
     } options: {
     }
-    .lit(by: .cover(list.coverArt))
+    .lit(by: .covers(pictures))
     .task(id: Version(attempt: attempt, changed: list.changed, songs: list.songCount)) {
       problem = nil
       do { try await playlists.open(list.id) } catch { problem = error.friendly }
@@ -49,5 +52,34 @@ struct PlaylistScreen: View {
       count(songs.isEmpty ? list.songCount : songs.count, "song"),
       hours(seconds > 0 ? seconds : list.duration),
     ]
+  }
+}
+
+/// One cover, or four in a square.
+private struct PlaylistCover: View {
+  let pictures: [String]
+
+  private static let corner: CGFloat = 26
+
+  var body: some View {
+    if pictures.count == 4 {
+      Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+        GridRow {
+          quarter(0)
+          quarter(1)
+        }
+        GridRow {
+          quarter(2)
+          quarter(3)
+        }
+      }
+      .clipShape(.rect(cornerRadius: Self.corner))
+    } else {
+      CoverView(id: pictures.first, size: .large, corner: Self.corner, icon: .playlist01)
+    }
+  }
+
+  private func quarter(_ place: Int) -> some View {
+    CoverView(id: pictures[place], corner: 0)
   }
 }

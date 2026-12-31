@@ -1,5 +1,17 @@
 import Foundation
 
+extension Playlist {
+  /// Its cover or, if the server has none for it, those of the first four albums in it. With fewer
+  /// than four, the first one.
+  public func pictures(_ songs: [Song]) -> [String] {
+    if let coverArt { return [coverArt] }
+    var albums: Set<String> = []
+    let found = songs.filter { $0.coverArt != nil && albums.insert($0.albumId ?? $0.id).inserted }
+      .prefix(4).compactMap(\.coverArt)
+    return found.count == 4 ? found : Array(found.prefix(1))
+  }
+}
+
 public enum PlaylistSort: String, Codable, Sendable { case name, recent, custom }
 
 /// How the playlists are listed. Subsonic has no such thing, so each phone keeps its own.
