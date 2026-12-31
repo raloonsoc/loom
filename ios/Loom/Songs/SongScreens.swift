@@ -9,10 +9,10 @@ struct MixScreen: View {
   var body: some View {
     let songs = mix.songs.filter { song in !suggestions.hidden.contains { $0.id == song.id } }
     SongsPage(
-      title: mix.name, songs: songs, gap: .empty("Nothing here for now.")
+      title: mix.name, songs: songs, gap: .empty("Nothing here for now."), page: .clear
     ) {
       SongsHead(title: mix.name, facts: [mix.note, count(songs.count, "song")], songs: songs) {
-        MixCover(mix: mix, size: .large, corner: 16)
+        MixCover(mix: mix, size: .large, corner: 26)
       }
     } options: {
       if !songs.isEmpty {
@@ -21,6 +21,7 @@ struct MixScreen: View {
         }
       }
     }
+    .lit(by: mix.light)
   }
 
   private static let day = {
@@ -35,14 +36,17 @@ struct FavoritesScreen: View {
   var body: some View {
     Favorites { found, gap in
       let songs = found?.songs ?? []
-      SongsPage(title: Self.title, songs: songs, others: found?.withoutSongs, gap: gap) {
+      SongsPage(
+        title: Self.title, songs: songs, others: found?.withoutSongs, gap: gap, page: .clear
+      ) {
         SongsHead(
           title: Self.title, facts: found == nil ? [] : [count(songs.count, "song")], songs: songs
         ) {
-          Picture(.mixFavorites, corner: 16)
+          Picture(.mixFavorites, corner: 26)
         }
       } options: {
       }
+      .lit(by: .picture(.mixFavorites))
     }
   }
 

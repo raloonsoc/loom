@@ -25,7 +25,6 @@ struct SongsPage<Head: View, Options: View>: View {
   @State private var words = ""
   /// Nil when nothing is looked for.
   @State private var found: [SongPlace]?
-  @State private var isPastHead = false
 
   /// When any of it changes, it is looked for again.
   private struct Asked: Equatable {
@@ -37,7 +36,7 @@ struct SongsPage<Head: View, Options: View>: View {
     let all = songPlaces(songs)
     List {
       Group {
-        if !isSearching { head.deleteDisabled(true).moveDisabled(true) }
+        if !isSearching, !mode.isEditing { head.deleteDisabled(true).moveDisabled(true) }
         if songs.isEmpty, others?.isEmpty ?? true { GapView(gap: gap) }
         if let found, found.isEmpty { GapView(gap: .empty("No songs match “\(words)”.")) }
         rows(found ?? all)
@@ -47,11 +46,6 @@ struct SongsPage<Head: View, Options: View>: View {
     }
     .bareList(on: page)
     .ignoresSafeArea(edges: album == nil || isSearching ? [] : .top)
-    .onScrollGeometryChange(for: Bool.self) {
-      $0.contentOffset.y > Self.titleEnd
-    } action: {
-      isPastHead = $1
-    }
     .scrollEdgeEffectStyle(.soft, for: .top)
     .environment(\.editMode, $mode)
     // It would come out over the cover when the page is pulled.
@@ -59,34 +53,36 @@ struct SongsPage<Head: View, Options: View>: View {
     .autocorrectionDisabled()
     .textInputAutocapitalization(.never)
     .task(id: Asked(words: words, songs: songs.count)) { await look(in: all) }
-    .navigationTitle(title)
-    .navigationBarTitleDisplayMode(.inline)
-    .toolbar(removing: .title)
-    .toolbar {
-      ToolbarItem(placement: .principal) {
-        if album != nil, isPastHead, !isSearching {
-          Text(title).font(.loom(.headline, .semibold)).lineLimit(1)
-        }
-      }
-    }
+    .barTitle(
+      title, after: album == nil ? HeadSize.cover : HeadSize.titleEnd,
+      isShown: isSearching ? false : mode.isEditing ? true : nil
+    )
+    .navigationBarBackButtonHidden(mode.isEditing)
     .toolbar {
       if mode.isEditing {
         Button("Done", image: .tick02) { withAnimation { mode = .inactive } }.tint(.primary)
       } else if songs.count > 1, !isSearching {
         Button("Search in \(title)", image: .search01) { isSearching = true }.tint(.primary)
-        if canChange {
-          Button("Edit", image: .grip) { withAnimation { mode = .active } }.tint(.primary)
-        }
       }
-      if !mode.isEditing, !isSearching { options.tint(.primary) }
+      if !mode.isEditing, !isSearching {
+        Group {
+          if let playlist { playlistOptions(playlist) }
+          options
+        }
+        .tint(.primary)
+      }
     }
     .onChange(of: isSearching) { if isSearching { mode = .inactive } }
   }
 
-  /// Where the title of an album has gone under the bar.
-  private static var titleEnd: CGFloat { 220 }
-
-  private var canChange: Bool { playlist.map { !$0.isReadOnly } ?? false }
+  @ViewBuilder private func playlistOptions(_ list: Playlist) -> some View {
+    if !list.isReadOnly { Button("Add songs", image: .add01) { actions.findSongs() } }
+    Menu("Playlist options", image: .moreHorizontal) {
+      PlaylistMenu(
+        list: list,
+        page: .init(edit: songs.count > 1 ? { withAnimation { mode = .active } } : nil))
+    }
+  }
 
   private func rows(_ shown: [SongPlace]) -> some View {
     let discs = album != nil && found == nil && Set(songs.map(\.disc)).count > 1
@@ -143,7 +139,7 @@ extension View {
   }
 }
 
-/// What a list of songs is, under its picture.
+/// What a list of songs is, beside its picture.
 struct SongsHead<Cover: View>: View {
   let title: String
   let facts: [String]
@@ -151,21 +147,35 @@ struct SongsHead<Cover: View>: View {
   /// To have all of them on the phone.
   var download: DownloadButton?
   @ViewBuilder let cover: Cover
+  @Environment(\.dynamicTypeSize) private var type
 
   var body: some View {
-    VStack(spacing: 0) {
-      cover.frame(width: 200, height: 200)
-      Text(title).font(.loom(.title2, .bold)).padding(.top, 14).accessibilityAddTraits(.isHeader)
-      Text(facts.joined(separator: " · ")).font(.loom(.subheadline)).foregroundStyle(Color.muted)
-        .padding(.top, 2)
+    // Very large text goes under the picture.
+    let layout =
+      type.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+      : AnyLayout(HStackLayout(alignment: .bottom, spacing: 16))
+    VStack(alignment: .leading, spacing: 20) {
+      layout {
+        cover.frame(width: HeadSize.cover, height: HeadSize.cover)
+          .shadow(color: .black.opacity(0.25), radius: 20, y: 12)
+        VStack(alignment: .leading, spacing: 4) {
+          Text(title).font(.loom(.largeTitle, .bold)).tracking(-0.95).lineLimit(3)
+            .minimumScaleFactor(0.6)
+            .accessibilityAddTraits(.isHeader)
+          VStack(alignment: .leading, spacing: 1) {
+            ForEach(facts, id: \.self) { Text($0) }
+          }
+          .font(.loom(.subheadline)).foregroundStyle(Color.muted)
+        }
+        .padding(.bottom, 4)
+      }
       HStack(spacing: 10) {
         PlayButtons(songs: songs, source: title)
         if !songs.isEmpty { download }
       }
-      .padding(.top, 16)
     }
-    .multilineTextAlignment(.center)
-    .frame(maxWidth: .infinity)
+    .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.bottom, 10)
   }
 }
@@ -275,7 +285,8 @@ struct SongRow: View {
         Text(song.number.map(String.init) ?? "·").font(.loom(.subheadline).monospacedDigit())
           .foregroundStyle(Color.muted).frame(minWidth: 26)
       } else {
-        CoverView(id: song.coverArt, corner: 6, icon: song.icon).frame(width: 44, height: 44)
+        CoverView(id: song.coverArt, corner: .rowCorner, icon: song.icon).frame(
+          width: 44, height: 44)
       }
       VStack(alignment: .leading, spacing: 1) {
         Text(song.title).font(.loom(.body, .medium))

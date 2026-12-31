@@ -52,11 +52,14 @@ struct Tint: Equatable {
   let page: Color
   let accent: Accent
 
-  init(_ cover: CoverColors?) {
+  init(_ cover: CoverColors?) { self.init(cover, song: cover) }
+
+  /// With the accent of a `song` that is not of the cover.
+  init(_ cover: CoverColors?, song: CoverColors?) {
     let light = cover?.page(on: .light) ?? Ground.light.page
     let dark = cover?.page(on: .dark) ?? Ground.dark.page
     page = Color(light: light, dark: dark)
-    accent = Accent(cover, light: light, dark: dark)
+    accent = Accent(song, light: light, dark: dark)
   }
 }
 

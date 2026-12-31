@@ -1,6 +1,11 @@
 import LoomCore
 import SwiftUI
 
+extension CGFloat {
+  /// Of the cover of a row.
+  static let rowCorner: CGFloat = 12
+}
+
 struct ArtistRow: View {
   let artist: Artist
   var note: String?
@@ -27,7 +32,7 @@ struct AlbumRow: View {
           title: album.name, note: album.artist,
           isDownloaded: downloads.progress[key]?.isComplete ?? false
         ) {
-          CoverView(id: album.coverArt, corner: 6, icon: .disc3)
+          CoverView(id: album.coverArt, corner: .rowCorner, icon: .disc3)
         }
       }
       .rowLink()
@@ -49,7 +54,7 @@ struct PlaylistLabel: View {
       note: [count(list.songCount, "song"), length].compactMap(\.self).joined(separator: " · "),
       isDownloaded: downloads.progress[key]?.isComplete ?? false, side: 56
     ) {
-      CoverView(id: list.coverArt, corner: 10, icon: .playlist01)
+      CoverView(id: list.coverArt, corner: 16, icon: .playlist01)
     }
   }
 }
@@ -120,38 +125,46 @@ struct PlayButtons: View {
   @Environment(Playback.self) private var playback
 
   var body: some View {
+    PlayPair(other: "Shuffle") {
+      playback.play(songs, source: source)
+    } start: {
+      playback.shuffle(songs, source: source)
+    }
+    .disabled(songs.isEmpty)
+  }
+}
+
+/// To play in order, or some `other` way.
+struct PlayPair: View {
+  let other: LocalizedStringKey
+  let play: () -> Void
+  let start: () -> Void
+
+  var body: some View {
     HStack(spacing: 10) {
-      Button {
-        playback.play(songs, source: source)
-      } label: {
-        ViewThatFits(in: .horizontal) {
-          Label("Play", icon: .play)
-          Label("Play", icon: .play).labelStyle(.iconOnly)
-        }
-        .frame(maxWidth: .infinity)
-      }
-      .buttonStyle(.glassProminent)
-      .tint(.primary)
-      .foregroundStyle(Color.page)
-      Button {
-        playback.shuffle(songs, source: source)
-      } label: {
-        ViewThatFits(in: .horizontal) {
-          Label("Shuffle", icon: .shuffle)
-          Label("Shuffle", icon: .shuffle).labelStyle(.iconOnly)
-        }
-        .frame(maxWidth: .infinity)
-      }
-      .buttonStyle(.glass)
-      .tint(.primary)
+      Button(action: play) { label("Play", .play) }
+        .buttonStyle(.glassProminent)
+        .tint(.primary)
+        .foregroundStyle(Color.page)
+      Button(action: start) { label(other, .shuffle) }
+        .buttonStyle(.glass)
+        .tint(.primary)
     }
     // The style of the labels of a list gives another color to the icon.
     .labelStyle(.titleAndIcon)
+    .labelIconToTitleSpacing(8)
     .font(.loom(.body, .semibold))
     .lineLimit(1)
     .minimumScaleFactor(0.6)
     .controlSize(.large)
-    .disabled(songs.isEmpty)
+  }
+
+  private func label(_ text: LocalizedStringKey, _ icon: ImageResource) -> some View {
+    ViewThatFits(in: .horizontal) {
+      Label(text, icon: icon)
+      Label(text, icon: icon).labelStyle(.iconOnly)
+    }
+    .frame(maxWidth: .infinity)
   }
 }
 

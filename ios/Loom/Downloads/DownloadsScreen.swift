@@ -28,7 +28,7 @@ struct DownloadedLists: View {
       RowLabel(
         title: list.title, note: note(list, progress), isDownloaded: progress?.isComplete ?? false
       ) {
-        CoverView(id: list.coverArt, corner: 6, icon: list.icon)
+        CoverView(id: list.coverArt, corner: .rowCorner, icon: list.icon)
       }
     }
     .rowLink()
@@ -61,13 +61,15 @@ struct DownloadedSongsScreen: View {
     let songs = downloads.wanted[.songs]?.songs ?? []
     let title = "Downloaded songs"
     SongsPage(
-      title: title, songs: songs, gap: .empty("Songs you download one by one appear here.")
+      title: title, songs: songs, gap: .empty("Songs you download one by one appear here."),
+      page: .clear
     ) {
       SongsHead(title: title, facts: [count(songs.count, "song")], songs: songs) {
-        CoverView(id: songs.first?.coverArt, size: .large, corner: 16)
+        CoverView(id: songs.first?.coverArt, size: .large, corner: 26)
       }
     } options: {
     }
+    .lit(by: .cover(songs.first?.coverArt))
   }
 }
 

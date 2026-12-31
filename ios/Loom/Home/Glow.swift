@@ -5,13 +5,72 @@ import SwiftUI
 struct Glow: View {
   @Environment(Playback.self) private var playback
   @Environment(Covers.self) private var covers
-  @Environment(\.colorScheme) private var scheme
   @State private var colors: CoverColors?
 
   var body: some View {
     let cover = playback.current?.coverArt
+    Lights(page: .page, colors: colors)
+      .task(id: cover) {
+        let found = await covers.colors(of: .cover(cover))
+        if !Task.isCancelled { colors = found }
+      }
+  }
+}
+
+/// What gives its colors to a page.
+enum ColorSource: Hashable {
+  case cover(String?)
+  /// A picture of the app.
+  case picture(ImageResource)
+}
+
+extension Covers {
+  fileprivate func colors(of source: ColorSource) async -> CoverColors? {
+    switch source {
+    case .cover(let id?): await colors(id)
+    case .cover(nil): nil
+    case .picture(let picture): await .of(UIImage(resource: picture))
+    }
+  }
+}
+
+/// The page has the tone of a picture, and the accent of the current song can be read on it.
+private struct LitPage: ViewModifier {
+  let source: ColorSource
+  @Environment(Playback.self) private var playback
+  @Environment(Covers.self) private var covers
+  @State private var colors: CoverColors?
+  @State private var song: CoverColors?
+
+  func body(content: Content) -> some View {
+    let tint = Tint(colors, song: song)
+    let cover = playback.current?.coverArt
+    content
+      .background { Lights(page: tint.page, colors: colors) }
+      .environment(\.accent, tint.accent)
+      .task(id: source) {
+        let found = await covers.colors(of: source)
+        if !Task.isCancelled { colors = found }
+      }
+      .task(id: cover) {
+        let found = await covers.colors(of: .cover(cover))
+        if !Task.isCancelled { song = found }
+      }
+  }
+}
+
+extension View {
+  func lit(by source: ColorSource) -> some View { modifier(LitPage(source: source)) }
+}
+
+private struct Lights: View {
+  let page: Color
+  let colors: CoverColors?
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
     ZStack {
-      Color.page
+      page
       if let colors {
         lights(colors.all, on: scheme == .dark ? .dark : .light).id(colors.all)
           .transition(.opacity)
@@ -20,10 +79,6 @@ struct Glow: View {
     .animation(.easeInOut(duration: 0.9), value: colors)
     .ignoresSafeArea()
     .accessibilityHidden(true)
-    .task(id: cover) {
-      let found: CoverColors? = if let cover { await covers.colors(cover) } else { nil }
-      if !Task.isCancelled { colors = found }
-    }
   }
 
   private func lights(_ colors: [RGB], on ground: Ground) -> some View {

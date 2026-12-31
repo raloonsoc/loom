@@ -276,6 +276,21 @@ extension AppTests {
       playback.pause()
     }
 
+    @Test func anArtistWithoutMixSaysSo() async throws {
+      let playback = Playback(Settings(MemoryDefaults()))
+      let actions = actions(playback)
+      server.answer("getSimilarSongs2") { _ in #""similarSongs2":{}"# }
+      await actions.startMix(of: .named("Mora", id: "m")).value
+      #expect(actions.message?.text == "No mix is available for this artist")
+      #expect(playback.queue.isEmpty)
+      server.answer("getSimilarSongs2") { asked in
+        #""similarSongs2":{"song":[{"id":"\#(asked["count"] ?? "")","title":"Like it"}]}"#
+      }
+      await actions.startMix(of: .named("Mora", id: "m")).value
+      #expect(playback.queue.items.map(\.song.id) == ["50"])
+      playback.pause()
+    }
+
     @Test func aDeletedPlaylistClosesItsPage() async throws {
       let actions = actions(Playback(Settings(MemoryDefaults())))
       await playlists.open()
