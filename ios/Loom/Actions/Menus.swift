@@ -93,7 +93,14 @@ struct AlbumMenu: View {
 }
 
 struct PlaylistMenu: View {
+  /// What only the menu of its own page has.
+  struct OwnPage {
+    /// Nil when there is nothing to put in order.
+    let edit: (() -> Void)?
+  }
+
   let list: Playlist
+  var page: OwnPage?
   @Environment(Actions.self) private var actions
   @Environment(Playlists.self) private var playlists
 
@@ -103,7 +110,11 @@ struct PlaylistMenu: View {
       Button("Add to queue", image: .queue01) { actions.with(list, actions.addToQueue) }
       DownloadItem(key: .init(kind: .playlist, id: list.id)) { actions.download(list) }
       if !list.isReadOnly {
-        Button("Add songs", image: .search01) { actions.findSongs() }
+        if let page {
+          if let edit = page.edit { Button("Edit songs", image: .grip, action: edit) }
+        } else {
+          Button("Add songs", image: .add01) { actions.findSongs() }
+        }
         Divider()
         if playlists.canChangeCovers {
           Button("Change cover", image: .paintBoard) { actions.covering = list }

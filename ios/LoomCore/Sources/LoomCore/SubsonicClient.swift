@@ -207,6 +207,26 @@ public final class SubsonicClient: Sendable, CustomStringConvertible, CustomRefl
     return top?.song?.inLibrary ?? []
   }
 
+  /// Not every server knows this either.
+  public func artistInfo(_ id: String) async throws -> ArtistInfo {
+    let info: Wire.ArtistInfo? = try await unlessRefused {
+      try await ask("getArtistInfo2", for: "artistInfo2", [("id", id)])
+    }
+    guard let info else { return ArtistInfo() }
+    let text = plainText(info.biography ?? "")
+    let similar = (info.similarArtist ?? []).compactMap(\.artist).inLibrary
+    return ArtistInfo(text: text.isEmpty ? nil : text, similar: similar)
+  }
+
+  /// Songs of the artist and of others like them. Not every server knows this either.
+  public func mix(ofArtist id: String, count: Int) async throws -> [Song] {
+    let mix: Wire.SimilarSongs? = try await unlessRefused {
+      try await ask(
+        "getSimilarSongs2", for: "similarSongs2", [("id", id), ("count", String(count))])
+    }
+    return mix?.song?.inLibrary ?? []
+  }
+
   public func starred() async throws -> SearchResult {
     let all: SearchResult? = try await ask("getStarred2", for: "starred2")
     return all?.onlyLibrary ?? SearchResult()

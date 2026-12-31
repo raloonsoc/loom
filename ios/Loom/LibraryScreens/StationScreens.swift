@@ -20,7 +20,8 @@ struct StationList: View {
               playback.play([station], source: "Radio")
             } label: {
               HStack(spacing: 12) {
-                CoverView(id: nil, corner: 6, icon: station.icon).frame(width: 44, height: 44)
+                CoverView(id: nil, corner: .rowCorner, icon: station.icon).frame(
+                  width: 44, height: 44)
                 Text(station.title).font(.loom(.body, .medium)).lineLimit(1)
                   .foregroundStyle(isCurrent ? accent.color : .primary)
                 Spacer(minLength: 0)
@@ -58,7 +59,7 @@ struct ShowList: View {
             ForEach(shows) { show in
               NavigationLink(value: Page.show(show)) {
                 RowLabel(title: show.title, note: show.description) {
-                  CoverView(id: show.coverArt, corner: 6, icon: .mic01)
+                  CoverView(id: show.coverArt, corner: .rowCorner, icon: .mic01)
                 }
               }
               .rowLink()
@@ -124,7 +125,7 @@ private struct EpisodeRow: View {
           title: episode.title,
           note: [day, "Not downloaded"].compactMap(\.self).joined(separator: " · ")
         ) {
-          CoverView(id: nil, corner: 6, icon: .mic01)
+          CoverView(id: nil, corner: .rowCorner, icon: .mic01)
         }
         .opacity(0.5)
       }

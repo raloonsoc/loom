@@ -168,6 +168,50 @@ extension AppTests {
       #expect(shown?.albums.map(\.ids) == [["1", "2"]])
     }
 
+    /// Two albums, the oldest first as the server sends them, with a song each.
+    private func serveArtist() {
+      server.answer("getArtist") { _ in
+        #"""
+        "artist":{"id":"m","name":"Mora","album":[
+          {"id":"old","name":"Old","year":2019},{"id":"new","name":"New","year":2026}]}
+        """#
+      }
+      server.answer("getAlbum") { asked in
+        let id = asked["id"] ?? ""
+        return #""album":{"id":"\#(id)","name":"\#(id)","song":[{"id":"\#(id)-1","title":"One"}]}"#
+      }
+    }
+
+    @Test func anArtistPlaysTheirTopSongs() async throws {
+      serveArtist()
+      server.answer("getTopSongs") { asked in
+        #""topSongs":{"song":[{"id":"top \#(asked["artist"] ?? "")","title":"Top"}]}"#
+      }
+      let songs = try await library.songs(of: .named("Mora", id: "m"))
+      #expect(songs.map(\.id) == ["top Mora"])
+      #expect(server.requests(to: "getAlbum").isEmpty)
+    }
+
+    @Test func anArtistWithoutTopSongsPlaysTheirAlbumsFromTheNewest() async throws {
+      serveArtist()
+      server.refuse("getTopSongs")
+      let songs = try await library.songs(of: .named("Mora", id: "m"))
+      #expect(songs.map(\.id) == ["new-1", "old-1"])
+    }
+
+    @Test func whatIsKnownOfAnArtistIsThereWithoutConnection() async throws {
+      server.answer("getArtistInfo2") { _ in
+        #""artistInfo2":{"biography":"A singer.","similarArtist":[{"id":"f","name":"Feid"}]}"#
+      }
+      try await library.openArtistInfo("m") { _ in }
+      server.goDown(true)
+      var shown: ArtistInfo?
+      await #expect(throws: (any Error).self) {
+        try await restarted().openArtistInfo("m") { shown = $0 }
+      }
+      #expect(shown?.text == "A singer." && shown?.similar.map(\.id) == ["f"])
+    }
+
     @Test func whatWasOpenedIsThereWithoutConnection() async throws {
       server.answer("getGenres") { _ in #""genres":{"genre":[{"value":"Rock"}]}"# }
       try await library.openGenres { _ in }

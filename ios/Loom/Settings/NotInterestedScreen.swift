@@ -14,7 +14,7 @@ struct NotInterestedScreen: View {
         ForEach(suggestions.hidden) { song in
           HStack(spacing: 0) {
             RowLabel(title: song.title, note: song.subtitle) {
-              CoverView(id: song.coverArt, corner: 6)
+              CoverView(id: song.coverArt, corner: .rowCorner)
             }
             Button("Suggest \(song.title) again", image: .refresh) {
               withAnimation { actions.suggestAgain(song) }

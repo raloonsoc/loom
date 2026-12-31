@@ -63,11 +63,36 @@ final class Library {
   }
 
   func openArtist(_ id: String, show: (Artist) -> Void) async throws {
-    try await remember("artist-\(id)", show) {
-      var artist = try await client.artist(id)
-      artist.albums = artist.albums.joined
-      return artist
+    try await remember("artist-\(id)", show) { try await artist(id) }
+  }
+
+  private func artist(_ id: String) async throws -> Artist {
+    var artist = try await client.artist(id)
+    artist.albums = artist.albums.joined
+    return artist
+  }
+
+  func openArtistInfo(_ id: String, show: (ArtistInfo) -> Void) async throws {
+    try await remember("info-\(id)", show) { try await client.artistInfo(id) }
+  }
+
+  /// The top songs or, if the server knows none, all of them from the newest album.
+  func songs(of artist: Artist) async throws -> [Song] {
+    let top = try await client.topSongs(of: artist.name, count: Self.topSongs)
+    if !top.isEmpty { return top }
+    let albums = try await self.artist(artist.id).newestFirst
+    return try await withThrowingTaskGroup { group in
+      for (place, album) in albums.enumerated() {
+        group.addTask { (place, try await self.album(album).songs) }
+      }
+      var songs = [[Song]](repeating: [], count: albums.count)
+      for try await (place, found) in group { songs[place] = found }
+      return songs.flatMap(\.self)
     }
+  }
+
+  func mix(of artist: Artist) async throws -> [Song] {
+    try await client.mix(ofArtist: artist.id, count: Self.mixSize)
   }
 
   func openTopSongs(of artist: Artist, show: ([Song]) -> Void) async throws {
@@ -278,7 +303,8 @@ final class Library {
   private static let hour: TimeInterval = 3600
   private static let mostSongs = 30_000
   private static let newEpisodes = 10
-  private static let topSongs = 5
+  private static let topSongs = 50
+  private static let mixSize = 50
   private nonisolated static let pageSize = 100
   private static let catalog = "catalog"
   private static let stars = "stars"

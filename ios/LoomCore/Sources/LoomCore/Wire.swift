@@ -57,6 +57,22 @@ enum Wire {
     let artist: [Item]?
   }
   struct TopSongs: Decodable { let song: [Song]? }
+  struct SimilarSongs: Decodable { let song: [Song]? }
+
+  struct ArtistInfo: Decodable {
+    let biography: String?
+    let similarArtist: [Known]?
+
+    /// Some servers also name artists they do not have, without an id or with an empty one.
+    struct Known: Decodable {
+      let artist: Artist?
+
+      init(from decoder: any Decoder) throws {
+        let artist = try? Artist(from: decoder)
+        self.artist = artist?.id.isEmpty ?? true ? nil : artist
+      }
+    }
+  }
 
   struct Indexes: Decodable {
     let index: [Index<Folder>]?

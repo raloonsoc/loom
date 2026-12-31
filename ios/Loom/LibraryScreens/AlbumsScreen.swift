@@ -131,7 +131,8 @@ extension AlbumList {
 
 struct AlbumGrid: View {
   let albums: [Album]
-  var hasYears = false
+  /// Says when they are from instead of by whom.
+  var isOfArtist = false
   @Environment(Playback.self) private var playback
   @Environment(\.dynamicTypeSize) private var type
 
@@ -144,11 +145,18 @@ struct AlbumGrid: View {
     ) {
       ForEach(albums) { album in
         AlbumTile(
-          album: album, note: hasYears ? album.yearText ?? "" : nil, width: nil,
+          album: album, note: isOfArtist ? album.whenAndHowLong : nil, width: nil,
           isPlaying: playing.map(album.ids.contains) ?? false)
       }
     }
     .padding(.horizontal, 20)
     .padding(.bottom, 16)
+  }
+}
+
+extension Album {
+  fileprivate var whenAndHowLong: String {
+    [yearText, songCount > 0 ? count(songCount, "song") : nil].compactMap(\.self)
+      .joined(separator: " · ")
   }
 }

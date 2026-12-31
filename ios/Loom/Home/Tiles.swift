@@ -23,11 +23,10 @@ struct MixCover: View {
   let corner: CGFloat
 
   var body: some View {
-    switch mix.id {
-    case Mix.onRepeat: Picture(.mixRepeat, corner: corner)
-    case Mix.forgotten: Picture(.mixForgotten, corner: corner)
-    default:
-      CoverView(id: mix.cover, size: size, corner: corner)
+    switch mix.light {
+    case .picture(let picture): Picture(picture, corner: corner)
+    case .cover(let cover):
+      CoverView(id: cover, size: size, corner: corner)
         .overlay(alignment: .bottomLeading) {
           Text(mix.name).font(.loom(.caption, .semibold)).foregroundStyle(.white)
             .padding(.horizontal, 9).padding(.vertical, 4)
@@ -46,6 +45,16 @@ struct MixCover: View {
   private static let colors = [
     Color(rgb: 0xC2410C), Color(rgb: 0x1D4ED8), Color(rgb: 0x6D28D9), Color(rgb: 0x0F766E),
   ]
+}
+
+extension Mix {
+  var light: ColorSource {
+    switch id {
+    case Mix.onRepeat: .picture(.mixRepeat)
+    case Mix.forgotten: .picture(.mixForgotten)
+    default: .cover(cover)
+    }
+  }
 }
 
 /// A square picture with two lines under it, that opens a page.

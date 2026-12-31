@@ -9,6 +9,8 @@ enum Page: Hashable {
   case playlist(Playlist)
   case albums(AlbumSource)
   case artist(Artist)
+  case topSongs(Artist, [Song])
+  case releases(String, [Album])
   case folder(Folder)
   case show(Show)
   case downloadedSongs
@@ -27,6 +29,8 @@ extension View {
       case .playlist(let list): PlaylistScreen(playlist: list)
       case .albums(let source): AlbumsScreen(source: source)
       case .artist(let artist): ArtistScreen(artist: artist)
+      case .topSongs(let artist, let songs): TopSongsScreen(artist: artist, songs: songs)
+      case .releases(let title, let albums): ReleasesScreen(title: title, albums: albums)
       case .folder(let folder): FolderScreen(folder: folder)
       case .show(let show): ShowScreen(show: show)
       case .downloadedSongs: DownloadedSongsScreen()

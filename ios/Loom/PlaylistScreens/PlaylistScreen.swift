@@ -22,7 +22,7 @@ struct PlaylistScreen: View {
     let songs = inside?.songs ?? []
     SongsPage(
       title: list.name, songs: songs, playlist: list,
-      gap: inside == nil ? gap : .empty("This playlist is empty.")
+      gap: inside == nil ? gap : .empty("This playlist is empty."), page: .clear
     ) {
       SongsHead(
         title: list.name, facts: facts(list, songs), songs: songs,
@@ -30,11 +30,11 @@ struct PlaylistScreen: View {
           actions.download(list)
         }
       ) {
-        CoverView(id: list.coverArt, size: .large, corner: 16, icon: .playlist01)
+        CoverView(id: list.coverArt, size: .large, corner: 26, icon: .playlist01)
       }
     } options: {
-      Menu("Playlist options", image: .moreHorizontal) { PlaylistMenu(list: list) }
     }
+    .lit(by: .cover(list.coverArt))
     .task(id: Version(attempt: attempt, changed: list.changed, songs: list.songCount)) {
       problem = nil
       do { try await playlists.open(list.id) } catch { problem = error.friendly }

@@ -125,6 +125,25 @@ final class Actions {
     }
   }
 
+  // MARK: - Artists
+
+  func play(_ artist: Artist) {
+    attempt { [self] in
+      let songs = try await library.songs(of: artist)
+      if songs.isEmpty { return say("This artist has no songs") }
+      playback.play(songs, source: artist.name)
+    }
+  }
+
+  @discardableResult
+  func startMix(of artist: Artist) -> Task<Void, Never> {
+    attempt { [self] in
+      let songs = try await library.mix(of: artist)
+      if songs.isEmpty { return say("No mix is available for this artist") }
+      playback.play(songs, source: "\(artist.name) mix")
+    }
+  }
+
   // MARK: - Downloads
 
   func download(_ album: Album) {
