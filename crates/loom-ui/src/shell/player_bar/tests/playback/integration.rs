@@ -12,6 +12,7 @@ use crate::background::Executor;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
 use crate::shell::test_support::{pump, record_view, reset_view_renders, settle, view_renders};
+use crate::shell::title_bar::window_frame::WindowFrame;
 use crate::shell::{INITIAL_SIZE, Shell, Startup, TableHeight, TrackTable, app_with_view};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -46,6 +47,7 @@ fn table_and_grid_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
                     &shell.ambience.dress(shell, &theme, true),
                     scale,
                     crate::shell::immersive::Immersion::default(),
+                    WindowFrame::current(),
                 )),
         )
         .child(el().w_full().h(TABLE_HEIGHT).children(table))

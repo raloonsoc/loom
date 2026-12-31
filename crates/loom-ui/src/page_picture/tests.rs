@@ -1,22 +1,26 @@
 use loom_domain::{AccentColor, WindowMaterial};
 
 use super::{Bitmap, CHANNELS, Framing, Look, PICTURE_HEIGHT, middle, prepare, wash_picture};
-use crate::theme::{Tint, hex};
-use crate::{ActiveTheme, Appearance, ContrastLevel, DARK, LIGHT, Palette, Rgba, contrast};
+use crate::theme::{Beneath, Tint, hex, solid};
+use crate::{ActiveTheme, Appearance, ContrastLevel, DARK, LIGHT, Palette, Rgba, contrast, mix};
 
 const SIDE: u16 = 1200;
 const WIDE: f32 = 1440.0;
 const CENTER: f32 = 0.5;
 const SMALL_TEXT: f32 = 4.5;
 const TITLE: f32 = 3.0;
-const TITLE_TOP: f32 = 170.0;
-const DETAILS_TOP: f32 = 236.0;
-const HEADER_BOTTOM: f32 = 408.0;
+const PAGE_LEFT: f32 = 240.0;
+const PANEL_RIGHT: f32 = 232.0;
+const TITLE_BAR_TEXT: [f32; 2] = [16.0, 38.0];
+const TITLE_TOP: f32 = 222.0;
+const DETAILS_TOP: f32 = 288.0;
+const HEADER_BOTTOM: f32 = 460.0;
 const BIGGEST_STEP: f32 = 4.0;
 const PACE_ROWS: usize = 8;
 const BIGGEST_CHANGE: f32 = 4.0;
 const FRAMING: Framing = Framing {
     width: WIDE,
+    left: PAGE_LEFT,
     focus: CENTER,
 };
 const THEMES: [(Appearance, Palette); 2] = [(Appearance::Light, LIGHT), (Appearance::Dark, DARK)];
@@ -27,7 +31,18 @@ fn look(appearance: Appearance, palette: &Palette) -> Look {
         page: palette.surface,
         text: palette.text,
         small_text: palette.muted_text,
+        glass: glass(appearance),
     }
+}
+
+fn glass(appearance: Appearance) -> Rgba {
+    ActiveTheme::new(
+        appearance,
+        WindowMaterial::Opaque,
+        AccentColor::Theme,
+        ContrastLevel::Standard,
+    )
+    .chrome_glass(Beneath::ShadedPicture)
 }
 
 fn cover(side: u16, color: impl Fn(u16, u16) -> [u8; 4]) -> Bitmap {
@@ -99,6 +114,35 @@ fn a_white_and_a_black_cover_leave_the_title_and_the_details_readable() {
 }
 
 #[test]
+fn the_text_of_the_title_bar_and_of_the_sidebar_reads_over_any_cover() {
+    const COVERS: [[u8; 4]; 6] = [
+        [0, 0, 0, 255],
+        [255, 255, 255, 255],
+        [255, 0, 0, 255],
+        [255, 230, 0, 255],
+        [0, 32, 255, 255],
+        [0, 255, 120, 255],
+    ];
+    for (appearance, palette) in THEMES {
+        let glass = glass(appearance);
+        for color in COVERS {
+            let picture = prepared(&cover(SIDE, |_, _| color), &look(appearance, &palette));
+            let title =
+                lowest_contrast(&picture, palette.text, TITLE_BAR_TEXT[0], TITLE_BAR_TEXT[1]);
+            assert!(title >= SMALL_TEXT, "{appearance:?} {color:?}: {title}");
+            let points = WIDE / f32::from(picture.width);
+            let sidebar = (0..picture.height)
+                .flat_map(|y| (0..picture.width).step_by(7).map(move |x| (x, y)))
+                .filter(|&(x, _)| f32::from(x) * points < PANEL_RIGHT)
+                .map(|(x, y)| mix(pixel(&picture, x, y), solid(glass), glass.a))
+                .map(|shown| contrast(palette.muted_text, shown))
+                .fold(f32::INFINITY, f32::min);
+            assert!(sidebar >= SMALL_TEXT, "{appearance:?} {color:?}: {sidebar}");
+        }
+    }
+}
+
+#[test]
 fn a_bright_corner_is_enough_to_shade_the_text_more() {
     let palette = DARK;
     let corner = cover(SIDE, |x, _| {
@@ -116,7 +160,7 @@ fn a_cover_that_already_lets_the_text_read_keeps_the_shade_of_the_design() {
     let picture = prepared(&cover(SIDE, |_, _| gray(70)), &look);
     let row = picture.height / 2;
     let shown = pixel(&picture, picture.width - 1, row);
-    let share = 0.16 + (0.66 - 0.16) * (0.5 - 0.24) / (0.52 - 0.24);
+    let share = 0.16 + (0.66 - 0.16) * (0.5 - 0.30) / (0.56 - 0.30);
     let expected = 70.0 / 255.0 + (palette.surface.r - 70.0 / 255.0) * share;
     assert!((shown.r - expected).abs() < 0.01, "{} {expected}", shown.r);
 }
@@ -200,19 +244,27 @@ fn neighbouring_pixels_break_the_bands_of_a_long_fade() {
 fn the_cover_is_cropped_to_the_shape_of_the_page_and_never_squeezed() {
     let look = look(Appearance::Dark, &DARK);
     for (width, focus, first_row) in [
-        (1200.0, 0.5, 300.0),
-        (1200.0, 0.55, 330.0),
+        (1200.0, 0.5, 274.0),
+        (1200.0, 0.55, 301.0),
         (600.0, 0.5, 0.0),
     ] {
         let ramp = cover(SIDE, |_, y| {
-            gray(u8::try_from(u32::from(y) * 255 / u32::from(SIDE)).unwrap_or(u8::MAX))
+            gray(u8::try_from(u32::from(y) * 160 / u32::from(SIDE)).unwrap_or(u8::MAX))
         });
-        let Some(picture) = prepare(&ramp, Framing { width, focus }, &look) else {
+        let Some(picture) = prepare(
+            &ramp,
+            Framing {
+                width,
+                left: PAGE_LEFT,
+                focus,
+            },
+            &look,
+        ) else {
             unreachable!("the cover has pixels");
         };
         let shape = f32::from(picture.width) / f32::from(picture.height);
         assert!((shape - width / PICTURE_HEIGHT).abs() < 0.01, "{shape}");
-        let level = first_row / f32::from(SIDE);
+        let level = first_row / f32::from(SIDE) * 160.0 / 255.0;
         let shown = pixel(&picture, picture.width - 1, 0).r;
         let expected = level + (DARK.surface.r - level) * 0.10;
         assert!((shown - expected).abs() < 0.01, "{shown} {expected}");
@@ -255,6 +307,7 @@ fn a_cover_without_pixels_or_a_page_without_width_has_no_picture() {
     for width in [0.0, -1.0, f32::NAN, f32::INFINITY] {
         let framing = Framing {
             width,
+            left: PAGE_LEFT,
             focus: CENTER,
         };
         assert_eq!(prepare(&cover(4, |_, _| gray(9)), framing, &look), None);

@@ -3,15 +3,16 @@ use std::time::Duration;
 use loom_domain::SidebarMode;
 use rune::{Anim, Curve, Cx, El, Side, Tx, row};
 
-use super::{SIDEBAR_BORDER, SIDEBAR_PADDING};
+use super::SIDEBAR_PADDING;
 use crate::shell::Shell;
+use crate::shell::chrome::page_left;
 use crate::shell::title_bar::TRAFFIC_LIGHTS_WIDTH;
 use crate::visual::easing::EASE_OUT_QUINT;
 
 pub(in crate::shell) const TOGGLE_SIDEBAR_ID: &str = "toggle-sidebar";
-pub(in crate::shell) const SIDEBAR_WIDTH: f32 = 232.0;
+pub(in crate::shell) const SIDEBAR_WIDTH: f32 = 224.0;
 const COMPACT_ENTRY_WIDTH: f32 = TRAFFIC_LIGHTS_WIDTH;
-pub(super) const COMPACT_WIDTH: f32 = COMPACT_ENTRY_WIDTH + 2.0 * SIDEBAR_PADDING + SIDEBAR_BORDER;
+pub(super) const COMPACT_WIDTH: f32 = COMPACT_ENTRY_WIDTH + 2.0 * SIDEBAR_PADDING;
 const SLIDE: Duration = Duration::from_millis(240);
 
 pub(in crate::shell) const fn width(mode: SidebarMode) -> f32 {
@@ -71,6 +72,6 @@ impl Shell {
     }
 
     pub(in crate::shell) fn page_width(&self, cx: &Cx<Self>) -> f32 {
-        cx.window_width() - width(self.settings.sidebar)
+        cx.window_width() - page_left(self.settings.sidebar)
     }
 }

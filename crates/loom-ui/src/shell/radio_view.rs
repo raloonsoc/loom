@@ -4,6 +4,7 @@ use loom_domain::{RadioStation, Track};
 use loom_subsonic::SubsonicError;
 use rune::{Cursor, El, ScrollSpec, Spring, Tx, col, icon, row, text};
 
+use super::chrome::PAGE_BOTTOM;
 use super::library::PageId;
 use super::{PageScroll, Shell};
 use crate::background::{Change, Task};
@@ -22,7 +23,6 @@ const STATION_NOUNS: (&str, &str) = ("station", "stations");
 const RADIO_TASK: &str = "loom-radio-probe";
 
 const PAGE_PADDING: f32 = 40.0;
-const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const SECTION_GAP: f32 = 32.0;
 const HEADER_GAP: f32 = 4.0;
 const TITLE_SIZE: f32 = 32.0;
@@ -219,7 +219,7 @@ pub(super) fn render(shell: &Shell, scroll: &PageScroll, theme: &ActiveTheme, sc
         .key(RADIO_PAGE_ID)
         .w_full()
         .padding(PAGE_PADDING)
-        .pb(PAGE_BOTTOM_PADDING)
+        .pb(PAGE_BOTTOM)
         .gap(SECTION_GAP)
         .child(header)
         .child(render_stations(view, palette, scale));
@@ -230,7 +230,6 @@ pub(super) fn render(shell: &Shell, scroll: &PageScroll, theme: &ActiveTheme, sc
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(palette.page_surface.into())
             .child(content),
     );
     scroll.attach(viewport)

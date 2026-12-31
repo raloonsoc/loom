@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use crate::shell::chrome::{EDGE_GAP, player_pane};
 use crate::shell::cover_flight::{flying, now_playing_key};
 use crate::visual::hoverable;
 use loom_audio::Command;
@@ -16,9 +17,7 @@ use crate::keymap::{
 };
 use crate::theme::gpui_text_style;
 use crate::visual::button_press;
-use crate::{
-    ActiveTheme, IconName, LineSlider, LineSliderEvent, Palette, Rgba, SliderRange, glass_surface,
-};
+use crate::{ActiveTheme, IconName, LineSlider, LineSliderEvent, Palette, Rgba, SliderRange};
 
 mod artists;
 
@@ -38,9 +37,7 @@ pub(super) const BAR_TITLE_KEY: &str = "player-title";
 pub(super) const VOLUME_ICON_KEY: &str = "player-volume-icon";
 pub(in crate::shell) const EXPAND_KEY: &str = "player-expand";
 pub(super) const VOLUME_KEY: &str = "player-volume";
-pub(super) const BAR_INSET: f32 = 16.0;
 const BAR_HEIGHT: f32 = 60.0;
-const BAR_RADIUS: f32 = 16.0;
 const STATUS_BAR_GAP: f32 = 8.0;
 const BAR_PADDING_LEFT: f32 = 8.0;
 const BAR_PADDING_RIGHT: f32 = 12.0;
@@ -126,7 +123,7 @@ pub(in crate::shell) fn render(
         .hit()
         .wheel_passes_below()
         .on_background_press(|shell: &mut Shell, tx: &mut Tx| shell.expand_now_playing(tx));
-    let bar = glass_surface(bar, BAR_RADIUS, palette)
+    let bar = player_pane(bar, cx, theme)
         .child(render_track(browser, player, track, cx, palette, scale))
         .child(render_controls(player, palette, BAR_CONTROLS, false, scale))
         .child(render_progress(player, palette, scale))
@@ -145,7 +142,7 @@ pub(in crate::shell) fn render(
         Some(status) => Some(
             col()
                 .key(BAR_STACK_KEY)
-                .pin(Some(BAR_INSET), None, Some(BAR_INSET), Some(BAR_INSET))
+                .pin(Some(0.0), None, Some(EDGE_GAP), Some(EDGE_GAP))
                 .items_center()
                 .gap(STATUS_BAR_GAP)
                 .motion(Spring::NONE)
@@ -153,7 +150,7 @@ pub(in crate::shell) fn render(
                 .child(status)
                 .child(bar.w_full()),
         ),
-        None => Some(bar.pin(Some(BAR_INSET), None, Some(BAR_INSET), Some(BAR_INSET))),
+        None => Some(bar.pin(Some(0.0), None, Some(EDGE_GAP), Some(EDGE_GAP))),
     }
 }
 

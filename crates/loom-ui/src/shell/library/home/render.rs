@@ -12,6 +12,7 @@ use crate::ActiveTheme;
 use crate::CoverArea;
 use crate::CoverCache;
 use crate::shell::Shell;
+use crate::shell::chrome::PAGE_BOTTOM;
 use crate::shell::library::{Browser, PageId, ViewPage};
 use crate::theme::gpui_text_style;
 use crate::visual::fade_edges;
@@ -31,7 +32,6 @@ fn section(key: impl Into<String>, body: El) -> El {
     col().key(key.into()).w_full().child(body)
 }
 const PAGE_PADDING: f32 = 40.0;
-const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const TITLE_SIZE: f32 = 32.0;
 const BOLD: f32 = 700.0;
 pub(super) const SECTION_GAP: f32 = 32.0;
@@ -110,7 +110,7 @@ pub(in crate::shell::library) fn home_page(
         .w_full()
         .pt(PAGE_PADDING)
         .px(PAGE_PADDING)
-        .pb(PAGE_BOTTOM_PADDING)
+        .pb(PAGE_BOTTOM)
         .gap(SECTION_GAP)
         .children(sections);
     let viewport = fade_edges(
@@ -120,7 +120,6 @@ pub(in crate::shell::library) fn home_page(
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(theme.palette.page_surface.into())
             .child(content),
     );
     page.scroll.attach(viewport)

@@ -2,6 +2,7 @@ use rune::{Env, Runtime};
 
 use super::Shell;
 use super::test_support::{open_album_page, require_fixture, settle};
+use super::title_bar::TITLE_BAR_HEIGHT;
 use crate::fixtures::FakeLibrary;
 
 const ALBUM_KEY: &str = "album-0";
@@ -30,14 +31,14 @@ fn drawn(runtime: &Runtime<Shell>, key: &str) -> [f32; 4] {
     require_fixture(found).rect
 }
 
-fn viewport_top(runtime: &Runtime<Shell>) -> f32 {
+fn below_the_title_bar(runtime: &Runtime<Shell>) -> f32 {
     let found = runtime.elements().into_iter().find(|element| {
         element
             .key
             .as_deref()
             .is_some_and(|key| key.starts_with(VIEWPORT_PREFIX))
     });
-    require_fixture(found).rect[1]
+    require_fixture(found).rect[1] + TITLE_BAR_HEIGHT
 }
 
 fn scroll_down(runtime: &mut Runtime<Shell>, distance: f32) {
@@ -48,7 +49,7 @@ fn scroll_down(runtime: &mut Runtime<Shell>, distance: f32) {
 #[test]
 fn a_disc_title_stays_at_the_top_while_its_tracks_scroll() {
     let mut runtime = reissue();
-    let top = viewport_top(&runtime);
+    let top = below_the_title_bar(&runtime);
     let rest = drawn(&runtime, FIRST_DISC)[1];
 
     scroll_down(&mut runtime, rest - top + PAST_THE_TOP);
@@ -60,7 +61,7 @@ fn a_disc_title_stays_at_the_top_while_its_tracks_scroll() {
 #[test]
 fn the_next_disc_title_pushes_the_stuck_one_away() {
     let mut runtime = reissue();
-    let top = viewport_top(&runtime);
+    let top = below_the_title_bar(&runtime);
     let height = drawn(&runtime, SECOND_DISC)[3];
     let rest = drawn(&runtime, SECOND_DISC)[1];
 
@@ -78,7 +79,7 @@ fn the_next_disc_title_pushes_the_stuck_one_away() {
 #[test]
 fn revealing_a_row_leaves_it_below_the_stuck_title() {
     let mut runtime = reissue();
-    let top = viewport_top(&runtime);
+    let top = below_the_title_bar(&runtime);
     let row = drawn(&runtime, SECOND_TRACK);
 
     scroll_down(&mut runtime, row[1] - top + PAST_THE_TOP);

@@ -2,6 +2,7 @@ use loom_domain::{Album, Artist};
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
 
 use super::super::album_tile::{COLUMN_GAP, PAGE_PADDING};
+use super::super::chrome::PAGE_BOTTOM;
 use super::super::cover_flight::CoverFlight;
 use super::super::{MenuTarget, PageScroll, Shell};
 use super::{
@@ -15,7 +16,6 @@ use crate::{
 };
 
 const PAGE_ID: &str = "favorites-page";
-const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const SECTION_GAP: f32 = 32.0;
 const HEADER_GAP: f32 = 4.0;
 const ARTISTS_SECTION_KEY: &str = "favorites-section-artists";
@@ -46,7 +46,7 @@ pub(in crate::shell) fn render(
         .key(PAGE_ID)
         .w_full()
         .padding(PAGE_PADDING)
-        .pb(PAGE_BOTTOM_PADDING)
+        .pb(PAGE_BOTTOM)
         .gap(SECTION_GAP)
         .child(header(view, &palette, scale))
         .child(items(shell, view, cx, theme, &style))
@@ -59,7 +59,6 @@ pub(in crate::shell) fn render(
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(palette.page_surface.into())
             .child(content),
     );
     scroll.attach(viewport)

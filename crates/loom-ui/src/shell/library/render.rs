@@ -1,11 +1,13 @@
 use loom_domain::Server;
-use rune::{Anim, Cx, El, Transition, col, el, row, text};
+use rune::{Anim, Cx, El, Transition, col, el, text};
 
 use super::super::ambience::Themes;
+use super::super::chrome::{BEHIND_PLAYER, below_title_bar, beside_sidebar};
 use super::super::immersive::Immersion;
 use super::super::player_bar;
 use super::super::screen::{Page, Screen};
 use super::super::sidebar::{self, LibraryView};
+use super::super::title_bar::{TITLE_BAR_HEIGHT, window_frame::WindowFrame};
 use super::{AlbumSlot, Browser, LibraryContent, PAGE_LAYER_ID, PageId, ShownPage};
 use crate::ActiveTheme;
 use crate::Shell;
@@ -15,6 +17,7 @@ use crate::theme::{TRANSPARENT, gpui_text_style};
 
 pub(in crate::shell) const PAGE_AREA_KEY: &str = "page-area";
 const PAGE_AREA_BORDER: f32 = 1.0;
+const CHROME_ORDER: i16 = 1;
 const EMPTY_PAGE_KEY: &str = "page-empty";
 const CONNECTING_PAGE_KEY: &str = "page-connecting";
 const FAILED_PAGE_KEY: &str = "page-failed";
@@ -35,6 +38,7 @@ pub(crate) fn render(
     themes: &Themes,
     scale: f32,
     immersion: Immersion,
+    frame: WindowFrame,
 ) -> El {
     let Screen::Library {
         server,
@@ -48,18 +52,29 @@ pub(crate) fn render(
     let palette = &theme.palette;
     let shown = (!immersion.covers_page())
         .then(|| page_body(shell, cx, *page, server, content, &themes.page, scale));
-    let main = col()
-        .key(PAGE_LAYER_ID)
-        .w_full()
-        .h_full()
-        .opacity(1.0 - immersion.level())
-        .opacity_motion(Anim::INSTANT)
-        .transition(Transition::none())
-        .children(shown.map(|(key, body)| page_transition(key, body)));
+    let mode = shell.settings.sidebar;
     let bar = shell
         .browser()
         .filter(|browser| browser.sheet() != player_bar::Sheet::Open)
         .and_then(|browser| player_bar::render(browser, cx, theme, scale));
+    let hidden_edge = if bar.is_some() { BEHIND_PLAYER } else { 0.0 };
+    let main = col()
+        .key(PAGE_LAYER_ID)
+        .w_full()
+        .h_full()
+        .pb(hidden_edge)
+        .fill(themes.page.palette.page_surface.into())
+        .opacity(1.0 - immersion.level())
+        .opacity_motion(Anim::INSTANT)
+        .transition(Transition::none())
+        .children(shown.map(|(key, body)| {
+            let body = if fills_window(shell, *page) {
+                body
+            } else {
+                below_title_bar(mode, body)
+            };
+            page_transition(key, body)
+        }));
     let sheet = shell
         .browser()
         .filter(|browser| browser.sheet() != player_bar::Sheet::Closed)
@@ -80,16 +95,28 @@ pub(crate) fn render(
             immersion.chrome(palette.chrome_line).into(),
         )
         .clip_corners([0.0; 4])
-        .child(main)
         .children(bar)
         .children(sheet);
-    row()
-        .w_full()
+    el().w_full()
         .h_full()
-        .child(sidebar::render(
-            shell, *page, content, theme, scale, immersion,
+        .child(sidebar::render(shell, cx, theme, scale, immersion, frame).paint_order(CHROME_ORDER))
+        .child(main)
+        .child(beside_sidebar(mode, page_area).pin(
+            Some(0.0),
+            Some(TITLE_BAR_HEIGHT),
+            Some(0.0),
+            Some(0.0),
         ))
-        .child(page_area)
+}
+
+fn fills_window(shell: &Shell, page: Page) -> bool {
+    let Page::Library(view) = page else {
+        return false;
+    };
+    shell
+        .browser()
+        .and_then(|browser| browser.shown(view))
+        .is_some_and(|shown| matches!(shown, ShownPage::Album(_) | ShownPage::Artist(_)))
 }
 
 fn transition_key(page: PageId) -> String {
@@ -166,7 +193,7 @@ fn ready_body(
                     cx,
                     theme,
                     scale,
-                    shell.page_width(cx),
+                    shell.settings.sidebar,
                 )
             }),
         ShownPage::Artist(id) => browser
@@ -264,7 +291,6 @@ fn placeholder(
         .h_full()
         .padding(PAGE_PADDING)
         .gap(SECTION_GAP)
-        .fill(palette.page_surface.into())
         .child(
             text(title)
                 .w_full()

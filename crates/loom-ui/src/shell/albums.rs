@@ -12,6 +12,7 @@ use rune::{
 };
 
 use super::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, album_grid_layout};
+use super::chrome::PAGE_BOTTOM;
 use super::cover_flight::CoverFlight;
 use super::library::{AlbumList, AlbumLoad, AlbumSlot, Browser, PageId};
 use super::{PageScroll, Shell};
@@ -109,6 +110,7 @@ fn viewport(rows: El, palette: &Palette) -> El {
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .mount_whole()
+            .pb(PAGE_BOTTOM)
             .child(rows),
     )
 }
@@ -204,7 +206,6 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
         .h_full()
         .px(PAGE_PADDING)
         .pt(PAGE_PADDING)
-        .fill(palette.page_surface.into())
         .child(header(shell, cx, theme, shown, scale))
         .child(viewport)
 }

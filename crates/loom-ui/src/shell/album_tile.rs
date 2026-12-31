@@ -261,7 +261,8 @@ fn render_cover_with_overlay(
 #[cfg(test)]
 mod tests {
     use super::grid_layout;
-    use crate::shell::sidebar::rail::SIDEBAR_WIDTH;
+
+    const BESIDE_THE_PAGE: f32 = 232.0;
 
     #[test]
     fn grid_matches_gpui_at_the_minimum_and_column_boundaries() {
@@ -276,7 +277,7 @@ mod tests {
             (4612.0, (24, 160.0)),
             (4792.0, (24, 167.5)),
         ] {
-            let layout = grid_layout(window - SIDEBAR_WIDTH, 160.0);
+            let layout = grid_layout(window - BESIDE_THE_PAGE, 160.0);
 
             assert_eq!(layout, expected, "{window} points");
         }

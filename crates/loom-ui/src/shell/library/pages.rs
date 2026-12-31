@@ -1,5 +1,6 @@
 use rune::{Cx, El, ScrollSpec, col, text};
 
+use super::super::chrome::PAGE_BOTTOM;
 use super::super::page_scroll::PageScroll;
 use super::{Browser, ViewPage, home};
 use crate::ActiveTheme;
@@ -87,13 +88,18 @@ fn titled_page(
     scale: f32,
 ) -> El {
     let palette = &theme.palette;
-    let content = col().key(content_key).w_full().padding(PAGE_PADDING).child(
-        text(title.to_owned())
-            .w_full()
-            .wrap()
-            .font(gpui_text_style(size, weight, scale))
-            .color(palette.text.into()),
-    );
+    let content = col()
+        .key(content_key)
+        .w_full()
+        .padding(PAGE_PADDING)
+        .pb(PAGE_BOTTOM)
+        .child(
+            text(title.to_owned())
+                .w_full()
+                .wrap()
+                .font(gpui_text_style(size, weight, scale))
+                .color(palette.text.into()),
+        );
     let viewport = fade_edges(
         palette,
         col()
@@ -101,7 +107,6 @@ fn titled_page(
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(palette.page_surface.into())
             .child(content),
     );
     scroll.attach(viewport)

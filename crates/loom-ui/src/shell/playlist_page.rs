@@ -12,6 +12,7 @@ use loom_subsonic::SubsonicError;
 use rune::{Cx, El, Tx, col};
 
 use super::Shell;
+use super::chrome::PAGE_BOTTOM;
 use super::library::PageId;
 use super::page_scroll::PageScroll;
 use super::playlists::move_entry;
@@ -36,7 +37,6 @@ const SONG_PLURAL: &str = "songs";
 const MINUTES_SUFFIX: &str = "min";
 const SECONDS_PER_MINUTE: u64 = 60;
 const PAGE_PADDING: f32 = 40.0;
-const PAGE_BOTTOM_PADDING: f32 = 96.0;
 
 pub(super) struct LoadedPlaylist {
     pub(super) playlist: Playlist,
@@ -133,8 +133,7 @@ pub(super) fn render(
         .w_full()
         .h_full()
         .padding(PAGE_PADDING)
-        .pb(PAGE_BOTTOM_PADDING)
-        .fill(theme.palette.page_surface.into());
+        .pb(PAGE_BOTTOM);
     match &page.state {
         PlaylistState::Loading => page_el.child(status_text(LOADING_LABEL, &theme.palette, scale)),
         PlaylistState::Failed => page_el.child(status_text(FAILED_LABEL, &theme.palette, scale)),

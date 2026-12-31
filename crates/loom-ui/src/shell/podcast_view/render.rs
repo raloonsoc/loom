@@ -1,6 +1,7 @@
 use loom_domain::PodcastEpisode;
 use rune::{Cx, El, ScrollSpec, col, row, text};
 
+use super::super::chrome::PAGE_BOTTOM;
 use super::super::{PageScroll, Shell};
 use super::rows;
 use super::{BACK_ID, EpisodeList, Load, OpenChannel, PodcastView, SECTION_GAP};
@@ -19,7 +20,6 @@ const FAILED_LABEL: &str = "Couldn't load the podcasts.";
 const EMPTY_LABEL: &str = "No podcasts yet. Subscribe to them in your server's web interface.";
 const NO_EPISODES_LABEL: &str = "This show has no episodes yet.";
 const PAGE_PADDING: f32 = 40.0;
-const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const HEADER_GAP: f32 = 4.0;
 const TITLE_SIZE: f32 = 32.0;
 const TITLE_WEIGHT: f32 = 700.0;
@@ -45,7 +45,7 @@ pub(in crate::shell) fn render(
         .key(PODCASTS_PAGE_ID)
         .w_full()
         .padding(PAGE_PADDING)
-        .pb(PAGE_BOTTOM_PADDING)
+        .pb(PAGE_BOTTOM)
         .gap(SECTION_GAP)
         .child(render_header(view, cx, palette, scale))
         .child(body);
@@ -56,7 +56,6 @@ pub(in crate::shell) fn render(
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(palette.page_surface.into())
             .child(content),
     );
     scroll.attach(viewport)

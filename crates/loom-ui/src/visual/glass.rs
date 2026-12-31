@@ -1,6 +1,6 @@
 use rune::{BackdropBlur, El, Shadow, Spring};
 
-use crate::Palette;
+use crate::{Palette, Rgba};
 
 const BORDER_WIDTH: f32 = 1.0;
 const GLASS_ANGLE: f32 = 180.0;
@@ -14,6 +14,14 @@ const CSS_BLUR_PER_SIGMA: f32 = 2.0;
 const BACKDROP_SIGMA: f32 = 24.0;
 const BACKDROP_SATURATION: f32 = 1.6;
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Pane {
+    pub(crate) radius: f32,
+    pub(crate) fill: Rgba,
+    pub(crate) edge: Rgba,
+    pub(crate) blurred: bool,
+}
+
 #[must_use]
 pub fn glass_surface(element: El, radius: f32, palette: &Palette) -> El {
     element
@@ -21,7 +29,7 @@ pub fn glass_surface(element: El, radius: f32, palette: &Palette) -> El {
         .radius(radius)
         .border(BORDER_WIDTH, palette.glass_edge.into())
         .border_layout()
-        .backdrop_blur(BackdropBlur::new(BACKDROP_SIGMA).saturate(BACKDROP_SATURATION))
+        .backdrop_blur(frosted())
         .linear_gradient(
             GLASS_ANGLE.to_radians(),
             [
@@ -48,4 +56,23 @@ pub fn glass_surface(element: El, radius: f32, palette: &Palette) -> El {
             inset: true,
             ..Shadow::default()
         })
+}
+
+#[must_use]
+pub(crate) fn glass_pane(element: El, pane: Pane) -> El {
+    let element = element
+        .motion(Spring::NONE)
+        .radius(pane.radius)
+        .border(BORDER_WIDTH, pane.edge.into())
+        .border_layout()
+        .fill(pane.fill.into());
+    if pane.blurred {
+        element.backdrop_blur(frosted())
+    } else {
+        element
+    }
+}
+
+fn frosted() -> BackdropBlur {
+    BackdropBlur::new(BACKDROP_SIGMA).saturate(BACKDROP_SATURATION)
 }

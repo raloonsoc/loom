@@ -10,7 +10,7 @@ use crop::crop;
 use shade::Shade;
 pub(crate) use wash::wash_picture;
 
-pub(crate) const PICTURE_HEIGHT: f32 = 600.0;
+pub(crate) const PICTURE_HEIGHT: f32 = 652.0;
 
 const CHANNELS: usize = 4;
 const CHANNEL_MAX: f32 = 255.0;
@@ -33,18 +33,20 @@ pub(crate) struct Look {
     pub(crate) page: Rgba,
     pub(crate) text: Rgba,
     pub(crate) small_text: Rgba,
+    pub(crate) glass: Rgba,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Framing {
     pub(crate) width: f32,
+    pub(crate) left: f32,
     pub(crate) focus: f32,
 }
 
 pub(crate) fn prepare(cover: &Bitmap, framing: Framing, look: &Look) -> Option<Bitmap> {
     let page = [look.page.r, look.page.g, look.page.b].map(|channel| byte(channel * CHANNEL_MAX));
     let mut picture = crop(cover, framing, page)?;
-    let shade = Shade::over(&picture, look);
+    let shade = Shade::over(&picture, look, framing.left / framing.width);
     let page = page.map(f32::from);
     let sides: Vec<f32> = (0..picture.width)
         .map(|x| shade.side(middle(x, picture.width)))

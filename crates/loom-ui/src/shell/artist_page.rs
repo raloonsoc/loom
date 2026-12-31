@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use loom_domain::{ArtistDetail, ArtistId, ArtistInfo, CoverArtId, PlaybackState, Track, TrackId};
 use loom_subsonic::{SongCount, StarTarget, SubsonicError};
-use rune::{Cx, El, ScrollSpec, col};
+use rune::{Cx, El, col};
 
 use super::ambience::PageCover;
+use super::chrome::{PAGE_BOTTOM, page_left, under_the_chrome};
 use super::instant_mix::MixSeed;
 use super::library::PageId;
 use super::page_picture::{PagePicture, pictured};
@@ -14,7 +15,6 @@ use super::{PageScroll, Shell};
 use crate::background::{Change, Task};
 use crate::page_picture::Framing;
 use crate::status_text;
-use crate::visual::fade_edges;
 use crate::{ActiveTheme, CoverArea, MusicLibrary, TableHeight, TrackTable};
 
 pub(super) const PAGE_KEY: &str = "artist-page";
@@ -31,7 +31,6 @@ const LOADING_LABEL: &str = "Loading artist…";
 const FAILED_LABEL: &str = "Couldn't load this artist from the server.";
 const TOP_SONG_COUNT: u16 = 10;
 const PAGE_PADDING: f32 = 40.0;
-const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const HEADER_TOP: f32 = 172.0;
 const PORTRAIT_FOCUS: f32 = 0.55;
 
@@ -351,10 +350,12 @@ impl Shell {
 pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, page: &ArtistPage) -> El {
     let palette = &theme.palette;
     let scale = cx.env().scale;
+    let mode = shell.settings.sidebar;
     let portrait = pictured(theme, page.portrait());
     if let Some(browser) = shell.browser() {
         let framing = Framing {
-            width: shell.page_width(cx),
+            width: cx.window_width(),
+            left: page_left(mode),
             focus: PORTRAIT_FOCUS,
         };
         page.picture
@@ -375,19 +376,9 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, page: &
         .w_full()
         .padding(PAGE_PADDING)
         .pt(top)
-        .pb(PAGE_BOTTOM_PADDING)
-        .children(page.picture.render())
+        .pb(PAGE_BOTTOM)
         .child(body);
-    let viewport = fade_edges(
-        palette,
-        col()
-            .w_full()
-            .h_full()
-            .scroll(ScrollSpec::default())
-            .mount_whole()
-            .fill(palette.page_surface.into())
-            .child(content),
-    );
+    let viewport = under_the_chrome(palette, mode, page.picture.render(), top, content);
     let owner = page.id;
     page.scroll
         .attach(viewport)

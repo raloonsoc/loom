@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use loom_domain::{
-    ArtistCredits, ArtistId, CreditedArtist, PlaybackEvent, PlaybackState, Settings,
+    ArtistCredits, ArtistId, CreditedArtist, PlaybackEvent, PlaybackState, Settings, SidebarMode,
 };
 use rune::{Cx, El, Env, Runtime, ScrollSpec, col, el};
 
@@ -14,6 +14,7 @@ use crate::SettingsStore;
 use crate::background::Executor;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, MemorySettings, saved_server};
+use crate::shell::chrome::{EDGE_GAP, page_left};
 use crate::shell::test_support::{click, pump, reset_view_renders, settle, view_renders};
 use crate::shell::{INITIAL_SIZE, Shell, Startup, app_with_view};
 
@@ -45,8 +46,8 @@ fn the_bar_fits_within_its_area_with_and_without_the_status_pill() {
     let Some(([x, _, width, _], _)) = runtime.presented(BAR_KEY) else {
         unreachable!("the player bar is visible");
     };
-    let content_width = INITIAL_SIZE.0 - crate::shell::sidebar::rail::SIDEBAR_WIDTH;
-    let expected_width = content_width - 2.0 * super::super::view::BAR_INSET;
+    let content_width = INITIAL_SIZE.0 - page_left(SidebarMode::Expanded);
+    let expected_width = content_width - EDGE_GAP;
     assert!(
         (width - expected_width).abs() < 1.0,
         "bar without pill: x={x} width={width}, expected {expected_width}"

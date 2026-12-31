@@ -9,6 +9,7 @@ use super::{AlbumFilter, AlbumList, AlbumLoad, Browser};
 use crate::background::{Change, Task};
 use crate::shell::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, grid_layout};
 use crate::shell::albums::{HEADER_BOTTOM, heading};
+use crate::shell::chrome::PAGE_BOTTOM;
 use crate::shell::{LibraryView, PageScroll, Shell};
 use crate::theme::{WHITE, gpui_text_style, hex, readable_under_white};
 use crate::visual::fade_edges;
@@ -358,7 +359,6 @@ pub(super) fn render(
         .h_full()
         .px(PAGE_PADDING)
         .pt(PAGE_PADDING)
-        .fill(palette.page_surface.into())
         .child(heading(title, &summary, palette, scale).pb(HEADER_BOTTOM))
         .child(body)
 }
@@ -383,6 +383,7 @@ fn grid(
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .mount_whole()
+            .pb(PAGE_BOTTOM)
             .child(
                 col()
                     .w_full()

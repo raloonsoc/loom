@@ -8,6 +8,7 @@ use super::{AlbumPage, LoadedAlbum, TrackRow};
 use crate::shell::Shell;
 use crate::shell::annotation_sync::{favorite_label, heart_icon};
 use crate::shell::library::{Browser, PageId};
+use crate::shell::title_bar::TITLE_BAR_HEIGHT;
 use crate::theme::gpui_text_style;
 use crate::visual::hoverable;
 use crate::visual::outline_selected;
@@ -170,7 +171,7 @@ fn render_disc_title(disc: u32, title: &str, palette: &Palette, scale: f32) -> E
         .px(ROW_PADDING_X)
         .items_center()
         .gap(DISC_TITLE_GAP)
-        .sticky_top(0.0)
+        .sticky_top(TITLE_BAR_HEIGHT)
         .hit()
         .child(stuck_backing(palette))
         .child(icon(IconName::Album.icon(), DISC_ICON_SIZE).color(palette.muted_text.into()))

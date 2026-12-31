@@ -6,9 +6,11 @@ use loom_domain::CoverArtId;
 use rune::{Beat, El, Image, ImageCache, el};
 
 use super::Shell;
-use super::library::PageId;
+use super::library::{LibraryContent, PageId, ShownPage};
+use super::screen::{Page, Screen};
 use crate::background::{Background, Change, Task};
 use crate::page_picture::{Bitmap, Framing, Look, PICTURE_HEIGHT, prepare};
+use crate::theme::Beneath;
 use crate::visual::entrance::{entrance, rise};
 use crate::{ActiveTheme, CoverCache, CoverTint};
 
@@ -29,7 +31,8 @@ struct Wanted {
 
 impl Wanted {
     fn only_resized(&self, next: &Self) -> bool {
-        self.framing.width.to_bits() != next.framing.width.to_bits()
+        self.framing != next.framing
+            && self.framing.focus.to_bits() == next.framing.focus.to_bits()
             && *next
                 == Self {
                     framing: next.framing,
@@ -100,6 +103,7 @@ impl PagePicture {
                 page: theme.palette.page_ground(),
                 text: theme.palette.text,
                 small_text: theme.palette.muted_text,
+                glass: theme.chrome_glass(Beneath::ShadedPicture),
             },
         };
         if state.wanted.as_ref() == Some(&wanted) {
@@ -165,6 +169,10 @@ impl PagePicture {
         Some(entrance(PICTURE_KEY, picture, &APPEARANCE_BEATS))
     }
 
+    fn is_shown(&self) -> bool {
+        self.state.borrow().shown.is_some()
+    }
+
     #[cfg(test)]
     pub(in crate::shell) fn image(&self) -> Option<Image> {
         self.state.borrow().shown.clone()
@@ -190,6 +198,23 @@ fn finished(cover: &Image, images: &ImageCache, framing: Framing, look: &Look) -
 }
 
 impl Shell {
+    pub(in crate::shell) fn shows_picture(&self) -> bool {
+        let Screen::Library {
+            page: Page::Library(view),
+            content: LibraryContent::Ready(browser),
+            ..
+        } = &self.screen
+        else {
+            return false;
+        };
+        let picture = match browser.shown(*view) {
+            Some(ShownPage::Album(_)) => browser.album.as_ref().map(|page| &page.picture),
+            Some(ShownPage::Artist(_)) => browser.artist.as_ref().map(|page| &page.picture),
+            _ => None,
+        };
+        picture.is_some_and(PagePicture::is_shown)
+    }
+
     fn page_picture(&self, owner: PageId, page: PageId) -> Option<&PagePicture> {
         let browser = self.browser_owned(owner)?;
         let album = browser.album.as_ref().map(|album| &album.picture);

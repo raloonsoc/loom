@@ -372,7 +372,7 @@ fn shortcuts_section_lists_navigation_and_playback_shortcuts() {
 #[test]
 fn settings_content_respects_max_width_and_available_space() {
     const HEIGHT: f32 = 800.0;
-    const SIDEBAR_AND_NAV: f32 = 232.0 + 200.0;
+    const SIDEBAR_AND_NAV: f32 = 240.0 + 200.0;
     const PADDING_X: f32 = 40.0;
     const MAX_WIDTH: f32 = 880.0;
 

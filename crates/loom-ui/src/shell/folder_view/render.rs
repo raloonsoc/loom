@@ -2,6 +2,7 @@ use loom_domain::Folder;
 use rune::{Cursor, Cx, El, ScrollSpec, Spring, Tx, col, icon, row, text};
 
 use super::super::album_tile::PAGE_PADDING;
+use super::super::chrome::PAGE_BOTTOM;
 use super::super::{PageScroll, Shell};
 use super::{
     BACK_ID, BACK_LABEL, FOLDERS_HEADING, FolderLoad, FolderView, PLAY_FOLDER_ID, PLAY_LABEL,
@@ -15,7 +16,6 @@ use crate::{ActiveTheme, IconName, Palette, header_button, page_section, status_
 const PAGE_ID: &str = "folders-page";
 const FOLDERS_SECTION_KEY: &str = "folders-section-folders";
 const SONGS_SECTION_KEY: &str = "folders-section-songs";
-const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const SECTION_GAP: f32 = 32.0;
 const HEADER_GAP: f32 = 4.0;
 const ACTIONS_GAP: f32 = 8.0;
@@ -49,7 +49,7 @@ pub(in crate::shell) fn render(
         .key(PAGE_ID)
         .w_full()
         .padding(PAGE_PADDING)
-        .pb(PAGE_BOTTOM_PADDING)
+        .pb(PAGE_BOTTOM)
         .gap(SECTION_GAP)
         .child(header(view, cx, &palette, scale))
         .child(contents(view, cx, theme));
@@ -60,7 +60,6 @@ pub(in crate::shell) fn render(
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(palette.page_surface.into())
             .child(content),
     );
     scroll.attach(viewport)

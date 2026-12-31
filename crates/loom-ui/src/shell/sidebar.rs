@@ -1,10 +1,12 @@
 use loom_domain::{SidebarMode, StartView};
-use rune::{Color, Cursor, El, Spring, Tx, col, icon, row, text};
+use rune::{Color, Cursor, Cx, El, Spring, Tx, col, el, icon, row, text};
 
+use super::chrome::{EDGE_GAP, PANE_BORDER, PANE_RADIUS, sidebar_pane};
 use super::immersive::Immersion;
 use super::playlist_shelf;
 use super::screen::Page;
 use super::settings::SettingsSection;
+use super::title_bar::{self, window_frame::WindowFrame};
 use super::{LibraryContent, Screen, Shell};
 use crate::keymap::{FOCUS_SEARCH_KEYS, OpenCommandPalette, shortcut_keycaps, shortcut_label};
 use crate::theme::FOCUS_RING_WIDTH;
@@ -48,8 +50,6 @@ const SEARCH_TEXT_WEIGHT: f32 = 400.0;
 const SEARCH_HINT_SIZE: f32 = 12.0;
 const SEARCH_HINT_WEIGHT: f32 = 400.0;
 const SEARCH_BORDER: f32 = 1.0;
-const SIDEBAR_BORDER: f32 = 1.0;
-const SIDEBAR_BORDER_SIDES: [f32; 4] = [0.0, SIDEBAR_BORDER, 0.0, 0.0];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LibraryView {
@@ -186,13 +186,17 @@ fn offers_view(view: LibraryView, content: &LibraryContent) -> bool {
 
 pub(super) fn render(
     shell: &Shell,
-    page: Page,
-    content: &LibraryContent,
-    theme: &ActiveTheme,
+    cx: &Cx<Shell>,
+    window: &ActiveTheme,
     scale: f32,
     immersion: Immersion,
+    frame: WindowFrame,
 ) -> El {
-    let theme = &immersion.theme(theme);
+    let Screen::Library { page, content, .. } = &shell.screen else {
+        return el();
+    };
+    let page = *page;
+    let theme = &immersion.theme(window);
     let palette = &theme.palette;
     let mode = shell.settings.sidebar;
     let section = col()
@@ -232,19 +236,16 @@ pub(super) fn render(
                     )
                 }),
         );
-    let mut sidebar = col()
-        .key(SIDEBAR_ID)
-        .animated_width(rail::width(mode), rail::slide())
-        .clip_corners([0.0; 4])
-        .h_full()
-        .shrink_by(0.0)
-        .padding(SIDEBAR_PADDING)
-        .gap(SECTION_GAP)
-        .fill(immersion.chrome(palette.sidebar_background).into())
-        .border_layout()
-        .border_sides(SIDEBAR_BORDER_SIDES, palette.chrome_line.into());
+    let mut entries = col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .px(SIDEBAR_PADDING - PANE_BORDER)
+        .pt(SECTION_GAP)
+        .pb(SIDEBAR_PADDING - PANE_BORDER)
+        .gap(SECTION_GAP);
     if matches!(content, LibraryContent::Ready(_)) {
-        sidebar = sidebar.child(search_button(mode, theme, scale));
+        entries = entries.child(search_button(mode, theme, scale));
     }
     let mut playlists = fade_edges(
         palette,
@@ -263,7 +264,7 @@ pub(super) fn render(
             shell, theme, scale, immersion,
         ));
     }
-    sidebar.child(section).child(playlists).child(sidebar_entry(
+    let entries = entries.child(section).child(playlists).child(sidebar_entry(
         SidebarEntry {
             id: SETTINGS_ENTRY_ID,
             icon: IconName::Settings,
@@ -274,7 +275,15 @@ pub(super) fn render(
         |shell: &mut Shell, tx: &mut Tx| shell.open_settings(SettingsSection::default(), tx),
         theme,
         scale,
-    ))
+    ));
+    let panel = col()
+        .key(SIDEBAR_ID)
+        .pin(Some(EDGE_GAP), Some(EDGE_GAP), None, Some(EDGE_GAP))
+        .animated_width(rail::width(mode), rail::slide())
+        .hit()
+        .child(title_bar::render_brand(cx, mode, theme, scale, frame))
+        .child(entries);
+    sidebar_pane(panel, cx, window, immersion).clip_rounded(PANE_RADIUS)
 }
 
 fn search_button(mode: SidebarMode, theme: &ActiveTheme, scale: f32) -> El {

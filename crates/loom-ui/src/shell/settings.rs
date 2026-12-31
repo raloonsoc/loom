@@ -12,6 +12,7 @@ mod updates;
 use loom_domain::{AccentColor, Server, Settings, SidebarMode};
 use rune::{Cx, El, ScrollSpec, TextEdit, Tx, col, row, text};
 
+use super::chrome::PAGE_BOTTOM;
 use super::screen::LibraryContent;
 use super::sidebar::{SidebarEntry, sidebar_entry};
 use super::update_pill::short_version;
@@ -34,7 +35,6 @@ const NAV_VERSION_SIZE: f32 = 12.0;
 const NAV_BORDER_SIDES: [f32; 4] = [0.0, controls::BORDER_WIDTH, 0.0, 0.0];
 const PAGE_PADDING_X: f32 = 40.0;
 const PAGE_PADDING_TOP: f32 = 32.0;
-const PAGE_PADDING_BOTTOM: f32 = 112.0;
 const PAGE_GAP: f32 = 24.0;
 const PAGE_MAX_WIDTH: f32 = 880.0;
 const HEADER_GAP: f32 = 4.0;
@@ -173,14 +173,12 @@ pub(super) fn render(
             .mount_whole()
             .px(PAGE_PADDING_X)
             .pt(PAGE_PADDING_TOP)
-            .pb(PAGE_PADDING_BOTTOM)
-            .fill(palette.page_surface.into())
+            .pb(PAGE_BOTTOM)
             .child(content),
     );
     row()
         .w_full()
         .h_full()
-        .fill(palette.page_surface.into())
         .child(settings_nav(section, theme, scale))
         .child(shell.settings_scroll.attach(viewport))
 }

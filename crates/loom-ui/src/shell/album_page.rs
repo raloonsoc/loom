@@ -1,7 +1,9 @@
 use std::time::Duration;
 
-use loom_domain::{Album, AlbumDetail, AlbumId, CoverArtId, PlaybackState, Track, TrackId};
-use rune::{Cx, El, ScrollSpec, TextEdit, col};
+use loom_domain::{
+    Album, AlbumDetail, AlbumId, CoverArtId, PlaybackState, SidebarMode, Track, TrackId,
+};
+use rune::{Cx, El, TextEdit, col};
 
 mod favorites;
 mod header;
@@ -19,12 +21,12 @@ mod tests;
 
 use super::Shell;
 use super::ambience::PageCover;
+use super::chrome::{PAGE_BOTTOM, page_left, under_the_chrome};
 use super::cover_flight::CoverFlight;
 use super::library::{Browser, PageId};
 use super::page_picture::{PagePicture, pictured};
 use super::page_scroll::PageScroll;
 use crate::page_picture::Framing;
-use crate::visual::fade_edges;
 use crate::{ActiveTheme, CoverArea, status_text};
 
 pub(in crate::shell) const ALBUM_COVER_AREA: &str = "album-page";
@@ -43,7 +45,6 @@ const MINUTES_SUFFIX: &str = "min";
 const SECONDS_PER_MINUTE: u64 = 60;
 
 const PAGE_PADDING: f32 = 40.0;
-const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const HEADER_TOP: f32 = 212.0;
 const COVER_FOCUS: f32 = 0.5;
 
@@ -249,12 +250,13 @@ pub(crate) fn render(
     cx: &Cx<Shell>,
     theme: &ActiveTheme,
     scale: f32,
-    width: f32,
+    mode: SidebarMode,
 ) -> El {
     let palette = &theme.palette;
     let cover = pictured(theme, page.cover_art());
     let framing = Framing {
-        width,
+        width: cx.window_width(),
+        left: page_left(mode),
         focus: COVER_FOCUS,
     };
     page.picture.follow(&browser.covers, cover, framing, theme);
@@ -286,7 +288,7 @@ pub(crate) fn render(
         .w_full()
         .pt(top)
         .px(PAGE_PADDING)
-        .pb(PAGE_BOTTOM_PADDING)
+        .pb(PAGE_BOTTOM)
         .on_mount(move |shell: &mut Shell, _| {
             shell.sync_album_covers(owner, page_id);
         })
@@ -295,18 +297,8 @@ pub(crate) fn render(
                 browser.covers.hide(cover_area);
             }
         })
-        .children(page.picture.render())
         .child(body);
-    let viewport = fade_edges(
-        palette,
-        col()
-            .w_full()
-            .h_full()
-            .scroll(ScrollSpec::default())
-            .mount_whole()
-            .fill(palette.page_surface.into())
-            .child(content),
-    );
+    let viewport = under_the_chrome(palette, mode, page.picture.render(), top, content);
     let hidden = page.cover_hidden;
     page.scroll
         .attach_watching(viewport, move |shell: &mut Shell, offset, tx| {

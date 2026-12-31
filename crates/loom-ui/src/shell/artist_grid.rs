@@ -8,6 +8,7 @@ use rune::{Cx, El, GrowthSpec, ScrollSpec, Spring, Transition, col, row};
 
 use super::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, Tile, TileStyle, grid_layout};
 use super::albums::{HEADER_BOTTOM, heading};
+use super::chrome::PAGE_BOTTOM;
 use super::library::Browser;
 use super::{LibraryView, Shell};
 use crate::background::{Change, Task};
@@ -142,7 +143,6 @@ pub(super) fn render(
         .h_full()
         .px(PAGE_PADDING)
         .pt(PAGE_PADDING)
-        .fill(palette.page_surface.into())
         .child(header)
         .child(body)
 }
@@ -210,6 +210,7 @@ fn grid_body(browser: &Browser, view: LibraryView, page_width: f32, style: &Tile
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .mount_whole()
+            .pb(PAGE_BOTTOM)
             .child(rows),
     );
     scroll.attach(viewport)

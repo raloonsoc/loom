@@ -150,27 +150,27 @@ fn sidebar_and_title_bar_metrics() {
     };
     runtime.frame(0.0);
     let rect = |runtime: &Runtime<Shell>, key: &str| runtime.presented(key).map(|(rect, _)| rect);
-    assert_eq!(rect(&runtime, SIDEBAR_ID), Some([0.0, 52.0, 232.0, 748.0]));
+    assert_eq!(rect(&runtime, SIDEBAR_ID), Some([8.0, 8.0, 224.0, 784.0]));
     assert_eq!(rect(&runtime, "title-bar"), Some([0.0, 0.0, 1280.0, 52.0]));
     assert_eq!(
         rect(&runtime, "page-area"),
-        Some([232.0, 52.0, 1048.0, 748.0])
+        Some([240.0, 52.0, 1040.0, 748.0])
     );
     assert_eq!(
         rect(&runtime, "page-layer"),
-        Some([232.0, 52.0, 1048.0, 748.0])
+        Some([0.0, 0.0, 1280.0, 800.0])
     );
     assert_eq!(
         rect(&runtime, SEARCH_BUTTON_ID),
-        Some([12.0, 64.0, 207.0, 32.0])
+        Some([20.0, 63.0, 200.0, 32.0])
     );
     assert_eq!(
         rect(&runtime, "sidebar-home"),
-        Some([12.0, 143.0, 207.0, 30.0])
+        Some([20.0, 142.0, 200.0, 30.0])
     );
     assert_eq!(
         rect(&runtime, SETTINGS_ENTRY_ID),
-        Some([12.0, 758.0, 207.0, 30.0])
+        Some([20.0, 750.0, 200.0, 30.0])
     );
 }
 

@@ -222,7 +222,10 @@ fn increased_contrast_keeps_solid_backgrounds_and_lines() {
     play(&mut runtime, &executor, &connector);
     open_album(&mut runtime, FIRST_ALBUM);
     rest(&mut runtime, &executor);
-    assert_eq!(border_color(&runtime, SIDEBAR_ID), Some(TRANSPARENT.into()));
+    assert_eq!(
+        border_color(&runtime, SIDEBAR_ID),
+        Some(LIGHT.glass_edge.into())
+    );
     runtime.update(|shell, _| shell.settings.contrast = ContrastPreference::Increased);
     rest(&mut runtime, &executor);
     let palette = themes(&runtime).window.palette;
@@ -230,8 +233,9 @@ fn increased_contrast_keeps_solid_backgrounds_and_lines() {
     assert_ne!(palette.page_surface, TRANSPARENT);
     assert_eq!(
         border_color(&runtime, SIDEBAR_ID),
-        Some(palette.chrome_line.into())
+        Some(palette.glass_edge.into())
     );
+    assert_eq!(palette.glass_edge, palette.chrome_line);
     assert_ne!(palette.chrome_line, TRANSPARENT);
 }
 

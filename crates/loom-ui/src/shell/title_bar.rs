@@ -1,6 +1,7 @@
 use loom_domain::SidebarMode;
 use rune::{Cursor, Cx, El, Spring, Tx, icon, row, text};
 
+use super::chrome::{EDGE_GAP, PANE_BORDER, beside_sidebar};
 use super::immersive::Immersion;
 use super::player_bar::{NOW_PLAYING_LABEL, Sheet};
 use super::screen::{Page, Screen};
@@ -37,8 +38,8 @@ const BREADCRUMB_SEPARATOR: &str = "/";
 const SETTINGS_ROOT: &str = "Settings";
 const HOME_ROOT: &str = "Home";
 
-const TITLE_BAR_HEIGHT: f32 = 52.0;
-pub(super) const TRAFFIC_LIGHT_X: f32 = SIDEBAR_PADDING;
+pub(super) const TITLE_BAR_HEIGHT: f32 = 52.0;
+pub(super) const TRAFFIC_LIGHT_X: f32 = EDGE_GAP + SIDEBAR_PADDING;
 pub(super) const TRAFFIC_LIGHTS_WIDTH: f32 = 60.0;
 const TRAFFIC_LIGHT_Y: f32 = 20.0;
 const BRAND_PADDING_LEFT: f32 = 20.0;
@@ -47,7 +48,7 @@ const BRAND_GAP: f32 = 10.0;
 const LOGO_SIZE: f32 = 24.0;
 const BRAND_TEXT_SIZE: f32 = 15.0;
 const BRAND_TEXT_WEIGHT: f32 = 600.0;
-const BRAND_BORDER_SIDES: [f32; 4] = [0.0, 1.0, 0.0, 0.0];
+const BRAND_HEIGHT: f32 = TITLE_BAR_HEIGHT - 2.0 * (EDGE_GAP + PANE_BORDER);
 const BREADCRUMB_PADDING_X: f32 = 24.0;
 const BREADCRUMB_GAP: f32 = 8.0;
 const BREADCRUMB_SIZE: f32 = 14.0;
@@ -174,90 +175,57 @@ pub(super) fn render(
     theme: &ActiveTheme,
     scale: f32,
     immersion: Immersion,
-) -> El {
-    render_on(
-        shell,
-        cx,
-        theme,
-        scale,
-        window_frame::WindowFrame::current(),
-        immersion,
-    )
-}
-
-pub(super) fn render_on(
-    shell: &Shell,
-    cx: &Cx<Shell>,
-    theme: &ActiveTheme,
-    scale: f32,
     frame: window_frame::WindowFrame,
-    immersion: Immersion,
 ) -> El {
-    let palette = &theme.palette;
     let bar = row()
         .key(TITLE_BAR_KEY)
-        .w_full()
-        .h(TITLE_BAR_HEIGHT)
-        .items_center();
-    match shell.breadcrumb() {
-        Some(breadcrumb) => {
-            let sheet_closed = shell
-                .browser()
-                .is_none_or(|browser| browser.sheet() == Sheet::Closed);
-            bar.child(render_brand(
-                cx,
-                shell.settings.sidebar,
-                immersion,
-                theme,
-                scale,
-                frame,
-            ))
-            .child(
-                row()
-                    .key(TITLE_BAR_MAIN_KEY)
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h_full()
-                    .items_center()
-                    .fill(immersion.chrome(palette.page_surface).into())
-                    .child(render_sidebar_toggle(shell.settings.sidebar, theme))
-                    .child(render_breadcrumb(
-                        breadcrumb,
-                        &immersion.theme(theme),
-                        scale,
-                    ))
-                    .child(
-                        row()
-                            .key(TITLE_BAR_DRAG_KEY)
-                            .grow(1.0)
-                            .h_full()
-                            .window_drag(),
-                    )
-                    .children(filter::render(shell, theme).filter(|_| sheet_closed))
-                    .children(album_layout::render(shell, theme).filter(|_| sheet_closed))
-                    .children(shell.render_update_pill(theme, scale))
-                    .children(shell.library_ready().then(|| render_refresh_button(theme)))
-                    .child(render_window_controls(&theme.palette, cx, frame)),
-            )
-        }
-        None => bar
-            .fill(palette.page_background.into())
-            .child(
-                row()
-                    .key(TITLE_BAR_DRAG_KEY)
-                    .grow(1.0)
-                    .h_full()
-                    .window_drag(),
-            )
+        .pin(Some(0.0), Some(0.0), Some(0.0), None)
+        .h(TITLE_BAR_HEIGHT);
+    let drag = row()
+        .key(TITLE_BAR_DRAG_KEY)
+        .grow(1.0)
+        .h_full()
+        .window_drag();
+    let Some(breadcrumb) = shell.breadcrumb() else {
+        return bar
+            .fill(theme.palette.page_background.into())
+            .items_center()
+            .child(drag)
             .children(shell.render_update_pill(theme, scale))
-            .child(render_window_controls(&theme.palette, cx, frame)),
-    }
+            .child(render_window_controls(&theme.palette, cx, frame));
+    };
+    let mode = shell.settings.sidebar;
+    let sheet_closed = shell
+        .browser()
+        .is_none_or(|browser| browser.sheet() == Sheet::Closed);
+    let main = row()
+        .key(TITLE_BAR_MAIN_KEY)
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .items_center()
+        .hit()
+        .child(render_sidebar_toggle(mode, theme))
+        .child(render_breadcrumb(
+            breadcrumb,
+            &over_the_page(
+                &immersion.theme(theme),
+                sheet_closed && shell.shows_picture(),
+            ),
+            scale,
+        ))
+        .child(drag)
+        .children(filter::render(shell, theme).filter(|_| sheet_closed))
+        .children(album_layout::render(shell, theme).filter(|_| sheet_closed))
+        .children(shell.render_update_pill(theme, scale))
+        .children(shell.library_ready().then(|| render_refresh_button(theme)))
+        .child(render_window_controls(&theme.palette, cx, frame));
+    bar.child(beside_sidebar(mode, main).h_full())
 }
 
-fn render_brand(
+pub(super) fn render_brand(
     cx: &Cx<Shell>,
     mode: SidebarMode,
-    immersion: Immersion,
     theme: &ActiveTheme,
     scale: f32,
     frame: window_frame::WindowFrame,
@@ -273,33 +241,39 @@ fn render_brand(
             icon(&LOGO, LOGO_SIZE).color(palette.text.into()),
         )
     });
+    let leading = if logo.is_some() {
+        frame.leading_inset(cx) + BRAND_PADDING_LEFT - PANE_BORDER
+    } else {
+        0.0
+    };
     row()
         .key(TITLE_BAR_BRAND_KEY)
-        .animated_width(rail::width(mode), rail::slide())
-        .clip_corners([0.0; 4])
-        .h_full()
+        .w_full()
+        .h(BRAND_HEIGHT)
         .shrink_by(0.0)
-        .fill(immersion.chrome(palette.sidebar_background).into())
-        .border_layout()
-        .border_sides(
-            BRAND_BORDER_SIDES,
-            immersion.chrome(palette.chrome_line).into(),
-        )
-        .child(
-            row()
-                .grow(1.0)
-                .h_full()
-                .pl(frame.leading_inset(cx) + BRAND_PADDING_LEFT)
-                .items_center()
-                .gap(BRAND_GAP)
-                .window_drag()
-                .children(logo)
-                .children((!compact).then(|| {
-                    text(APP_NAME)
-                        .font(gpui_text_style(BRAND_TEXT_SIZE, BRAND_TEXT_WEIGHT, scale))
-                        .color(palette.text.into())
-                })),
-        )
+        .pl(leading)
+        .items_center()
+        .gap(BRAND_GAP)
+        .window_drag()
+        .children(logo)
+        .children((!compact).then(|| {
+            text(APP_NAME)
+                .font(gpui_text_style(BRAND_TEXT_SIZE, BRAND_TEXT_WEIGHT, scale))
+                .color(palette.text.into())
+        }))
+}
+
+fn over_the_page(theme: &ActiveTheme, pictured: bool) -> ActiveTheme {
+    if !pictured {
+        return *theme;
+    }
+    ActiveTheme {
+        palette: Palette {
+            muted_text: theme.palette.text,
+            ..theme.palette
+        },
+        ..*theme
+    }
 }
 
 fn render_breadcrumb(breadcrumb: Breadcrumb, theme: &ActiveTheme, scale: f32) -> El {

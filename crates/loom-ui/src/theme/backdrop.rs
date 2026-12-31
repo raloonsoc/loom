@@ -85,7 +85,7 @@ impl Palette {
     }
 }
 
-fn blend(from: Rgba, to: Rgba, share: f32) -> Rgba {
+pub(crate) fn blend(from: Rgba, to: Rgba, share: f32) -> Rgba {
     if share <= 0.0 {
         return from;
     }

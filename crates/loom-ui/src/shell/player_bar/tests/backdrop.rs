@@ -24,9 +24,11 @@ use crate::shell::Shell;
 use crate::shell::album_page::PLAY_ID;
 use crate::shell::library::PAGE_AREA_KEY;
 use crate::shell::sidebar::{SEARCH_BUTTON_ID, SETTINGS_ENTRY_ID, SIDEBAR_ID};
-use crate::shell::test_support::{click, pump, reset_view_renders, settle, view_renders};
+use crate::shell::test_support::{
+    backdrop_blur, border_color, click, pump, reset_view_renders, settle, view_renders,
+};
 use crate::shell::title_bar::{BREADCRUMB_ROOT_ID, TITLE_BAR_BRAND_KEY, TITLE_BAR_MAIN_KEY};
-use crate::theme::{LIGHT, Veil, veil};
+use crate::theme::{DARK, LIGHT, Veil, veil};
 
 pub(super) type BackdropRuntime = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
@@ -184,7 +186,6 @@ fn the_chrome_leaves_no_edges_over_the_backdrop() {
     let (runtime, _executor, _connector) = expanded(Settings::default());
 
     for key in [
-        SIDEBAR_ID,
         TITLE_BAR_BRAND_KEY,
         TITLE_BAR_MAIN_KEY,
         PAGE_AREA_KEY,
@@ -200,6 +201,28 @@ fn the_chrome_leaves_no_edges_over_the_backdrop() {
             Some((0.0, 0.0)),
             "{key} blends into the backdrop"
         );
+    }
+}
+
+#[test]
+fn the_sidebar_is_a_veil_that_blurs_nothing_over_the_backdrop() {
+    for (theme, palette, share) in [
+        (loom_domain::Theme::Light, LIGHT, 0.32),
+        (loom_domain::Theme::Dark, DARK, 0.08),
+    ] {
+        let (runtime, _executor, _connector) = expanded(Settings {
+            theme,
+            ..Settings::default()
+        });
+        assert_eq!(
+            fill(&runtime, SIDEBAR_ID),
+            Some(rune::Color::WHITE.alpha(share))
+        );
+        assert_eq!(
+            border_color(&runtime, SIDEBAR_ID),
+            Some(veil(&palette, Veil::Faint).into())
+        );
+        assert!(backdrop_blur(&runtime, SIDEBAR_ID) <= f32::EPSILON);
     }
 }
 
@@ -488,7 +511,7 @@ fn secondary_text_darkens_over_the_backdrop_in_light_mode() {
     let (closed, _executor, _connector) = playing(settings);
     let window = closed.state.ambience.themes();
     assert_eq!(
-        text_color_in(&closed, BREADCRUMB_ROOT_ID),
+        text_color_in(&closed, SEARCH_BUTTON_ID),
         window.map(|themes| themes.window.palette.muted_text.into())
     );
 

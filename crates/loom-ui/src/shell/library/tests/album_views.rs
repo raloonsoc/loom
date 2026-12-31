@@ -197,9 +197,9 @@ fn a_full_grid_keeps_the_same_card_width_and_restores_the_gpui_pixel_offset() {
     let Some((next, _)) = runtime.presented("album-5") else {
         unreachable!("the second row is visible");
     };
-    assert!((first[0] - 272.0).abs() <= 0.5);
+    assert!((first[0] - 280.0).abs() <= 0.5);
     assert!((last[0] + last[2] - 1240.0).abs() <= 0.5);
-    assert!((next[1] - first[1] - 257.0).abs() <= 0.5);
+    assert!((next[1] - first[1] - 255.4).abs() <= 0.5);
     let Some(key) = albums_scroll_key(&runtime) else {
         unreachable!("the test setup is available");
     };

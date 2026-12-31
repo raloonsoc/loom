@@ -16,6 +16,7 @@ use crate::keymap::{
 use crate::theme::{FONT_FAMILIES, FONTS};
 use crate::window_material;
 use media_bridge::MediaBridge;
+use title_bar::{TITLE_BAR_HEIGHT, window_frame::WindowFrame};
 use window_close::Closing;
 
 pub use media_bridge::MediaSource;
@@ -24,6 +25,7 @@ mod action_menu;
 mod album_page;
 #[cfg(test)]
 mod captures;
+mod chrome;
 pub use album_tile::{AlbumSubtitle, Tile, TileShape, TileStyle, render_cover, tile_width};
 
 mod album_tile;
@@ -41,6 +43,8 @@ mod cover_flight;
 mod cover_flight_tests;
 mod cover_thumb;
 mod favorites;
+#[cfg(test)]
+mod floating_chrome_tests;
 mod folder_view;
 #[cfg(test)]
 mod frame_cost;
@@ -109,6 +113,7 @@ const APP_NAME: &str = "Loom";
 pub(crate) const INITIAL_SIZE: (f32, f32) = (1280.0, 800.0);
 const SHELL_KEY: &str = "app-shell";
 const CONTENT_KEY: &str = "app-content";
+const TITLE_BAR_ORDER: i16 = 1;
 const RESUME_TASK: &str = "loom-resume-server";
 
 #[derive(Debug, PartialEq, Eq, Error)]
@@ -358,6 +363,10 @@ fn poll(shell: &mut Shell, clock: f64, tx: &mut Tx) -> bool {
 }
 
 fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
+    view_on(shell, cx, WindowFrame::current())
+}
+
+fn view_on(shell: &Shell, cx: &mut Cx<Shell>, frame: WindowFrame) -> El {
     #[cfg(test)]
     test_support::record_view();
     let plain = shell.theme_for(cx);
@@ -392,11 +401,20 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .children(shell.ambience.layers(&theme, immersion))
         .children(immersive::render_backdrop(shell, cx, &plain, immersion));
     let content = match &shell.screen {
-        Screen::Connect(_) => connect::render(shell, &theme, scale),
-        Screen::Library { .. } => library::render(shell, cx, &plain, &themes, scale, immersion),
+        Screen::Connect(_) => col()
+            .w_full()
+            .h_full()
+            .pt(TITLE_BAR_HEIGHT)
+            .child(connect::render(shell, &theme, scale)),
+        Screen::Library { .. } => {
+            library::render(shell, cx, &plain, &themes, scale, immersion, frame)
+        }
     };
     root = root
-        .child(title_bar::render(shell, cx, &theme, scale, immersion))
+        .child(
+            title_bar::render(shell, cx, &theme, scale, immersion, frame)
+                .paint_order(TITLE_BAR_ORDER),
+        )
         .child(
             col()
                 .key(CONTENT_KEY)
