@@ -2,15 +2,16 @@ mod rail;
 
 use std::sync::Arc;
 
-use loom_domain::Settings;
-use rune::{Key, KeyEvent, KeyPlatform, Mods, Runtime};
+use loom_domain::{AccentColor, Settings, StartView, Theme, WindowMaterial};
+use rune::{Color, Key, KeyEvent, KeyPlatform, Mods, Runtime};
 
 use super::{LibraryView, SEARCH_BUTTON_ID, SETTINGS_ENTRY_ID, SIDEBAR_ID, shortcut_label};
 use crate::ServerConnector;
 use crate::fixtures::{FakeConnector, FakeLibrary};
 use crate::keymap::FOCUS_SEARCH_KEYS;
-use crate::shell::test_support::{click, open_library};
-use crate::shell::{Page, Screen, Shell};
+use crate::shell::test_support::{click, open_library, pump, settle};
+use crate::shell::{Page, Screen, Shell, playlist_shelf};
+use crate::theme::{ActiveTheme, Appearance, ContrastLevel};
 
 fn press(runtime: &mut Runtime<Shell>, key: Key, mods: Mods) {
     runtime.key(KeyEvent { key, mods });
@@ -22,6 +23,14 @@ fn shown_page(runtime: &Runtime<Shell>) -> Option<Page> {
         Screen::Library { page, .. } => Some(*page),
         Screen::Connect(_) => None,
     }
+}
+
+fn fill(runtime: &Runtime<Shell>, key: &str) -> Option<Color> {
+    runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(key))
+        .map(|element| element.fill)
 }
 
 #[test]
@@ -172,6 +181,34 @@ fn sidebar_and_title_bar_metrics() {
         rect(&runtime, SETTINGS_ENTRY_ID),
         Some([20.0, 750.0, 200.0, 30.0])
     );
+}
+
+#[test]
+fn the_open_entry_and_the_open_playlist_are_veiled_on_the_dark_glass() {
+    let settings = Settings {
+        theme: Theme::Dark,
+        start_view: StartView::Albums,
+        ..Settings::default()
+    };
+    let Some((mut runtime, executor, _connector)) = open_library(FakeLibrary::default(), settings)
+    else {
+        unreachable!("the test setup is available");
+    };
+    let theme = ActiveTheme::new(
+        Appearance::Dark,
+        WindowMaterial::Opaque,
+        AccentColor::Theme,
+        ContrastLevel::Standard,
+    );
+    let marked = Color::from(theme.on_glass().palette.selected_background);
+    let albums = LibraryView::Albums.entry_id();
+    assert_eq!(fill(&runtime, albums), Some(marked));
+
+    let playlist = playlist_shelf::entry_id(0);
+    click(&mut runtime, &playlist);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(fill(&runtime, &playlist), Some(marked));
 }
 
 #[test]

@@ -196,7 +196,7 @@ pub(super) fn render(
         return el();
     };
     let page = *page;
-    let theme = &immersion.theme(window);
+    let theme = &immersion.theme(&window.on_glass());
     let palette = &theme.palette;
     let mode = shell.settings.sidebar;
     let section = col()

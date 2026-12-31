@@ -1,6 +1,7 @@
 use super::active::{ActiveTheme, Appearance};
 use super::color::{Rgba, TRANSPARENT};
 use super::contrast::{BLACK, WHITE, contrast, mix};
+use super::palette::Palette;
 
 const READABLE: f32 = 4.55;
 const LEAST_ALPHA: f32 = 0.42;
@@ -16,6 +17,8 @@ const SIDEBAR_FROST_DARK: f32 = 0.035;
 const SIDEBAR_FROST_LIGHT: f32 = 0.08;
 const PLAYER_FROST_DARK: f32 = 0.02;
 const PLAYER_FROST_LIGHT: f32 = 0.12;
+const HOVER_VEIL: f32 = 0.06;
+const SELECTED_VEIL: f32 = 0.10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Beneath {
@@ -82,6 +85,16 @@ impl ActiveTheme {
         }
     }
 
+    pub(crate) fn on_glass(&self) -> Self {
+        if self.palette.contrast.is_increased() || self.appearance == Appearance::Light {
+            return *self;
+        }
+        Self {
+            palette: self.palette.with_veiled_marks(),
+            ..*self
+        }
+    }
+
     fn clearest(&self, glass: impl Fn(f32) -> Glass) -> Glass {
         let hardest = match self.appearance {
             Appearance::Dark => WHITE,
@@ -98,6 +111,17 @@ impl ActiveTheme {
                 inks.iter().all(|&ink| contrast(ink, shown) >= READABLE)
             })
             .unwrap_or_else(|| glass(OPAQUE))
+    }
+}
+
+impl Palette {
+    pub(super) fn with_veiled_marks(self) -> Self {
+        let veil = |a: f32| Rgba { a, ..self.text };
+        Self {
+            hover_background: veil(HOVER_VEIL),
+            selected_background: veil(SELECTED_VEIL),
+            ..self
+        }
     }
 }
 
@@ -131,6 +155,8 @@ mod tests {
 
     const SMALL_TEXT: f32 = 4.5;
     const MENU_ALPHA: f32 = 0.86;
+    const OPEN_OVER_PANE: f32 = 1.2;
+    const HOVER_OVER_PANE: f32 = 1.1;
     const TONES: [u32; 6] = [
         0xffff_ffff,
         0x0000_00ff,
@@ -192,6 +218,46 @@ mod tests {
                 let reached = contrast(ink, shown);
                 assert!(reached >= SMALL_TEXT, "{glass:?}: {reached}");
             }
+        }
+    }
+
+    #[test]
+    fn the_open_entry_and_the_hovered_one_stand_out_on_the_dark_sidebar() {
+        for theme in themes().filter(|theme| theme.appearance.is_dark()) {
+            let palette = theme.on_glass().palette;
+            let glass = theme.chrome_glass(Beneath::ShadedPicture);
+            let ground = solid(theme.palette.page_ground());
+            for pane in [glass.tint, frosted(glass.tint, glass.shine)] {
+                let shown = mix(ground, solid(pane), pane.a);
+                let marked = |fill: Rgba| mix(shown, solid(fill), fill.a);
+                let open = marked(palette.selected_background);
+                let hovered = marked(palette.hover_background);
+                assert!(contrast(palette.text, open) >= SMALL_TEXT);
+                for (fill, least) in [(open, OPEN_OVER_PANE), (hovered, HOVER_OVER_PANE)] {
+                    let reached = contrast(fill, shown);
+                    assert!(reached >= least, "{fill:?} on {shown:?}: {reached}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn small_text_reads_on_the_open_entry() {
+        for theme in themes() {
+            let glass = theme.chrome_glass(Beneath::ShadedPicture).tint;
+            let shown = mix(solid(theme.palette.page_ground()), solid(glass), glass.a);
+            let palette = theme.on_glass().palette;
+            let fill = palette.selected_background;
+            let reached = contrast(palette.muted_text, mix(shown, solid(fill), fill.a));
+            assert!(reached >= SMALL_TEXT, "{:?}: {reached}", theme.appearance);
+        }
+    }
+
+    #[test]
+    fn increased_contrast_keeps_its_own_marks_on_glass() {
+        for appearance in APPEARANCES {
+            let theme = plain(appearance, ContrastLevel::Increased);
+            assert_eq!(theme.on_glass(), theme);
         }
     }
 

@@ -20,8 +20,6 @@ const PAGE_SHARE: f32 = 0.20;
 const WASHED_SHARE: f32 = 0.10;
 const GLOW_SHARES: [f32; GLOWS] = [0.42, 0.38];
 const SHARE_STEPS: u8 = 40;
-const HOVER_VEIL: f32 = 0.06;
-const SELECTED_VEIL: f32 = 0.10;
 const LINE_VEIL: f32 = 0.12;
 const DARK_CARD_SHARE: f32 = 0.04;
 const LIGHT_CARD_SHARE: f32 = 0.5;
@@ -214,9 +212,7 @@ fn inked(theme: &ActiveTheme) -> Palette {
         muted_text: muted,
         muted_control: muted,
         border: veil(LINE_VEIL),
-        hover_background: veil(HOVER_VEIL),
-        selected_background: veil(SELECTED_VEIL),
-        ..palette
+        ..palette.with_veiled_marks()
     }
 }
 
