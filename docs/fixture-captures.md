@@ -19,7 +19,8 @@ To add a capture for a screen, register its route in
 `crates/loom-ui/src/fixtures/captures.rs`.
 
 The check below compares the element tree and the pixels of every screen in two
-fresh app instances:
+fresh app instances. A pixel may vary by one color level, because the graphics
+card rounds differently when a texture lands in another place:
 
 ```sh
 cargo test -p loom-ui --lib shell::captures
