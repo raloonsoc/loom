@@ -238,6 +238,19 @@ fn a_started_track_keeps_its_lyrics_for_search_with_the_tab_closed() {
 }
 
 #[test]
+fn lyrics_comes_before_up_next_but_up_next_opens_first() {
+    let (mut runtime, _executor, _connector) =
+        runtime_with_lyrics(Some(synced()), Settings::default());
+    click(&mut runtime, super::super::view::EXPAND_KEY);
+    settle(&mut runtime);
+    let left = |key| runtime.presented(key).map(|(rect, _)| rect[0]);
+
+    assert!(left(LYRICS_TAB_ID).is_some());
+    assert!(left(LYRICS_TAB_ID) < left(UP_NEXT_TAB_ID));
+    assert!(runtime.presented(LINES_KEY).is_none());
+}
+
+#[test]
 fn opening_the_lyrics_tab_fetches_the_playing_tracks_lyrics_once() {
     let (mut runtime, _executor, connector) = lyrics_open(Some(synced()));
 

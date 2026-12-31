@@ -35,7 +35,7 @@ pub(in crate::shell) enum PanelTab {
 }
 
 impl PanelTab {
-    const ALL: [Self; 2] = [Self::UpNext, Self::Lyrics];
+    const ALL: [Self; 2] = [Self::Lyrics, Self::UpNext];
 
     const fn id(self) -> &'static str {
         match self {
