@@ -22,6 +22,11 @@ enum class Tab(val label: String, val icon: Int) {
 
 sealed interface Route {
     val key: String get() = toString()
+    /** Whether something of the page is also behind the clock. */
+    val full: Boolean get() = when (this) {
+        is AlbumPage, is ArtistPage, is TopSongs, is PlaylistPage, is PlaylistEdit, is MixPage, Favorites -> true
+        else -> false
+    }
 
     data object Home : Route
     data object Library : Route
@@ -34,8 +39,12 @@ sealed interface Route {
     data object NotInterested : Route
     data object Search : Route
     data class PlaylistPage(val id: String, val name: String) : Route
+    /** The same songs, to move and remove them. */
+    data class PlaylistEdit(val id: String, val name: String) : Route
     data class AlbumPage(val id: String) : Route
     data class ArtistPage(val id: String) : Route
+    data class TopSongs(val artist: String) : Route
+    data class Singles(val artist: String) : Route
     data object Settings : Route
     data object Downloads : Route
     data object Statistics : Route

@@ -115,7 +115,7 @@ fun Line(text: String, style: TextStyle = Type.item, color: Color = LocalContent
     Text(text, modifier, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 @Composable
-fun Cover(id: String?, size: Dp, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(8.dp), icon: Int = R.drawable.ic_music_note_01, large: Boolean = false) =
+fun Cover(id: String?, size: Dp, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(13.dp), icon: Int = R.drawable.ic_music_note_01, large: Boolean = false) =
     CoverBox(id, modifier.size(size), shape, icon, large, size * 0.42f)
 
 @Composable
@@ -172,7 +172,10 @@ fun Section(text: String, modifier: Modifier = Modifier, trailing: @Composable (
 }
 
 @Composable
-fun BigButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, filled: Boolean = true, enabled: Boolean = true, small: Boolean = false, onClick: () -> Unit) {
+fun BigButton(
+    text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, filled: Boolean = true, enabled: Boolean = true, small: Boolean = false,
+    side: Dp = if (small) 16.dp else 20.dp, onClick: () -> Unit,
+) {
     val p = palette
     val color = if (filled) p.page else p.text
     val high = if (small) 40.dp else 48.dp
@@ -180,7 +183,7 @@ fun BigButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: In
     Row(
         modifier.heightIn(min = high).clip(roundShape(touches, high))
             .background(if (filled) p.text.copy(alpha = if (enabled) 1f else 0.4f) else p.veil)
-            .clickable(touches, LocalIndication.current, enabled, role = Role.Button, onClick = onClick).padding(horizontal = if (small) 16.dp else 20.dp),
+            .clickable(touches, LocalIndication.current, enabled, role = Role.Button, onClick = onClick).padding(horizontal = side),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Glyph(icon, size = 18.dp, tint = color)

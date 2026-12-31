@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import loom.Graph
@@ -209,7 +210,8 @@ class CarMenu(private val graph: Graph, private val onChanged: (String) -> Unit)
         val answer = CompletableDeferred<Loaded<T>>()
         graph.scope.launch {
             var last: T? = null
-            flow.filter { it.data != null || !it.loading }.collect {
+            // A playlist goes on telling of its changes after the server has answered.
+            flow.transformWhile { emit(it); it.loading }.filter { it.data != null || !it.loading }.collect {
                 answer.complete(it)
                 last = it.data
             }

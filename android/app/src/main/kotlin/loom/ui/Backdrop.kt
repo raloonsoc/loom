@@ -3,7 +3,9 @@ package loom.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -89,17 +91,33 @@ fun Backdrop(cover: String?, moving: Boolean, modifier: Modifier = Modifier) {
 
 /** The colours of the current song at the top of a page. Without a song or a cover there are none. */
 @Composable
-fun Glow(graph: Graph) {
+fun Glow(graph: Graph) = Lights(rememberSongColors(graph))
+
+@Composable
+private fun rememberSongColors(graph: Graph): List<Int>? {
     val queue = graph.playback.queue.collectAsState()
     val cover by remember { derivedStateOf { queue.value.current?.song?.coverArt } }
+    return rememberCoverColors(cover)
+}
+
+@Composable
+private fun Lights(colors: List<Int>?) {
     val ground = if (palette.dark) Ground.Dark else Ground.Light
-    val colors = rememberCoverColors(cover).orEmpty()
-    fun tone(i: Int) = Color(colors.getOrNull(i)?.let { glowOf(it, ground) } ?: ground.page)
+    fun tone(i: Int) = colors?.getOrNull(i)?.let { Color(glowOf(it, ground)) } ?: Color(ground.page)
     val left = animateColorAsState(tone(0), tween(FADE), label = "left")
     val right = animateColorAsState(tone(1), tween(FADE), label = "right")
     Canvas(Modifier.fillMaxSize()) {
         light(left.value, Offset(0.12f * size.width, 0f), 0.86f * size.width, 0.37f * size.height)
         light(right.value.copy(alpha = 0.85f), Offset(size.width, 0.34f * size.height), 0.67f * size.width, 0.34f * size.height)
+    }
+}
+
+/** A page lit with [colors], also behind the clock. The accent of the current song can be read on it. */
+@Composable
+fun LitPage(graph: Graph, colors: List<Int>?, content: @Composable () -> Unit) = TintedPage(colors, rememberSongColors(graph)) {
+    Box(Modifier.fillMaxSize()) {
+        Lights(colors)
+        Box(Modifier.statusBarsPadding()) { content() }
     }
 }
 

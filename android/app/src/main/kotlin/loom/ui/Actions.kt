@@ -8,6 +8,7 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import loom.Graph
+import loom.core.Artist
 import loom.core.PlayQueue
 import loom.core.Playlist
 import loom.core.Song
@@ -69,6 +70,23 @@ class Actions(val graph: Graph, val nav: Nav) {
     }
 
     fun withAlbum(id: String, use: (List<Song>) -> Unit) = attempt { use(library.songsOfAlbum(id)) }
+
+    fun playArtist(artist: Artist) = attempt {
+        val songs = library.songsOf(artist)
+        if (songs.isEmpty()) say("This artist has no songs") else play(songs, 0, artist.name)
+    }
+
+    fun startMix(artist: Artist) = attempt {
+        val songs = library.mixOf(artist)
+        if (songs.isEmpty()) say("No mix is available for this artist") else play(songs, 0, "${artist.name} mix")
+    }
+
+    fun findSongs() {
+        nav.select(Tab.Search)
+        nav.searchFocus++
+    }
+
+    fun moveIn(playlist: Playlist, index: Int, place: Int) = attempt { library.moveInPlaylist(playlist.id, index, place) }
 
     fun addTo(playlist: Playlist, songs: List<Song>, evenIfThere: Boolean = false) {
         attempt {

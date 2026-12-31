@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,43 +74,43 @@ fun MixScreen(graph: Graph, id: String) {
     val mix = found.mixes.find { it.id == id }
     val songs = mix?.songs
     val title = mix?.name.orEmpty()
-    SongsPage(
-        graph, title, songs,
-        when (id) {
-            ForYou.REPEAT -> "Songs you play again and again will appear here."
-            ForYou.FORGOTTEN -> "Songs you loved and haven't played for a while will appear here."
-            else -> "Nothing here for now."
-        },
-        "Search in this list", waiting = { if (found.ready) Notice("This list is gone. There are new ones in Listen now.") else Busy() },
-        buttons = {
-            if (!songs.isNullOrEmpty()) IconAction(R.drawable.ic_play_list_add, "Save as playlist") {
-                val day = LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
-                actions.nav.sheet = Sheet.NameList(songs = songs, name = "$title · $day")
+    val picture = mixPicture(id)
+    LitPage(graph, if (picture != null) rememberPictureColors(picture) else rememberCoverColors(mix?.cover)) {
+        SongsPage(
+            graph, title, songs,
+            when (id) {
+                ForYou.REPEAT -> "Songs you play again and again will appear here."
+                ForYou.FORGOTTEN -> "Songs you loved and haven't played for a while will appear here."
+                else -> "Nothing here for now."
+            },
+            "Search in this list", waiting = { if (found.ready) Notice("This list is gone. There are new ones in Listen now.") else Busy() },
+            buttons = {
+                if (!songs.isNullOrEmpty()) IconAction(R.drawable.ic_play_list_add, "Save as playlist") {
+                    val day = LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
+                    actions.nav.sheet = Sheet.NameList(songs = songs, name = "$title · $day")
+                }
+            },
+        ) {
+            if (mix != null) SongsHead(title, listOfNotNull(mix.note, songs?.takeIf { it.isNotEmpty() }?.let { count(it.size, "song") }), songs.orEmpty()) { modifier, shape ->
+                MixCover(mix, modifier, shape)
             }
-        },
-    ) {
-        if (mix != null) Head(
-            null, title, listOfNotNull(mix.note, songs?.takeIf { it.isNotEmpty() }?.let { count(it.size, "song") }).joinToString(" · "),
-            R.drawable.ic_playlist_01, !songs.isNullOrEmpty(),
-            { actions.play(songs.orEmpty(), 0, title) }, { actions.shuffle(songs.orEmpty(), title) },
-            picture = { MixCover(mix, Modifier.size(168.dp), RoundedCornerShape(16.dp)) },
-        ) { }
+        }
     }
 }
 
 @Composable
-fun FavoritesScreen(graph: Graph) = Column(Modifier.fillMaxSize()) {
-    TopBar(LocalActions.current.nav::back)
-    Favorites(graph) { songs, play, shuffle ->
-        Head(
-            null, "Favorites", count(songs.size, "song"), R.drawable.ic_favourite, songs.isNotEmpty(), play, shuffle,
-            picture = { Picture(R.drawable.mix_favorites, Modifier.size(168.dp), RoundedCornerShape(16.dp)) },
-        ) { }
+fun FavoritesScreen(graph: Graph) = LitPage(graph, rememberPictureColors(R.drawable.mix_favorites)) {
+    val list = rememberLazyListState()
+    Column(Modifier.fillMaxSize()) {
+        SongsBar("Favorites", list, buttons = null)
+        Favorites(graph, list) { songs, _, _ ->
+            SongsHead("Favorites", listOf(count(songs.size, "song")), songs) { modifier, shape -> Picture(R.drawable.mix_favorites, modifier, shape) }
+        }
     }
 }
 
 @Composable
-fun Favorites(graph: Graph, head: @Composable (songs: List<Song>, play: () -> Unit, shuffle: () -> Unit) -> Unit) {
+fun Favorites(graph: Graph, state: LazyListState = rememberLazyListState(), head: @Composable (songs: List<Song>, play: () -> Unit, shuffle: () -> Unit) -> Unit) {
     val actions = LocalActions.current
     var attempt by remember { mutableIntStateOf(0) }
     val found by remember(attempt) { graph.library.favourites() }.collectAsState(Loaded())
@@ -116,7 +118,7 @@ fun Favorites(graph: Graph, head: @Composable (songs: List<Song>, play: () -> Un
     val all = found.data ?: return if (found.error != null) Failed(found.error) { attempt++ } else Busy()
     val songs = remember(all, stars) { all.song.filter { it.id in stars } }
     val rest = remember(all, stars) { SearchResult(all.artist.filter { it.id in stars }, all.album.filter { it.id in stars }) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) {
+    LazyColumn(Modifier.fillMaxSize(), state, contentPadding = pagePadding()) {
         item("head") { head(songs, { actions.play(songs, 0, "Favorites") }, { actions.shuffle(songs, "Favorites") }) }
         if (songs.isEmpty() && rest.isEmpty) item { Notice("Songs, albums and artists you mark with a heart appear here.") }
         itemsIndexed(songs, { _, s -> s.id }) { i, song -> SongRow(graph, song) { actions.play(songs, i, "Favorites") } }

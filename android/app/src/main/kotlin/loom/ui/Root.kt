@@ -88,8 +88,7 @@ fun Root(graph: Graph, actions: Actions, askForNotifications: () -> Unit) {
                     // The first page of every tab.
                     if (nav.stack.size == 1) Glow(graph)
                     val route = nav.route
-                    // The cover of an album is also behind the clock.
-                    Box(Modifier.fillMaxSize().drawBehind { covered.page?.let { drawRect(it.value) } }.then(if (route is Route.AlbumPage) Modifier else Modifier.statusBarsPadding()).besideButtons()) {
+                    Box(Modifier.fillMaxSize().drawBehind { covered.page?.let { drawRect(it.value) } }.then(if (route.full) Modifier else Modifier.statusBarsPadding()).besideButtons()) {
                         key(current.key) {
                             holder.SaveableStateProvider("${current.key}/${nav.tab}/${nav.stack.size}/${route.key}") { Screen(graph, route) }
                         }
@@ -141,8 +140,11 @@ private fun Screen(graph: Graph, route: Route) = when (route) {
     Route.NotInterested -> NotInterestedScreen(graph)
     Route.Search -> SearchScreen(graph)
     is Route.PlaylistPage -> PlaylistScreen(graph, route.id, route.name)
+    is Route.PlaylistEdit -> PlaylistEditScreen(graph, route.id, route.name)
     is Route.AlbumPage -> AlbumScreen(graph, route.id)
     is Route.ArtistPage -> ArtistScreen(graph, route.id)
+    is Route.TopSongs -> TopSongsScreen(graph, route.artist)
+    is Route.Singles -> SinglesScreen(graph, route.artist)
     Route.Settings -> SettingsScreen(graph)
     Route.Downloads -> DownloadsScreen(graph)
     Route.Statistics -> StatisticsScreen(graph)

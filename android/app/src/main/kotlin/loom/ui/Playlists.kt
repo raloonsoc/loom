@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,17 +30,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import loom.Graph
 import loom.R
 import loom.core.Mix
 import loom.core.Playlist
-import loom.core.Song
-import loom.core.songIndex
 import loom.data.ListProgress
-import loom.data.Loaded
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -146,111 +140,6 @@ fun PlaylistRow(list: Playlist, progress: ListProgress?, modifier: Modifier = Mo
 
 @Composable
 fun Failed(error: Throwable?, onRetry: () -> Unit) = Notice(error?.friendly(LocalContext.current) ?: "Something went wrong", action = "Try again", onAction = onRetry)
-
-@Composable
-fun PlaylistScreen(graph: Graph, id: String, name: String) {
-    val actions = LocalActions.current
-    val nav = actions.nav
-    val summary by graph.library.playlists.collectAsState()
-    val info = summary.data?.find { it.id == id }
-    var attempt by remember { mutableStateOf(0) }
-    // Reads again when the server says the playlist is different.
-    val loaded by remember(id, attempt, info?.changed, info?.songCount) { graph.library.playlist(id) }.collectAsState(Loaded())
-    var last by remember(id) { mutableStateOf<Playlist?>(null) }
-    loaded.data?.let { last = it }
-    val downloads by graph.downloads.current.collectAsState()
-    val progress = downloads.lists[id]
-    val list = last ?: info ?: Playlist(id, name)
-    val title = info?.name ?: list.name
-    val songs = last?.entry
-    val totalDuration = remember(songs, list.duration) { songs.orEmpty().sumOf { it.duration }.takeIf { it > 0 } ?: list.duration }
-    val menu = Sheet.OfPlaylist((info ?: list).copy(entry = emptyList()))
-    SongsPage(
-        graph, title, songs, "This playlist is empty.", "Search in this playlist", playlist = list.copy(name = title, entry = emptyList()),
-        waiting = { if (loaded.error != null) Failed(loaded.error) { attempt++ } else Busy() },
-        buttons = { IconAction(R.drawable.ic_more_horizontal, "Playlist options") { nav.sheet = menu } },
-    ) {
-        Head(
-            info?.coverArt ?: list.coverArt, title,
-            if (progress != null && !progress.complete) "Downloading ${"%,d".format(progress.done)} of ${"%,d".format(progress.total)}"
-            else listOf(count(songs?.size ?: list.songCount, "song"), clockLong(totalDuration)).joinToString(" · "),
-            R.drawable.ic_playlist_01, !songs.isNullOrEmpty(),
-            onPlay = { actions.play(songs.orEmpty(), 0, title) }, onShuffle = { actions.shuffle(songs.orEmpty(), title) },
-        ) {
-            when {
-                progress == null -> Ring(0f, icon = R.drawable.ic_download, label = "Download playlist") { actions.download(list.copy(name = title)) }
-                !progress.complete -> Ring(progress.done.toFloat() / progress.total, icon = R.drawable.ic_download, label = "Downloading", tint = palette.accent) { nav.sheet = menu }
-                else -> Ring(1f, icon = R.drawable.ic_tick_02, label = "Downloaded", tint = palette.accent) { nav.sheet = menu }
-            }
-        }
-    }
-}
-
-/** A long list of songs that can be searched. [songs] is null, and [waiting] shown, until they are known. */
-@Composable
-fun SongsPage(
-    graph: Graph, title: String, songs: List<Song>?, empty: String, searchLabel: String, playlist: Playlist? = null,
-    waiting: @Composable () -> Unit, buttons: @Composable () -> Unit = {}, head: @Composable () -> Unit,
-) {
-    val actions = LocalActions.current
-    val all = songs.orEmpty()
-    val searches = actions.nav.searches
-    val place = remember { actions.nav.place }
-    val searching = place in searches
-    val query = searches[place].orEmpty()
-    val index = remember(all, searching) { if (searching) songIndex(all) else null }
-    val shown = remember(all, query, index) {
-        if (query.isBlank() || index == null) all.withIndex().toList() else index.find(query).map { IndexedValue(it.index, it.item) }
-    }
-    val state = rememberLazyListState()
-    // The best results may be above the ones on screen.
-    LaunchedEffect(query) { if (query.isNotBlank()) state.requestScrollToItem(0) }
-    val stop = {
-        searches -= place
-        // Otherwise the cover comes back above what is on screen, out of sight.
-        if (state.firstVisibleItemIndex == 0) state.requestScrollToItem(0)
-    }
-    BackHandler(searching, stop)
-    Column(Modifier.fillMaxSize()) {
-        if (searching) SearchField(query, { searches[place] = it }, "Search in $title", onClose = stop) else TopBar(actions.nav::back) {
-            IconAction(R.drawable.ic_search_01, searchLabel) { searches[place] = "" }
-            buttons()
-        }
-        PullToSearch(!searching && all.isNotEmpty(), { searches[place] = "" }) {
-            LazyColumn(Modifier.fillMaxSize(), state, contentPadding = pagePadding()) {
-                if (!searching) item("head", "head") { head() }
-                when {
-                    shown.isNotEmpty() -> itemsIndexed(shown, { _, s -> "${s.value.id}/${s.index}" }, { _, _ -> "song" }) { _, (index, song) ->
-                        SongRow(graph, song, playlist = playlist, index = index) { actions.play(all, index, title) }
-                    }
-                    songs != null -> item { Notice(if (query.isBlank()) empty else "No songs match “$query”.") }
-                    else -> item { waiting() }
-                }
-            }
-            FastScroll(state, header = !searching)
-        }
-    }
-}
-
-/** Cover, name and the play buttons, common to playlists and albums. */
-@Composable
-fun Head(
-    cover: String?, title: String, subtitle: String, icon: Int, ready: Boolean,
-    onPlay: () -> Unit, onShuffle: () -> Unit, picture: (@Composable () -> Unit)? = null, extra: @Composable () -> Unit,
-) = Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-    if (picture != null) picture() else Cover(cover, 168.dp, shape = RoundedCornerShape(16.dp), icon = icon, large = true)
-    Text(title, Modifier.padding(start = 20.dp, top = 14.dp, end = 20.dp), style = Type.heading, textAlign = TextAlign.Center)
-    Text(subtitle, Modifier.padding(horizontal = 20.dp), style = Type.small, color = palette.muted, textAlign = TextAlign.Center)
-    PlayRow(ready, onPlay, onShuffle, Modifier.padding(top = 14.dp), extra)
-}
-
-@Composable
-fun PlayRow(ready: Boolean, onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier, extra: @Composable () -> Unit = {}) =
-    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        BigButton("Play", Modifier.weight(1f), R.drawable.ic_play, enabled = ready, onClick = onPlay)
-        BigButton("Shuffle", Modifier.weight(1f), R.drawable.ic_shuffle, filled = false, enabled = ready, onClick = onShuffle)
-        extra()
-    }
 
 @Composable
 fun TopBar(onBack: () -> Unit, title: String? = null, actions: @Composable () -> Unit = {}) =

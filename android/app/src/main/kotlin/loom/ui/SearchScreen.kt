@@ -50,7 +50,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -238,13 +237,4 @@ private fun TopCard(cover: String?, title: String, note: String, icon: Int, shap
         Line(note, Type.small, palette.muted)
     }
     if (onPlay != null) RoundAction(R.drawable.ic_play, "Play $title", side = 48.dp, tint = palette.page, back = palette.text, edge = Color.Transparent, onClick = onPlay)
-}
-
-@Composable
-private fun ArtistTile(artist: Artist) {
-    val nav = LocalActions.current.nav
-    Column(Modifier.width(96.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button) { nav.open(Route.ArtistPage(artist.id)) }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Cover(artist.coverArt, 96.dp, shape = CircleShape, icon = R.drawable.ic_user_02, large = true)
-        Text(artist.name, Modifier.padding(top = 8.dp, bottom = 4.dp), style = Type.small.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }
