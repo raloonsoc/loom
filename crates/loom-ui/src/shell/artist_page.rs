@@ -8,8 +8,10 @@ use rune::{Cx, El, ScrollSpec, col};
 
 use super::instant_mix::MixSeed;
 use super::library::PageId;
+use super::page_picture::{PagePicture, pictured};
 use super::{PageScroll, Shell};
 use crate::background::{Change, Task};
+use crate::page_picture::Framing;
 use crate::status_text;
 use crate::visual::fade_edges;
 use crate::{ActiveTheme, CoverArea, MusicLibrary, TableHeight, TrackTable};
@@ -29,12 +31,15 @@ const FAILED_LABEL: &str = "Couldn't load this artist from the server.";
 const TOP_SONG_COUNT: u16 = 10;
 const PAGE_PADDING: f32 = 40.0;
 const PAGE_BOTTOM_PADDING: f32 = 120.0;
+const HEADER_TOP: f32 = 172.0;
+const PORTRAIT_FOCUS: f32 = 0.55;
 
 pub struct ArtistPage {
     pub id: PageId,
     pub artist: ArtistId,
     pub title: Option<String>,
     pub scroll: PageScroll,
+    pub(super) picture: PagePicture,
     state: ArtistState,
     info: ArtistInfo,
     detail_revision: u64,
@@ -56,12 +61,18 @@ impl ArtistPage {
         self.top_songs.set_now_playing(now_playing);
     }
 
-    pub(super) fn new(artist: ArtistId, id: PageId, scroll: PageScroll) -> Self {
+    pub(super) fn new(
+        artist: ArtistId,
+        id: PageId,
+        scroll: PageScroll,
+        picture: PagePicture,
+    ) -> Self {
         Self {
             id,
             artist,
             title: None,
             scroll,
+            picture,
             state: ArtistState::Loading,
             info: ArtistInfo::default(),
             detail_revision: 0,
@@ -325,6 +336,23 @@ impl Shell {
 pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, page: &ArtistPage) -> El {
     let palette = &theme.palette;
     let scale = cx.env().scale;
+    let portrait = match &page.state {
+        ArtistState::Ready(detail) => pictured(theme, detail.artist.cover_art.as_ref()),
+        ArtistState::Loading | ArtistState::Failed => None,
+    };
+    if let Some(browser) = shell.browser() {
+        let framing = Framing {
+            width: shell.page_width(cx),
+            focus: PORTRAIT_FOCUS,
+        };
+        page.picture
+            .follow(&browser.covers, portrait, framing, theme);
+    }
+    let top = if portrait.is_some() {
+        HEADER_TOP
+    } else {
+        PAGE_PADDING
+    };
     let body = match &page.state {
         ArtistState::Loading => status_text(LOADING_LABEL, palette, scale),
         ArtistState::Failed => status_text(FAILED_LABEL, palette, scale),
@@ -334,7 +362,9 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, page: &
         .key(PAGE_KEY)
         .w_full()
         .padding(PAGE_PADDING)
+        .pt(top)
         .pb(PAGE_BOTTOM_PADDING)
+        .children(page.picture.render())
         .child(body);
     let viewport = fade_edges(
         palette,

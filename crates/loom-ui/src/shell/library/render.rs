@@ -153,7 +153,14 @@ fn ready_body(
             .as_ref()
             .filter(|page| page.id == id)
             .map_or_else(el, |page| {
-                super::super::album_page::render(browser, page, cx, theme, scale)
+                super::super::album_page::render(
+                    browser,
+                    page,
+                    cx,
+                    theme,
+                    scale,
+                    shell.page_width(cx),
+                )
             }),
         ShownPage::Artist(id) => browser
             .artist

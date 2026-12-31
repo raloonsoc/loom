@@ -6,6 +6,7 @@ use super::Shell;
 use super::album_page::AlbumPage;
 use super::artist_page::ArtistPage;
 use super::library::{AlbumFilter, AlbumList, AlbumSlot, FilteredPage, LibraryContent};
+use super::page_picture::PagePicture;
 use super::playlist_page::PlaylistPage;
 use super::screen::Screen;
 use super::sidebar::LibraryView;
@@ -46,7 +47,12 @@ impl Shell {
             };
             let (page, scroll) = browser.new_page();
             let owner = browser.id;
-            let mut album = AlbumPage::new(page, id, scroll);
+            let mut album = AlbumPage::new(
+                page,
+                id,
+                scroll,
+                PagePicture::new(owner, page, self.background.clone()),
+            );
             album.set_now_playing(now_playing);
             browser.album = Some(album);
             (owner, page)
@@ -67,7 +73,8 @@ impl Shell {
             };
             let (page, scroll) = browser.new_page();
             browser.album = None;
-            let mut artist = ArtistPage::new(id, page, scroll);
+            let picture = PagePicture::new(browser.id, page, self.background.clone());
+            let mut artist = ArtistPage::new(id, page, scroll, picture);
             artist.set_now_playing(now_playing);
             browser.artist = Some(artist);
             (browser.id, page)

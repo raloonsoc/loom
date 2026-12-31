@@ -83,7 +83,7 @@ impl From<&'static str> for CoverArea {
 
 pub struct CoverCache<S: 'static> {
     source: Arc<CoverSource>,
-    images: Arc<ImageCache>,
+    pub(crate) images: Arc<ImageCache>,
     background: Background<S>,
     select: fn(&mut S) -> Option<&mut Self>,
     covers: BySize<Cover>,

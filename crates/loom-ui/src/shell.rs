@@ -55,6 +55,7 @@ mod music_folders;
 mod navigation;
 mod notice;
 mod output_device;
+mod page_picture;
 mod page_scroll;
 mod player_bar;
 mod playlist_button;

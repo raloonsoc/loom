@@ -20,7 +20,9 @@ mod tests;
 use super::Shell;
 use super::cover_flight::CoverFlight;
 use super::library::{Browser, PageId};
+use super::page_picture::{PagePicture, pictured};
 use super::page_scroll::PageScroll;
+use crate::page_picture::Framing;
 use crate::visual::fade_edges;
 use crate::{ActiveTheme, CoverArea, status_text};
 
@@ -41,6 +43,8 @@ const SECONDS_PER_MINUTE: u64 = 60;
 
 const PAGE_PADDING: f32 = 40.0;
 const PAGE_BOTTOM_PADDING: f32 = 120.0;
+const HEADER_TOP: f32 = 212.0;
+const COVER_FOCUS: f32 = 0.5;
 
 struct TrackRow {
     number: String,
@@ -105,6 +109,7 @@ pub struct AlbumPage {
     pub album: AlbumId,
     pub title: Option<String>,
     pub scroll: PageScroll,
+    pub(super) picture: PagePicture,
     cover_area: CoverArea,
     state: AlbumState,
     loading: Option<crate::Task>,
@@ -116,13 +121,19 @@ pub struct AlbumPage {
 }
 
 impl AlbumPage {
-    pub(crate) fn new(id: PageId, album: AlbumId, scroll: PageScroll) -> Self {
+    pub(super) fn new(
+        id: PageId,
+        album: AlbumId,
+        scroll: PageScroll,
+        picture: PagePicture,
+    ) -> Self {
         let cover_area = CoverArea::owned(ALBUM_COVER_AREA, id.value());
         Self {
             id,
             album,
             title: None,
             scroll,
+            picture,
             cover_area,
             state: AlbumState::Loading,
             loading: None,
@@ -155,6 +166,14 @@ impl AlbumPage {
 
     pub(in crate::shell) fn ready_filter_mut(&mut self) -> Option<&mut TextEdit> {
         matches!(&self.state, AlbumState::Ready(_)).then_some(&mut self.filter)
+    }
+
+    fn cover_art(&self) -> Option<&CoverArtId> {
+        match &self.state {
+            AlbumState::Ready(album) => album.cover_art.as_ref(),
+            AlbumState::Loading => self.flight.as_ref()?.cover.as_ref(),
+            AlbumState::Failed => None,
+        }
     }
 
     fn show_album(&mut self, state: AlbumState) {
@@ -222,8 +241,20 @@ pub(crate) fn render(
     cx: &Cx<Shell>,
     theme: &ActiveTheme,
     scale: f32,
+    width: f32,
 ) -> El {
     let palette = &theme.palette;
+    let cover = pictured(theme, page.cover_art());
+    let framing = Framing {
+        width,
+        focus: COVER_FOCUS,
+    };
+    page.picture.follow(&browser.covers, cover, framing, theme);
+    let top = if cover.is_some() {
+        HEADER_TOP
+    } else {
+        PAGE_PADDING
+    };
     let body = match &page.state {
         AlbumState::Loading => col()
             .w_full()
@@ -245,7 +276,7 @@ pub(crate) fn render(
     let content = col()
         .key(PAGE_ID)
         .w_full()
-        .pt(PAGE_PADDING)
+        .pt(top)
         .px(PAGE_PADDING)
         .pb(PAGE_BOTTOM_PADDING)
         .on_mount(move |shell: &mut Shell, _| {
@@ -256,6 +287,7 @@ pub(crate) fn render(
                 browser.covers.hide(cover_area);
             }
         })
+        .children(page.picture.render())
         .child(body);
     let viewport = fade_edges(
         palette,
@@ -270,7 +302,7 @@ pub(crate) fn render(
     let hidden = page.cover_hidden;
     page.scroll
         .attach_watching(viewport, move |shell: &mut Shell, offset, tx| {
-            let now_hidden = offset >= PAGE_PADDING + header::COVER_SIZE;
+            let now_hidden = offset >= top + header::COVER_SIZE;
             if now_hidden == hidden {
                 tx.live_only();
                 return;

@@ -10,6 +10,7 @@ mod keymap;
 mod listening_history;
 mod lyrics_index;
 mod music_library;
+mod page_picture;
 mod playback;
 mod playback_format;
 mod playlist_covers;

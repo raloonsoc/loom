@@ -1,0 +1,209 @@
+use std::cell::RefCell;
+use std::sync::Arc;
+use std::time::Duration;
+
+use loom_domain::CoverArtId;
+use rune::{Beat, El, Image, ImageCache, el};
+
+use super::Shell;
+use super::library::PageId;
+use crate::background::{Background, Change, Task};
+use crate::page_picture::{Bitmap, Framing, Look, PICTURE_HEIGHT, prepare};
+use crate::visual::entrance::{entrance, rise};
+use crate::{ActiveTheme, CoverCache};
+
+pub(in crate::shell) const PICTURE_KEY: &str = "page-picture";
+pub(in crate::shell) const PREPARE_TASK: &str = "loom-page-picture";
+pub(in crate::shell) const RESIZE_REST: Duration = Duration::from_millis(150);
+const FIRST_FRAME: usize = 0;
+const APPEARANCE_TIME: Duration = Duration::from_millis(180);
+const APPEARANCE_BEATS: [Beat; 2] = rise(APPEARANCE_TIME, 0.0);
+
+#[derive(Debug, Clone, PartialEq)]
+struct Wanted {
+    cover: CoverArtId,
+    size: Option<[u32; 2]>,
+    framing: Framing,
+    look: Look,
+}
+
+impl Wanted {
+    fn only_resized(&self, next: &Self) -> bool {
+        self.framing.width.to_bits() != next.framing.width.to_bits()
+            && *next
+                == Self {
+                    framing: next.framing,
+                    ..self.clone()
+                }
+    }
+}
+
+#[derive(Default)]
+struct State {
+    wanted: Option<Wanted>,
+    shown: Option<Image>,
+    task: Option<Task>,
+}
+
+pub(in crate::shell) struct PagePicture {
+    owner: PageId,
+    page: PageId,
+    background: Background<Shell>,
+    state: RefCell<State>,
+}
+
+impl PagePicture {
+    pub(in crate::shell) fn new(
+        owner: PageId,
+        page: PageId,
+        background: Background<Shell>,
+    ) -> Self {
+        Self {
+            owner,
+            page,
+            background,
+            state: RefCell::default(),
+        }
+    }
+
+    pub(in crate::shell) fn follow(
+        &self,
+        covers: &CoverCache<Shell>,
+        cover: Option<&CoverArtId>,
+        framing: Framing,
+        theme: &ActiveTheme,
+    ) {
+        let mut state = self.state.borrow_mut();
+        let Some(cover) = cover else {
+            *state = State::default();
+            return;
+        };
+        if state
+            .wanted
+            .as_ref()
+            .is_some_and(|wanted| &wanted.cover != cover)
+        {
+            *state = State::default();
+        }
+        let Some(image) = covers.sharpest(cover) else {
+            return;
+        };
+        let wanted = Wanted {
+            cover: cover.clone(),
+            size: image.size(),
+            framing,
+            look: Look {
+                appearance: theme.appearance,
+                page: theme.palette.surface,
+                text: theme.palette.text,
+                small_text: theme.palette.muted_text,
+            },
+        };
+        if state.wanted.as_ref() == Some(&wanted) {
+            return;
+        }
+        let delay = if state
+            .wanted
+            .as_ref()
+            .is_some_and(|before| before.only_resized(&wanted))
+        {
+            RESIZE_REST
+        } else {
+            Duration::ZERO
+        };
+        state.task = self.prepare(image.clone(), Arc::clone(&covers.images), &wanted, delay);
+        state.wanted = Some(wanted);
+    }
+
+    fn prepare(
+        &self,
+        cover: Image,
+        images: Arc<ImageCache>,
+        wanted: &Wanted,
+        delay: Duration,
+    ) -> Option<Task> {
+        let (owner, page) = (self.owner, self.page);
+        let (framing, look) = (wanted.framing, wanted.look);
+        let scheduled = self.background.run_after(
+            PREPARE_TASK,
+            delay,
+            move || finished(&cover, &images, framing, &look),
+            move |shell, picture, _| {
+                let Some(shown) = shell.page_picture(owner, page) else {
+                    return Change::Silent;
+                };
+                shown.show(picture);
+                Change::Visible
+            },
+        );
+        match scheduled {
+            Ok(task) => Some(task),
+            Err(error) => {
+                tracing::warn!(%error, "could not schedule preparing the picture of the page");
+                None
+            }
+        }
+    }
+
+    fn show(&self, picture: Option<Image>) {
+        let mut state = self.state.borrow_mut();
+        state.task = None;
+        state.shown = picture;
+    }
+
+    pub(in crate::shell) fn render(&self) -> Option<El> {
+        let state = self.state.borrow();
+        let image = state.shown.as_ref()?;
+        let picture = el()
+            .pin(Some(0.0), Some(0.0), Some(0.0), None)
+            .w_full()
+            .h(PICTURE_HEIGHT)
+            .pixels(image.pixels());
+        Some(entrance(PICTURE_KEY, picture, &APPEARANCE_BEATS))
+    }
+
+    #[cfg(test)]
+    pub(in crate::shell) fn image(&self) -> Option<Image> {
+        self.state.borrow().shown.clone()
+    }
+}
+
+fn finished(cover: &Image, images: &ImageCache, framing: Framing, look: &Look) -> Option<Image> {
+    let frame = cover.frame_rgba(FIRST_FRAME)?;
+    let cover = Bitmap {
+        width: u16::try_from(frame.width).ok()?,
+        height: u16::try_from(frame.height).ok()?,
+        rgba: frame.rgba,
+    };
+    let picture = prepare(&cover, framing, look)?;
+    let image = images.rgba(picture.width.into(), picture.height.into(), picture.rgba);
+    match image.wait() {
+        Ok(_) => Some(image),
+        Err(error) => {
+            tracing::warn!(%error, "could not finish the picture of the page");
+            None
+        }
+    }
+}
+
+impl Shell {
+    fn page_picture(&self, owner: PageId, page: PageId) -> Option<&PagePicture> {
+        let browser = self.browser_owned(owner)?;
+        let album = browser.album.as_ref().map(|album| &album.picture);
+        let artist = browser.artist.as_ref().map(|artist| &artist.picture);
+        album
+            .into_iter()
+            .chain(artist)
+            .find(|picture| picture.page == page)
+    }
+}
+
+pub(in crate::shell) fn pictured<'a>(
+    theme: &ActiveTheme,
+    cover: Option<&'a CoverArtId>,
+) -> Option<&'a CoverArtId> {
+    cover.filter(|_| !theme.palette.contrast.is_increased())
+}
+
+#[cfg(test)]
+mod tests;
