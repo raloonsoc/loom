@@ -25,6 +25,7 @@ use crate::shell::test_support::{click, pump, settle};
 use crate::shell::title_bar::BREADCRUMB_ROOT_ID;
 
 mod divider;
+mod favorite;
 
 const NARROW_WINDOW: (f32, f32) = (960.0, 800.0);
 const FULL_SCREEN: (f32, f32) = (1920.0, 1080.0);

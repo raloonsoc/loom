@@ -55,7 +55,7 @@ It is written in Rust and drawn with [Rune](https://github.com/anomalyco/rune), 
 ### Playback that feels native
 
 - **Persistent player bar** with artwork, shuffle, previous, play/pause, next, repeat, seek and volume.
-- **Now playing sheet** that slides up over the library, with large artwork and an **Up next** queue.
+- **Now playing sheet** that slides up over the library, with large artwork, a heart for the song that plays, and **Lyrics** and **Up next** beside it.
 - **Native audio engine**: HTTP streams read into a bounded buffer, decoded with Symphonia (and `libopus` for Opus), resampled and played through `cpal`, driven by a playback state machine.
 - **Dolby Atmos and surround on macOS**: Atmos, Dolby Digital and multichannel files play untouched through Apple's player, with spatial audio on supported outputs. Elsewhere they are mixed down to stereo.
 - **System media controls**: Now Playing and remote commands on macOS, System Media Transport Controls on Windows and MPRIS on Linux, with cover art served from the disk cache.

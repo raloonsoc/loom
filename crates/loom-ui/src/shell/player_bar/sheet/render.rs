@@ -4,6 +4,7 @@ use rune::{
 };
 
 use loom_domain::Track;
+use loom_subsonic::StarTarget;
 
 use super::super::stream_status::{self, SHEET_STREAM_STATUS_KEY, StatusPlacement};
 use super::super::view::{self, ControlSizes, PROGRESS_KEY, TABULAR_FEATURES, VOLUME_KEY};
@@ -11,20 +12,22 @@ use super::super::{Player, Sheet};
 use super::divider;
 use super::scale::{PanelLimits, SheetScale};
 use super::{
-    COLLAPSE_KEY, PLAYING_COLUMN_KEY, SHEET_COVER_KEY, SHEET_KEY, TRACK_REVEAL, TRACK_REVEAL_KEY,
+    COLLAPSE_KEY, FAVORITE_KEY, PLAYING_COLUMN_KEY, SHEET_COVER_KEY, SHEET_KEY, TITLE_KEY,
+    TRACK_REVEAL, TRACK_REVEAL_KEY,
 };
 use crate::ActiveTheme;
 use crate::keymap::{CLOSE_NOW_PLAYING_KEYS, shortcut_keycaps};
 use crate::shell::Shell;
+use crate::shell::annotation_sync::{favorite_label, heart_color, heart_icon};
 use crate::shell::cover_flight::{flying, now_playing_key};
 use crate::shell::immersive::Immersion;
 use crate::shell::library::Browser;
 use crate::shell::title_bar::page_height;
 use crate::theme::gpui_scaled_text_style;
-use crate::visual::button_press;
 use crate::visual::entrance::{entrance, rise};
 use crate::visual::hoverable;
 use crate::visual::{LineSlider, SliderRange, shadow_layer};
+use crate::visual::{button_press, round_button_with};
 use crate::{IconName, Palette};
 
 const SHEET_COVER_LEFT_KEY: &str = "now-playing-cover-left";
@@ -47,6 +50,9 @@ const BOLD: f32 = 700.0;
 const SUBTITLE_SIZE: f32 = 15.0;
 const NORMAL: f32 = 400.0;
 const SUBTITLE_TOP: f32 = 2.0;
+const FAVORITE_SIZE: f32 = 42.0;
+const FAVORITE_ICON_SIZE: f32 = 20.0;
+const FAVORITE_GAP: f32 = 12.0;
 const STATUS_TOP: f32 = 10.0;
 const PROGRESS_TOP: f32 = 18.0;
 const TIME_SIZE: f32 = 12.0;
@@ -146,32 +152,12 @@ fn render_playing_column(
         .cover_art
         .as_ref()
         .and_then(|id| browser.covers.image(id));
-    let subtitle = [track.artists.display.as_deref(), track.album.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(ARTIST_SEPARATOR);
-    let title = player.sheet_title_marquee.render(
-        &track.title,
-        title_font(scale),
-        palette.text,
-        player.state,
-        cx,
-    );
-    let subtitle = player.sheet_subtitle_marquee.render(
-        &subtitle,
-        scale.text(SUBTITLE_SIZE, NORMAL),
-        palette.muted_text,
-        player.state,
-        cx,
-    );
     let reveal = col()
         .key(TRACK_REVEAL_KEY)
         .w_full()
         .transition(Transition::none())
         .child(sheet_cover(player, track, cover, palette, scale))
-        .child(el().pt(scale.gap(TITLE_TOP)).w_full().child(title))
-        .child(el().pt(scale.px(SUBTITLE_TOP)).w_full().child(subtitle));
+        .child(render_heading(browser, player, track, cx, theme, scale));
     let reveal = entrance(
         format!("{TRACK_REVEAL_KEY}-{}", track.id),
         el().child(reveal),
@@ -217,6 +203,67 @@ fn render_playing_column(
                     .child(render_volume(shell, player, theme, scale)),
             ),
     )
+}
+
+fn render_heading(
+    browser: &Browser,
+    player: &Player,
+    track: &Track,
+    cx: &Cx<Shell>,
+    theme: &ActiveTheme,
+    scale: SheetScale,
+) -> El {
+    let palette = &theme.palette;
+    let subtitle = [track.artists.display.as_deref(), track.album.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(ARTIST_SEPARATOR);
+    let title = player.sheet_title_marquee.render(
+        &track.title,
+        title_font(scale),
+        palette.text,
+        player.state,
+        cx,
+    );
+    let subtitle = player.sheet_subtitle_marquee.render(
+        &subtitle,
+        scale.text(SUBTITLE_SIZE, NORMAL),
+        palette.muted_text,
+        player.state,
+        cx,
+    );
+    row()
+        .pt(scale.gap(TITLE_TOP))
+        .w_full()
+        .items_center()
+        .gap(scale.px(FAVORITE_GAP))
+        .child(
+            col()
+                .key(TITLE_KEY)
+                .grow(1.0)
+                .min_w(0.0)
+                .child(title)
+                .child(el().pt(scale.px(SUBTITLE_TOP)).w_full().child(subtitle)),
+        )
+        .child(render_favorite(browser, track, theme, scale))
+}
+
+fn render_favorite(browser: &Browser, track: &Track, theme: &ActiveTheme, scale: SheetScale) -> El {
+    let owner = browser.id;
+    let target = StarTarget::Track(track.id.clone());
+    let known = track.favorite;
+    let favorite = browser.annotations.favorite_for(&target, known);
+    round_button_with(
+        FAVORITE_KEY,
+        scale.px(FAVORITE_SIZE),
+        (heart_icon(favorite), scale.px(FAVORITE_ICON_SIZE)),
+        heart_color(favorite, theme),
+        favorite_label(favorite),
+        theme,
+    )
+    .wheel_passes_below()
+    .on_press(move |shell: &mut Shell, _: &mut Tx| shell.toggle_favorite(owner, &target, known))
 }
 
 fn title_font(scale: SheetScale) -> TextStyle {

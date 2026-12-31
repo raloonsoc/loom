@@ -166,10 +166,22 @@ pub(crate) fn round_button(
     label: &str,
     theme: &ActiveTheme,
 ) -> El {
+    round_button_with(key, side, (glyph, ROUND_ICON_SIZE), ink, label, theme)
+}
+
+#[must_use]
+pub(crate) fn round_button_with(
+    key: &'static str,
+    side: f32,
+    (glyph, glyph_size): (IconName, f32),
+    ink: Rgba,
+    label: &str,
+    theme: &ActiveTheme,
+) -> El {
     edged(
         control(key, side, label, &theme.quiet_button_colors(), theme).w(side),
         theme,
     )
     .help(label)
-    .child(icon(glyph.icon(), ROUND_ICON_SIZE).color(ink.into()))
+    .child(icon(glyph.icon(), glyph_size).color(ink.into()))
 }
