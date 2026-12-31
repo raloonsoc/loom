@@ -18,6 +18,8 @@ const ARTIST_RESULTS: u16 = 12;
 const ALBUM_RESULTS: u16 = 24;
 const TRACK_RESULTS: u16 = 50;
 const LYRICS_RESULTS: usize = 20;
+#[cfg(test)]
+const CAPTURED_LATENCY: Duration = Duration::from_millis(12);
 const PALETTE_DEBOUNCE_TASK: &str = "loom-palette-debounce";
 pub(super) const PALETTE_SEARCH_TASK: &str = "loom-palette-search";
 pub(super) const PALETTE_COUNT_TASK: &str = "loom-palette-count";
@@ -54,9 +56,15 @@ impl Shell {
             return;
         };
         let owner = browser.id;
-        let library = Arc::clone(&browser.library);
-        let lyrics = Arc::clone(&browser.lyrics);
-        let _ = self.begin_palette_search(owner, generation, query, library, lyrics, pages);
+        let searched = Searched {
+            result: browser.library.search(&query, pages),
+            lyrics: browser
+                .lyrics
+                .search(&query, LYRICS_RESULTS)
+                .unwrap_or_default(),
+            latency: CAPTURED_LATENCY,
+        };
+        self.finish_palette_search(owner, generation, query, searched);
     }
 
     pub(super) fn schedule_palette_search(&mut self) -> bool {
