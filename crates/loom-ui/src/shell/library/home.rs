@@ -65,6 +65,8 @@ pub struct Home {
     loading: Vec<Task>,
     playing: Option<Task>,
     mix_loading: Vec<Task>,
+    mixes_left: usize,
+    gave_up: bool,
 }
 
 impl Home {
@@ -95,12 +97,15 @@ impl Home {
             loading: Vec::new(),
             playing: None,
             mix_loading: Vec::new(),
+            mixes_left: 0,
+            gave_up: false,
         }
     }
 
     fn reload_state(&mut self, now: SystemTime) {
         self.today = Today::at(now);
         self.settled.clear();
+        self.gave_up = false;
     }
 
     fn cards(&self) -> impl Iterator<Item = &Card> {
@@ -110,6 +115,14 @@ impl Home {
             .iter()
             .chain(similar)
             .chain(&self.local.on_repeat)
+    }
+
+    fn expected_cards(&self) -> usize {
+        let loading = self.local.is_loading() || self.mixes_left > 0;
+        if self.gave_up || !loading || self.cards().next().is_some() {
+            return 0;
+        }
+        self.fallback_sources.len()
     }
 
     pub(in crate::shell) fn featured_cover(&self) -> Option<&CoverArtId> {
@@ -125,6 +138,11 @@ impl Home {
     pub(super) fn shelf_ids(&self, kind: HomeShelf) -> Vec<String> {
         let albums = self.shelves.get(&kind).map_or_default(Vec::as_slice);
         albums.iter().map(|album| album.id.to_string()).collect()
+    }
+
+    #[cfg(test)]
+    pub(super) fn mix_count(&self) -> usize {
+        self.cards().count()
     }
 
     #[cfg(test)]
@@ -294,6 +312,7 @@ impl Home {
     }
 
     pub(super) fn give_up(&mut self) {
+        self.gave_up = true;
         for kind in HomeShelf::ALL {
             if self.settled.insert(kind) {
                 self.failed.insert(kind);
@@ -306,12 +325,14 @@ impl Home {
             return false;
         }
         self.mixes.clear();
+        self.mixes_left = sources.len();
         self.mix_sources = sources;
         self.bump_cover(made_for_you::CARD_PREFIX);
         true
     }
 
     fn finish_mix(&mut self, result: Result<Option<Mix>, SubsonicError>) {
+        self.mixes_left = self.mixes_left.saturating_sub(1);
         let mix = match result {
             Ok(Some(mix)) => mix,
             Ok(None) => return,

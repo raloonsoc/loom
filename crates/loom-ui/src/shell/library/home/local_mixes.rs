@@ -70,6 +70,10 @@ impl LocalMixes {
         matches!(self.outcome, Outcome::Overdue | Outcome::Unavailable)
     }
 
+    pub(super) fn is_loading(&self) -> bool {
+        self.outcome == Outcome::Pending || self.loading.is_some()
+    }
+
     pub(super) fn is_ready(&self) -> bool {
         self.outcome == Outcome::Ready
     }
@@ -253,6 +257,7 @@ impl super::Home {
             self.mixes.clear();
             self.mix_sources.clear();
             self.mix_loading.clear();
+            self.mixes_left = 0;
         }
     }
 }

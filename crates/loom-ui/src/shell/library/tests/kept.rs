@@ -19,6 +19,9 @@ use crate::{ConnectError, KeptLibrary, ServerConnector, ServerLink};
 const ALBUMS: usize = 40;
 const WHEEL_STEP: f32 = -200.0;
 
+const FIRST_MIX: &str = "home-mix-0";
+const FIRST_RECENTLY_ADDED: &str = "home-recently-added-0";
+
 type Copy = Arc<Mutex<LibraryStore>>;
 type Opened = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
@@ -429,4 +432,63 @@ fn favorite_in(copy: &Copy, album: &AlbumId) -> Option<loom_domain::Favorite> {
         .into_iter()
         .find(|kept| kept.id == *album)
         .map(|kept| kept.favorite)
+}
+
+#[test]
+fn the_rows_of_listen_now_do_not_move_when_the_server_answers() {
+    let copy = copy_of(FakeLibrary::with_albums(ALBUMS), home_settings());
+    let (mut runtime, executor, _connector) =
+        open_held(FakeLibrary::with_albums(ALBUMS), &copy, home_settings());
+    let before = row_top(&runtime);
+    assert!(before.is_some());
+    assert_eq!(made_for_you(&runtime), 0);
+
+    connect(&mut runtime, &executor);
+
+    assert_ne!(made_for_you(&runtime), 0);
+    assert_eq!(row_top(&runtime), before);
+}
+
+#[test]
+fn without_the_server_there_is_no_gap_for_the_mixes() {
+    let copy = copy_of(FakeLibrary::with_albums(ALBUMS), home_settings());
+    let (mut runtime, executor, connector) =
+        open_held(FakeLibrary::with_albums(ALBUMS), &copy, home_settings());
+    assert!(runtime.presented(FIRST_MIX).is_some());
+    connector.library.set_unreachable(true);
+
+    connect(&mut runtime, &executor);
+
+    assert!(runtime.presented(FIRST_MIX).is_none());
+}
+
+#[test]
+fn the_covers_come_back_with_the_server() {
+    let copy = copy_of(FakeLibrary::with_albums(ALBUMS), albums_settings());
+    let library = FakeLibrary::with_albums(ALBUMS);
+    library.set_unreachable(true);
+    let (mut runtime, executor, connector) = open_held(library, &copy, albums_settings());
+    connect(&mut runtime, &executor);
+    assert_eq!(covers_shown(&runtime), 0);
+    connector.library.set_unreachable(false);
+
+    click(&mut runtime, CONNECTION_ENTRY_ID);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+
+    assert_ne!(covers_shown(&runtime), 0);
+}
+
+fn covers_shown(runtime: &Runtime<Shell>) -> usize {
+    browser(runtime).map_or(0, |browser| browser.covers.ready().count())
+}
+
+fn row_top(runtime: &Runtime<Shell>) -> Option<f32> {
+    runtime
+        .presented(FIRST_RECENTLY_ADDED)
+        .map(|(rect, _)| rect[1])
+}
+
+fn made_for_you(runtime: &Runtime<Shell>) -> usize {
+    browser(runtime).map_or(0, |browser| browser.home.mix_count())
 }

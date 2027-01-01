@@ -19,6 +19,7 @@ const MIX_SUFFIX: &str = " Mix";
 const WITH_PREFIX: &str = "With ";
 const ON_REPEAT_TITLE: &str = "On repeat";
 const ON_REPEAT_SUBTITLE: &str = "Your most played lately";
+const COMING_TEXT: &str = "\u{a0}";
 const NAME_SEPARATOR: &str = ", ";
 const MAX_FEATURING: usize = 3;
 
@@ -144,7 +145,10 @@ pub(super) fn render_made_for_you(
     covers: &CoverCache<crate::shell::Shell>,
     ctx: &RowContext<'_>,
 ) -> Option<El> {
-    home.cards().next()?;
+    let expected = home.expected_cards();
+    if expected == 0 {
+        home.cards().next()?;
+    }
     let cards: Vec<El> = home
         .cards()
         .enumerate()
@@ -165,6 +169,7 @@ pub(super) fn render_made_for_you(
             )
             .key(format!("{CARD_PREFIX}-{position}"))
         })
+        .chain((0..expected).map(|position| coming_card(position, ctx)))
         .collect();
     let ids: HashSet<CoverArtId> = home.cards().filter_map(|mix| mix.cover.clone()).collect();
     Some(render_row(
@@ -180,4 +185,18 @@ pub(super) fn render_made_for_you(
         home.row_metrics[HomeRow::MadeForYou.index()],
         ctx,
     ))
+}
+
+fn coming_card(position: usize, ctx: &RowContext<'_>) -> El {
+    Tile {
+        name: COMING_TEXT,
+        subtitle: Cow::Borrowed(COMING_TEXT),
+        cover: None,
+        placeholder: IconName::Artist,
+        shape: TileShape::Square,
+        flight: None,
+        play: None,
+    }
+    .render(ctx.tile_width, &ctx.tiles(), |_: &mut Shell, _: &mut Tx| {})
+    .key(format!("{CARD_PREFIX}-{position}"))
 }

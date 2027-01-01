@@ -340,6 +340,18 @@ impl<S: 'static> CoverCache<S> {
         self.retain_visible(&visible);
     }
 
+    pub(crate) fn retry_failed(&mut self) {
+        for size in [CoverSize::Standard, CoverSize::Large] {
+            self.covers
+                .of_mut(size)
+                .retain(|_, cover| !matches!(cover, Cover::Unavailable(_)));
+        }
+        let shown: HashSet<SizedCover> = self.shown.values().flatten().cloned().collect();
+        for cover in shown {
+            self.request(&cover.id, cover.size);
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn ready(&self) -> impl Iterator<Item = Image> {
         [CoverSize::Standard, CoverSize::Large]

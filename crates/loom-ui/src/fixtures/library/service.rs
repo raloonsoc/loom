@@ -388,6 +388,7 @@ impl MusicLibrary for FakeLibrary {
 
     fn cover_art(&self, id: &CoverArtId, size: NonZeroU32) -> Result<Vec<u8>, SubsonicError> {
         self.wait_for_the_answer();
+        self.answers()?;
         self.cover_sizes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

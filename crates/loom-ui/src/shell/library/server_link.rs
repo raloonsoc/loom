@@ -94,6 +94,7 @@ impl Shell {
         };
         let Err(error) = result else {
             browser.link = ServerLink::Connected;
+            browser.covers.retry_failed();
             tracing::info!("saved server connected");
             self.load_from_server(owner, now);
             return Change::Visible;

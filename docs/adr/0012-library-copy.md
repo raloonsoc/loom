@@ -17,7 +17,7 @@ An older Loom does not open a `loom.sqlite3` with a newer schema, so new tables 
 - **Opening:** with a copy, Loom shows it without waiting for the network. The client connects behind, once, and every request made meanwhile waits for that connection. Without a copy, Loom connects first, as before.
 - **Bringing it up to date:** the server's answer replaces each list. An equal list leaves the screen untouched. A different one keeps the row being looked at in its place. Favorites and ratings reach the copy once the server accepts them.
 - **Without a server:** if it does not answer, the copy stays on screen with a notice and a **Not connected** entry in the sidebar, and Loom tries again every 10 seconds. A rejected password shows the error, as before.
-- **Listen now:** the featured album stays the same all day. **On this day** comes from the kept list of albums instead of a second download.
+- **Listen now:** the featured album stays the same all day. **On this day** comes from the kept list of albums instead of a second download. The mixes are not kept; their row holds its place until they arrive, so the rows below do not move.
 
 ### Rejected alternatives
 
@@ -30,5 +30,5 @@ An older Loom does not open a `loom.sqlite3` with a newer schema, so new tables 
 - Opening Loom again takes the same with a fast and a slow server. `just wait-times` measures it.
 - The first time with a server, a user or a music folder still takes what the server takes.
 - Loom still asks for every album each time it opens, only behind the screen.
-- Covers not seen before, folders, radio and podcasts still need the server.
+- Covers are not part of the copy: without a server every album shows its placeholder, and they are asked for again as soon as the server is back. Folders, radio and podcasts need the server too.
 - Changing the kept columns means raising the version, which costs one slow opening.
