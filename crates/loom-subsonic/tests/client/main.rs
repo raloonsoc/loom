@@ -7,6 +7,7 @@ mod browse;
 mod capabilities;
 mod discovery;
 mod form_post;
+mod late_connection;
 mod lyrics;
 mod media;
 mod music_folders;

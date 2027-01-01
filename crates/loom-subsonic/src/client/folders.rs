@@ -51,6 +51,11 @@ impl SubsonicClient {
             .unwrap_or_else(PoisonError::into_inner) = folder;
     }
 
+    #[must_use]
+    pub fn music_folder(&self) -> Option<MusicFolderId> {
+        self.folder_scope()
+    }
+
     pub(super) fn with_folder_scope<'a>(
         parameters: &mut Vec<(&'a str, &'a str)>,
         folder: Option<&'a MusicFolderId>,

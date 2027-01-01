@@ -14,12 +14,14 @@ use crate::theme::gpui_text_style;
 use crate::visual::fade_edges;
 use crate::visual::hoverable;
 use crate::visual::outline_selected;
-use crate::{ActiveTheme, IconName};
+use crate::{ActiveTheme, IconName, ServerLink};
 
 pub(super) mod rail;
 
 const LIBRARY_SECTION: &str = "Library";
 const SETTINGS_LABEL: &str = "Settings";
+pub(super) const CONNECTION_ENTRY_ID: &str = "sidebar-connection";
+const CONNECTION_LABEL: &str = "Not connected";
 pub(super) const SETTINGS_ENTRY_ID: &str = "sidebar-settings";
 const PLAYLISTS_SCROLL_ID: &str = "sidebar-playlists-scroll";
 const LIBRARY_SECTION_KEY: &str = "sidebar-library";
@@ -264,7 +266,9 @@ pub(super) fn render(
             shell, theme, scale, immersion,
         ));
     }
-    let entries = entries.child(section).child(playlists).child(sidebar_entry(
+    let connection = connection_entry(content, mode, theme, scale);
+    let entries = entries.child(section).child(playlists).children(connection);
+    let entries = entries.child(sidebar_entry(
         SidebarEntry {
             id: SETTINGS_ENTRY_ID,
             icon: IconName::Settings,
@@ -284,6 +288,31 @@ pub(super) fn render(
         .child(title_bar::render_brand(cx, mode, theme, scale, frame))
         .child(entries);
     sidebar_pane(panel, window, immersion).clip_rounded(PANE_RADIUS)
+}
+
+fn connection_entry(
+    content: &LibraryContent,
+    mode: SidebarMode,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> Option<El> {
+    let LibraryContent::Ready(browser) = content else {
+        return None;
+    };
+    (browser.link == ServerLink::Unreachable).then(|| {
+        sidebar_entry(
+            SidebarEntry {
+                id: CONNECTION_ENTRY_ID,
+                icon: IconName::Refresh,
+                label: CONNECTION_LABEL,
+                selected: false,
+                mode,
+            },
+            |shell: &mut Shell, _: &mut Tx| shell.reach_server_now(),
+            theme,
+            scale,
+        )
+    })
 }
 
 fn search_button(mode: SidebarMode, theme: &ActiveTheme, scale: f32) -> El {

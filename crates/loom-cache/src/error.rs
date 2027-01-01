@@ -1,8 +1,8 @@
 use std::num::TryFromIntError;
 
 use loom_domain::{
-    IdError, InvalidLoudness, InvalidPanelShare, ServerUrlError, UnknownCredentialKind,
-    UnknownListenEnd, UnknownSetting, VolumeError,
+    IdError, InvalidLoudness, InvalidPanelShare, InvalidRating, InvalidReleaseDate, ServerUrlError,
+    UnknownCredentialKind, UnknownListenEnd, UnknownSetting, VolumeError,
 };
 use thiserror::Error;
 
@@ -22,6 +22,10 @@ pub enum CacheError {
     CoverArt(#[from] std::io::Error),
     #[error("playlist order file operation failed")]
     PlaylistSort(#[source] std::io::Error),
+    #[error("library copy file operation failed")]
+    LibraryCopy(#[source] std::io::Error),
+    #[error("the library copy was written by another version of Loom")]
+    OtherLibraryCopy,
 }
 
 #[derive(Debug, Error)]
@@ -44,6 +48,14 @@ pub enum InvalidRow {
     Timestamp(#[from] TryFromIntError),
     #[error("stored listen ending is invalid")]
     ListenEnd(#[from] UnknownListenEnd),
+    #[error("stored rating is invalid")]
+    Rating(#[from] InvalidRating),
+    #[error("stored release date is invalid")]
+    ReleaseDate(#[from] InvalidReleaseDate),
+    #[error("stored date is invalid")]
+    Date,
+    #[error("stored number is invalid")]
+    Number,
 }
 
 #[cfg(test)]

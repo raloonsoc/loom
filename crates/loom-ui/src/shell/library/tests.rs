@@ -14,6 +14,7 @@ use crate::shell::test_support::{click, library_runtime, open_library, pump, set
 use crate::shell::{Page, Shell};
 
 mod album_views;
+mod kept;
 mod refresh;
 mod scroll;
 
@@ -251,7 +252,7 @@ fn a_late_result_of_a_closed_or_replaced_page_is_ignored() {
     assert_eq!(count, Some(10));
 
     if let (Some(old), Some(owner)) = (old, browser(&runtime).map(|browser| browser.id)) {
-        runtime.update(move |shell, _| {
+        runtime.update(move |shell, tx| {
             let stale = shell.apply_album_page(
                 owner,
                 AlbumSlot::Filtered,
@@ -262,7 +263,7 @@ fn a_late_result_of_a_closed_or_replaced_page_is_ignored() {
             );
             assert_eq!(stale, Change::Silent);
             let stale_refresh =
-                shell.apply_album_refresh(owner, AlbumSlot::Filtered, old, Ok(Vec::new()));
+                shell.apply_album_refresh(owner, AlbumSlot::Filtered, old, Ok(Vec::new()), tx);
             assert_eq!(stale_refresh, Change::Silent);
         });
         runtime.frame(0.0);

@@ -35,6 +35,23 @@ pub enum ReleaseType {
     Other(String),
 }
 
+impl AsRef<str> for ReleaseType {
+    fn as_ref(&self) -> &str {
+        match self {
+            Self::Album => "album",
+            Self::Ep => "ep",
+            Self::Single => "single",
+            Self::Compilation => "compilation",
+            Self::Live => "live",
+            Self::Soundtrack => "soundtrack",
+            Self::Remix => "remix",
+            Self::Demo => "demo",
+            Self::Mixtape => "mixtape",
+            Self::Other(release_type) => release_type,
+        }
+    }
+}
+
 impl From<&str> for ReleaseType {
     fn from(release_type: &str) -> Self {
         match release_type.to_ascii_lowercase().as_str() {
@@ -58,6 +75,16 @@ pub enum ExplicitStatus {
     Unmarked,
     Explicit,
     Clean,
+}
+
+impl AsRef<str> for ExplicitStatus {
+    fn as_ref(&self) -> &str {
+        match self {
+            Self::Unmarked => "",
+            Self::Explicit => "explicit",
+            Self::Clean => "clean",
+        }
+    }
 }
 
 impl From<&str> for ExplicitStatus {
@@ -247,5 +274,30 @@ mod tests {
         );
         assert_eq!(ExplicitStatus::from("Explicit"), ExplicitStatus::Explicit);
         assert_eq!(ExplicitStatus::from(""), ExplicitStatus::Unmarked);
+    }
+
+    #[test]
+    fn release_types_and_explicit_status_read_back_what_they_write() {
+        for release_type in [
+            ReleaseType::Album,
+            ReleaseType::Ep,
+            ReleaseType::Single,
+            ReleaseType::Compilation,
+            ReleaseType::Live,
+            ReleaseType::Soundtrack,
+            ReleaseType::Remix,
+            ReleaseType::Demo,
+            ReleaseType::Mixtape,
+            ReleaseType::Other("Broadcast".to_owned()),
+        ] {
+            assert_eq!(ReleaseType::from(release_type.as_ref()), release_type);
+        }
+        for status in [
+            ExplicitStatus::Unmarked,
+            ExplicitStatus::Explicit,
+            ExplicitStatus::Clean,
+        ] {
+            assert_eq!(ExplicitStatus::from(status.as_ref()), status);
+        }
     }
 }

@@ -15,6 +15,12 @@ use loom_subsonic::{
 pub trait MusicLibrary: Send + Sync {
     /// # Errors
     ///
+    /// Returns [`SubsonicError`] when the server does not answer or rejects
+    /// the saved credentials.
+    fn reach(&self) -> Result<(), SubsonicError>;
+
+    /// # Errors
+    ///
     /// Returns [`SubsonicError`] when the page cannot be fetched.
     fn albums(&self, list: &AlbumListType, page: Page) -> Result<Vec<Album>, SubsonicError>;
 
@@ -29,6 +35,8 @@ pub trait MusicLibrary: Send + Sync {
     fn music_folders(&self) -> Result<Vec<MusicFolder>, SubsonicError>;
 
     fn set_music_folder(&self, folder: Option<MusicFolderId>);
+
+    fn music_folder(&self) -> Option<MusicFolderId>;
 
     /// # Errors
     ///
@@ -263,6 +271,10 @@ pub trait MusicLibrary: Send + Sync {
 }
 
 impl MusicLibrary for SubsonicClient {
+    fn reach(&self) -> Result<(), SubsonicError> {
+        SubsonicClient::reach(self)
+    }
+
     fn albums(&self, list: &AlbumListType, page: Page) -> Result<Vec<Album>, SubsonicError> {
         self.album_list(list, page)
     }
@@ -277,6 +289,10 @@ impl MusicLibrary for SubsonicClient {
 
     fn set_music_folder(&self, folder: Option<MusicFolderId>) {
         SubsonicClient::set_music_folder(self, folder);
+    }
+
+    fn music_folder(&self) -> Option<MusicFolderId> {
+        SubsonicClient::music_folder(self)
     }
 
     fn folder_index(&self) -> Result<FolderContents, SubsonicError> {

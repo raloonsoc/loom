@@ -38,7 +38,7 @@ impl Database {
     }
 }
 
-fn without_path(error: rusqlite::Error) -> rusqlite::Error {
+pub(crate) fn without_path(error: rusqlite::Error) -> rusqlite::Error {
     match error {
         rusqlite::Error::SqliteFailure(failure, _) => rusqlite::Error::SqliteFailure(failure, None),
         error => error,

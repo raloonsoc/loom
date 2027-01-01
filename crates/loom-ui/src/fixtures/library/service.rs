@@ -4,6 +4,7 @@ use super::{
     FavoriteReplies, ONE_PIXEL_PNG, SIMILAR_ARTIST, covers,
 };
 use crate::MusicLibrary;
+use crate::fixtures::connector::REQUESTS_TO_CONNECT;
 use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumMetadata, Artist, ArtistCredits, ArtistDetail, ArtistId,
     ArtistInfo, Bookmark, CoverArtId, DirectoryId, Favorite, FolderContents, Genre, LibraryItems,
@@ -26,8 +27,16 @@ const HTTP_SERVER_ERROR: u16 = 500;
 const HTTP_NOT_FOUND: u16 = 404;
 
 impl MusicLibrary for FakeLibrary {
+    fn reach(&self) -> Result<(), SubsonicError> {
+        for _ in 0..REQUESTS_TO_CONNECT {
+            self.wait_for_the_answer();
+        }
+        self.answers()
+    }
+
     fn albums(&self, list: &AlbumListType, page: Page) -> Result<Vec<Album>, SubsonicError> {
         self.wait_for_the_answer();
+        self.answers()?;
         let request = {
             let mut requests = self
                 .album_requests
@@ -143,6 +152,10 @@ impl MusicLibrary for FakeLibrary {
 
     fn set_music_folder(&self, folder: Option<MusicFolderId>) {
         self.extras.choose_folder(folder);
+    }
+
+    fn music_folder(&self) -> Option<MusicFolderId> {
+        self.extras.chosen_folder()
     }
 
     fn folder_index(&self) -> Result<FolderContents, SubsonicError> {

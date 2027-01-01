@@ -115,9 +115,13 @@ impl Shell {
         let Some(owner) = self.browser().map(|browser| browser.id) else {
             return;
         };
-        let changed = self
-            .browser_owned_mut(owner)
-            .is_some_and(|browser| browser.folders.choose(folder.clone()));
+        let changed = self.browser_owned_mut(owner).is_some_and(|browser| {
+            let changed = browser.folders.choose(folder.clone());
+            if changed {
+                browser.home.forget_featured();
+            }
+            changed
+        });
         if !changed {
             return;
         }

@@ -1,8 +1,9 @@
 use std::io::{self, Write};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use loom_cache::LibraryStore;
 use loom_domain::{Settings, StartView};
 use rune::{Env, Key, KeyEvent, KeyPlatform, Mods, Runtime};
 
@@ -14,7 +15,7 @@ use super::playlist_page::TRACKS_LIST_ID;
 use super::playlist_shelf::entry_id;
 use super::sidebar::LibraryView;
 use super::{Shell, Startup, app_with_executor};
-use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
+use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, empty_copy, saved_server};
 use crate::{ServerConnector, SettingsStore, ThreadExecutor};
 
 #[cfg(test)]
@@ -43,6 +44,8 @@ const QUERY: [&str; 4] = ["j", "o", "n", "i"];
 enum Action {
     OpenLoom,
     LoadAlbums,
+    OpenLoomAgain,
+    LoadAlbumsAgain,
     AlbumName,
     AlbumSongs,
     ReturnToAlbums,
@@ -54,9 +57,11 @@ enum Action {
 }
 
 impl Action {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 12] = [
         Self::OpenLoom,
         Self::LoadAlbums,
+        Self::OpenLoomAgain,
+        Self::LoadAlbumsAgain,
         Self::AlbumName,
         Self::AlbumSongs,
         Self::ReturnToAlbums,
@@ -71,6 +76,8 @@ impl Action {
         match self {
             Self::OpenLoom => "Open Loom, until Listen now",
             Self::LoadAlbums => "Open Loom, until every album",
+            Self::OpenLoomAgain => "Open Loom again, until Listen now",
+            Self::LoadAlbumsAgain => "Open Loom again, until every album",
             Self::AlbumName => "Open an album, until its name",
             Self::AlbumSongs => "Open an album, until its songs",
             Self::ReturnToAlbums => "Return to the albums",
@@ -87,40 +94,40 @@ struct Visit {
     runtime: Runtime<Shell>,
     last_frame: Instant,
     patience: Duration,
+    copy: Arc<Mutex<LibraryStore>>,
     waits: Vec<(Action, Duration)>,
 }
 
 impl Visit {
     fn begin(library: FakeLibrary, patience: Duration) -> Result<Self, Failure> {
+        let copy = empty_copy();
         let began = Instant::now();
-        let connector = Arc::new(FakeConnector::with_library(library));
-        let startup = Startup {
-            saved_server: Some(saved_server()?),
-            settings: Settings {
-                start_view: StartView::Home,
-                ..Settings::default()
-            },
-            output_device: None,
-            updater: None,
-            media: None,
-        };
-        let app = app_with_executor(
-            startup,
-            connector as Arc<dyn ServerConnector>,
-            Arc::new(MemorySettings::default()) as Arc<dyn SettingsStore>,
-            Arc::new(ThreadExecutor),
-        );
-        let mut runtime = app.headless_runtime(WINDOW, Env::default());
-        runtime.set_key_platform(KeyPlatform::Mac);
         let mut visit = Self {
-            runtime,
+            runtime: open_loom(library, &copy)?,
             last_frame: began,
             patience,
+            copy,
             waits: Vec::new(),
         };
-        visit.wait(Action::OpenLoom, began, |runtime| shows(runtime, HOME_KEY))?;
-        visit.wait(Action::LoadAlbums, began, has_every_album)?;
+        visit.wait_until_open(began, Action::OpenLoom, Action::LoadAlbums)?;
         Ok(visit)
+    }
+
+    fn open_again(&mut self, library: FakeLibrary) -> Result<(), Failure> {
+        let began = Instant::now();
+        self.runtime = open_loom(library, &self.copy)?;
+        self.last_frame = began;
+        self.wait_until_open(began, Action::OpenLoomAgain, Action::LoadAlbumsAgain)
+    }
+
+    fn wait_until_open(
+        &mut self,
+        began: Instant,
+        listen_now: Action,
+        albums: Action,
+    ) -> Result<(), Failure> {
+        self.wait(listen_now, began, |runtime| shows(runtime, HOME_KEY))?;
+        self.wait(albums, began, has_every_album)
     }
 
     fn walk(&mut self) -> Result<(), Failure> {
@@ -224,6 +231,32 @@ impl Visit {
     }
 }
 
+fn open_loom(
+    library: FakeLibrary,
+    copy: &Arc<Mutex<LibraryStore>>,
+) -> Result<Runtime<Shell>, Failure> {
+    let connector = FakeConnector::with_library(library).with_copy(Arc::clone(copy));
+    let startup = Startup {
+        saved_server: Some(saved_server()?),
+        settings: Settings {
+            start_view: StartView::Home,
+            ..Settings::default()
+        },
+        output_device: None,
+        updater: None,
+        media: None,
+    };
+    let app = app_with_executor(
+        startup,
+        Arc::new(connector) as Arc<dyn ServerConnector>,
+        Arc::new(MemorySettings::default()) as Arc<dyn SettingsStore>,
+        Arc::new(ThreadExecutor),
+    );
+    let mut runtime = app.headless_runtime(WINDOW, Env::default());
+    runtime.set_key_platform(KeyPlatform::Mac);
+    Ok(runtime)
+}
+
 fn shows(runtime: &Runtime<Shell>, key: &str) -> bool {
     runtime.presented(key).is_some()
 }
@@ -272,6 +305,7 @@ fn print_how_long_people_wait() -> Result<(), Failure> {
         for _ in 0..ROUNDS {
             let mut visit = Visit::begin(large_library(answer_time), LONGEST_WAIT)?;
             visit.walk()?;
+            visit.open_again(large_library(answer_time))?;
             visits.push(visit);
         }
         columns.push(visits);

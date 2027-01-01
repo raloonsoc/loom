@@ -4,12 +4,13 @@ mod track_source;
 use std::sync::Arc;
 
 use loom_cache::CacheError;
-use loom_domain::{Credentials, Server, ServerUrl};
+use loom_domain::{Credentials, LibraryCopy, Server, ServerUrl};
 use loom_subsonic::{ErrorCode, RequestError, SubsonicError};
 use thiserror::Error;
 
 pub use subsonic::SubsonicConnector;
 
+use crate::kept_library::KeptLibrary;
 use crate::listening_history::ListeningHistory;
 use crate::lyrics_index::LyricsIndex;
 use crate::music_library::MusicLibrary;
@@ -27,6 +28,16 @@ pub struct Session {
     pub lyrics: Arc<dyn LyricsIndex>,
     pub playlist_covers: Arc<dyn PlaylistCovers>,
     pub playlist_sorts: Arc<dyn PlaylistSorts>,
+    pub kept: KeptLibrary,
+    pub copy: LibraryCopy,
+    pub link: ServerLink,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerLink {
+    Connected,
+    Connecting,
+    Unreachable,
 }
 
 pub trait ServerConnector: Send + Sync {
@@ -38,8 +49,9 @@ pub trait ServerConnector: Send + Sync {
 
     /// # Errors
     ///
-    /// Returns [`ConnectError`] when the saved password is missing or the
-    /// server cannot be reached or rejects it.
+    /// Returns [`ConnectError`] when the saved password is missing or, with no
+    /// copy of the library on this computer, when the server cannot be reached
+    /// or rejects it.
     fn resume(&self, server: Server) -> Result<Session, ConnectError>;
 
     /// # Errors
@@ -69,6 +81,20 @@ pub enum ConnectError {
     NotSaved,
     #[error("The saved password or API key for this server is missing. Connect to it again.")]
     PasswordMissing,
+}
+
+impl ConnectError {
+    pub(crate) const fn may_pass(self) -> bool {
+        match self {
+            Self::Unreachable | Self::NotSubsonic | Self::Rejected => true,
+            Self::WrongCredentials
+            | Self::InvalidApiKey
+            | Self::UnsupportedSignIn
+            | Self::Incompatible
+            | Self::NotSaved
+            | Self::PasswordMissing => false,
+        }
+    }
 }
 
 impl From<SubsonicError> for ConnectError {

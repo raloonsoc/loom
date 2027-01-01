@@ -15,6 +15,7 @@ use super::chrome::PAGE_BOTTOM;
 use super::cover_marks::PlayingNow;
 use super::library::{AlbumList, AlbumSlot, Browser, PageId};
 use super::page_heading::headed_page;
+use super::page_scroll::Rows;
 use super::{PageScroll, Shell};
 use crate::visual::{fade_edges, playing_heights};
 use crate::{ActiveTheme, CoverArea, MenuTarget, Palette, TileStyle};
@@ -117,7 +118,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
         .no_scroll_anchor()
         .transition(Transition::none())
         .mount_whole();
-    let (rows, columns) = match shown.layout {
+    let (rows, columns, height) = match shown.layout {
         AlbumLayout::Grid => {
             let (columns, card_width) = album_grid_layout(width);
             let columns = usize::from(columns);
@@ -144,7 +145,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
                 )
                 .virtual_row_heights(move |_: &Shell, _| height)
                 .virtual_rows_version((revision, columns));
-            (rows, columns)
+            (rows, columns, height)
         }
         AlbumLayout::List => {
             let playing = playing.clone();
@@ -160,9 +161,10 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
                 )
                 .virtual_row_heights(move |_: &Shell, _| list::ROW_HEIGHT)
                 .virtual_rows_version(revision);
-            (rows, 1)
+            (rows, 1, list::ROW_HEIGHT)
         }
     };
+    shown.list.rows.set(Some(Rows { columns, height }));
     let rows = rows
         .on_visible_rows(move |shell, visible: Range<usize>| {
             location.show_covers(

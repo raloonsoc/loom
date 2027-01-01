@@ -171,7 +171,7 @@ impl Shell {
 }
 
 impl Genres {
-    fn fail(&mut self) {
+    pub(super) fn fail(&mut self) {
         if !matches!(self.state, GenreLoad::Ready(_)) {
             self.state = GenreLoad::Failed;
         }

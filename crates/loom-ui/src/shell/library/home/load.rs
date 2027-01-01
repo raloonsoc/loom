@@ -1,16 +1,17 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use loom_domain::{AlbumSort, HomeShelf};
+use loom_domain::{AlbumSort, Dated, HomeShelf};
 use loom_subsonic::{AlbumListType, Page as ListPage};
 use rune::Tx;
 
 use super::made_for_you::{MixSource, fetch_mix};
-use super::on_this_day::fetch_catalog;
 use super::row_arrows::{Direction, page_row};
 use super::shelves::{HomeRow, SeeAll};
 use crate::background::{Change, Task};
+use crate::kept_library::from_one_folder;
 use crate::shell::Shell;
 use crate::shell::library::AlbumSlot;
 use crate::shell::library::{PageId, home_caption};
@@ -22,7 +23,7 @@ const FIRST_PAGE_INDEX: u32 = 0;
 const ZERO_START: usize = 0;
 pub(super) const HOME_SHELF_TASK: &str = "loom-home-shelf";
 const HOME_MIX_TASK: &str = "loom-home-mix";
-const HOME_CATALOG_TASK: &str = "loom-home-catalog";
+const KEEP_FEATURED_TASK: &str = "loom-keep-featured";
 const HOME_PLAY_TASK: &str = "loom-home-featured-play";
 
 impl Shell {
@@ -50,10 +51,13 @@ impl Shell {
         let owner = browser.id;
         browser.home.reload_state(now);
         browser.home_caption = home_caption(now, TimeZone::system());
-        self.start_on_this_day(owner);
+        browser.albums_settled();
         self.start_local_mixes(owner);
         let mut tasks = Vec::new();
         for kind in HomeShelf::ALL {
+            if kind == HomeShelf::Random && self.keeps_restored_random(owner) {
+                continue;
+            }
             if let Some(task) = self.start_shelf_load(owner, kind, list_page) {
                 tasks.push(task);
             }
@@ -63,12 +67,57 @@ impl Shell {
         }
     }
 
+    fn keeps_restored_random(&mut self, owner: PageId) -> bool {
+        self.browser_owned_mut(owner).is_some_and(|browser| {
+            let kept = browser.home.take_restored_random();
+            if kept {
+                browser.home.settled.insert(HomeShelf::Random);
+            }
+            kept
+        })
+    }
+
+    fn keep_featured(&mut self, owner: PageId, before: Option<Date>) {
+        let Some(browser) = self
+            .browser_owned(owner)
+            .filter(|browser| browser.home.featured_on != before)
+        else {
+            return;
+        };
+        let Some(featured) = browser.home.featured_today() else {
+            return;
+        };
+        let kept = browser.kept.clone();
+        let folder = browser.library.music_folder();
+        if let Err(error) = self.background.spawn(KEEP_FEATURED_TASK, move || {
+            kept.keep_featured(folder, &featured);
+        }) {
+            tracing::warn!(%error, "could not keep the album of the day on this computer");
+        }
+    }
+
     fn start_shelf_load(&mut self, owner: PageId, kind: HomeShelf, page: ListPage) -> Option<Task> {
-        let library = Arc::clone(&self.browser_owned(owner)?.library);
+        let browser = self.browser_owned(owner)?;
+        let library = Arc::clone(&browser.library);
+        let kept = browser.kept.clone();
+        let day = browser.home.today.now.date();
         let task = self.background.run(
             HOME_SHELF_TASK,
-            move || library.albums(&kind.into(), page),
+            move || {
+                from_one_folder(
+                    library.as_ref(),
+                    || {
+                        let value = library.albums(&kind.into(), page)?;
+                        Ok(Dated { day, value })
+                    },
+                    |folder, albums| kept.keep_shelf(folder, kind, albums),
+                )
+                .map(|albums| albums.value)
+            },
             move |shell: &mut Shell, result, _tx| {
+                let featured_on = shell
+                    .browser_owned(owner)
+                    .and_then(|browser| browser.home.featured_on);
                 match shell.browser_owned_mut(owner) {
                     Some(browser) => {
                         browser.home.finish_shelf(kind, result);
@@ -78,6 +127,7 @@ impl Shell {
                     }
                     None => return Change::Silent,
                 }
+                shell.keep_featured(owner, featured_on);
                 if kind == HomeShelf::MostPlayed {
                     shell.start_fallback_mixes(owner);
                 }
@@ -90,41 +140,6 @@ impl Shell {
                 tracing::warn!(%error, ?kind, "could not schedule a home shelf load");
                 None
             }
-        }
-    }
-
-    fn start_on_this_day(&mut self, owner: PageId) {
-        let should_fetch = self
-            .browser_owned_mut(owner)
-            .is_some_and(|browser| browser.home.prepare_on_this_day());
-        if !should_fetch {
-            return;
-        }
-        let Some(library) = self
-            .browser_owned(owner)
-            .map(|browser| Arc::clone(&browser.library))
-        else {
-            return;
-        };
-        let task = self.background.run(
-            HOME_CATALOG_TASK,
-            move || fetch_catalog(&*library),
-            move |shell: &mut Shell, result, _tx| {
-                let Some(browser) = shell.browser_owned_mut(owner) else {
-                    return Change::Silent;
-                };
-                browser.home.finish_catalog(result);
-                Change::Visible
-            },
-        );
-        if let Some(browser) = self.browser_owned_mut(owner) {
-            browser.home.catalog_loading = match task {
-                Ok(task) => Some(task),
-                Err(error) => {
-                    tracing::warn!(%error, "could not schedule the catalog load for home");
-                    None
-                }
-            };
         }
     }
 

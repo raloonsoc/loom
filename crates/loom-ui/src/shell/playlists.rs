@@ -33,6 +33,10 @@ impl Playlists {
         }
     }
 
+    pub(super) fn restore(&mut self, playlists: Vec<Playlist>) {
+        self.entries = playlists;
+    }
+
     pub(super) fn covers_of<'a>(&'a self, playlist: &'a Playlist) -> &'a [CoverArtId] {
         match (&playlist.cover_art, self.mosaics.get(&playlist.id)) {
             (Some(cover), _) => std::slice::from_ref(cover),
@@ -63,9 +67,16 @@ impl Shell {
         else {
             return;
         };
+        let Some(kept) = self.browser().map(|browser| browser.kept.clone()) else {
+            return;
+        };
         let result = self.background.run(
             RELOAD_TASK,
-            move || library.playlists(),
+            move || {
+                library
+                    .playlists()
+                    .inspect(|playlists| kept.keep_playlists(playlists))
+            },
             move |shell, result, _| shell.finish_playlists_load(owner, result),
         );
         match result {

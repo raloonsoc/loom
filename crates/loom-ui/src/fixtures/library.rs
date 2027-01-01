@@ -10,7 +10,7 @@ use loom_domain::{
     Bookmark, CoverArtId, CreditedArtist, Favorite, Lyrics, PlaylistDetail, Rating, ReleaseDate,
     SavedQueue, ScanPermission, SearchQuery, Submission, Track, TrackCount, TrackId,
 };
-use loom_subsonic::{AlbumListType, Page, StarTarget};
+use loom_subsonic::{AlbumListType, ErrorCode, Page, RequestError, StarTarget, SubsonicError};
 use std::collections::{HashMap, HashSet};
 use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -131,7 +131,9 @@ pub struct FakeLibrary {
     song_page_limit: Option<usize>,
     song_lookups: Mutex<Vec<TrackId>>,
     offline: AtomicBool,
+    unreachable: AtomicBool,
     answer_time: Duration,
+    signed_out: AtomicBool,
     server_queue: Mutex<Option<SavedQueue>>,
     queue_saves: Mutex<Vec<SavedQueue>>,
     pub extras: FakeExtras,
@@ -220,7 +222,9 @@ impl FakeLibrary {
             song_page_limit: None,
             song_lookups: Mutex::default(),
             offline: AtomicBool::new(false),
+            unreachable: AtomicBool::new(false),
             answer_time: Duration::ZERO,
+            signed_out: AtomicBool::new(false),
             server_queue: Mutex::default(),
             queue_saves: Mutex::default(),
             extras: FakeExtras::default(),
@@ -435,6 +439,27 @@ impl FakeLibrary {
 
     pub fn set_offline(&self, offline: bool) {
         self.offline.store(offline, Ordering::SeqCst);
+    }
+
+    pub fn set_unreachable(&self, unreachable: bool) {
+        self.unreachable.store(unreachable, Ordering::SeqCst);
+    }
+
+    pub fn reject_the_password(&self) {
+        self.signed_out.store(true, Ordering::SeqCst);
+    }
+
+    pub(super) fn answers(&self) -> Result<(), SubsonicError> {
+        if self.unreachable.load(Ordering::SeqCst) {
+            return Err(SubsonicError::Request(RequestError::Connection));
+        }
+        if self.signed_out.load(Ordering::SeqCst) {
+            return Err(SubsonicError::Server {
+                code: ErrorCode::WrongCredentials,
+                message: None,
+            });
+        }
+        Ok(())
     }
 
     pub fn scrobbles(&self) -> Vec<(TrackId, Submission)> {

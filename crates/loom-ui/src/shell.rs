@@ -299,9 +299,15 @@ impl Shell {
 
     pub(super) fn resume_saved_server(&mut self, server: Server) {
         let connector = Arc::clone(&self.connector);
+        let sort = self.settings.album_sort;
         match self.background.run(
             RESUME_TASK,
-            move || connector.resume(server),
+            move || {
+                let folder = server.music_folder.clone();
+                let mut session = connector.resume(server)?;
+                session.copy = session.kept.load(folder, sort);
+                Ok(session)
+            },
             Shell::finish_resume,
         ) {
             Ok(task) => task.detach(),

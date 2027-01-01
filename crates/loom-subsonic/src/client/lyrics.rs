@@ -20,12 +20,12 @@ impl SubsonicClient {
     #[tracing::instrument(skip_all, fields(track_id = %track.id))]
     pub fn lyrics(&self, track: &Track) -> Result<Option<Lyrics>, SubsonicError> {
         if self
-            .capabilities
+            .capabilities()
             .supports(OpenSubsonicExtension::SongLyrics)
         {
             let mut parameters = vec![(ID_PARAM, track.id.as_ref())];
             if self
-                .capabilities
+                .capabilities()
                 .supports(OpenSubsonicExtension::WordTimedLyrics)
             {
                 parameters.push((ENHANCED_PARAM, ENHANCED));

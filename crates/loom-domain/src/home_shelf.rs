@@ -17,4 +17,16 @@ impl HomeShelf {
         Self::Random,
         Self::Starred,
     ];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::RecentlyPlayed => "recently-played",
+            Self::RecentlyAdded => "recently-added",
+            Self::MostPlayed => "most-played",
+            Self::HighestRated => "highest-rated",
+            Self::Random => "random",
+            Self::Starred => "starred",
+        }
+    }
 }

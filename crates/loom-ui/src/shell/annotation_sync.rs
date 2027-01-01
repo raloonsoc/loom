@@ -211,11 +211,16 @@ impl Shell {
         }
         let favorite = update.desired;
         let library = Arc::clone(&browser.library);
+        let kept = browser.kept.clone();
         let request = star.clone();
         let reply = star.clone();
         let result = self.background.run(
             SET_FAVORITE_TASK,
-            move || library.set_favorite(&request, favorite),
+            move || {
+                library
+                    .set_favorite(&request, favorite)
+                    .inspect(|()| kept.keep_favorite(&request, favorite))
+            },
             move |shell, result, _| {
                 if let Err(error) = &result {
                     tracing::warn!(%error, "the server did not record the favorite");
@@ -289,11 +294,16 @@ impl Shell {
         }
         let rating = update.desired;
         let library = Arc::clone(&browser.library);
+        let kept = browser.kept.clone();
         let request = star.clone();
         let reply = star.clone();
         let result = self.background.run(
             SET_RATING_TASK,
-            move || library.set_rating(&request, rating),
+            move || {
+                library
+                    .set_rating(&request, rating)
+                    .inspect(|()| kept.keep_rating(&request, rating))
+            },
             move |shell, result, _| {
                 if let Err(error) = &result {
                     tracing::warn!(%error, "the server did not record the rating");

@@ -148,7 +148,7 @@ impl Shell {
         });
     }
 
-    pub(super) fn sign_out(&mut self) {
+    pub(in crate::shell) fn sign_out(&mut self) {
         let Screen::Library { server, .. } = &self.screen else {
             return;
         };

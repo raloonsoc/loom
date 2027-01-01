@@ -2,38 +2,20 @@ use std::collections::HashSet;
 
 use jiff::civil::Date;
 use loom_domain::{Album, CoverArtId};
-use loom_subsonic::{AlbumListType, MAX_PAGE_SIZE, Page as ListPage, SubsonicError};
 use rune::{El, row};
 
 use super::Home;
 use super::shelves::{HomeRow, RowArgs, RowContext, render_home_tile, render_row};
+use crate::CoverCache;
 use crate::shell::album_tile::COLUMN_GAP;
-use crate::{CoverCache, MusicLibrary};
 
 pub(super) const TILE_PREFIX: &str = "home-on-this-day";
 pub(super) const HEADING: &str = "On this day";
-const MAX_CATALOG_PAGES: u32 = 200;
-const FIRST_PAGE: u32 = 0;
 
+#[derive(Debug, PartialEq, Eq)]
 pub(super) struct Anniversary {
     pub(super) album: Album,
     pub(super) label: String,
-}
-
-pub(super) fn fetch_catalog(library: &dyn MusicLibrary) -> Result<Vec<Album>, SubsonicError> {
-    let mut catalog = Vec::new();
-    for page in FIRST_PAGE..MAX_CATALOG_PAGES {
-        let Ok(list_page) = ListPage::new(MAX_PAGE_SIZE, page * u32::from(MAX_PAGE_SIZE)) else {
-            break;
-        };
-        let albums = library.albums(&AlbumListType::AlphabeticalByName, list_page)?;
-        let complete = albums.len() < usize::from(MAX_PAGE_SIZE);
-        catalog.extend(albums);
-        if complete {
-            break;
-        }
-    }
-    Ok(catalog)
 }
 
 pub(super) fn anniversaries(catalog: &[Album], today: Date) -> Vec<Anniversary> {

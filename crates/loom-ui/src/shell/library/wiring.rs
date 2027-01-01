@@ -1,13 +1,12 @@
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use rune::ImageCache;
 
 use super::super::screen::Page;
-use super::super::sidebar::LibraryView;
 use super::super::{LibraryContent, Screen, Shell};
-use super::{AlbumSlot, Browser};
-use crate::{CoverRejected, CustomCovers, PlaylistCovers, Session};
+use super::Browser;
+use crate::{CoverRejected, CustomCovers, PlaylistCovers, ServerLink, Session};
 
 fn custom_covers_lens(shell: &mut Shell) -> Option<&mut CustomCovers<Shell>> {
     shell.custom_covers.as_mut()
@@ -55,26 +54,15 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
         page,
         content: LibraryContent::Ready(Box::new(browser)),
     };
-    let Some((owner, albums_page)) = shell.browser().map(|browser| {
-        (
-            browser.id,
-            browser.view_page(LibraryView::Albums).map(|page| page.id),
-        )
-    }) else {
+    let Some((owner, link)) = shell.browser().map(|browser| (browser.id, browser.link)) else {
         return;
     };
-    if let Some(page) = albums_page {
-        shell.start_album_load(owner, AlbumSlot::View(LibraryView::Albums), page);
-    }
-    shell.load_genres();
-    shell.load_artists();
-    shell.load_library_scan();
-    shell.reload_playlists();
-    shell.load_music_folders();
-    shell.load_library_extras();
     shell.connect_media();
-    shell.start_library_refresh(owner);
-    shell.start_queue_sync(owner);
-    shell.load_home_if_shown(now);
+    match link {
+        ServerLink::Connected => shell.load_from_server(owner, now),
+        ServerLink::Connecting | ServerLink::Unreachable => {
+            shell.reach_server(owner, Duration::ZERO);
+        }
+    }
     shell.start_player_listener(owner);
 }

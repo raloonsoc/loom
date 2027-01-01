@@ -19,7 +19,8 @@ pub(in crate::shell::library) use render::home_page;
 use std::collections::{HashMap, HashSet};
 use std::time::SystemTime;
 
-use loom_domain::{Album, CoverArtId, HomeShelf, Rating, ServerId};
+use jiff::civil::Date;
+use loom_domain::{Album, CoverArtId, Dated, HomeShelf, Rating, ServerId};
 use loom_subsonic::SubsonicError;
 
 use self::featured::{FeaturedDay, featured_album, forgotten_favorites};
@@ -50,9 +51,10 @@ pub struct Home {
     settled: HashSet<HomeShelf>,
     failed: HashSet<HomeShelf>,
     featured: Option<Album>,
+    featured_on: Option<Date>,
+    random_on: Option<Date>,
     card: FeaturedCard,
     rediscover: Vec<Album>,
-    catalog: Option<Vec<Album>>,
     on_this_day: Vec<Anniversary>,
     mix_sources: Vec<MixSource>,
     mixes: Vec<Mix>,
@@ -62,7 +64,6 @@ pub struct Home {
     cover_revisions: HashMap<&'static str, u64>,
     loading: Vec<Task>,
     playing: Option<Task>,
-    catalog_loading: Option<Task>,
     mix_loading: Vec<Task>,
 }
 
@@ -80,9 +81,10 @@ impl Home {
             settled: HashSet::new(),
             failed: HashSet::new(),
             featured: None,
+            featured_on: None,
+            random_on: None,
             card: FeaturedCard::new(owner, background),
             rediscover: Vec::new(),
-            catalog: None,
             on_this_day: Vec::new(),
             mix_sources: Vec::new(),
             mixes: Vec::new(),
@@ -92,7 +94,6 @@ impl Home {
             cover_revisions: HashMap::new(),
             loading: Vec::new(),
             playing: None,
-            catalog_loading: None,
             mix_loading: Vec::new(),
         }
     }
@@ -113,6 +114,17 @@ impl Home {
 
     pub(in crate::shell) fn featured_cover(&self) -> Option<&CoverArtId> {
         self.featured.as_ref()?.cover_art.as_ref()
+    }
+
+    #[cfg(test)]
+    pub(super) fn featured_id(&self) -> Option<&loom_domain::AlbumId> {
+        self.featured.as_ref().map(|album| &album.id)
+    }
+
+    #[cfg(test)]
+    pub(super) fn shelf_ids(&self, kind: HomeShelf) -> Vec<String> {
+        let albums = self.shelves.get(&kind).map_or_default(Vec::as_slice);
+        albums.iter().map(|album| album.id.to_string()).collect()
     }
 
     #[cfg(test)]
@@ -149,18 +161,23 @@ impl Home {
                 if kind == HomeShelf::MostPlayed {
                     self.fallback_sources = mix_sources(&albums);
                 }
+                if kind == HomeShelf::RecentlyPlayed {
+                    recent::most_recent_first(&mut albums);
+                }
+                let shown = self.shelves.get(&kind).map_or_default(Vec::as_slice);
+                let changed = shown != albums;
+                if changed && kind == HomeShelf::RecentlyPlayed && !albums.is_empty() {
+                    self.bump_cover(recent::ROW_PREFIX);
+                }
                 if albums.is_empty() {
                     self.shelves.remove(&kind);
-                } else {
-                    if kind == HomeShelf::RecentlyPlayed {
-                        recent::most_recent_first(&mut albums);
-                        self.bump_cover(recent::ROW_PREFIX);
-                    }
+                } else if changed {
                     self.shelves.insert(kind, albums);
                 }
-                if let Some(discovery) = DiscoveryShelf::ALL
-                    .into_iter()
-                    .find(|shelf| shelf.source() == Some(kind))
+                if changed
+                    && let Some(discovery) = DiscoveryShelf::ALL
+                        .into_iter()
+                        .find(|shelf| shelf.source() == Some(kind))
                 {
                     self.bump_cover(discovery.tile_prefix());
                 }
@@ -197,39 +214,89 @@ impl Home {
                     .flatten(),
             );
         let forgotten = forgotten_favorites(favorites, &day);
-        let fallback = self
-            .shelves
-            .get(&HomeShelf::Random)
-            .map_or_default(Vec::as_slice);
-        self.featured = featured_album(&forgotten, fallback, &day);
+        if self.featured_on != Some(day.today) {
+            let fallback = self
+                .shelves
+                .get(&HomeShelf::Random)
+                .map_or_default(Vec::as_slice);
+            let featured = featured_album(&forgotten, fallback, &day);
+            let complete = FEATURED_SOURCES
+                .iter()
+                .all(|source| !self.failed.contains(source));
+            self.featured_on = (complete && featured.is_some()).then_some(day.today);
+            if featured != self.featured {
+                self.featured = featured;
+                self.bump_cover(featured::FEATURED_ID);
+            }
+        }
         let featured_id = self.featured.as_ref().map(|album| album.id.clone());
-        self.rediscover = forgotten
+        let rediscover: Vec<Album> = forgotten
             .into_iter()
             .filter(|album| Some(&album.id) != featured_id.as_ref())
             .collect();
-        self.bump_cover(featured::FEATURED_ID);
-        self.bump_cover(DiscoveryShelf::Rediscover.tile_prefix());
-    }
-
-    fn prepare_on_this_day(&mut self) -> bool {
-        if let Some(catalog) = &self.catalog {
-            self.on_this_day = anniversaries(catalog, self.today.now.date());
-            self.bump_cover(on_this_day::TILE_PREFIX);
-            return false;
+        if rediscover != self.rediscover {
+            self.rediscover = rediscover;
+            self.bump_cover(DiscoveryShelf::Rediscover.tile_prefix());
         }
-        self.catalog_loading.is_none()
     }
 
-    fn finish_catalog(&mut self, result: Result<Vec<Album>, SubsonicError>) {
-        self.catalog_loading = None;
-        match result {
-            Ok(catalog) => {
-                self.on_this_day = anniversaries(&catalog, self.today.now.date());
-                self.catalog = Some(catalog);
-                self.bump_cover(on_this_day::TILE_PREFIX);
+    pub(super) fn show_albums(&mut self, albums: &[Album]) {
+        let today = anniversaries(albums, self.today.now.date());
+        if today != self.on_this_day {
+            self.on_this_day = today;
+            self.bump_cover(on_this_day::TILE_PREFIX);
+        }
+        let gone = self
+            .featured
+            .as_ref()
+            .is_some_and(|featured| albums.iter().all(|album| album.id != featured.id));
+        if gone {
+            self.forget_featured();
+            self.choose_featured();
+        }
+    }
+
+    pub(in crate::shell) fn forget_featured(&mut self) {
+        self.featured = None;
+        self.featured_on = None;
+    }
+
+    pub(super) fn restore(
+        &mut self,
+        shelves: HashMap<HomeShelf, Dated<Vec<Album>>>,
+        featured: Option<Dated<Album>>,
+    ) {
+        let today = self.today.now.date();
+        if let Some(featured) = featured.filter(|featured| featured.day == today) {
+            self.featured = Some(featured.value);
+            self.featured_on = Some(today);
+        }
+        for (kind, albums) in shelves {
+            if kind == HomeShelf::Random {
+                if albums.day != today {
+                    continue;
+                }
+                self.random_on = Some(today);
             }
-            Err(error) => {
-                tracing::warn!(%error, "could not load the catalog for on this day");
+            self.finish_shelf(kind, Ok(albums.value));
+        }
+    }
+
+    fn take_restored_random(&mut self) -> bool {
+        self.random_on.take() == Some(self.today.now.date())
+    }
+
+    fn featured_today(&self) -> Option<Dated<Album>> {
+        Some(Dated {
+            day: self.featured_on?,
+            value: self.featured.clone()?,
+        })
+    }
+
+    pub(super) fn give_up(&mut self) {
+        for kind in HomeShelf::ALL {
+            if self.settled.insert(kind) {
+                self.failed.insert(kind);
             }
         }
     }

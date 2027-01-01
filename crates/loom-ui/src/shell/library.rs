@@ -6,6 +6,8 @@ mod extras;
 mod home;
 mod pages;
 mod render;
+mod restore;
+mod server_link;
 #[cfg(test)]
 mod tests;
 mod wiring;
@@ -41,7 +43,9 @@ use super::scrobble_sync::ScrobbleSync;
 use super::sidebar::LibraryView;
 use super::{Screen, Shell};
 use crate::CoverCache;
+use crate::KeptLibrary;
 use crate::PlaylistSorts;
+use crate::ServerLink;
 use crate::background::{Background, Task};
 use crate::{ListeningHistory, LyricsIndex, MusicLibrary, SettingsStore};
 
@@ -118,7 +122,7 @@ impl ShownPage {
     }
 }
 
-struct ViewPages {
+pub(in crate::shell) struct ViewPages {
     pages: BTreeMap<LibraryView, ViewPage>,
 }
 
@@ -143,7 +147,7 @@ impl ViewPages {
         Self { pages }
     }
 
-    fn get(&self, view: LibraryView) -> Option<&ViewPage> {
+    pub(in crate::shell) fn get(&self, view: LibraryView) -> Option<&ViewPage> {
         self.pages.get(&view)
     }
 
@@ -182,8 +186,11 @@ pub struct Browser {
     pub(super) genres: browse::Genres,
     pub(super) artists: ArtistGrid,
     decades: browse::Decades,
-    views: ViewPages,
+    pub(in crate::shell) views: ViewPages,
     refresh_task: Option<Task>,
+    pub(in crate::shell) kept: KeptLibrary,
+    pub(in crate::shell) link: ServerLink,
+    reach_task: Option<Task>,
 }
 
 impl Browser {
@@ -204,6 +211,9 @@ impl Browser {
             lyrics,
             playlist_covers: _,
             playlist_sorts,
+            kept,
+            copy,
+            link,
         } = session;
         let sort = settings.album_sort;
         let mut next_page = 0;
@@ -264,10 +274,29 @@ impl Browser {
             artists: ArtistGrid::default(),
             decades: browse::Decades::default(),
             refresh_task: None,
+            kept,
+            link,
+            reach_task: None,
             library,
         };
+        browser.restore(copy);
         browser.sync_decades();
         browser
+    }
+
+    fn album_scroll(&self, slot: AlbumSlot, page: PageId) -> Option<&PageScroll> {
+        match slot {
+            AlbumSlot::View(view) => self
+                .views
+                .get(view)
+                .filter(|shown| shown.id == page)
+                .map(|shown| &shown.scroll),
+            AlbumSlot::Filtered => self
+                .filtered
+                .as_ref()
+                .filter(|shown| shown.id == page)
+                .map(|shown| &shown.scroll),
+        }
     }
 
     pub(crate) fn view_page(&self, view: LibraryView) -> Option<&ViewPage> {

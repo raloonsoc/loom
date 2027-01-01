@@ -43,8 +43,24 @@ fn every_page_of_albums_adds_its_own_wait() -> Result<(), Failure> {
 fn every_action_is_measured_once() -> Result<(), Failure> {
     let mut visit = Visit::begin(FakeLibrary::with_albums(FEW_ALBUMS), LONGEST_WAIT)?;
     visit.walk()?;
+    visit.open_again(FakeLibrary::with_albums(FEW_ALBUMS))?;
     let measured: Vec<Action> = visit.waits.iter().map(|(action, _)| *action).collect();
-    assert_eq!(measured, Action::ALL);
+    assert_eq!(measured.len(), Action::ALL.len());
+    for action in Action::ALL {
+        assert!(measured.contains(&action), "{}", action.name());
+    }
+    Ok(())
+}
+
+#[test]
+fn opening_loom_again_does_not_wait_for_the_server() -> Result<(), Failure> {
+    let mut visit = Visit::begin(slow_library(ALBUMS_IN_THREE_PAGES), LONGEST_WAIT)?;
+    visit.walk()?;
+    visit.open_again(slow_library(ALBUMS_IN_THREE_PAGES))?;
+    for action in [Action::OpenLoomAgain, Action::LoadAlbumsAgain] {
+        let waited = visit.waited(action).ok_or("the wait was measured")?;
+        assert!(waited < ANSWER_TIME, "{} took {waited:?}", action.name());
+    }
     Ok(())
 }
 

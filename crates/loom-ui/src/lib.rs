@@ -6,6 +6,7 @@ mod background;
 mod cover_cache;
 mod custom_covers;
 mod icons;
+mod kept_library;
 mod keymap;
 mod listening_history;
 mod lyrics_index;
@@ -33,6 +34,7 @@ pub use cover_cache::{CoverArea, CoverCache, CoverColors, CoverTint, MOST_COLORS
 pub(crate) use cover_cache::{CoverTones, extract_colors};
 pub use custom_covers::{CoverRejected, CustomCovers};
 pub use icons::{IconName, LOGO};
+pub use kept_library::KeptLibrary;
 pub use keymap::*;
 pub use listening_history::{ListeningHistory, ServerHistory};
 pub use lyrics_index::{LyricsIndex, ServerLyricsIndex};
@@ -41,7 +43,7 @@ pub use playback::{Playback, PlaybackControl};
 pub use playlist_covers::{PlaylistCovers, ServerPlaylistCovers};
 pub use playlist_sorts::{PlaylistSorts, ServerPlaylistSorts};
 pub use scrobble_backlog::{ScrobbleBacklog, ServerBacklog};
-pub use server_connector::{ConnectError, ServerConnector, Session, SubsonicConnector};
+pub use server_connector::{ConnectError, ServerConnector, ServerLink, Session, SubsonicConnector};
 pub use settings_store::SettingsStore;
 pub use shell::{
     AlbumFilter, AlbumList, AlbumLoad, AlbumPage, AlbumSubtitle, ArtistPage, Breadcrumb, Browser,
