@@ -88,6 +88,14 @@ impl CommandPalette {
         self.entries().get(self.selected).copied()
     }
 
+    fn best_is_selected(&self) -> bool {
+        self.found().is_some_and(|found| {
+            lines(found, self.filter).into_iter().any(
+                |line| matches!(line, Line::Row { top: true, position, .. } if position == self.selected),
+            )
+        })
+    }
+
     fn best_cover(&self) -> Option<CoverArtId> {
         let found = self.found()?;
         lines(found, self.filter)

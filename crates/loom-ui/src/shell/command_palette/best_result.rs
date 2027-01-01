@@ -1,5 +1,6 @@
 use rune::{El, Spring, col, row, text};
 
+use super::actions;
 use super::entries::Entry;
 use super::rows::{Row, cover, pressable, render_tag};
 use crate::shell::Browser;
@@ -11,6 +12,7 @@ pub(super) const HINT_ID: &str = "palette-best-hint";
 const PADDING: f32 = 12.0;
 const RADIUS: f32 = 20.0;
 const GAP: f32 = 15.0;
+const ACTIONS_GAP: f32 = 12.0;
 pub(super) const COVER_SIZE: f32 = 68.0;
 const COVER_RADIUS: f32 = 14.0;
 const TITLE_SIZE: f32 = 19.0;
@@ -64,34 +66,40 @@ pub(super) fn render(
     };
     let title = gpui_scaled_text_style(TITLE_SIZE, TITLE_WEIGHT, TITLE_LINE, scale)
         .tracking(TITLE_SIZE * TITLE_TRACKING);
-    let card = pressable(row(), entry)
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(
+            text(result.title)
+                .truncate()
+                .motion(Spring::NONE)
+                .font(title)
+                .color(palette.text.into()),
+        )
+        .child(
+            text(result.subtitle)
+                .truncate()
+                .motion(Spring::NONE)
+                .font(gpui_text_style(SUBTITLE_SIZE, SUBTITLE_WEIGHT, scale))
+                .color(palette.muted_text.into()),
+        );
+    let card = pressable(col(), entry)
         .key(result.id)
         .padding(PADDING)
-        .gap(GAP)
+        .gap(ACTIONS_GAP)
         .radius(RADIUS)
         .fill(theme.best_result(&tones, selected).into())
-        .child(art)
         .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .child(
-                    text(result.title)
-                        .truncate()
-                        .motion(Spring::NONE)
-                        .font(title)
-                        .color(palette.text.into()),
-                )
-                .child(
-                    text(result.subtitle)
-                        .truncate()
-                        .motion(Spring::NONE)
-                        .font(gpui_text_style(SUBTITLE_SIZE, SUBTITLE_WEIGHT, scale))
-                        .color(palette.muted_text.into()),
-                ),
+            row()
+                .w_full()
+                .items_center()
+                .gap(GAP)
+                .child(art)
+                .child(words)
+                .children(result.tag.map(|tag| render_tag(tag, palette, scale)))
+                .children(selected.then(|| render_hint(result.hint, theme, scale))),
         )
-        .children(result.tag.map(|tag| render_tag(tag, palette, scale)))
-        .children(selected.then(|| render_hint(result.hint, theme, scale)));
+        .child(actions::inside_card(entry, selected, theme, scale));
     if selected {
         outline_selected(card, palette)
     } else {
