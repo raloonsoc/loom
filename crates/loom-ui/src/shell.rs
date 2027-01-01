@@ -4,11 +4,12 @@ use std::sync::Arc;
 use loom_cache::CoverArtStore;
 use loom_domain::{OutputDeviceId, Server, Settings, WindowMaterial};
 use rune::raw_window_handle::WindowHandle as RawWindowHandle;
-use rune::{App, AppSpec, CloseResponse, Cx, El, Tx, WindowHandle, col};
+use rune::{App, AppSpec, BlurPolicy, CloseResponse, Cx, El, Tx, WindowHandle, col};
 use thiserror::Error;
 
 use crate::app_menu::settings_item;
 use crate::background::{Background, Change, Executor, Task, ThreadExecutor};
+use crate::cover_cache::on_screen;
 use crate::keymap::{
     APP_SHELL_CONTEXT, OpenCommandPalette, OpenSettings, Quit, RefreshLibrary, ShowAlbums,
     ShowArtists, ToggleSidebar, keymap,
@@ -16,6 +17,7 @@ use crate::keymap::{
 use crate::theme::{FONT_FAMILIES, FONTS};
 use crate::window_material;
 use media_bridge::MediaBridge;
+use title_bar::{TITLE_BAR_HEIGHT, window_frame::WindowFrame};
 use window_close::Closing;
 
 pub use media_bridge::MediaSource;
@@ -24,27 +26,36 @@ mod action_menu;
 mod album_page;
 #[cfg(test)]
 mod captures;
+mod chrome;
 pub use album_tile::{AlbumSubtitle, Tile, TileShape, TileStyle, render_cover, tile_width};
 
 mod album_tile;
 mod albums;
+mod ambience;
 mod annotation_sync;
 mod artist_grid;
 mod artist_links;
 mod artist_page;
+mod artist_songs;
 
 mod command_palette;
 mod connect;
 mod cover_flight;
 #[cfg(test)]
 mod cover_flight_tests;
+mod cover_marks;
 mod cover_thumb;
 mod favorites;
+#[cfg(test)]
+mod floating_chrome_tests;
 mod folder_view;
+#[cfg(test)]
+mod frame_cost;
 #[cfg(test)]
 mod help_tests;
 mod immersive;
 mod instant_mix;
+mod known_pages;
 mod library;
 mod library_refresh;
 mod library_scan;
@@ -53,9 +64,12 @@ mod music_folders;
 mod navigation;
 mod notice;
 mod output_device;
+mod page_header;
+mod page_heading;
+mod page_picture;
 mod page_scroll;
 mod player_bar;
-mod playlist_button;
+mod playlist_mosaic;
 mod playlist_page;
 mod playlist_shelf;
 mod playlists;
@@ -72,6 +86,7 @@ mod scroll_fade_tests;
 mod settings;
 mod shares;
 mod sidebar;
+mod sort_menu;
 #[cfg(test)]
 mod sticky_disc_tests;
 #[cfg(test)]
@@ -79,6 +94,8 @@ pub(crate) mod test_support;
 mod title_bar;
 mod track_table;
 mod update_pill;
+#[cfg(test)]
+mod wait_times;
 mod window_close;
 
 pub use action_menu::{MenuTarget, PlaylistEntry};
@@ -99,12 +116,13 @@ pub use screen::{LibraryContent, Page, Screen};
 pub use settings::SettingsSection;
 pub use sidebar::LibraryView;
 pub use title_bar::Breadcrumb;
-pub use track_table::{RowEditing, TableEdit, TableHeight, TrackTable};
+pub use track_table::{RowEditing, TableEdit, TrackListing, TrackTable};
 
 const APP_NAME: &str = "Loom";
 pub(crate) const INITIAL_SIZE: (f32, f32) = (1280.0, 800.0);
 const SHELL_KEY: &str = "app-shell";
 const CONTENT_KEY: &str = "app-content";
+const TITLE_BAR_ORDER: i16 = 1;
 const RESUME_TASK: &str = "loom-resume-server";
 
 #[derive(Debug, PartialEq, Eq, Error)]
@@ -124,8 +142,9 @@ pub struct Startup {
 }
 
 pub struct Shell {
+    ambience: ambience::Ambience,
     background: Background<Shell>,
-    album_sort_menu: Option<albums::sort::SortMenu>,
+    sort_menu: Option<sort_menu::SortMenu>,
     connector: Arc<dyn crate::ServerConnector>,
     settings_store: Arc<dyn crate::SettingsStore>,
     pub settings: Settings,
@@ -143,6 +162,7 @@ pub struct Shell {
     row_drop_hover: Option<(&'static str, usize)>,
     custom_covers: Option<crate::CustomCovers<Shell>>,
     motion_reduced: Cell<bool>,
+    narrow_window: sidebar::rail::NarrowWindow,
     media: Option<MediaBridge>,
     artwork: Option<Arc<CoverArtStore>>,
     native_media: media_bridge::NativeMedia,
@@ -182,7 +202,9 @@ fn app_with_view(
         families: FONT_FAMILIES,
         poll: Some(poll),
         ..AppSpec::without_init(APP_NAME, INITIAL_SIZE, render)
-    });
+    })
+    .blur_policy(BlurPolicy::Auto)
+    .image_gpu_budget(on_screen::budget());
     let background_handle = app.handle();
     let saves_handle = app.handle();
     let window_handle = app.handle();
@@ -214,8 +236,9 @@ fn app_with_view(
             None => (None, None),
         };
         let mut shell = Shell {
+            ambience: ambience::Ambience::new(background.clone()),
             background,
-            album_sort_menu: None,
+            sort_menu: None,
             connector,
             settings_store,
             settings,
@@ -233,6 +256,7 @@ fn app_with_view(
             row_drop_hover: None,
             custom_covers: None,
             motion_reduced: Cell::new(false),
+            narrow_window: sidebar::rail::NarrowWindow::default(),
             media: None,
             artwork,
             native_media,
@@ -278,9 +302,15 @@ impl Shell {
 
     pub(super) fn resume_saved_server(&mut self, server: Server) {
         let connector = Arc::clone(&self.connector);
+        let sort = self.settings.album_sort;
         match self.background.run(
             RESUME_TASK,
-            move || connector.resume(server),
+            move || {
+                let folder = server.music_folder.clone();
+                let mut session = connector.resume(server)?;
+                session.copy = session.kept.load(folder, sort);
+                Ok(session)
+            },
             Shell::finish_resume,
         ) {
             Ok(task) => task.detach(),
@@ -352,12 +382,19 @@ fn poll(shell: &mut Shell, clock: f64, tx: &mut Tx) -> bool {
 }
 
 fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
+    view_on(shell, cx, WindowFrame::current())
+}
+
+fn view_on(shell: &Shell, cx: &mut Cx<Shell>, frame: WindowFrame) -> El {
     #[cfg(test)]
     test_support::record_view();
-    let theme = shell.theme_for(cx);
-    window_material::apply_dark(shell, theme.appearance.is_dark());
+    let plain = shell.theme_for(cx);
+    window_material::apply_dark(shell, plain.appearance.is_dark());
     let reduced = shell.reduces_motion(cx.system_reduced_motion());
     shell.motion_reduced.set(reduced);
+    shell.fit_sidebar(cx.window_width());
+    let themes = shell.ambience.dress(shell, &plain, reduced);
+    let theme = themes.window;
     let scale = cx.env().scale;
     cx.foreground(theme.palette.text.into());
     cx.reduced_motion(reduced);
@@ -377,21 +414,27 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
         .key_context(APP_SHELL_CONTEXT)
         .w_full()
         .h_full()
-        .fill(theme.kit_background().into());
+        .fill(shell.ambience.ground(&theme).into());
     root = shell_keys(root);
     root = root
         .children(window_material::layer(theme.material))
-        .children(window_material::tint(
-            theme.material,
-            theme.palette.page_background,
-        ))
-        .children(immersive::render_backdrop(shell, cx, &theme, immersion));
+        .children(shell.ambience.layers(&theme, immersion, cx.window_size()))
+        .children(immersive::render_backdrop(shell, cx, &plain, immersion));
     let content = match &shell.screen {
-        Screen::Connect(_) => connect::render(shell, &theme, scale),
-        Screen::Library { .. } => library::render(shell, cx, &theme, scale, immersion),
+        Screen::Connect(_) => col()
+            .w_full()
+            .h_full()
+            .pt(TITLE_BAR_HEIGHT)
+            .child(connect::render(shell, &theme, scale)),
+        Screen::Library { .. } => {
+            library::render(shell, cx, &plain, &themes, scale, immersion, frame)
+        }
     };
     root = root
-        .child(title_bar::render(shell, cx, &theme, scale, immersion))
+        .child(
+            title_bar::render(shell, cx, &theme, scale, immersion, frame)
+                .paint_order(TITLE_BAR_ORDER),
+        )
         .child(
             col()
                 .key(CONTENT_KEY)
@@ -401,7 +444,7 @@ fn view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
                 .child(content),
         );
     root = root.children(shell.render_playback_output_menu(&theme, scale));
-    root = root.children(albums::sort::menu(shell, &theme.palette, scale));
+    root = root.children(sort_menu::menu(shell, &theme, scale));
     if let Some(notice) = &shell.notice {
         root = root.child(notice::render(notice, &theme, scale));
     }

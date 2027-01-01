@@ -1,9 +1,13 @@
 use std::sync::PoisonError;
+use std::time::Duration;
 
-use loom_domain::{Track, TrackId};
+use loom_domain::{AlbumId, ArtistCredits, CreditedArtist, Track, TrackId};
 use loom_subsonic::{ErrorCode, Page, RequestError, SubsonicError};
 
 use super::FakeLibrary;
+
+pub const SONG_LENGTH: Duration = Duration::from_mins(3);
+const SONGS_PER_ARTIST: usize = 12;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SongAnswer {
@@ -13,10 +17,42 @@ pub enum SongAnswer {
     Rejected,
 }
 
+#[must_use]
+pub fn songs_by(artists: usize) -> Vec<Track> {
+    let Some(template) = AlbumId::try_from("album-0")
+        .ok()
+        .and_then(|album| FakeLibrary::tracks(&album).ok())
+        .and_then(|tracks| tracks.into_iter().next())
+    else {
+        unreachable!("the fixture album has a track");
+    };
+    (0..artists)
+        .flat_map(|artist| (0..SONGS_PER_ARTIST).map(move |number| (artist, number)))
+        .map(|(artist, number)| {
+            let Ok(id) = TrackId::try_from(format!("song-{artist:03}-{number}")) else {
+                unreachable!("the song id is valid");
+            };
+            Track {
+                id,
+                artists: ArtistCredits::from(CreditedArtist {
+                    id: None,
+                    name: format!("Singer {artist:03}"),
+                }),
+                duration: Some(SONG_LENGTH),
+                ..template.clone()
+            }
+        })
+        .collect()
+}
+
 impl FakeLibrary {
     pub fn with_song_catalog(mut self, songs: Vec<Track>) -> Self {
         self.song_catalog = songs;
         self
+    }
+
+    pub fn every_song(&self) -> &[Track] {
+        &self.song_catalog
     }
 
     pub fn with_song_page_limit(mut self, limit: usize) -> Self {

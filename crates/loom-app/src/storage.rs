@@ -1,9 +1,12 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
-use loom_cache::{CoverArtStore, DataScope, Database, PasswordStore, PlaylistCoverStore};
+use loom_cache::{
+    CoverArtStore, DataScope, Database, LibraryStore, PasswordStore, PlaylistCoverStore,
+    PlaylistSortStore,
+};
 use loom_domain::{OutputDeviceId, Server, Settings};
 use loom_ui::SubsonicConnector;
 
@@ -13,6 +16,8 @@ const DATABASE_FILE: &str = "loom.sqlite3";
 const CREDENTIALS_DIRECTORY: &str = "credentials";
 const COVERS_DIRECTORY: &str = "covers";
 const PLAYLIST_COVERS_DIRECTORY: &str = "playlist-covers";
+const LIBRARY_FILE: &str = "library.sqlite3";
+const PLAYLIST_SORTS_DIRECTORY: &str = "playlist-sorts";
 
 pub(crate) struct Storage {
     pub(crate) connector: SubsonicConnector,
@@ -57,27 +62,45 @@ fn open_under(
     let playlist_covers = Arc::new(PlaylistCoverStore::new(
         app_directory.join(PLAYLIST_COVERS_DIRECTORY),
     ));
-    let covers_directory = cache_directory
-        .map_or_else(
-            || app_directory.clone(),
-            |cache| cache.join(scope.folder_name()),
-        )
-        .join(COVERS_DIRECTORY);
+    let playlist_sorts = Arc::new(PlaylistSortStore::new(
+        app_directory.join(PLAYLIST_SORTS_DIRECTORY),
+    ));
+    let cache_directory = cache_directory.map_or_else(
+        || app_directory.clone(),
+        |cache| cache.join(scope.folder_name()),
+    );
+    let library = open_library(cache_directory.join(LIBRARY_FILE))?;
+    let artwork = Arc::new(CoverArtStore::new(cache_directory.join(COVERS_DIRECTORY)));
 
     Ok(Storage {
-        connector: SubsonicConnector::new(Arc::clone(&database), passwords, playlist_covers),
+        connector: SubsonicConnector::new(
+            Arc::clone(&database),
+            passwords,
+            (playlist_covers, playlist_sorts),
+            (Arc::new(Mutex::new(library)), Arc::clone(&artwork)),
+        ),
         database,
         saved_server,
         settings,
         output_device,
-        artwork: Arc::new(CoverArtStore::new(covers_directory)),
+        artwork,
     })
+}
+
+fn open_library(path: PathBuf) -> Result<LibraryStore> {
+    LibraryStore::open(path)
+        .or_else(|error| {
+            tracing::warn!(%error, "the library will not be kept on this computer");
+            LibraryStore::open_in_memory()
+        })
+        .context("failed to prepare the library copy")
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::num::NonZeroU32;
 
+    use loom_cache::CoverKey;
     use loom_domain::{CoverArtId, ServerId};
 
     use loom_ui::StartupFailure;
@@ -155,6 +178,21 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn the_library_copy_is_in_the_cache_and_a_damaged_one_does_not_stop_loom() -> Result<()> {
+        let root = temporary_directory()?;
+        let copy = root.join(CACHE).join(INSTALLED_FOLDER).join(LIBRARY_FILE);
+        drop(open_in(&root, DataScope::Installed)?);
+        assert!(copy.is_file());
+        fs::write(&copy, INSTALLED_DATABASE)?;
+
+        drop(open_in(&root, DataScope::Installed)?);
+
+        assert_ne!(fs::read(&copy)?, INSTALLED_DATABASE);
+        fs::remove_dir_all(&root)?;
+        Ok(())
+    }
+
     fn failure_in(root: &Path) -> Option<StartupFailure> {
         open_in(root, DataScope::Installed)
             .map_err(StartupError::opening_data)
@@ -171,9 +209,10 @@ mod tests {
     }
 
     fn cover_path(storage: &Storage) -> Result<PathBuf> {
-        Ok(storage.artwork.path_for(
-            &ServerId::try_from("server-1")?,
-            &CoverArtId::try_from("cover-1")?,
-        ))
+        Ok(storage.artwork.path_for(&CoverKey {
+            server: ServerId::try_from("server-1")?,
+            cover: CoverArtId::try_from("cover-1")?,
+            side: NonZeroU32::MIN,
+        }))
     }
 }

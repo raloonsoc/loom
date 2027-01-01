@@ -22,13 +22,13 @@ pub(super) const OUTPUT_TASK: &str = "loom-list-audio-outputs";
 const SYSTEM_DEFAULT_LABEL: &str = "System default";
 const WINDOW_MARGIN: f32 = 8.0;
 const MENU_OFFSET_Y: f32 = 12.0;
-const MENU_PADDING: f32 = 4.0;
-const MENU_RADIUS: f32 = 12.0;
+const MENU_PADDING: f32 = 6.0;
+const MENU_RADIUS: f32 = 18.0;
 const CHIP_SIZE: f32 = 32.0;
 const CHIP_ICON_SIZE: f32 = 16.0;
 const OPTION_HEIGHT: f32 = 36.0;
 const OPTION_MAX_WIDTH: f32 = 280.0;
-const OPTION_RADIUS: f32 = 8.0;
+const OPTION_RADIUS: f32 = 12.0;
 const OPTION_PADDING_X: f32 = 12.0;
 const OPTION_GAP: f32 = 8.0;
 const OPTION_TEXT_SIZE: f32 = 13.0;
@@ -104,7 +104,7 @@ impl Shell {
             .transition(Transition::none())
             .on_background_press(|_: &mut Self, tx: &mut Tx| tx.live_only())
             .anchored_margin(WINDOW_MARGIN);
-        let menu = glass_surface(menu, MENU_RADIUS, palette);
+        let menu = glass_surface(menu, MENU_RADIUS, theme);
         let menu = match &output.listing {
             Listing::Unknown => menu.child(status(LOADING_LABEL, palette, scale)),
             Listing::Failed => menu.child(status(FAILED_LABEL, palette, scale)),

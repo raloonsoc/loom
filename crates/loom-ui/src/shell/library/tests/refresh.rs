@@ -224,12 +224,13 @@ fn albums_added_above_the_viewport_keep_the_scroll_offset() {
     let (Some((owner, page)), Some(albums)) = (ids, albums) else {
         unreachable!("the test setup is available");
     };
-    runtime.update(move |shell, _| {
+    runtime.update(move |shell, tx| {
         shell.apply_album_refresh(
             owner,
             AlbumSlot::View(LibraryView::Albums),
             page,
             Ok(albums),
+            tx,
         );
     });
     settle(&mut runtime);

@@ -1,5 +1,6 @@
 use rune::{Cx, El, ScrollSpec, col, text};
 
+use super::super::chrome::PAGE_BOTTOM;
 use super::super::page_scroll::PageScroll;
 use super::{Browser, ViewPage, home};
 use crate::ActiveTheme;
@@ -27,12 +28,11 @@ pub(super) fn radio_page(
 
 pub(super) fn podcasts_page(
     shell: &Shell,
-    cx: &Cx<Shell>,
     scroll: &PageScroll,
     theme: &ActiveTheme,
     scale: f32,
 ) -> El {
-    podcast_view::render(shell, scroll, cx, theme, scale)
+    podcast_view::render(shell, scroll, theme, scale)
 }
 
 pub(super) fn favorites_page(
@@ -70,11 +70,11 @@ pub(super) fn title_page(title: &str, scroll: &PageScroll, theme: &ActiveTheme, 
 pub(super) fn home_page(
     browser: &Browser,
     page: &ViewPage,
+    page_width: f32,
     theme: &ActiveTheme,
-    scale: f32,
     cx: &Cx<Shell>,
 ) -> El {
-    home::home_page(browser, page, theme, scale, cx)
+    home::home_page(browser, page, page_width, theme, cx)
 }
 
 fn titled_page(
@@ -87,13 +87,18 @@ fn titled_page(
     scale: f32,
 ) -> El {
     let palette = &theme.palette;
-    let content = col().key(content_key).w_full().padding(PAGE_PADDING).child(
-        text(title.to_owned())
-            .w_full()
-            .wrap()
-            .font(gpui_text_style(size, weight, scale))
-            .color(palette.text.into()),
-    );
+    let content = col()
+        .key(content_key)
+        .w_full()
+        .padding(PAGE_PADDING)
+        .pb(PAGE_BOTTOM)
+        .child(
+            text(title.to_owned())
+                .w_full()
+                .wrap()
+                .font(gpui_text_style(size, weight, scale))
+                .color(palette.text.into()),
+        );
     let viewport = fade_edges(
         palette,
         col()
@@ -101,7 +106,6 @@ fn titled_page(
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(palette.surface.into())
             .child(content),
     );
     scroll.attach(viewport)

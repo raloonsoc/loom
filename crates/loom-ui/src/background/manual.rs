@@ -1,19 +1,20 @@
 use std::io;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use super::{Executor, Job};
+use super::{Executor, Job, Listener, Wait};
 
+pub(crate) const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(16);
 const REFUSED: &str = "the executor refuses this job";
 
 pub(crate) struct ManualExecutor {
-    state: Mutex<Schedule>,
+    state: Arc<Mutex<Schedule>>,
 }
 
 impl ManualExecutor {
     pub(crate) fn new() -> Self {
         Self {
-            state: Mutex::new(Schedule::default()),
+            state: Arc::default(),
         }
     }
 
@@ -76,21 +77,29 @@ impl ManualExecutor {
 
 impl Executor for ManualExecutor {
     fn run_after(&self, name: &'static str, delay: Duration, job: Job) -> io::Result<()> {
-        let mut state = self.lock();
-        if state.refused.contains(&name) {
-            return Err(io::Error::other(REFUSED));
-        }
-        let due = state.now + delay;
-        let sequence = state.next_sequence;
-        state.next_sequence += 1;
-        state.queue.push(Scheduled {
-            name,
-            due,
-            sequence,
-            job,
-        });
-        Ok(())
+        self.lock().push(name, delay, job)
     }
+
+    fn listen(&self, name: &'static str, listener: Listener) -> io::Result<()> {
+        listen_later(&self.state, name, listener)
+    }
+}
+
+fn listen_later(
+    state: &Arc<Mutex<Schedule>>,
+    name: &'static str,
+    mut listener: Listener,
+) -> io::Result<()> {
+    let later = Arc::clone(state);
+    state.lock().unwrap_or_else(PoisonError::into_inner).push(
+        name,
+        EVENT_POLL_INTERVAL,
+        Box::new(move || {
+            if listener(Wait::Never).is_continue() {
+                let _ = listen_later(&later, name, listener);
+            }
+        }),
+    )
 }
 
 #[derive(Default)]
@@ -100,6 +109,24 @@ struct Schedule {
     held: Option<&'static str>,
     refused: Vec<&'static str>,
     queue: Vec<Scheduled>,
+}
+
+impl Schedule {
+    fn push(&mut self, name: &'static str, delay: Duration, job: Job) -> io::Result<()> {
+        if self.refused.contains(&name) {
+            return Err(io::Error::other(REFUSED));
+        }
+        let due = self.now + delay;
+        let sequence = self.next_sequence;
+        self.next_sequence += 1;
+        self.queue.push(Scheduled {
+            name,
+            due,
+            sequence,
+            job,
+        });
+        Ok(())
+    }
 }
 
 struct Scheduled {

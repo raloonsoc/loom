@@ -10,7 +10,7 @@ use serde::de::IgnoredAny;
 use super::credits::{
     ClassicArtist, ContributorPayload, CreditedArtistPayload, artist_credits, contributors,
 };
-use super::{AlbumHeader, ReplayGainPayload, favorite, last_played, rating};
+use super::{AlbumHeader, ReplayGainPayload, favorite, known_year, last_played, rating};
 use crate::SubsonicError;
 
 const PODCAST_MEDIA_TYPE: &str = "podcast";
@@ -146,7 +146,7 @@ impl TryFrom<SongPayload> for Track {
             contributors: contributors(payload.contributors)?,
             track_number: payload.track_number,
             disc_number: payload.disc_number,
-            year: payload.year,
+            year: known_year(payload.year),
             genre: payload.genre,
             duration: payload.duration.map(Duration::from_secs),
             cover_art: payload.cover_art.map(CoverArtId::try_from).transpose()?,
@@ -296,6 +296,18 @@ mod tests {
                 },
             ]
         );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_year_of_zero_means_the_server_does_not_know_it() -> Result<(), SubsonicError> {
+        let dated = parse(NAVIDROME)?;
+        let undated = parse(&NAVIDROME.replace("\"year\": 1971", "\"year\": 0"))?;
+
+        assert_eq!(dated.album.year, Some(1971));
+        assert_eq!(undated.album.year, None);
+        assert!(undated.tracks.iter().all(|track| track.year.is_none()));
 
         Ok(())
     }

@@ -5,6 +5,7 @@ use crate::{ButtonColors, ContrastLevel, Palette, Rgba};
 const SELECTION_BORDER: f32 = 1.0;
 const THEME_SELECTION_BORDER: f32 = 2.0;
 const HOVER_BORDER: f32 = 1.0;
+const CARD_BORDER: f32 = 1.0;
 
 pub(crate) fn outline_selected(element: El, palette: &Palette) -> El {
     match palette.contrast {
@@ -13,6 +14,16 @@ pub(crate) fn outline_selected(element: El, palette: &Palette) -> El {
         ContrastLevel::Theme(theme) => {
             element.border(THEME_SELECTION_BORDER, theme.highlight.into())
         }
+    }
+}
+
+pub(crate) fn card_surface(element: El, radius: f32, palette: &Palette) -> El {
+    let card = element.radius(radius).fill(palette.card_fill().into());
+    if palette.contrast.is_increased() {
+        card.border_layout()
+            .border(CARD_BORDER, palette.border.into())
+    } else {
+        card
     }
 }
 

@@ -1,9 +1,10 @@
 use crate::ListeningHistory;
 use crate::LyricsIndex;
 use crate::PlaylistCovers;
+use crate::PlaylistSorts;
 use crate::ScrobbleBacklog;
 use loom_cache::{CacheError, LyricsMatch, PendingScrobble, PendingScrobbleId};
-use loom_domain::{Listen, Lyrics, PlaylistId, SearchQuery, Track, TrackId};
+use loom_domain::{Listen, Lyrics, PlaylistId, PlaylistSort, SearchQuery, Track, TrackId};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -191,6 +192,31 @@ impl PlaylistCovers for MemoryPlaylistCovers {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(playlist);
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct MemoryPlaylistSorts {
+    saved: Mutex<HashMap<PlaylistId, PlaylistSort>>,
+}
+
+impl PlaylistSorts for MemoryPlaylistSorts {
+    fn load(&self, playlist: &PlaylistId) -> Result<PlaylistSort, CacheError> {
+        Ok(self
+            .saved
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(playlist)
+            .copied()
+            .unwrap_or_default())
+    }
+
+    fn save(&self, playlist: &PlaylistId, sort: PlaylistSort) -> Result<(), CacheError> {
+        self.saved
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(playlist.clone(), sort);
         Ok(())
     }
 }

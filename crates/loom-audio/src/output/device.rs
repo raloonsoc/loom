@@ -125,6 +125,22 @@ impl AudioOutput for DeviceOutput {
         self.stream = None;
     }
 
+    fn suspend(&mut self) -> Result<(), OutputError> {
+        self.stream.as_ref().map_or(Ok(()), |stream| {
+            stream
+                .pause()
+                .map_err(|error| OutputError::Device(error.kind()))
+        })
+    }
+
+    fn resume(&mut self) -> Result<(), OutputError> {
+        self.stream.as_ref().map_or(Ok(()), |stream| {
+            stream
+                .play()
+                .map_err(|error| OutputError::Device(error.kind()))
+        })
+    }
+
     fn route(&self) -> OutputRoute {
         let host = cpal::default_host();
         let chosen = self

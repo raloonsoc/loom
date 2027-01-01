@@ -1,16 +1,18 @@
+mod narrow_window;
 mod rail;
 
 use std::sync::Arc;
 
-use loom_domain::Settings;
-use rune::{Key, KeyEvent, KeyPlatform, Mods, Runtime};
+use loom_domain::{AccentColor, Settings, StartView, Theme, WindowMaterial};
+use rune::{Color, Key, KeyEvent, KeyPlatform, Mods, Runtime};
 
 use super::{LibraryView, SEARCH_BUTTON_ID, SETTINGS_ENTRY_ID, SIDEBAR_ID, shortcut_label};
 use crate::ServerConnector;
 use crate::fixtures::{FakeConnector, FakeLibrary};
 use crate::keymap::FOCUS_SEARCH_KEYS;
-use crate::shell::test_support::{click, open_library};
-use crate::shell::{Page, Screen, Shell};
+use crate::shell::test_support::{click, open_library, pump, settle};
+use crate::shell::{Page, Screen, Shell, playlist_shelf};
+use crate::theme::{ActiveTheme, Appearance, ContrastLevel};
 
 fn press(runtime: &mut Runtime<Shell>, key: Key, mods: Mods) {
     runtime.key(KeyEvent { key, mods });
@@ -22,6 +24,14 @@ fn shown_page(runtime: &Runtime<Shell>) -> Option<Page> {
         Screen::Library { page, .. } => Some(*page),
         Screen::Connect(_) => None,
     }
+}
+
+fn fill(runtime: &Runtime<Shell>, key: &str) -> Option<Color> {
+    runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(key))
+        .map(|element| element.fill)
 }
 
 #[test]
@@ -150,28 +160,56 @@ fn sidebar_and_title_bar_metrics() {
     };
     runtime.frame(0.0);
     let rect = |runtime: &Runtime<Shell>, key: &str| runtime.presented(key).map(|(rect, _)| rect);
-    assert_eq!(rect(&runtime, SIDEBAR_ID), Some([0.0, 52.0, 232.0, 748.0]));
+    assert_eq!(rect(&runtime, SIDEBAR_ID), Some([8.0, 8.0, 224.0, 784.0]));
     assert_eq!(rect(&runtime, "title-bar"), Some([0.0, 0.0, 1280.0, 52.0]));
     assert_eq!(
         rect(&runtime, "page-area"),
-        Some([232.0, 52.0, 1048.0, 748.0])
+        Some([240.0, 52.0, 1040.0, 748.0])
     );
     assert_eq!(
         rect(&runtime, "page-layer"),
-        Some([232.0, 53.0, 1048.0, 747.0])
+        Some([0.0, 0.0, 1280.0, 800.0])
     );
     assert_eq!(
         rect(&runtime, SEARCH_BUTTON_ID),
-        Some([12.0, 64.0, 207.0, 32.0])
+        Some([20.0, 63.0, 200.0, 32.0])
     );
     assert_eq!(
         rect(&runtime, "sidebar-home"),
-        Some([12.0, 143.0, 207.0, 30.0])
+        Some([20.0, 142.0, 200.0, 30.0])
     );
     assert_eq!(
         rect(&runtime, SETTINGS_ENTRY_ID),
-        Some([12.0, 758.0, 207.0, 30.0])
+        Some([20.0, 750.0, 200.0, 30.0])
     );
+}
+
+#[test]
+fn the_open_entry_and_the_open_playlist_are_veiled_on_the_dark_glass() {
+    let settings = Settings {
+        theme: Theme::Dark,
+        start_view: StartView::Albums,
+        ..Settings::default()
+    };
+    let Some((mut runtime, executor, _connector)) = open_library(FakeLibrary::default(), settings)
+    else {
+        unreachable!("the test setup is available");
+    };
+    let theme = ActiveTheme::new(
+        Appearance::Dark,
+        WindowMaterial::Opaque,
+        AccentColor::Theme,
+        ContrastLevel::Standard,
+    );
+    let marked = Color::from(theme.on_glass().palette.selected_background);
+    let albums = LibraryView::Albums.entry_id();
+    assert_eq!(fill(&runtime, albums), Some(marked));
+
+    let playlist = playlist_shelf::entry_id(0);
+    click(&mut runtime, &playlist);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert_eq!(fill(&runtime, &playlist), Some(marked));
 }
 
 #[test]

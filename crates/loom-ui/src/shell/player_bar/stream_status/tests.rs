@@ -736,6 +736,7 @@ fn hovering_the_retry_pill_dims_the_whole_pill_and_border_layout_is_included() {
                 && element.rect[0] + element.rect[2] < px + pw
                 && (element.rect[1] - py).abs() < ph
                 && element.rect[2] > 0.0
+                && element.rect[3] <= ph
         })
         .fold((f32::MAX, f32::MIN), |(left, right), element| {
             (

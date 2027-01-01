@@ -1,10 +1,12 @@
 use std::sync::Arc;
 
-use loom_domain::{ArtistId, Track};
+use loom_domain::{AlbumId, ArtistId, Track};
 use loom_subsonic::{RandomSongFilter, SongCount, SubsonicError};
 
 use super::Shell;
+use super::artist_songs;
 use super::library::PageId;
+use super::player_bar::random_seed;
 use crate::MusicLibrary;
 use crate::background::{Change, Task};
 
@@ -14,6 +16,10 @@ const NO_TRACK_MIX: &str = "No mix is available for this song.";
 const NO_ARTIST_MIX: &str = "No mix is available for this artist.";
 const NO_LIBRARY_SONGS: &str = "The server has no songs to shuffle.";
 const MIX_FAILED: &str = "Couldn't start the mix.";
+const NO_ARTIST_SONGS: &str = "This artist has no songs.";
+const PLAY_FAILED: &str = "Couldn't play this artist.";
+const NO_ALBUM_SONGS: &str = "This album has no songs.";
+const ALBUM_FAILED: &str = "Couldn't play this album.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MixSeed {
@@ -74,11 +80,62 @@ impl InstantMix {
     }
 }
 
+type Found = Result<Option<Vec<Track>>, SubsonicError>;
+
+#[derive(Clone, Copy)]
+struct Messages {
+    empty: &'static str,
+    failed: &'static str,
+}
+
 impl Shell {
     pub fn start_mix(&mut self, seed: MixSeed) {
         let Ok(count) = SongCount::new(MIX_SIZE) else {
             return;
         };
+        let messages = Messages {
+            empty: seed.empty_message(),
+            failed: MIX_FAILED,
+        };
+        self.play_once_found(messages, move |library| {
+            let songs = seed.fetch(library, count)?;
+            match seed {
+                MixSeed::Artist(artist) if songs.is_empty() => {
+                    artist_songs::own_mix(library, &artist, count, random_seed()).map(non_empty)
+                }
+                seed => Ok(seed.queue(songs)),
+            }
+        });
+    }
+
+    pub(in crate::shell) fn play_artist(&mut self, artist: ArtistId, name: String) {
+        let Ok(count) = SongCount::new(MIX_SIZE) else {
+            return;
+        };
+        let messages = Messages {
+            empty: NO_ARTIST_SONGS,
+            failed: PLAY_FAILED,
+        };
+        self.play_once_found(messages, move |library| {
+            artist_songs::best_known(library, &artist, &name, count).map(non_empty)
+        });
+    }
+
+    pub(in crate::shell) fn play_album(&mut self, album: AlbumId) {
+        let messages = Messages {
+            empty: NO_ALBUM_SONGS,
+            failed: ALBUM_FAILED,
+        };
+        self.play_once_found(messages, move |library| {
+            library.album(&album).map(|album| non_empty(album.tracks))
+        });
+    }
+
+    fn play_once_found(
+        &mut self,
+        messages: Messages,
+        find: impl FnOnce(&dyn MusicLibrary) -> Found + Send + 'static,
+    ) {
         let Some((owner, library)) = self
             .browser()
             .map(|browser| (browser.id, Arc::clone(&browser.library)))
@@ -94,11 +151,8 @@ impl Shell {
         let background = self.background.clone();
         let scheduled = background.run(
             MIX_TASK,
-            move || {
-                let result = seed.fetch(library.as_ref(), count);
-                (seed, result)
-            },
-            move |shell, (seed, result), _| shell.finish_mix(owner, request, seed, result),
+            move || find(library.as_ref()),
+            move |shell, found, _| shell.play_found(owner, request, messages, found),
         );
         match scheduled {
             Ok(task) => {
@@ -107,55 +161,43 @@ impl Shell {
                 }
             }
             Err(error) => {
-                tracing::warn!(%error, "could not schedule the mix");
+                tracing::warn!(%error, "could not schedule finding the songs to play");
                 if let Some(browser) = self.browser_owned_mut(owner) {
                     browser.mix.fetching = None;
                 }
-                self.show_notice(MIX_FAILED);
+                self.show_notice(messages.failed);
             }
         }
     }
 
-    fn finish_mix(
+    fn play_found(
         &mut self,
         owner: PageId,
         request: u64,
-        seed: MixSeed,
-        result: Result<Vec<Track>, SubsonicError>,
+        messages: Messages,
+        found: Found,
     ) -> Change {
-        let message = seed.empty_message();
-        let songs = match result {
-            Ok(songs) => songs,
+        let Some(browser) = self
+            .browser_owned_mut(owner)
+            .filter(|browser| browser.mix.request == request)
+        else {
+            return Change::Silent;
+        };
+        browser.mix.fetching = None;
+        match found {
+            Ok(Some(queue)) => self.play_tracks(queue, 0),
+            Ok(None) => self.show_notice(messages.empty),
             Err(error) => {
-                tracing::warn!(%error, "could not load the songs for a mix");
-                return self.fail_mix(owner, request, MIX_FAILED);
+                tracing::warn!(%error, "could not load the songs to play");
+                self.show_notice(messages.failed);
             }
-        };
-        let Some(queue) = seed.queue(songs) else {
-            return self.fail_mix(owner, request, message);
-        };
-        let Some(browser) = self.browser_owned_mut(owner) else {
-            return Change::Silent;
-        };
-        if browser.mix.request != request {
-            return Change::Silent;
         }
-        browser.mix.fetching = None;
-        self.play_tracks(queue, 0);
         Change::Visible
     }
+}
 
-    fn fail_mix(&mut self, owner: PageId, request: u64, message: &str) -> Change {
-        let Some(browser) = self.browser_owned_mut(owner) else {
-            return Change::Silent;
-        };
-        if browser.mix.request != request {
-            return Change::Silent;
-        }
-        browser.mix.fetching = None;
-        self.show_notice(message);
-        Change::Visible
-    }
+fn non_empty(songs: Vec<Track>) -> Option<Vec<Track>> {
+    (!songs.is_empty()).then_some(songs)
 }
 
 #[cfg(test)]

@@ -9,9 +9,9 @@ use crate::visual::button_press;
 use crate::visual::hoverable_button;
 use crate::visual::spinner;
 
-const BUTTON_HEIGHT: f32 = 32.0;
+const BUTTON_HEIGHT: f32 = 40.0;
 const BUTTON_PADDING_X: f32 = 10.0;
-const BUTTON_RADIUS: f32 = 6.0;
+const BUTTON_RADIUS: f32 = BUTTON_HEIGHT / 2.0;
 const BUTTON_GAP: f32 = 8.0;
 const BUTTON_LOADING_OPACITY: f32 = 0.8;
 const SPINNER_SIZE: f32 = 16.0;

@@ -8,6 +8,7 @@ use super::{AlbumPage, LoadedAlbum, TrackRow};
 use crate::shell::Shell;
 use crate::shell::annotation_sync::{favorite_label, heart_icon};
 use crate::shell::library::{Browser, PageId};
+use crate::shell::title_bar::TITLE_BAR_HEIGHT;
 use crate::theme::gpui_text_style;
 use crate::visual::hoverable;
 use crate::visual::outline_selected;
@@ -22,18 +23,23 @@ const RATING_ID_PREFIX: &str = "album-track-rating";
 const MORE_ID_PREFIX: &str = "album-track-more";
 const DISC_TITLE_ID_PREFIX: &str = "album-disc-title";
 const NUMBER_HEADER: &str = "#";
-const TITLE_HEADER: &str = "TITLE";
+const TITLE_HEADER: &str = "Title";
 
-const ROW_HEIGHT: f32 = 42.0;
+const HEADER_HEIGHT: f32 = 32.0;
+const ROW_HEIGHT: f32 = 46.0;
 const ROW_PADDING_X: f32 = 16.0;
-const ROW_RADIUS: f32 = 8.0;
+const ROW_RADIUS: f32 = 12.0;
 const NUMBER_WIDTH: f32 = 32.0;
 const ROW_TEXT_SIZE: f32 = 14.0;
 const ROW_TEXT_WEIGHT: f32 = 400.0;
-const HEADER_TEXT_SIZE: f32 = 11.0;
-const CLOCK_SIZE: f32 = 13.0;
+const TITLE_TEXT_SIZE: f32 = 15.0;
+const TITLE_WEIGHT: f32 = 500.0;
+const PLAYING_TITLE_WEIGHT: f32 = 600.0;
+const HEADER_TEXT_SIZE: f32 = 13.0;
+const HEADER_TEXT_WEIGHT: f32 = 500.0;
+const CLOCK_SIZE: f32 = 16.0;
 const ROW_PLAY_ICON_SIZE: f32 = 11.0;
-const FEATURING_GAP: f32 = 6.0;
+const FEATURING_GAP: f32 = 8.0;
 const HEART_SIZE: f32 = 14.0;
 const HEART_GAP: f32 = 20.0;
 const RATING_STAR_SIZE: f32 = 12.0;
@@ -54,7 +60,7 @@ pub(super) fn disc_title_id(disc: u32) -> String {
     format!("{DISC_TITLE_ID_PREFIX}-{disc}")
 }
 
-pub(super) fn track_id(position: usize) -> String {
+pub(in crate::shell) fn track_id(position: usize) -> String {
     format!("{TRACK_ID_PREFIX}-{position}")
 }
 
@@ -117,7 +123,7 @@ pub(super) fn render(
                 track.disc_number,
                 disc_title(&album.album.metadata, track.disc_number),
             ) {
-                section = section.child(render_disc_title(disc, title, palette, scale));
+                section = section.child(render_disc_title(disc, title, theme, scale));
             }
         }
         section = section.child(render_row(&context, position, index, row_data, track));
@@ -130,14 +136,12 @@ pub(super) fn render(
 }
 
 fn header_row(palette: &Palette, scale: f32) -> El {
-    let style = gpui_text_style(HEADER_TEXT_SIZE, ROW_TEXT_WEIGHT, scale);
+    let style = gpui_text_style(HEADER_TEXT_SIZE, HEADER_TEXT_WEIGHT, scale);
     row()
         .w_full()
-        .h(ROW_HEIGHT)
+        .h(HEADER_HEIGHT)
         .px(ROW_PADDING_X)
         .items_center()
-        .border_layout()
-        .border_sides([0.0, 0.0, 1.0, 0.0], palette.border.into())
         .child(
             row().w(NUMBER_WIDTH).shrink_by(0.0).child(
                 text(NUMBER_HEADER)
@@ -161,7 +165,8 @@ fn header_row(palette: &Palette, scale: f32) -> El {
         .child(row().w(MORE_SIZE).shrink_by(0.0))
 }
 
-fn render_disc_title(disc: u32, title: &str, palette: &Palette, scale: f32) -> El {
+fn render_disc_title(disc: u32, title: &str, theme: &ActiveTheme, scale: f32) -> El {
+    let palette = &theme.palette;
     row()
         .key(disc_title_id(disc))
         .w_full()
@@ -170,9 +175,9 @@ fn render_disc_title(disc: u32, title: &str, palette: &Palette, scale: f32) -> E
         .px(ROW_PADDING_X)
         .items_center()
         .gap(DISC_TITLE_GAP)
-        .sticky_top(0.0)
+        .sticky_top(TITLE_BAR_HEIGHT)
         .hit()
-        .child(stuck_backing(palette))
+        .child(stuck_backing(theme))
         .child(icon(IconName::Album.icon(), DISC_ICON_SIZE).color(palette.muted_text.into()))
         .child(
             text(title.to_owned())
@@ -184,14 +189,16 @@ fn render_disc_title(disc: u32, title: &str, palette: &Palette, scale: f32) -> E
         )
 }
 
-fn stuck_backing(palette: &Palette) -> El {
+fn stuck_backing(theme: &ActiveTheme) -> El {
+    let palette = &theme.palette;
+    let ground = theme.page_cover();
     let backing = el()
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .motion(Spring::NONE)
-        .fill(palette.surface.into())
+        .fill(ground.into())
         .border_sides([0.0, 0.0, HAIRLINE, 0.0], palette.border.into())
         .stuck_reveal(STUCK_REVEAL_SPAN);
-    if palette.surface.a < 1.0 {
+    if ground.a < 1.0 {
         backing.backdrop_blur(BackdropBlur::new(STUCK_BLUR_SIGMA))
     } else {
         backing
@@ -293,10 +300,10 @@ fn number_cell(
 
 fn title_cell(row_data: &TrackRow, playing: bool, palette: &Palette, scale: f32) -> El {
     let style = gpui_text_style(ROW_TEXT_SIZE, ROW_TEXT_WEIGHT, scale);
-    let title_color = if playing {
-        palette.playing_accent
+    let (title_color, title_weight) = if playing {
+        (palette.playing_accent, PLAYING_TITLE_WEIGHT)
     } else {
-        palette.text
+        (palette.text, TITLE_WEIGHT)
     };
     let mut cell = row()
         .grow(1.0)
@@ -307,7 +314,7 @@ fn title_cell(row_data: &TrackRow, playing: bool, palette: &Palette, scale: f32)
             truncated_text(&row_data.title)
                 .shrink_by(0.0)
                 .max_w_full()
-                .font(style)
+                .font(gpui_text_style(TITLE_TEXT_SIZE, title_weight, scale))
                 .color(title_color.into()),
         );
     if let Some(featuring) = &row_data.featuring {

@@ -2,37 +2,36 @@ use rune::{Cursor, El, Spring, row, text};
 
 use super::CommandPalette;
 use super::entries::Filter;
+use crate::ActiveTheme;
 use crate::shell::Shell;
 use crate::theme::gpui_text_style;
-use crate::visual::hoverable;
-use crate::{ActiveTheme, Palette};
+use crate::visual::hoverable_button;
 
 const CHIPS_ID: &str = "palette-chips";
 const CHIP_GAP: f32 = 6.0;
-const CHIPS_PADDING_X: f32 = 6.0;
-const CHIPS_PADDING_Y: f32 = 6.0;
-const CHIP_HEIGHT: f32 = 24.0;
-const CHIP_PADDING_X: f32 = 10.0;
-const CHIP_SIZE: f32 = 12.0;
-const CHIP_WEIGHT: f32 = 400.0;
-const CHIP_BORDER: f32 = 1.0;
+const CHIPS_PADDING_X: f32 = 10.0;
+const CHIPS_PADDING_TOP: f32 = 4.0;
+const CHIPS_PADDING_BOTTOM: f32 = 12.0;
+const CHIP_HEIGHT: f32 = 30.0;
+const CHIP_PADDING_X: f32 = 14.0;
+const CHIP_SIZE: f32 = 13.0;
+const CHIP_WEIGHT: f32 = 600.0;
 const CHIP_RADIUS: f32 = CHIP_HEIGHT / 2.0;
 
-fn chip(filter: Filter, selected: bool, palette: &Palette, scale: f32) -> El {
-    let border = if selected {
-        palette.accent
+fn chip(filter: Filter, selected: bool, theme: &ActiveTheme, scale: f32) -> El {
+    let quiet = theme.panel_button_colors();
+    let chosen = theme.button_colors();
+    let (element, foreground) = if selected {
+        (row().fill(chosen.base.into()), chosen.label)
     } else {
-        palette.border
+        (hoverable_button(row(), &quiet), quiet.label)
     };
-    let foreground = if selected {
-        palette.on_accent
+    let element = if theme.palette.contrast.is_increased() && !selected {
+        element
+            .border_layout()
+            .border(theme.quiet_edge_width(), theme.quiet_edge().into())
     } else {
-        palette.muted_text
-    };
-    let element = if selected {
-        row().fill(palette.accent.into())
-    } else {
-        hoverable(row(), palette)
+        element
     };
     element
         .key(filter.chip_id())
@@ -41,8 +40,6 @@ fn chip(filter: Filter, selected: bool, palette: &Palette, scale: f32) -> El {
         .px(CHIP_PADDING_X)
         .items_center()
         .radius(CHIP_RADIUS)
-        .border_layout()
-        .border(CHIP_BORDER, border.into())
         .motion(Spring::NONE)
         .cursor(Cursor::Pointer)
         .focusable(false)
@@ -59,17 +56,17 @@ fn chip(filter: Filter, selected: bool, palette: &Palette, scale: f32) -> El {
 }
 
 pub(super) fn render(palette_state: &CommandPalette, theme: &ActiveTheme, scale: f32) -> El {
-    let palette = &theme.palette;
     let found = palette_state.found();
     let chips = Filter::ALL
         .into_iter()
         .filter(|filter| filter.offered(found))
-        .map(|filter| chip(filter, filter == palette_state.filter, palette, scale));
+        .map(|filter| chip(filter, filter == palette_state.filter, theme, scale));
     row()
         .key(CHIPS_ID)
         .shrink_by(0.0)
         .gap(CHIP_GAP)
         .px(CHIPS_PADDING_X)
-        .py(CHIPS_PADDING_Y)
+        .pt(CHIPS_PADDING_TOP)
+        .pb(CHIPS_PADDING_BOTTOM)
         .children(chips)
 }

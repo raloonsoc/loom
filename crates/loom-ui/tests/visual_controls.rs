@@ -1,11 +1,21 @@
-use loom_domain::Rating;
+use loom_domain::{AccentColor, Rating, WindowMaterial};
 use loom_ui::{
-    Choice, DARK, LIGHT, LineSlider, LineSliderEvent, SliderRange, rating_stars, segmented,
+    ActiveTheme, Appearance, Choice, ContrastLevel, DARK, LineSlider, LineSliderEvent, SliderRange,
+    rating_stars, segmented,
 };
 use rune::{App, AppSpec, Cx, El, Env, Key, KeyEvent, Mods, col};
 
 const SIZE: (f32, f32) = (100.0, 100.0);
 const SLIDER_KEY: &str = "volume";
+
+fn light() -> ActiveTheme {
+    ActiveTheme::new(
+        Appearance::Light,
+        WindowMaterial::Opaque,
+        AccentColor::Theme,
+        ContrastLevel::Standard,
+    )
+}
 
 struct Controls {
     range: SliderRange,
@@ -206,7 +216,7 @@ fn segmented_control_selects_choices_through_keyed_segments() {
                 },
             ],
             selected,
-            &LIGHT,
+            &light(),
             1.0,
             |state: &mut Picker, mode, _| {
                 state.mode = Some(mode);
@@ -221,7 +231,7 @@ fn segmented_control_selects_choices_through_keyed_segments() {
     runtime.frame(0.0);
     assert_eq!(
         runtime.presented("seg-alpha").map(|(rect, _)| rect[3]),
-        Some(26.0)
+        Some(30.0)
     );
     runtime
         .try_click("seg-beta")
@@ -235,7 +245,7 @@ fn segmented_control_selects_choices_through_keyed_segments() {
         .into_iter()
         .find(|element| element.key.as_deref() == Some("seg-beta"))
         .map(|element| element.fill);
-    assert_eq!(beta_fill, Some(LIGHT.raised_surface.into()));
+    assert_eq!(beta_fill, Some(rune::Color::WHITE));
     runtime
         .try_click("seg-alpha")
         .map_err(|_| "alpha segment is missing")

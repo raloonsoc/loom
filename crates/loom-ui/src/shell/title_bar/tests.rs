@@ -12,7 +12,7 @@ use super::{
 };
 use crate::ServerConnector;
 use crate::fixtures::{FIRST_ALBUM_TITLE, FakeConnector, FakeLibrary};
-use crate::shell::library::home_caption;
+use crate::shell::library::{PAGE_LAYER_ID, home_caption};
 use crate::shell::test_support::{
     click, library_runtime, open_library, open_library_on_frame, pump, runtime_in, settle, startup,
 };
@@ -89,11 +89,11 @@ fn the_opaque_title_bar_shows_the_page_background_like_gpui() {
 }
 
 #[test]
-fn the_library_title_bar_uses_the_sidebar_and_surface_colours() {
+fn the_library_title_bar_shows_the_page_and_keeps_the_window_buttons_in_their_place() {
     use crate::theme::{DARK, LIGHT};
 
-    const MACOS_REFRESH: [f32; 4] = [1224.0, 10.0, 32.0, 32.0];
-    const OWN_CONTROLS_REFRESH: [f32; 4] = [1172.0, 10.0, 32.0, 32.0];
+    const MACOS_REFRESH: [f32; 4] = [1220.0, 8.0, 36.0, 36.0];
+    const OWN_CONTROLS_REFRESH: [f32; 4] = [1168.0, 8.0, 36.0, 36.0];
     const FRAMES: [(WindowFrame, [f32; 4]); 2] = [
         (WindowFrame::Macos, MACOS_REFRESH),
         (WindowFrame::OwnControls, OWN_CONTROLS_REFRESH),
@@ -121,18 +121,19 @@ fn the_library_title_bar_uses_the_sidebar_and_surface_colours() {
                     .find(|element| element.key.as_deref() == Some(key))
                     .map(|element| element.fill)
             };
-            let expected_brand: Color = palette.sidebar_background.into();
-            let expected_main: Color = palette.surface.into();
-            assert_eq!(fill(TITLE_BAR_BRAND_KEY), Some(expected_brand), "{frame:?}");
-            assert_eq!(fill(TITLE_BAR_MAIN_KEY), Some(expected_main), "{frame:?}");
+            let page: Color = palette.page_surface.into();
+            assert_eq!(fill(PAGE_LAYER_ID), Some(page), "{frame:?}");
+            for key in [TITLE_BAR_BRAND_KEY, TITLE_BAR_MAIN_KEY] {
+                assert_eq!(fill(key), Some(Color::TRANSPARENT), "{frame:?} {key}");
+            }
             assert_eq!(
                 runtime.presented(TITLE_BAR_BRAND_KEY).map(|(rect, _)| rect),
-                Some([0.0, 0.0, 232.0, 52.0]),
+                Some([9.0, 9.0, 222.0, 34.0]),
                 "{frame:?}"
             );
             assert_eq!(
                 runtime.presented(TITLE_BAR_MAIN_KEY).map(|(rect, _)| rect),
-                Some([232.0, 0.0, 1048.0, 52.0]),
+                Some([240.0, 0.0, 1040.0, 52.0]),
                 "{frame:?}"
             );
             assert_eq!(
@@ -154,8 +155,8 @@ fn the_library_title_bar_uses_the_sidebar_and_surface_colours() {
 #[test]
 fn the_logo_takes_the_place_of_the_macos_buttons_in_full_screen() {
     const LOGO_SLOT: &str = "title-bar-brand-slot";
-    const BESIDE_THE_BUTTONS: f32 = 88.0;
-    const IN_LINE_WITH_THE_ENTRIES: f32 = 20.0;
+    const BESIDE_THE_BUTTONS: f32 = 96.0;
+    const IN_LINE_WITH_THE_ENTRIES: f32 = 28.0;
 
     let logo_left =
         |runtime: &Runtime<Shell>| runtime.presented(LOGO_SLOT).map(|(rect, _)| rect[0]);
@@ -206,7 +207,7 @@ fn the_title_bar_names_the_open_album_and_returns_to_the_grid() {
             caption: None,
         })
     );
-    assert!(runtime.presented(BREADCRUMB_LEAF_ID).is_some());
+    assert!(runtime.presented(BREADCRUMB_LEAF_ID).is_none());
 
     click(&mut runtime, BREADCRUMB_ROOT_ID);
     settle(&mut runtime);

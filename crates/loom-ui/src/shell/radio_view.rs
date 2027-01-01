@@ -1,10 +1,13 @@
 use std::sync::Arc;
 
-use loom_domain::{RadioStation, Track};
+use loom_domain::{RadioStation, ServerFeature, Track};
 use loom_subsonic::SubsonicError;
 use rune::{Cursor, El, ScrollSpec, Spring, Tx, col, icon, row, text};
 
+use super::album_tile::PAGE_PADDING;
+use super::chrome::PAGE_BOTTOM;
 use super::library::PageId;
+use super::page_heading::{HEADING_TOP, heading};
 use super::{PageScroll, Shell};
 use crate::background::{Change, Task};
 use crate::theme::gpui_text_style;
@@ -21,23 +24,18 @@ const EMPTY_LABEL: &str = "No radio stations yet. Add them in your server's web 
 const STATION_NOUNS: (&str, &str) = ("station", "stations");
 const RADIO_TASK: &str = "loom-radio-probe";
 
-const PAGE_PADDING: f32 = 40.0;
-const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const SECTION_GAP: f32 = 32.0;
-const HEADER_GAP: f32 = 4.0;
-const TITLE_SIZE: f32 = 32.0;
-const TITLE_WEIGHT: f32 = 700.0;
-const SUBTITLE_SIZE: f32 = 14.0;
-const TEXT_WEIGHT: f32 = 400.0;
-const ROW_HEIGHT: f32 = 52.0;
+const NAME_WEIGHT: f32 = 600.0;
+const DETAIL_WEIGHT: f32 = 400.0;
+const ROW_HEIGHT: f32 = 60.0;
 const ROW_PADDING_X: f32 = 12.0;
 const ROW_GAP: f32 = 12.0;
-const ROW_RADIUS: f32 = 8.0;
+const ROW_RADIUS: f32 = 14.0;
 const NAME_SIZE: f32 = 14.0;
-const DETAIL_SIZE: f32 = 12.0;
-const ICON_BOX: f32 = 32.0;
-const ICON_RADIUS: f32 = 8.0;
-const ICON_SIZE: f32 = 16.0;
+const DETAIL_SIZE: f32 = 13.0;
+const ICON_BOX: f32 = 40.0;
+const ICON_RADIUS: f32 = 12.0;
+const ICON_SIZE: f32 = 18.0;
 
 pub(super) fn station_row_id(index: usize) -> String {
     format!("{STATION_ROW_PREFIX}-{index}")
@@ -52,7 +50,6 @@ enum StationLoad {
 
 pub(crate) struct RadioView {
     state: StationLoad,
-    available: bool,
     loading: Option<Task>,
 }
 
@@ -60,14 +57,8 @@ impl RadioView {
     pub(super) const fn new() -> Self {
         Self {
             state: StationLoad::Loading,
-            available: false,
             loading: None,
         }
-    }
-
-    #[must_use]
-    pub const fn available(&self) -> bool {
-        self.available
     }
 
     fn stations(&self) -> Option<&[RadioStation]> {
@@ -81,7 +72,6 @@ impl RadioView {
         self.loading = None;
         match result {
             Ok(stations) => {
-                self.available = true;
                 self.state = StationLoad::Ready(stations);
             }
             Err(error) => {
@@ -168,6 +158,7 @@ impl Shell {
         owner: PageId,
         result: Result<Vec<RadioStation>, SubsonicError>,
     ) -> Change {
+        self.settle_feature(owner, ServerFeature::Radio, result.as_ref().err());
         let Some(browser) = self.browser_owned_mut(owner) else {
             return Change::Silent;
         };
@@ -198,30 +189,14 @@ pub(super) fn render(shell: &Shell, scroll: &PageScroll, theme: &ActiveTheme, sc
         return rune::el();
     };
     let palette = &theme.palette;
-    let header = col()
-        .w_full()
-        .gap(HEADER_GAP)
-        .child(
-            text(TITLE)
-                .w_full()
-                .wrap()
-                .font(gpui_text_style(TITLE_SIZE, TITLE_WEIGHT, scale))
-                .color(palette.text.into()),
-        )
-        .child(
-            text(view.subtitle())
-                .w_full()
-                .wrap()
-                .font(gpui_text_style(SUBTITLE_SIZE, TEXT_WEIGHT, scale))
-                .color(palette.muted_text.into()),
-        );
     let content = col()
         .key(RADIO_PAGE_ID)
         .w_full()
-        .padding(PAGE_PADDING)
-        .pb(PAGE_BOTTOM_PADDING)
+        .px(PAGE_PADDING)
+        .pt(HEADING_TOP)
+        .pb(PAGE_BOTTOM)
         .gap(SECTION_GAP)
-        .child(header)
+        .child(heading(TITLE, &view.subtitle(), palette, scale))
         .child(render_stations(view, palette, scale));
     let viewport = fade_edges(
         palette,
@@ -230,7 +205,6 @@ pub(super) fn render(shell: &Shell, scroll: &PageScroll, theme: &ActiveTheme, sc
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(palette.surface.into())
             .child(content),
     );
     scroll.attach(viewport)
@@ -278,13 +252,13 @@ fn render_station(index: usize, station: &RadioStation, palette: &Palette, scale
                 .child(
                     text(station.name.clone())
                         .truncate()
-                        .font(gpui_text_style(NAME_SIZE, TEXT_WEIGHT, scale))
+                        .font(gpui_text_style(NAME_SIZE, NAME_WEIGHT, scale))
                         .color(palette.text.into()),
                 )
                 .child(
                     text(detail)
                         .truncate()
-                        .font(gpui_text_style(DETAIL_SIZE, TEXT_WEIGHT, scale))
+                        .font(gpui_text_style(DETAIL_SIZE, DETAIL_WEIGHT, scale))
                         .color(palette.muted_text.into()),
                 ),
         )

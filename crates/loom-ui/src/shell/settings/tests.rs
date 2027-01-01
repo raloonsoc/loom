@@ -22,6 +22,7 @@ use crate::background::Executor;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
 use crate::shell::LibraryView;
+use crate::shell::chrome::page_left;
 use crate::shell::test_support::{click, pump, require_fixture, settle};
 
 pub(super) const SETUP: &str = "the test setup is available";
@@ -256,7 +257,7 @@ fn settings_nav_entries_expose_subtitles_icons_and_ids() {
             section.entry_id()
         );
     }
-    assert!(text_present(&opened.runtime, "SETTINGS"));
+    assert!(text_present(&opened.runtime, "Settings"));
 }
 
 #[test]
@@ -372,7 +373,7 @@ fn shortcuts_section_lists_navigation_and_playback_shortcuts() {
 #[test]
 fn settings_content_respects_max_width_and_available_space() {
     const HEIGHT: f32 = 800.0;
-    const SIDEBAR_AND_NAV: f32 = 232.0 + 200.0;
+    const NAV: f32 = 200.0;
     const PADDING_X: f32 = 40.0;
     const MAX_WIDTH: f32 = 880.0;
 
@@ -382,7 +383,8 @@ fn settings_content_respects_max_width_and_available_space() {
         for width in [1000.0_f32, 1280.0_f32, 1800.0_f32] {
             opened.runtime.set_viewport((width, HEIGHT), 1.0);
             settle(&mut opened.runtime);
-            let available = width - SIDEBAR_AND_NAV - PADDING_X * 2.0;
+            let sidebar = page_left(opened.runtime.state.sidebar_mode());
+            let available = width - sidebar - NAV - PADDING_X * 2.0;
             let expected = available.min(MAX_WIDTH);
             let card_rect = opened
                 .runtime

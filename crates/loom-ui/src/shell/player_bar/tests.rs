@@ -22,11 +22,11 @@ use loom_audio::Command;
 use loom_domain::{AlbumId, OutputDeviceId, PlaybackEvent, PlaybackState, Settings, Track};
 use rune::{Env, Key, KeyEvent, KeyPlatform, Mods, Runtime};
 
-pub(super) use super::events::EVENT_POLL_INTERVAL;
 use super::{Player, Shell};
 use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::Executor;
+pub(super) use crate::background::manual::EVENT_POLL_INTERVAL;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
 use crate::shell::test_support::{pump, settle};

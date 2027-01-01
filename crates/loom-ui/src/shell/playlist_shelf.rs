@@ -2,19 +2,21 @@ use std::collections::HashSet;
 
 use loom_domain::{CoverArtId, Playlist, PlaylistId};
 use rune::{
-    Align, Cursor, El, Key, KeyEvent, Mods, Spring, TextEdit, TextStyle, Tx, col, el, row, text,
+    Align, Cursor, El, Key, KeyEvent, Mods, Spring, TextEdit, TextStyle, Tx, col, el, icon, row,
+    text,
 };
 
 use super::Shell;
-use super::cover_thumb::{cover_image, cover_key, thumbnail};
+use super::album_tile::THUMB_RADIUS;
+use super::cover_thumb::{cover_image, cover_key};
 use super::immersive::Immersion;
-use super::playlist_button::{Look, Variant, button};
+use super::playlist_mosaic;
 use super::sidebar::rail;
 use crate::text_field::text_field_opt;
 use crate::theme::{FOCUS_RING_WIDTH, Rgba, gpui_text_style, mix};
-use crate::visual::hoverable;
 use crate::visual::outline_selected;
 use crate::visual::truncated_text;
+use crate::visual::{button_press, hoverable};
 use crate::{ActiveTheme, CoverArea, IconName};
 
 const SECTION_LABEL: &str = "Playlists";
@@ -32,9 +34,12 @@ const SONG_PLURAL: &str = "songs";
 const ENTRY_GAP: f32 = 2.0;
 const ENTRY_PADDING_X: f32 = 8.0;
 const ENTRY_PADDING_Y: f32 = 4.0;
-const ENTRY_RADIUS: f32 = 8.0;
+const ENTRY_RADIUS: f32 = 12.0;
 const THUMB_SIZE: f32 = 32.0;
 const THUMB_GAP: f32 = 10.0;
+const NEW_PLAYLIST_SIZE: f32 = 20.0;
+const NEW_PLAYLIST_RADIUS: f32 = 10.0;
+const NEW_PLAYLIST_ICON: f32 = 12.0;
 const DIVIDER_HEIGHT: f32 = 1.0;
 const NAME_SIZE: f32 = 14.0;
 const COUNT_SIZE: f32 = 12.0;
@@ -43,7 +48,7 @@ const SECTION_LABEL_GAP: f32 = 6.0;
 
 const INPUT_HEIGHT: f32 = 32.0;
 const INPUT_PADDING_X: f32 = 10.0;
-const INPUT_RADIUS: f32 = 6.0;
+const INPUT_RADIUS: f32 = 12.0;
 const INPUT_BORDER: f32 = 1.0;
 const INPUT_FONT_SIZE: f32 = 14.0;
 const INPUT_LINE_HEIGHT: f32 = 20.0;
@@ -77,16 +82,19 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32, immersion: 
     let state = &browser.playlist_shelf;
     let owner = browser.id;
     let area = CoverArea::owned(COVER_AREA, owner.value());
-    let mut visible = Vec::new();
-    for playlist in &browser.playlists.entries {
-        let custom = shell
-            .custom_covers
-            .as_ref()
-            .is_some_and(|covers| covers.has_custom(&playlist.id));
-        if !custom && let Some(cover) = playlist.cover_art.clone() {
-            visible.push(cover);
-        }
-    }
+    let visible: Vec<CoverArtId> = browser
+        .playlists
+        .entries
+        .iter()
+        .filter(|playlist| {
+            !shell
+                .custom_covers
+                .as_ref()
+                .is_some_and(|covers| covers.has_custom(&playlist.id))
+        })
+        .flat_map(|playlist| browser.playlists.covers_of(playlist))
+        .cloned()
+        .collect();
     let mut entries = col().w_full().gap(ENTRY_GAP);
     for (position, playlist) in browser.playlists.entries.iter().enumerate() {
         let selected = state.selected.as_ref() == Some(&playlist.id);
@@ -119,7 +127,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32, immersion: 
                 browser.covers.hide(area);
             }
         });
-    let mode = shell.settings.sidebar;
+    let mode = shell.sidebar_mode();
     let mut list = col().w_full().gap(ENTRY_GAP).child(
         col()
             .w_full()
@@ -156,20 +164,25 @@ fn header(theme: &ActiveTheme, scale: f32) -> El {
                 .color(palette.muted_text.into()),
         )
         .child(
-            button(
-                Look {
-                    key: NEW_PLAYLIST_ID,
-                    label: None,
-                    icon: Some(IconName::Add),
-                    variant: Variant::Ghost,
-                    small: true,
-                },
-                theme,
-                scale,
-                |shell: &mut Shell, tx: &mut Tx| shell.start_playlist_naming(tx),
-            )
-            .label(NEW_PLAYLIST_LABEL)
-            .help(NEW_PLAYLIST_LABEL),
+            button_press(hoverable(row(), palette))
+                .key(NEW_PLAYLIST_ID)
+                .size(NEW_PLAYLIST_SIZE, NEW_PLAYLIST_SIZE)
+                .shrink_by(0.0)
+                .center()
+                .radius(NEW_PLAYLIST_RADIUS)
+                .cursor(Cursor::Pointer)
+                .motion(Spring::NONE)
+                .focusable(true)
+                .keyboard_focus_only()
+                .preserve_focus_on_press(true)
+                .tab_always(true)
+                .press_on_return()
+                .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
+                .role("button")
+                .on_press(|shell: &mut Shell, tx: &mut Tx| shell.start_playlist_naming(tx))
+                .child(icon(IconName::Add.icon(), NEW_PLAYLIST_ICON).color(palette.text.into()))
+                .label(NEW_PLAYLIST_LABEL)
+                .help(NEW_PLAYLIST_LABEL),
         )
 }
 
@@ -249,7 +262,7 @@ fn entry(
     };
     let count = format!("{} {noun}", playlist.track_count);
     let id = playlist.id.clone();
-    let mode = shell.settings.sidebar;
+    let mode = shell.sidebar_mode();
     let key = entry_id(position);
     let cover = rail::icon_slot(
         &key,
@@ -301,13 +314,10 @@ fn entry_cover(shell: &Shell, playlist: &Playlist, theme: &ActiveTheme) -> El {
     {
         cover_image(image, IconName::Playlist, THUMB_SIZE, palette)
     } else {
-        thumbnail(
-            shell,
-            playlist.cover_art.as_ref(),
-            IconName::Playlist,
-            THUMB_SIZE,
-            palette,
-        )
+        let covers = shell
+            .browser()
+            .map_or(&[][..], |browser| browser.playlists.covers_of(playlist));
+        playlist_mosaic::render(shell, covers, THUMB_SIZE, THUMB_RADIUS, palette)
     };
     let id = playlist.id.clone();
     row()

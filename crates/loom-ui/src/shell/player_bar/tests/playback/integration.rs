@@ -12,7 +12,8 @@ use crate::background::Executor;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
 use crate::shell::test_support::{pump, record_view, reset_view_renders, settle, view_renders};
-use crate::shell::{INITIAL_SIZE, Shell, Startup, TableHeight, TrackTable, app_with_view};
+use crate::shell::title_bar::window_frame::WindowFrame;
+use crate::shell::{INITIAL_SIZE, Shell, Startup, TrackTable, app_with_view};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 const GRID_HEIGHT: f32 = 480.0;
@@ -43,8 +44,10 @@ fn table_and_grid_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
                     shell,
                     cx,
                     &theme,
+                    &shell.ambience.dress(shell, &theme, true),
                     scale,
                     crate::shell::immersive::Immersion::default(),
+                    WindowFrame::current(),
                 )),
         )
         .child(el().w_full().h(TABLE_HEIGHT).children(table))
@@ -55,7 +58,7 @@ fn table_and_grid_runtime() -> (
     Arc<ManualExecutor>,
     Arc<FakeConnector>,
 ) {
-    let mut table = TrackTable::new(TABLE_ID, TableHeight::Fill);
+    let mut table = TrackTable::new(TABLE_ID);
     table.set_tracks(default_tracks());
     TABLE.set(Some(table));
     let connector = Arc::new(FakeConnector::default());

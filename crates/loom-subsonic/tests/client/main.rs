@@ -1,4 +1,5 @@
 mod annotation;
+mod answer_cost;
 mod api_key;
 mod auth;
 mod bookmarks;
@@ -6,6 +7,7 @@ mod browse;
 mod capabilities;
 mod discovery;
 mod form_post;
+mod late_connection;
 mod lyrics;
 mod media;
 mod music_folders;

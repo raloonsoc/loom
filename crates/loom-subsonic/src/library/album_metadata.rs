@@ -1,6 +1,8 @@
 use loom_domain::{AlbumMetadata, DiscTitle, ExplicitStatus, ReleaseDate, ReleaseType};
 use serde::Deserialize;
 
+use super::known_year;
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct NamePayload {
     name: String,
@@ -97,7 +99,7 @@ fn present(value: Option<String>) -> Option<String> {
 }
 
 fn release_date(payload: ReleaseDatePayload) -> Option<ReleaseDate> {
-    let year = payload.year.filter(|&year| year != 0)?;
+    let year = known_year(payload.year)?;
     let month = payload.month.filter(|&month| month != 0);
     let day = payload.day.filter(|&day| day != 0);
     ReleaseDate::new(year, month, day)

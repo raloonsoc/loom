@@ -1,26 +1,37 @@
 use loom_domain::{AlbumId, Favorite};
+use rune::Runtime;
 
 use super::super::load::ALBUM_DETAIL_TASK;
 use super::super::{AlbumState, FILTER_ID};
 use super::{FIRST_ALBUM, click_heart, favorite_of, page, track_target};
 use crate::MusicLibrary;
 use crate::background::Change;
+use crate::fixtures::FakeLibrary;
 use crate::fixtures::captures::SETTLED;
-use crate::fixtures::{FIRST_ALBUM_TITLE, FakeLibrary};
+use crate::shell::Shell;
 use crate::shell::annotation_sync::SET_FAVORITE_TASK;
 use crate::shell::test_support::{
-    albums_settings, click, open_album_page, open_library, pump, settle,
+    albums_settings, open_album_page, open_library, pump, require_fixture, settle,
 };
 
+const UNLISTED_ALBUM: &str = "album-900";
+const UNLISTED_TITLE: &str = "Album 00900";
+
+fn open_unlisted(runtime: &mut Runtime<Shell>) {
+    let album = require_fixture(AlbumId::try_from(UNLISTED_ALBUM).ok());
+    runtime.update(|shell, _| shell.open_album(album));
+    runtime.frame(0.0);
+}
+
 #[test]
-fn the_album_shows_loading_until_the_server_replies() {
+fn an_unknown_album_shows_loading_until_the_server_replies() {
     let Some((mut runtime, executor, _connector)) =
         open_library(FakeLibrary::default(), albums_settings())
     else {
         unreachable!("the test setup is available");
     };
     executor.hold(ALBUM_DETAIL_TASK);
-    click(&mut runtime, FIRST_ALBUM);
+    open_unlisted(&mut runtime);
     assert!(matches!(
         page(&runtime).map(|page| &page.state),
         Some(AlbumState::Loading)
@@ -41,19 +52,19 @@ fn the_album_shows_loading_until_the_server_replies() {
         unreachable!("the album stays open");
     };
     assert!(matches!(page.state, AlbumState::Ready(_)));
-    assert_eq!(page.title.as_deref(), Some(FIRST_ALBUM_TITLE));
+    assert_eq!(page.title.as_deref(), Some(UNLISTED_TITLE));
     assert!(runtime.presented(FILTER_ID).is_some());
 }
 
 #[test]
-fn a_failed_album_load_is_reported() {
+fn an_unknown_album_that_fails_to_load_is_reported() {
     let Some((mut runtime, executor, _connector)) =
         open_library(FakeLibrary::default(), albums_settings())
     else {
         unreachable!("the test setup is available");
     };
     executor.refuse(ALBUM_DETAIL_TASK);
-    click(&mut runtime, FIRST_ALBUM);
+    open_unlisted(&mut runtime);
     settle(&mut runtime);
     let Some(page) = page(&runtime) else {
         unreachable!("the album stays open");

@@ -8,6 +8,7 @@ use super::super::rail::{COMPACT_WIDTH, SIDEBAR_WIDTH, TOGGLE_SIDEBAR_ID};
 use super::super::{LibraryView, SEARCH_BUTTON_ID, SETTINGS_ENTRY_ID, SIDEBAR_ID};
 use super::{press, shown_page};
 use crate::fixtures::{FakeConnector, FakeLibrary, saved_server};
+use crate::shell::chrome::{EDGE_GAP, page_left};
 use crate::shell::playlist_shelf::{NEW_PLAYLIST_ID, entry_id};
 use crate::shell::test_support::{
     albums_settings, click, manual_runtime, open_library, pump, require_fixture,
@@ -59,7 +60,7 @@ fn left(runtime: &Runtime<Shell>, key: &str) -> f32 {
 }
 
 fn sidebar_texts(runtime: &Runtime<Shell>) -> Vec<String> {
-    let edge = width(runtime, SIDEBAR_ID);
+    let edge = left(runtime, SIDEBAR_ID) + width(runtime, SIDEBAR_ID);
     let top = element(runtime, SIDEBAR_ID).rect[1];
     runtime
         .elements()
@@ -101,8 +102,9 @@ fn the_button_and_its_shortcut_collapse_and_expand_the_sidebar() {
     click(&mut runtime, TOGGLE_SIDEBAR_ID);
     settle(&mut runtime);
     assert_close(width(&runtime, SIDEBAR_ID), COMPACT_WIDTH);
-    assert_close(left(&runtime, PAGE_AREA), COMPACT_WIDTH);
-    assert_close(left(&runtime, "title-bar-main"), COMPACT_WIDTH);
+    let beside = page_left(SidebarMode::Compact);
+    assert_close(left(&runtime, PAGE_AREA), beside);
+    assert_close(left(&runtime, "title-bar-main"), beside);
 
     press(
         &mut runtime,
@@ -114,7 +116,7 @@ fn the_button_and_its_shortcut_collapse_and_expand_the_sidebar() {
     );
     settle(&mut runtime);
     assert_close(width(&runtime, SIDEBAR_ID), SIDEBAR_WIDTH);
-    assert_close(left(&runtime, PAGE_AREA), SIDEBAR_WIDTH);
+    assert_close(left(&runtime, PAGE_AREA), page_left(SidebarMode::Expanded));
 }
 
 #[test]
@@ -161,7 +163,7 @@ fn the_expanded_sidebar_keeps_its_labels_without_tooltips() {
 #[test]
 fn rail_icons_are_centred() {
     let runtime = open(compact());
-    let middle = (COMPACT_WIDTH - 1.0) / 2.0;
+    let middle = EDGE_GAP + COMPACT_WIDTH / 2.0;
 
     for key in [
         "sidebar-search-slot",
@@ -193,7 +195,10 @@ fn the_album_grid_takes_the_freed_width() {
     settle(&mut runtime);
 
     assert_close(first_row_edge(&runtime), right);
-    assert_close(left(&runtime, FIRST_TILE), COMPACT_WIDTH + PAGE_PADDING);
+    assert_close(
+        left(&runtime, FIRST_TILE),
+        page_left(SidebarMode::Compact) + PAGE_PADDING,
+    );
 }
 
 #[test]

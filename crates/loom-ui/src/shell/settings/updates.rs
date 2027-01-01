@@ -36,7 +36,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
     let mut rows = vec![version_row(palette, scale)];
     match shell.self_updates.as_ref() {
         Some(updates) => rows.extend([
-            status_row(updates, palette, scale),
+            status_row(updates, theme, scale),
             nightly_row(shell.settings.update_channel, updates, palette, scale),
         ]),
         None => rows.push(note(SELF_UPDATE_UNAVAILABLE, palette, scale)),
@@ -76,14 +76,20 @@ fn version_row(palette: &Palette, scale: f32) -> El {
     row(VERSION_LABEL, None, version, palette, scale)
 }
 
-fn status_row(updates: &SelfUpdates, palette: &Palette, scale: f32) -> El {
+fn status_row(updates: &SelfUpdates, theme: &ActiveTheme, scale: f32) -> El {
     let summary = summary(updates);
     let buttons = h_row()
         .items_center()
         .gap(BUTTON_GAP)
-        .child(check_button(updates, palette, scale))
-        .children(install_button(&updates.stage, palette, scale));
-    row(&summary.headline, summary.detail, buttons, palette, scale)
+        .child(check_button(updates, theme, scale))
+        .children(install_button(&updates.stage, theme, scale));
+    row(
+        &summary.headline,
+        summary.detail,
+        buttons,
+        &theme.palette,
+        scale,
+    )
 }
 
 fn summary(updates: &SelfUpdates) -> Summary {
@@ -122,7 +128,7 @@ fn idle_headline(checking: bool, last_check: LastCheck) -> &'static str {
     }
 }
 
-fn check_button(updates: &SelfUpdates, palette: &Palette, scale: f32) -> El {
+fn check_button(updates: &SelfUpdates, theme: &ActiveTheme, scale: f32) -> El {
     let busy = matches!(updates.schedule, CheckSchedule::Running { .. })
         || matches!(updates.stage, UpdateStage::Preparing(_));
     let press = if busy {
@@ -130,10 +136,10 @@ fn check_button(updates: &SelfUpdates, palette: &Palette, scale: f32) -> El {
     } else {
         Press::Enabled(|shell: &mut Shell, _: &mut Tx| shell.check_for_updates())
     };
-    button(CHECK_ID, CHECK_LABEL, press, palette, scale)
+    button(CHECK_ID, CHECK_LABEL, press, theme, scale)
 }
 
-fn install_button(stage: &UpdateStage, palette: &Palette, scale: f32) -> Option<El> {
+fn install_button(stage: &UpdateStage, theme: &ActiveTheme, scale: f32) -> Option<El> {
     let label = match stage {
         UpdateStage::Available(update, _) if update.version.is_nightly() => {
             UPDATE_TO_NIGHTLY_LABEL.to_owned()
@@ -143,5 +149,5 @@ fn install_button(stage: &UpdateStage, palette: &Palette, scale: f32) -> Option<
         UpdateStage::Hidden | UpdateStage::Preparing(_) => return None,
     };
     let press = Press::Enabled(Shell::restart_to_update);
-    Some(button(INSTALL_ID, label, press, palette, scale))
+    Some(button(INSTALL_ID, label, press, theme, scale))
 }

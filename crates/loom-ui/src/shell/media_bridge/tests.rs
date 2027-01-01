@@ -5,7 +5,7 @@ use std::time::Duration;
 use loom_domain::{AlbumId, NowPlaying, PlaybackState, ServerId, Settings};
 use rune::Runtime;
 
-use super::{MEDIA_ARTWORK_TASK, MediaUpdate};
+use super::{MEDIA_ARTWORK_TASK, MediaUpdate, artwork_key};
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, fake_media};
 use crate::shell::test_support::{manual_runtime, pump};
@@ -172,7 +172,7 @@ fn artwork_for_a_previous_server_is_not_used_for_the_new_one() {
     pump(&mut runtime, &executor);
     runtime.frame(0.0);
 
-    let expected = probe.artwork.path_for(&server_b, &cover);
+    let expected = probe.artwork.path_for(&artwork_key(&server_b, &cover));
     let published = probe.published.updates().pop().flatten();
     assert_eq!(
         published.and_then(|now| now.artwork),

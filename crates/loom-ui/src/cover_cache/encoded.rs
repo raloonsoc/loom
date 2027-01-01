@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use loom_domain::CoverArtId;
+use super::size::SizedCover;
 
 struct Encoded {
     bytes: Arc<[u8]>,
@@ -9,7 +9,7 @@ struct Encoded {
 }
 
 pub(super) struct EncodedCovers {
-    covers: HashMap<CoverArtId, Encoded>,
+    covers: HashMap<SizedCover, Encoded>,
     budget: usize,
     bytes: usize,
     access: u64,
@@ -25,19 +25,19 @@ impl EncodedCovers {
         }
     }
 
-    pub(super) fn get(&mut self, id: &CoverArtId) -> Option<Arc<[u8]>> {
+    pub(super) fn get(&mut self, cover: &SizedCover) -> Option<Arc<[u8]>> {
         self.access += 1;
-        let cover = self.covers.get_mut(id)?;
-        cover.used = self.access;
-        Some(Arc::clone(&cover.bytes))
+        let encoded = self.covers.get_mut(cover)?;
+        encoded.used = self.access;
+        Some(Arc::clone(&encoded.bytes))
     }
 
-    pub(super) fn contains(&self, id: &CoverArtId) -> bool {
-        self.covers.contains_key(id)
+    pub(super) fn contains(&self, cover: &SizedCover) -> bool {
+        self.covers.contains_key(cover)
     }
 
-    pub(super) fn insert(&mut self, id: &CoverArtId, bytes: Arc<[u8]>) {
-        self.remove(id);
+    pub(super) fn insert(&mut self, cover: &SizedCover, bytes: Arc<[u8]>) {
+        self.remove(cover);
         if bytes.len() > self.budget {
             return;
         }
@@ -50,7 +50,7 @@ impl EncodedCovers {
         self.access += 1;
         self.bytes += bytes.len();
         self.covers.insert(
-            id.clone(),
+            cover.clone(),
             Encoded {
                 bytes,
                 used: self.access,
@@ -58,17 +58,17 @@ impl EncodedCovers {
         );
     }
 
-    fn remove(&mut self, id: &CoverArtId) {
-        if let Some(cover) = self.covers.remove(id) {
-            self.bytes -= cover.bytes.len();
+    fn remove(&mut self, cover: &SizedCover) {
+        if let Some(encoded) = self.covers.remove(cover) {
+            self.bytes -= encoded.bytes.len();
         }
     }
 
-    fn least_recently_used(&self) -> Option<CoverArtId> {
+    fn least_recently_used(&self) -> Option<SizedCover> {
         self.covers
             .iter()
-            .min_by_key(|(_, cover)| cover.used)
-            .map(|(id, _)| id.clone())
+            .min_by_key(|(_, encoded)| encoded.used)
+            .map(|(cover, _)| cover.clone())
     }
 }
 

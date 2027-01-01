@@ -8,73 +8,78 @@ use rune::{Cursor, El, Spring, col, row, text};
 use super::entries::{Entry, Filter, Found, entries as listed_entries};
 use crate::shell::album_page::format_duration;
 use crate::shell::{Browser, Shell};
-use crate::theme::gpui_text_style;
-use crate::visual::hoverable;
-use crate::visual::outline_selected;
-use crate::{ActiveTheme, IconName, Palette, TileShape, render_cover};
+use crate::theme::{gpui_scaled_text_style, gpui_text_style};
+use crate::visual::{hoverable, outline_selected};
+use crate::{IconName, Palette, Rgba, TileShape, render_cover};
 
 pub(in crate::shell) const SONG_ROW_PREFIX: &str = "palette-song";
 pub(in crate::shell) const ALBUM_ROW_PREFIX: &str = "palette-album";
 pub(in crate::shell) const ARTIST_ROW_PREFIX: &str = "palette-artist";
 pub(in crate::shell) const TOP_RESULT_ID: &str = "palette-top-result";
 pub(in crate::shell) const LYRICS_ROW_PREFIX: &str = "palette-lyrics";
-const LYRICS_TAG: &str = "LYRICS";
+const LYRICS_TAG: &str = "Lyrics";
 const LINE_NOUN: (&str, &str) = ("matching line", "matching lines");
 
 const SONG_KIND: &str = "Song";
 const ALBUM_KIND: &str = "Album";
 const ARTIST_KIND: &str = "Artist";
 const KIND_SEPARATOR: &str = " · ";
-const PLAY_HINT: &str = "PLAY ↵";
-const OPEN_HINT: &str = "OPEN ↵";
+const PLAY_HINT: &str = "Play ↵";
+const OPEN_HINT: &str = "Open ↵";
 
-const ROW_HEIGHT: f32 = 48.0;
-const ROW_PADDING_X: f32 = 10.0;
-const ROW_RADIUS: f32 = 8.0;
+const ROW_HEIGHT: f32 = 50.0;
+const ROW_PADDING_X: f32 = 12.0;
+const ROW_RADIUS: f32 = 14.0;
 const ROW_GAP: f32 = 12.0;
-const ROW_COVER_SIZE: f32 = 36.0;
-const TOP_ROW_HEIGHT: f32 = 68.0;
-const TOP_COVER_SIZE: f32 = 52.0;
-const TAG_PADDING_X: f32 = 6.0;
-const TAG_RADIUS: f32 = 4.0;
-const TAG_SIZE: f32 = 10.0;
+const ROW_COVER_SIZE: f32 = 38.0;
+const ROW_COVER_RADIUS: f32 = 10.0;
+const TAG_PADDING_X: f32 = 7.0;
+const TAG_RADIUS: f32 = 7.0;
+const TAG_SIZE: f32 = 11.0;
 const TAG_BORDER: f32 = 1.0;
 const TITLE_SIZE: f32 = 14.0;
-const SUBTITLE_SIZE: f32 = 12.0;
+const TITLE_WEIGHT: f32 = 600.0;
+const SUBTITLE_SIZE: f32 = 13.0;
+const SUBTITLE_LINE: f32 = 1.31;
 const REGULAR_WEIGHT: f32 = 400.0;
+const HINT_SIZE: f32 = 12.0;
 
 pub(super) struct Row {
-    id: String,
-    title: String,
-    subtitle: String,
-    tag: Option<&'static str>,
-    hint: &'static str,
-    cover: Option<CoverArtId>,
+    pub(super) id: String,
+    pub(super) title: String,
+    pub(super) subtitle: String,
+    length: Option<String>,
+    pub(super) tag: Option<&'static str>,
+    pub(super) hint: &'static str,
+    pub(super) cover: Option<CoverArtId>,
     placeholder: IconName,
-    shape: TileShape,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct RowPlace {
-    pub(super) entry: Entry,
-    pub(super) top: bool,
-    pub(super) selected: bool,
+    pub(super) shape: TileShape,
 }
 
 const fn match_label(field: MatchField) -> &'static str {
     match field {
-        MatchField::Title => "TITLE",
-        MatchField::Version => "VERSION",
-        MatchField::Artist => "ARTIST",
-        MatchField::Album => "ALBUM",
+        MatchField::Title => "Title",
+        MatchField::Version => "Version",
+        MatchField::Artist => "Artist",
+        MatchField::Album => "Album",
     }
 }
 
-fn subtitle(kind: &'static str, credit: Option<&str>) -> String {
-    match credit {
-        Some(credit) if !credit.is_empty() => format!("{kind}{KIND_SEPARATOR}{credit}"),
-        Some(_) | None => kind.to_owned(),
+fn subtitle(
+    kind: &'static str,
+    credit: Option<&str>,
+    length: Option<&String>,
+    top: bool,
+) -> String {
+    let credit = credit.filter(|credit| !credit.is_empty());
+    if !top {
+        return credit.unwrap_or(kind).to_owned();
     }
+    std::iter::once(kind)
+        .chain(credit)
+        .chain(length.map(String::as_str))
+        .collect::<Vec<_>>()
+        .join(KIND_SEPARATOR)
 }
 
 fn lyrics_subtitle(lines: usize, first: Option<Duration>) -> String {
@@ -128,10 +133,13 @@ pub(super) fn row_for(found: &Found, entry: Entry, top: bool) -> Option<Row> {
     Some(match entry {
         Entry::Song(index) => {
             let Ranked { item, matched, .. } = ranked.tracks.get(index)?;
+            let length = item.duration.map(format_duration);
+            let credit = item.artists.display.as_deref();
             Row {
                 id,
                 title: item.title.clone(),
-                subtitle: subtitle(SONG_KIND, item.artists.display.as_deref()),
+                subtitle: subtitle(SONG_KIND, credit, length.as_ref(), top),
+                length,
                 tag: matched.map(match_label),
                 hint: PLAY_HINT,
                 cover: item.cover_art.clone(),
@@ -144,7 +152,8 @@ pub(super) fn row_for(found: &Found, entry: Entry, top: bool) -> Option<Row> {
             Row {
                 id,
                 title: item.name.clone(),
-                subtitle: subtitle(ALBUM_KIND, item.artists.display.as_deref()),
+                subtitle: subtitle(ALBUM_KIND, item.artists.display.as_deref(), None, top),
+                length: None,
                 tag: matched.map(match_label),
                 hint: OPEN_HINT,
                 cover: item.cover_art.clone(),
@@ -162,6 +171,7 @@ pub(super) fn row_for(found: &Found, entry: Entry, top: bool) -> Option<Row> {
                 id,
                 title: track.title.clone(),
                 subtitle: lyrics_subtitle(*lines, *first),
+                length: track.duration.map(format_duration),
                 tag: Some(LYRICS_TAG),
                 hint: PLAY_HINT,
                 cover: track.cover_art.clone(),
@@ -174,7 +184,8 @@ pub(super) fn row_for(found: &Found, entry: Entry, top: bool) -> Option<Row> {
             Row {
                 id,
                 title: item.name.clone(),
-                subtitle: subtitle(ARTIST_KIND, None),
+                subtitle: ARTIST_KIND.to_owned(),
+                length: None,
                 tag: matched.map(match_label),
                 hint: OPEN_HINT,
                 cover: item.cover_art.clone(),
@@ -185,7 +196,7 @@ pub(super) fn row_for(found: &Found, entry: Entry, top: bool) -> Option<Row> {
     })
 }
 
-fn render_tag(tag: &'static str, palette: &Palette, scale: f32) -> El {
+pub(super) fn render_tag(tag: &'static str, palette: &Palette, scale: f32) -> El {
     row()
         .shrink_by(0.0)
         .px(TAG_PADDING_X)
@@ -200,30 +211,23 @@ fn render_tag(tag: &'static str, palette: &Palette, scale: f32) -> El {
         )
 }
 
-fn render_hint(hint: &'static str, palette: &Palette, scale: f32) -> El {
-    text(hint)
+fn side_text(content: String, color: Rgba, scale: f32) -> El {
+    text(content)
         .shrink_by(0.0)
         .motion(Spring::NONE)
-        .font(gpui_text_style(TAG_SIZE, REGULAR_WEIGHT, scale))
-        .color(palette.accent_text().into())
+        .font(gpui_text_style(HINT_SIZE, REGULAR_WEIGHT, scale))
+        .color(color.into())
 }
 
-fn cover(
-    browser: &Browser,
-    id: Option<&CoverArtId>,
-    placeholder: IconName,
-    size: f32,
-    shape: TileShape,
-    palette: &Palette,
-    row_id: &str,
-) -> El {
+pub(super) fn cover(browser: &Browser, entry_row: &Row, size: f32, palette: &Palette) -> El {
+    let id = entry_row.cover.as_ref();
     let image = id.and_then(|id| browser.covers.image(id));
-    let frame = render_cover(image, placeholder, size, shape, palette);
+    let frame = render_cover(image, entry_row.placeholder, size, entry_row.shape, palette);
     let Some(id) = id.cloned() else {
         return frame;
     };
     frame
-        .key(format!("{row_id}-{id}"))
+        .key(format!("{}-{id}", entry_row.id))
         .on_mount(move |shell: &mut Shell, _| {
             if let Some(browser) = shell.browser_mut() {
                 browser.covers.cover(&id);
@@ -231,46 +235,45 @@ fn cover(
         })
 }
 
-pub(super) fn render(
-    browser: &Browser,
-    entry_row: Row,
-    place: RowPlace,
-    theme: &ActiveTheme,
-    scale: f32,
-) -> El {
-    let palette = &theme.palette;
-    let RowPlace {
-        entry,
-        top,
-        selected,
-    } = place;
-    let (height, cover_size) = if top {
-        (TOP_ROW_HEIGHT, TOP_COVER_SIZE)
-    } else {
-        (ROW_HEIGHT, ROW_COVER_SIZE)
-    };
-    let mut element = row()
-        .key(entry_row.id.clone())
+pub(super) fn pressable(element: El, entry: Entry) -> El {
+    element
         .shrink_by(0.0)
-        .h(height)
-        .px(ROW_PADDING_X)
         .items_center()
-        .gap(ROW_GAP)
-        .radius(ROW_RADIUS)
         .motion(Spring::NONE)
         .cursor(Cursor::Pointer)
         .focusable(false)
         .preserve_focus_on_press(true)
         .on_press(move |shell: &mut Shell| shell.activate_palette_entry(entry))
-        .child(cover(
-            browser,
-            entry_row.cover.as_ref(),
-            entry_row.placeholder,
-            cover_size,
-            entry_row.shape,
-            palette,
-            &entry_row.id,
-        ))
+}
+
+pub(super) fn marked(element: El, selected: bool, palette: &Palette) -> El {
+    if selected {
+        outline_selected(element.fill(palette.selected_background.into()), palette)
+    } else {
+        hoverable(element, palette)
+    }
+}
+
+pub(super) fn render(
+    browser: &Browser,
+    entry_row: Row,
+    entry: Entry,
+    selected: bool,
+    palette: &Palette,
+    scale: f32,
+) -> El {
+    let cover = cover(browser, &entry_row, ROW_COVER_SIZE, palette);
+    let cover = match entry_row.shape {
+        TileShape::Square => cover.radius(ROW_COVER_RADIUS),
+        TileShape::Round => cover,
+    };
+    let element = pressable(row(), entry)
+        .key(entry_row.id)
+        .h(ROW_HEIGHT)
+        .px(ROW_PADDING_X)
+        .gap(ROW_GAP)
+        .radius(ROW_RADIUS)
+        .child(cover)
         .child(
             col()
                 .grow(1.0)
@@ -279,23 +282,30 @@ pub(super) fn render(
                     text(entry_row.title)
                         .truncate()
                         .motion(Spring::NONE)
-                        .font(gpui_text_style(TITLE_SIZE, REGULAR_WEIGHT, scale))
+                        .font(gpui_text_style(TITLE_SIZE, TITLE_WEIGHT, scale))
                         .color(palette.text.into()),
                 )
                 .child(
                     text(entry_row.subtitle)
                         .truncate()
                         .motion(Spring::NONE)
-                        .font(gpui_text_style(SUBTITLE_SIZE, REGULAR_WEIGHT, scale))
+                        .font(gpui_scaled_text_style(
+                            SUBTITLE_SIZE,
+                            REGULAR_WEIGHT,
+                            SUBTITLE_LINE,
+                            scale,
+                        ))
                         .color(palette.muted_text.into()),
                 ),
         )
         .children(entry_row.tag.map(|tag| render_tag(tag, palette, scale)))
-        .children(selected.then(|| render_hint(entry_row.hint, palette, scale)));
-    if selected {
-        element = outline_selected(element.fill(palette.selected_background.into()), palette);
-    } else {
-        element = hoverable(element, palette);
-    }
-    element
+        .children(
+            selected.then(|| side_text(entry_row.hint.to_owned(), palette.accent_text(), scale)),
+        )
+        .children(
+            entry_row
+                .length
+                .map(|length| side_text(length, palette.muted_text, scale)),
+        );
+    marked(element, selected, palette)
 }

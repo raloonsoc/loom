@@ -119,24 +119,37 @@ impl PlaybackQueue {
     }
 
     pub fn advance(&mut self, advance: Advance) -> Option<&Track> {
+        let next = self.next_cursor(advance)?;
+        if next == 0 && !self.repeats_current(advance) {
+            self.manual.clear();
+        }
+        self.cursor = next;
+        self.current()
+    }
+
+    #[must_use]
+    pub fn following(&self) -> Option<&Track> {
+        self.order
+            .get(self.next_cursor(Advance::EndOfTrack)?)
+            .and_then(|&index| self.tracks.get(index))
+    }
+
+    fn next_cursor(&self, advance: Advance) -> Option<usize> {
         if self.order.is_empty() {
             return None;
         }
-        if advance == Advance::EndOfTrack && self.repeat == RepeatMode::One {
-            return self.current();
+        if self.repeats_current(advance) {
+            return Some(self.cursor);
         }
-
         let next = self.cursor + 1;
         if next < self.order.len() {
-            self.cursor = next;
-        } else if self.wraps() {
-            self.cursor = 0;
-            self.manual.clear();
-        } else {
-            return None;
+            return Some(next);
         }
+        self.wraps().then_some(0)
+    }
 
-        self.current()
+    fn repeats_current(&self, advance: Advance) -> bool {
+        advance == Advance::EndOfTrack && self.repeat == RepeatMode::One
     }
 
     pub fn previous(&mut self, elapsed: Duration) -> Option<Previous> {
@@ -193,7 +206,7 @@ impl PlaybackQueue {
         let mut remaining: Vec<usize> = (0..self.tracks.len())
             .filter(|index| *index != playing && !pending.contains(index))
             .collect();
-        shuffle::shuffle(&mut remaining, seed);
+        seed.shuffle(&mut remaining);
 
         self.manual
             .retain(|index| *index == playing || pending.contains(index));
@@ -407,6 +420,22 @@ pub(crate) mod tests {
 
         assert_eq!(next.as_deref(), Some("track-1"));
         assert_eq!(current_title(&queue), Some("track-1"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn following_is_the_track_that_plays_when_the_current_one_ends()
+    -> Result<(), Box<dyn std::error::Error>> {
+        for repeat in [RepeatMode::Off, RepeatMode::All, RepeatMode::One] {
+            for start in 0..3 {
+                let mut queue = queue(3, start)?;
+                queue.set_repeat(repeat);
+                let following = queue.following().cloned();
+
+                assert_eq!(queue.advance(Advance::EndOfTrack).cloned(), following);
+            }
+        }
 
         Ok(())
     }

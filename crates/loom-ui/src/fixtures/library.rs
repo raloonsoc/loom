@@ -1,4 +1,5 @@
 mod catalog;
+mod covers;
 mod playlists;
 mod service;
 mod songs;
@@ -9,13 +10,15 @@ use loom_domain::{
     Bookmark, CoverArtId, CreditedArtist, Favorite, Lyrics, PlaylistDetail, Rating, ReleaseDate,
     SavedQueue, ScanPermission, SearchQuery, Submission, Track, TrackCount, TrackId,
 };
-use loom_subsonic::{AlbumListType, Page, StarTarget};
-use std::collections::HashMap;
-use std::num::NonZeroU64;
+use loom_subsonic::{AlbumListType, ErrorCode, Page, RequestError, StarTarget, SubsonicError};
+use std::collections::{HashMap, HashSet};
+use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::thread;
+use std::time::Duration;
 
-pub use songs::SongAnswer;
+pub use songs::{SONG_LENGTH, SongAnswer, songs_by};
 
 const DEFAULT_ALBUM_COUNT: usize = 3;
 pub const LIBRARY_TRACKS: u64 = 12_482;
@@ -35,6 +38,9 @@ pub const ARTIST_BIOGRAPHY: &str = "A songwriter from the prairies.";
 pub const SIMILAR_ARTIST: usize = 1;
 pub const FAKE_ARTISTS: usize = 12;
 pub const TRACKS_PER_ALBUM: usize = 5;
+const TRACKS_PER_LONG_ALBUM: usize = 40;
+const ALBUMS_PER_ARTIST: usize = 1;
+const ALBUMS_PER_PROLIFIC_ARTIST: usize = 24;
 pub const FIRST_ALBUM_TITLE: &str = "Album 00000";
 pub const FEATURING_TRACK: usize = 1;
 pub const FEATURED_ARTIST: &str = "Guest";
@@ -68,6 +74,13 @@ pub enum FavoriteReplies {
     Reject,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum SongLists {
+    #[default]
+    Chosen,
+    EveryAlbum,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TrackTitles {
     Numbered,
@@ -85,16 +98,23 @@ enum AlbumKind {
 enum CoverArtwork {
     Solid,
     Illustrated,
+    FullSize,
 }
 
 #[must_use]
 pub struct FakeLibrary {
     album_count: AtomicUsize,
     cover_fetches: Mutex<HashMap<CoverArtId, usize>>,
+    cover_sizes: Mutex<HashSet<(CoverArtId, NonZeroU32)>>,
     missing_cover_fetches: usize,
+    refused_cover: Option<&'static str>,
     favorite_replies: FavoriteReplies,
     favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
     rating_changes: Mutex<Vec<(StarTarget, Rating)>>,
+    tracks_per_album: usize,
+    songs_listed: SongLists,
+    refusing_albums: AtomicBool,
+    albums_per_artist: usize,
     track_covers: bool,
     cover_artwork: CoverArtwork,
     titles: TrackTitles,
@@ -120,6 +140,9 @@ pub struct FakeLibrary {
     song_page_limit: Option<usize>,
     song_lookups: Mutex<Vec<TrackId>>,
     offline: AtomicBool,
+    unreachable: AtomicBool,
+    answer_time: Duration,
+    signed_out: AtomicBool,
     server_queue: Mutex<Option<SavedQueue>>,
     queue_saves: Mutex<Vec<SavedQueue>>,
     pub extras: FakeExtras,
@@ -132,6 +155,45 @@ impl FakeLibrary {
         self
     }
 
+    pub fn with_tracks_per_album(mut self, tracks: usize) -> Self {
+        self.tracks_per_album = tracks;
+        self
+    }
+
+    pub fn with_long_pages(self) -> Self {
+        Self {
+            tracks_per_album: TRACKS_PER_LONG_ALBUM,
+            albums_per_artist: ALBUMS_PER_PROLIFIC_ARTIST,
+            ..self
+        }
+    }
+
+    pub fn without_cover(mut self, cover: &'static str) -> Self {
+        self.refused_cover = Some(cover);
+        self
+    }
+
+    pub fn with_albums_per_artist(mut self, albums: usize) -> Self {
+        self.albums_per_artist = albums;
+        self
+    }
+
+    pub fn with_answer_time(mut self, answer_time: Duration) -> Self {
+        self.answer_time = answer_time;
+        self
+    }
+
+    pub fn with_full_size_covers(mut self) -> Self {
+        self.cover_artwork = CoverArtwork::FullSize;
+        self.track_covers = true;
+        self.with_playlist_covers()
+    }
+
+    pub fn with_song_lyrics(mut self, lyrics: Lyrics) -> Self {
+        self.lyrics = Some(lyrics);
+        self
+    }
+
     pub fn with_album_orders(mut self, orders: Vec<(AlbumListType, Vec<usize>)>) -> Self {
         self.album_orders = orders;
         self
@@ -141,10 +203,14 @@ impl FakeLibrary {
         Self {
             album_count: AtomicUsize::new(album_count),
             cover_fetches: Mutex::new(HashMap::new()),
+            cover_sizes: Mutex::default(),
             missing_cover_fetches: 0,
+            refused_cover: None,
             favorite_replies: FavoriteReplies::Accept,
             favorite_changes: Mutex::default(),
             rating_changes: Mutex::default(),
+            tracks_per_album: TRACKS_PER_ALBUM,
+            albums_per_artist: ALBUMS_PER_ARTIST,
             track_covers: false,
             cover_artwork: CoverArtwork::Solid,
             titles: TrackTitles::Numbered,
@@ -164,12 +230,17 @@ impl FakeLibrary {
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
             rejecting_playlist_edits: AtomicBool::new(false),
             scrobbles: Mutex::default(),
+            songs_listed: SongLists::default(),
+            refusing_albums: AtomicBool::new(false),
             song_catalog: Vec::new(),
             song_requests: Mutex::default(),
             song_answer: Mutex::default(),
             song_page_limit: None,
             song_lookups: Mutex::default(),
             offline: AtomicBool::new(false),
+            unreachable: AtomicBool::new(false),
+            answer_time: Duration::ZERO,
+            signed_out: AtomicBool::new(false),
             server_queue: Mutex::default(),
             queue_saves: Mutex::default(),
             extras: FakeExtras::default(),
@@ -222,6 +293,12 @@ impl FakeLibrary {
         Self {
             extras: FakeExtras::with_folders().unwrap_or_default(),
             ..Self::default()
+        }
+    }
+
+    pub(super) fn wait_for_the_answer(&self) {
+        if !self.answer_time.is_zero() {
+            thread::sleep(self.answer_time);
         }
     }
 
@@ -380,8 +457,40 @@ impl FakeLibrary {
         self.offline.store(offline, Ordering::SeqCst);
     }
 
+    pub fn refuse_albums(&self, refused: bool) {
+        self.refusing_albums.store(refused, Ordering::SeqCst);
+    }
+
+    pub fn set_unreachable(&self, unreachable: bool) {
+        self.unreachable.store(unreachable, Ordering::SeqCst);
+    }
+
+    pub fn reject_the_password(&self) {
+        self.signed_out.store(true, Ordering::SeqCst);
+    }
+
+    pub(super) fn answers(&self) -> Result<(), SubsonicError> {
+        if self.unreachable.load(Ordering::SeqCst) {
+            return Err(SubsonicError::Request(RequestError::Connection));
+        }
+        if self.signed_out.load(Ordering::SeqCst) {
+            return Err(SubsonicError::Server {
+                code: ErrorCode::WrongCredentials,
+                message: None,
+            });
+        }
+        Ok(())
+    }
+
     pub fn scrobbles(&self) -> Vec<(TrackId, Submission)> {
         self.scrobbles
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn cover_sizes(&self) -> HashSet<(CoverArtId, NonZeroU32)> {
+        self.cover_sizes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()

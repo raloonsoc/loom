@@ -1,8 +1,17 @@
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::{
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering},
+    },
+    thread::{self, Thread},
+};
 
 use loom_domain::Volume;
 
 const UNITY: f32 = 1.0;
+const WAITING: u8 = 0;
+const SOUNDING: u8 = 1;
+const WITHDRAWN: u8 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Gate {
@@ -17,9 +26,12 @@ pub(crate) struct Transport {
     buffered_samples: AtomicUsize,
     starved: AtomicBool,
     producer_finished: AtomicBool,
+    complete: AtomicBool,
+    turn: AtomicU8,
     drained: AtomicBool,
     gain: AtomicU32,
     normalization: AtomicU32,
+    waiting_producer: OnceLock<Thread>,
 }
 
 impl Default for Transport {
@@ -30,9 +42,12 @@ impl Default for Transport {
             buffered_samples: AtomicUsize::default(),
             starved: AtomicBool::default(),
             producer_finished: AtomicBool::default(),
+            complete: AtomicBool::default(),
+            turn: AtomicU8::new(WAITING),
             drained: AtomicBool::default(),
             gain: AtomicU32::new(Volume::FULL.gain().to_bits()),
             normalization: AtomicU32::new(UNITY.to_bits()),
+            waiting_producer: OnceLock::new(),
         }
     }
 }
@@ -53,14 +68,23 @@ impl Transport {
     }
 
     pub(crate) fn set_gate(&self, gate: Gate) {
-        self.open.store(gate == Gate::Open, Ordering::Relaxed);
-        if gate == Gate::Closed {
-            self.starved.store(false, Ordering::Relaxed);
+        self.open.store(gate == Gate::Open, Ordering::Release);
+        match gate {
+            Gate::Open => {
+                if let Some(producer) = self.waiting_producer.get() {
+                    producer.unpark();
+                }
+            }
+            Gate::Closed => self.starved.store(false, Ordering::Relaxed),
         }
     }
 
+    pub(super) fn set_waiting_producer(&self) {
+        self.waiting_producer.get_or_init(thread::current);
+    }
+
     pub(crate) fn gate(&self) -> Gate {
-        if self.open.load(Ordering::Relaxed) {
+        if self.open.load(Ordering::Acquire) {
             Gate::Open
         } else {
             Gate::Closed
@@ -84,7 +108,35 @@ impl Transport {
     }
 
     pub(crate) fn is_drained(&self) -> bool {
-        self.drained.load(Ordering::Relaxed)
+        self.drained.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn is_complete(&self) -> bool {
+        self.complete.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn is_sounding(&self) -> bool {
+        self.turn.load(Ordering::Acquire) == SOUNDING
+    }
+
+    pub(super) fn is_withdrawn(&self) -> bool {
+        self.turn.load(Ordering::Acquire) == WITHDRAWN
+    }
+
+    #[must_use]
+    pub(crate) fn withdraw(&self) -> bool {
+        self.leave_the_wait_for(WITHDRAWN)
+    }
+
+    #[must_use]
+    pub(super) fn claim(&self) -> bool {
+        self.leave_the_wait_for(SOUNDING)
+    }
+
+    fn leave_the_wait_for(&self, turn: u8) -> bool {
+        self.turn
+            .compare_exchange(WAITING, turn, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
     }
 
     pub(super) fn record_pushed(&self, samples: usize) {
@@ -112,6 +164,10 @@ impl Transport {
     }
 
     pub(super) fn mark_drained(&self) {
-        self.drained.store(true, Ordering::Relaxed);
+        self.drained.store(true, Ordering::Release);
+    }
+
+    pub(super) fn mark_complete(&self) {
+        self.complete.store(true, Ordering::Release);
     }
 }

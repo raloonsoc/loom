@@ -41,14 +41,14 @@ pub(super) fn card(
                 CANCEL_ID,
                 CANCEL_BUTTON,
                 Press::Enabled(|shell, _| shell.set_confirming_history_deletion(false)),
-                palette,
+                theme,
                 scale,
             ))
             .child(button(
                 CONFIRM_ID,
                 CONFIRM_BUTTON,
                 Press::Enabled(|shell, _| shell.delete_history()),
-                palette,
+                theme,
                 scale,
             ))
     } else {
@@ -56,7 +56,7 @@ pub(super) fn card(
             CLEAR_ID,
             CLEAR_BUTTON,
             Press::Enabled(|shell, _| shell.set_confirming_history_deletion(true)),
-            palette,
+            theme,
             scale,
         )
     };

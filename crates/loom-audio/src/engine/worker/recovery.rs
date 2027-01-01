@@ -44,7 +44,9 @@ impl<O: AudioOutput> Worker<O> {
             );
             return;
         }
+        let position = self.position();
         self.apply(Input::Resume);
+        self.wake_output(position);
     }
 
     pub(super) fn retry(&mut self) {

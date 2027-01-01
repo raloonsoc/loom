@@ -126,6 +126,7 @@ impl DecodeJob {
         if phase == Phase::Seeking {
             self.report(ready(&discard));
         }
+        self.producer.mark_complete();
         tracing::debug!("audio decoder reached the end of the track");
         Ok(())
     }

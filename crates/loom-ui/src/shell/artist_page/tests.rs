@@ -1,15 +1,17 @@
 use std::sync::Arc;
 
 use loom_audio::Command;
-use loom_domain::{ArtistId, CreditedArtist, Favorite, Settings, StartView, Theme, WindowMaterial};
-use loom_subsonic::StarTarget;
+use loom_domain::{
+    ArtistId, CreditedArtist, Favorite, Settings, StartView, Theme, Track, WindowMaterial,
+};
+use loom_subsonic::{SongCount, StarTarget};
 use rune::Runtime;
 
-use super::sections::ArtistSection;
-use super::{
-    ALBUM_TILE_PREFIX, ARTIST_HEART_ID, ArtistPage, ArtistState, SIMILAR_TILE_PREFIX, START_MIX_ID,
-    TOP_SONGS_LIST_ID,
-};
+use super::header::{ARTIST_HEART_ID, START_MIX_ID};
+use super::load::TOP_SONG_COUNT;
+use super::sections::{ALBUM_TILE_PREFIX, ArtistSection, SIMILAR_TILE_PREFIX};
+use super::{ArtistPage, ArtistState, TOP_SONGS_LIST_ID};
+use crate::MusicLibrary;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{
     ARTIST_BIOGRAPHY, FakeConnector, FakeLibrary, MIX_ARTIST_PREFIX, MIX_SONGS, SIMILAR_ARTIST,
@@ -17,6 +19,8 @@ use crate::fixtures::{
 use crate::shell::test_support::{click, open_library, pump, require_fixture, settle};
 use crate::shell::{Browser, LibraryView, PageId, Shell};
 
+mod hero;
+mod large_portrait;
 mod loading;
 mod playing;
 mod review;
@@ -76,6 +80,12 @@ fn artist_favorite(runtime: &Runtime<Shell>) -> Option<Favorite> {
     Some(runtime.state.favorite_for(&target, detail.artist.favorite))
 }
 
+fn top_songs() -> Vec<Track> {
+    let library = FakeLibrary::default();
+    let count = require_fixture(SongCount::new(TOP_SONG_COUNT).ok());
+    require_fixture(library.top_songs("Artist 0", count).ok())
+}
+
 fn credited_artists() -> Vec<CreditedArtist> {
     [SECOND_ARTIST, MISSING_ARTIST, "artist-3"]
         .into_iter()
@@ -88,17 +98,17 @@ fn credited_artists() -> Vec<CreditedArtist> {
 }
 
 #[test]
-fn shows_biography_top_songs_albums_and_similar_artists_with_last_fm() {
+fn shows_top_songs_albums_similar_artists_and_the_biography_with_last_fm() {
     let Some((runtime, _executor, _connector)) = open_artist(FakeLibrary::default()) else {
         unreachable!("the test setup is available");
     };
     assert_eq!(
         sections(&runtime),
         [
-            ArtistSection::Biography,
             ArtistSection::TopSongs,
             ArtistSection::Albums,
             ArtistSection::SimilarArtists,
+            ArtistSection::Biography,
         ]
     );
     let biography = page(&runtime).and_then(|page| page.info.biography.clone());
@@ -217,9 +227,9 @@ fn a_failed_star_rolls_the_artist_heart_back() {
 fn each_credited_artist_opens_their_own_page() {
     let credited = credited_artists();
     for (position, artist) in credited.iter().enumerate() {
-        let Some((mut runtime, executor, connector)) =
-            open_artist(FakeLibrary::with_top_song_artists(credited.clone()))
-        else {
+        let Some((mut runtime, executor, connector)) = open_artist(
+            FakeLibrary::with_top_song_artists(credited.clone()).with_albums_per_artist(3),
+        ) else {
             unreachable!("the test setup is available");
         };
         let expected = require_fixture(artist.id.clone());

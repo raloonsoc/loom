@@ -16,9 +16,9 @@ use std::{
 
 use events::Events;
 use loom_domain::{
-    DecodedFormat, Normalization, OutputDeviceId, PlaybackEvent, PlaybackQueue, QueueMove,
-    QueuePlacement, RepeatMode, ShuffleSeed, SpatialAudio, StreamInterruption, StreamQuality,
-    Track, TrackFailure, TrackId, Volume,
+    Crossfade, DecodedFormat, Normalization, OutputDeviceId, PlaybackEvent, PlaybackQueue,
+    QueueMove, QueuePlacement, RepeatMode, ShuffleSeed, SpatialAudio, StreamInterruption,
+    StreamQuality, Track, TrackFailure, TrackId, Volume,
 };
 pub use recovery::StreamTiming;
 pub use source::{OpenedTrack, Rendition, TrackSource};
@@ -52,6 +52,7 @@ pub enum Command {
     SetStreamQuality(StreamQuality),
     SetNormalization(Normalization),
     SetSpatialAudio(SpatialAudio),
+    SetCrossfade(Crossfade),
     Insert {
         tracks: Vec<Track>,
         placement: QueuePlacement,

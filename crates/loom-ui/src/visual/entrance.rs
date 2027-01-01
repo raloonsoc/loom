@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use rune::{Anim, Beat, El, LoopSpec, Sequence, Spring, Transition};
+use rune::{Anim, Beat, Curve, El, LoopSpec, Sequence, Spring, Transition};
 
 use super::easing::EASE_OUT_QUINT;
 
@@ -15,6 +15,10 @@ pub(crate) const fn rise(duration: Duration, distance: f32) -> [Beat; 2] {
     ]
 }
 
+pub(crate) const fn fade_in(duration: Duration) -> [Beat; 2] {
+    rise(duration, 0.0)
+}
+
 #[must_use]
 pub fn menu_entrance(panel: El) -> El {
     play(panel, &MENU_BEATS)
@@ -22,6 +26,23 @@ pub fn menu_entrance(panel: El) -> El {
 
 pub(crate) fn entrance(key: impl Into<String>, frame: El, beats: &'static [Beat; 2]) -> El {
     play(frame.key(key.into()), beats)
+}
+
+pub(crate) fn passing_entrance(
+    key: impl Into<String>,
+    frame: El,
+    duration: Duration,
+    distance: f32,
+) -> El {
+    let arrival = Transition::offset(0.0, distance).combined(Transition::opacity());
+    frame
+        .key(key.into())
+        .motion(Spring::NONE)
+        .transition(Transition::asymmetric(arrival, Transition::none()))
+        .transition_motion(
+            Anim::new(Curve::tween(duration.as_secs_f32(), EASE_OUT_QUINT)),
+            Anim::INSTANT,
+        )
 }
 
 fn play(frame: El, beats: &'static [Beat; 2]) -> El {

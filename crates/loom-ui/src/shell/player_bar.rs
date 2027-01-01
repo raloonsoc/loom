@@ -29,9 +29,9 @@ use std::time::{Duration, SystemTime};
 
 use loom_audio::Command;
 use loom_domain::{
-    AlbumId, DecodedFormat, HistoryRecording, ModeMemory, Normalization, PanelShare, PlaybackEvent,
-    PlaybackQueue, PlaybackState, RepeatMode, Settings, ShuffleMode, ShuffleSeed, SpatialAudio,
-    StreamQuality, Track, TrackId, Volume,
+    AlbumId, Crossfade, DecodedFormat, HistoryRecording, ModeMemory, Normalization, PanelShare,
+    PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, Settings, ShuffleMode, ShuffleSeed,
+    SpatialAudio, StreamQuality, Track, TrackId, Volume,
 };
 use rune::{Cx, El, Live, LiveText};
 
@@ -45,7 +45,9 @@ use history::Hearing;
 use scrobbling::Listening;
 
 #[cfg(test)]
-pub(super) use events::{EVENT_POLL_INTERVAL, EVENTS_TASK};
+pub(super) use crate::background::manual::EVENT_POLL_INTERVAL;
+#[cfg(test)]
+pub(super) use events::EVENTS_TASK;
 pub(in crate::shell) use sheet::NOW_PLAYING_LABEL;
 #[cfg(test)]
 pub(in crate::shell) use sheet::SHEET_COVER_KEY;
@@ -99,6 +101,7 @@ struct PlayerPreferences {
     stream_quality: StreamQuality,
     normalization: Normalization,
     spatial_audio: SpatialAudio,
+    crossfade: Crossfade,
     recording: HistoryRecording,
 }
 
@@ -115,6 +118,7 @@ impl From<Settings> for PlayerPreferences {
             stream_quality: settings.stream_quality,
             normalization: settings.normalization,
             spatial_audio: settings.spatial_audio,
+            crossfade: settings.crossfade,
             recording: settings.history_recording,
         }
     }
@@ -201,6 +205,7 @@ impl Player {
             stream_quality,
             normalization,
             spatial_audio,
+            crossfade,
             recording,
         } = settings.into();
         let backdrop = backdrop::Backdrop::new(owner, background.clone());
@@ -273,6 +278,9 @@ impl Player {
         if spatial_audio != SpatialAudio::default() {
             player.send(Command::SetSpatialAudio(spatial_audio));
         }
+        if crossfade != Crossfade::OFF {
+            player.send(Command::SetCrossfade(crossfade));
+        }
         player
     }
 
@@ -292,6 +300,10 @@ impl Player {
         self.send(Command::SetNormalization(normalization));
     }
 
+    pub(super) fn set_crossfade(&self, crossfade: Crossfade) {
+        self.send(Command::SetCrossfade(crossfade));
+    }
+
     pub(super) fn set_spatial_audio(&self, spatial_audio: SpatialAudio) {
         self.send(Command::SetSpatialAudio(spatial_audio));
     }
@@ -304,7 +316,7 @@ impl Player {
         (self.shuffle, self.repeat)
     }
 
-    fn current(&self) -> Option<&Track> {
+    pub(super) fn current(&self) -> Option<&Track> {
         let id = if self.stream_status.health.is_disrupted() {
             self.requested.as_ref().or(self.now.as_ref())
         } else {
@@ -337,13 +349,15 @@ impl Player {
         let position = self.displayed_position();
         self.elapsed.set(format_duration(position));
         self.remaining.set(self.remaining_label());
-        let fraction = self
-            .duration()
+        self.progress.set(self.fraction_at(position));
+    }
+
+    fn fraction_at(&self, position: Duration) -> f32 {
+        self.duration()
             .filter(|duration| !duration.is_zero())
             .map_or(0.0, |duration| {
                 (position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0)
-            });
-        self.progress.set(fraction);
+            })
     }
 
     fn clear_stream_status(&mut self) {
@@ -390,13 +404,10 @@ impl Player {
                 self.remaining.set(self.remaining_label());
             }
             if !self.seeking {
-                let fraction = self
-                    .duration()
-                    .filter(|duration| !duration.is_zero())
-                    .map_or(0.0, |duration| {
-                        (position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0)
-                    });
-                self.progress.set(fraction);
+                let fraction = self.fraction_at(position);
+                if (fraction - self.progress.get()).abs() >= view::PROGRESS_STEP {
+                    self.progress.set(fraction);
+                }
             }
         }
         self.follow_lyrics() && self.lyrics_shown()
@@ -516,7 +527,7 @@ impl Shell {
     }
 }
 
-fn random_seed() -> ShuffleSeed {
+pub(in crate::shell) fn random_seed() -> ShuffleSeed {
     ShuffleSeed(RandomState::new().hash_one(()))
 }
 

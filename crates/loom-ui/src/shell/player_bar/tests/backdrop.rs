@@ -1,15 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use loom_domain::{
-    AudioCodec, BitDepth, DecodedFormat, Hertz, MotionPreference, PlaybackEvent, PlaybackState,
-    Settings, Theme, TrackId,
-};
+use loom_domain::{MotionPreference, PlaybackEvent, PlaybackState, Settings, Theme, TrackId};
 use rune::Runtime;
 
-use super::super::backdrop::{BACKDROP_KEY, DRIFT_FRAME, DRIFT_KEY, DRIFT_TASK};
-use super::super::format_badge::FORMAT_BADGE_KEY;
+use super::super::backdrop::{BACKDROP_KEY, DRIFT_FRAME, DRIFT_TASK};
 use super::super::sheet::SHEET_SLIDE;
+use super::super::side_panel::TABS_KEY;
 use super::super::side_panel::{LYRICS_TAB_ID, SIDE_PANEL_KEY};
 use super::super::tests::{
     EVENT_POLL_INTERVAL, FIRST_TRACK, SECOND_TRACK, advance, clocked_runtime, covered_tracks,
@@ -24,9 +21,11 @@ use crate::shell::Shell;
 use crate::shell::album_page::PLAY_ID;
 use crate::shell::library::PAGE_AREA_KEY;
 use crate::shell::sidebar::{SEARCH_BUTTON_ID, SETTINGS_ENTRY_ID, SIDEBAR_ID};
-use crate::shell::test_support::{click, pump, reset_view_renders, settle, view_renders};
+use crate::shell::test_support::{
+    backdrop_blur, border_color, click, pump, reset_view_renders, settle, view_renders,
+};
 use crate::shell::title_bar::{BREADCRUMB_ROOT_ID, TITLE_BAR_BRAND_KEY, TITLE_BAR_MAIN_KEY};
-use crate::theme::{LIGHT, Veil, veil};
+use crate::theme::{DARK, LIGHT, Veil, veil};
 
 pub(super) type BackdropRuntime = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
@@ -77,12 +76,8 @@ fn deliver(
     runtime.frame(0.0);
 }
 
-fn field(index: usize) -> String {
-    format!("{DRIFT_KEY}-{index}")
-}
-
-fn field_top(runtime: &Runtime<Shell>, index: usize) -> Option<f32> {
-    runtime.presented(&field(index)).map(|(rect, _)| rect[1])
+fn colors_shown(runtime: &Runtime<Shell>) -> Option<Vec<u8>> {
+    player(runtime).map(|player| player.backdrop.colors_shown())
 }
 
 fn run_drift(runtime: &mut Runtime<Shell>, executor: &ManualExecutor, duration: Duration) {
@@ -184,7 +179,6 @@ fn the_chrome_leaves_no_edges_over_the_backdrop() {
     let (runtime, _executor, _connector) = expanded(Settings::default());
 
     for key in [
-        SIDEBAR_ID,
         TITLE_BAR_BRAND_KEY,
         TITLE_BAR_MAIN_KEY,
         PAGE_AREA_KEY,
@@ -200,6 +194,28 @@ fn the_chrome_leaves_no_edges_over_the_backdrop() {
             Some((0.0, 0.0)),
             "{key} blends into the backdrop"
         );
+    }
+}
+
+#[test]
+fn the_sidebar_is_a_veil_that_blurs_nothing_over_the_backdrop() {
+    for (theme, palette, share) in [
+        (loom_domain::Theme::Light, LIGHT, 0.32),
+        (loom_domain::Theme::Dark, DARK, 0.08),
+    ] {
+        let (runtime, _executor, _connector) = expanded(Settings {
+            theme,
+            ..Settings::default()
+        });
+        assert_eq!(
+            fill(&runtime, SIDEBAR_ID),
+            Some(rune::Color::WHITE.alpha(share))
+        );
+        assert_eq!(
+            border_color(&runtime, SIDEBAR_ID),
+            Some(veil(&palette, Veil::Faint).into())
+        );
+        assert!(backdrop_blur(&runtime, SIDEBAR_ID) <= f32::EPSILON);
     }
 }
 
@@ -225,10 +241,10 @@ fn the_sidebar_surfaces_turn_into_veils_over_the_backdrop() {
 fn the_backdrop_drifts_only_while_motion_is_allowed() {
     let (mut runtime, executor, _connector) = expanded(Settings::default());
     assert!(executor.pending_named(DRIFT_TASK), "the drift timer runs");
-    let start = field_top(&runtime, 1);
+    let start = colors_shown(&runtime);
     reset_view_renders();
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
-    let drifted = field_top(&runtime, 1);
+    let drifted = colors_shown(&runtime);
     assert_eq!(view_renders(), 0, "the drift must not rebuild the view");
 
     runtime.update(|shell, _| {
@@ -236,13 +252,13 @@ fn the_backdrop_drifts_only_while_motion_is_allowed() {
     });
     settle(&mut runtime);
     assert_drift_stopped(&mut runtime, &executor);
-    let still = field_top(&runtime, 1);
+    let still = colors_shown(&runtime);
     reset_view_renders();
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
 
     assert!(start.is_some());
-    assert_ne!(drifted, start, "the field drifts");
-    assert_eq!(field_top(&runtime, 1), still);
+    assert_ne!(drifted, start, "the colors drift");
+    assert_eq!(colors_shown(&runtime), still);
     assert_eq!(view_renders(), 0);
 }
 
@@ -296,11 +312,11 @@ fn the_drift_never_runs_in_pause() {
     );
     settle(&mut runtime);
     assert_drift_stopped(&mut runtime, &executor);
-    let paused = field_top(&runtime, 1);
+    let paused = colors_shown(&runtime);
     reset_view_renders();
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
 
-    assert_eq!(field_top(&runtime, 1), paused, "the field holds still");
+    assert_eq!(colors_shown(&runtime), paused, "the colors hold still");
     assert_eq!(view_renders(), 0, "paused drawing stops");
 }
 
@@ -311,12 +327,12 @@ fn the_backdrop_stops_drifting_while_the_window_is_inactive() {
     settle(&mut runtime);
     runtime.frame(0.0);
     assert_drift_stopped(&mut runtime, &executor);
-    let still = field_top(&runtime, 1);
+    let still = colors_shown(&runtime);
     reset_view_renders();
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
-    let unmoved = field_top(&runtime, 1);
+    let unmoved = colors_shown(&runtime);
 
-    assert_eq!(unmoved, still, "the field holds still while inactive");
+    assert_eq!(unmoved, still, "the colors hold still while inactive");
     assert_eq!(view_renders(), 0, "the inactive backdrop does not draw");
 
     runtime.window_focus(true);
@@ -327,7 +343,7 @@ fn the_backdrop_stops_drifting_while_the_window_is_inactive() {
         "the drift timer resumes"
     );
     run_drift(&mut runtime, &executor, DRIFT_SAMPLE);
-    let active = field_top(&runtime, 1);
+    let active = colors_shown(&runtime);
 
     assert!(still.is_some());
     assert_ne!(active, still, "the drift resumes once the window is active");
@@ -345,34 +361,17 @@ fn closing_the_sheet_stops_the_drift_timer() {
 }
 
 #[test]
-fn the_veil_sits_behind_the_format_badge_over_the_backdrop()
--> Result<(), Box<dyn std::error::Error>> {
+fn the_veil_sits_behind_the_tabs_over_the_backdrop() {
     let settings = Settings {
         theme: loom_domain::Theme::Light,
         ..Settings::default()
     };
-    let (mut runtime, executor, connector) = expanded(settings);
-    let track = TrackId::try_from(FIRST_TRACK)?;
-    deliver(
-        &mut runtime,
-        &executor,
-        &connector,
-        vec![PlaybackEvent::StreamFormat {
-            track,
-            format: DecodedFormat {
-                codec: Some(AudioCodec::Flac),
-                sample_rate: Some(Hertz::try_from(44_100)?),
-                bit_depth: Some(BitDepth::try_from(16)?),
-                surround: None,
-            },
-        }],
-    );
+    let (runtime, _executor, _connector) = expanded(settings);
 
     assert_eq!(
-        fill(&runtime, FORMAT_BADGE_KEY),
+        fill(&runtime, TABS_KEY),
         Some(veil(&LIGHT, Veil::Faint).into())
     );
-    Ok(())
 }
 
 #[test]
@@ -486,9 +485,10 @@ fn secondary_text_darkens_over_the_backdrop_in_light_mode() {
         ..Settings::default()
     };
     let (closed, _executor, _connector) = playing(settings);
+    let window = closed.state.ambience.themes();
     assert_eq!(
-        text_color_in(&closed, BREADCRUMB_ROOT_ID),
-        Some(LIGHT.muted_text.into())
+        text_color_in(&closed, SEARCH_BUTTON_ID),
+        window.map(|themes| themes.window.palette.muted_text.into())
     );
 
     let (open, _executor, _connector) = expanded(settings);
@@ -503,4 +503,16 @@ fn text_color_in(runtime: &Runtime<Shell>, key: &str) -> Option<rune::Color> {
         .into_iter()
         .find(|element| element.text.is_some() && element.path.contains(key))
         .and_then(|element| element.text_color)
+}
+
+#[test]
+fn the_backdrop_covers_the_window_with_a_single_layer() {
+    let (runtime, _executor, _connector) = expanded(Settings::default());
+
+    let layers = runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.path.contains(BACKDROP_KEY))
+        .count();
+    assert_eq!(layers, 1);
 }

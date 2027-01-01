@@ -8,6 +8,10 @@ use rune::{App, AppSpec, Cx, El, Env, Runtime, TextStyle, col};
 const SIZE: (f32, f32) = (200.0, 100.0);
 const TITLE: &str = "A long song title\nwith a second line that will scroll";
 const STYLE: TextStyle = TextStyle::new(14.0, 400.0);
+const PHASES: [f32; 3] = [0.0, 0.3, 0.55];
+const BAR_PERIOD_SECONDS: f64 = 0.9;
+const BAR_STEPS: f64 = 22.0;
+const HALF_A_POSE: f32 = 0.6;
 
 struct Playback {
     state: PlaybackState,
@@ -60,6 +64,32 @@ fn height(runtime: &Runtime<Playback>, mark: &str, bar: usize) -> Result<f32, &'
         .ok_or("playing bar is missing")
 }
 
+fn shown_height(runtime: &Runtime<Playback>, mark: &str, bar: usize) -> Result<f32, &'static str> {
+    let inside = format!("{mark}/playing-bar-{bar}/");
+    let mut shown = runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.path.contains(&inside) && element.opacity > 0.5)
+        .map(|element| element.rect[3]);
+    let height = shown.next().ok_or("no height of the bar is shown")?;
+    match shown.next() {
+        Some(_) => Err("two heights of the bar are shown"),
+        None => Ok(height),
+    }
+}
+
+fn dances_at(runtime: &Runtime<Playback>, mark: &str, progress: f32) -> Result<(), &'static str> {
+    for (bar, phase) in PHASES.into_iter().enumerate() {
+        let expected = 7.0 - 4.0 * (std::f32::consts::TAU * (progress + phase)).cos();
+        let shown = shown_height(runtime, mark, bar)?;
+        assert!(
+            (shown - expected).abs() <= HALF_A_POSE,
+            "{mark} bar {bar} at {progress}: {shown} != {expected}"
+        );
+    }
+    Ok(())
+}
+
 fn close(value: f32, expected: f32) {
     assert!(
         (value - expected).abs() <= 1.0 / 64.0,
@@ -68,25 +98,23 @@ fn close(value: f32, expected: f32) {
 }
 
 #[test]
-fn bars_share_the_gpui_phase_and_rest_when_paused() -> Result<(), &'static str> {
+fn bars_share_one_phase_and_rest_when_paused() -> Result<(), &'static str> {
     let mut runtime = runtime(false, true);
     let next = runtime.next_wake().ok_or("missing playing mark wake")?;
-    assert!((next.as_secs_f64() - 1.0 / 24.0).abs() < 0.000_1);
-    for ms in [0, 450, 858, 900] {
-        runtime.set_wall_time(UNIX_EPOCH + Duration::from_millis(ms));
-        if ms == 450 {
-            runtime.update(|playback, _| playback.second_bar_mounted = true);
-        }
-        runtime.frame(0.0);
-        let progress = Duration::from_millis(ms).as_secs_f32() / 0.9;
-        for (bar, phase) in [0.0, 0.3, 0.55].into_iter().enumerate() {
-            let expected =
-                3.0 + 8.0 * (0.5 - 0.5 * (std::f32::consts::TAU * (progress + phase)).cos());
-            close(height(&runtime, "first", bar)?, expected);
-            if ms > 0 {
-                close(height(&runtime, "second", bar)?, expected);
-            }
-        }
+    assert!((next.as_secs_f64() - BAR_PERIOD_SECONDS / BAR_STEPS).abs() < 0.000_1);
+    dances_at(&runtime, "first", 0.0)?;
+    let builds = runtime.state.builds.get();
+    runtime.frame(0.2);
+    dances_at(&runtime, "first", 0.2 / 0.9)?;
+    assert_eq!(runtime.state.builds.get(), builds);
+
+    runtime.update(|playback, _| playback.second_bar_mounted = true);
+    let mut elapsed = 0.2;
+    for (seconds, progress) in [(0.45, 0.5), (0.858, 0.858 / 0.9), (0.9, 0.0)] {
+        runtime.frame(seconds - elapsed);
+        elapsed = seconds;
+        dances_at(&runtime, "first", progress)?;
+        dances_at(&runtime, "second", progress)?;
     }
     runtime.update(|playback, _| playback.state = PlaybackState::Paused);
     runtime.frame(0.0);
@@ -102,12 +130,7 @@ fn bars_share_the_gpui_phase_and_rest_when_paused() -> Result<(), &'static str> 
 fn reduced_motion_holds_the_bars_at_phase_zero_and_removes_the_strip() -> Result<(), &'static str> {
     let runtime = runtime(true, true);
     assert!(runtime.find("title/title-strip").is_none());
-    for (bar, phase) in [0.0, 0.3, 0.55].into_iter().enumerate() {
-        close(
-            height(&runtime, "first", bar)?,
-            7.0 - 4.0 * (std::f32::consts::TAU * phase).cos(),
-        );
-    }
+    dances_at(&runtime, "first", 0.0)?;
     assert_eq!(runtime.next_wake(), None);
     assert!(!runtime.animating());
     Ok(())

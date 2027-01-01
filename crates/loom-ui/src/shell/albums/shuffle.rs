@@ -1,19 +1,14 @@
-use rune::{Cx, El, Tx};
+use rune::El;
 
 use super::super::Shell;
 use super::super::instant_mix::MixSeed;
-use crate::{IconName, Palette, header_button};
+use crate::visual::small_pill;
+use crate::{ActiveTheme, IconName};
 
 const SHUFFLE_ID: &str = "shuffle-library";
 const SHUFFLE_LABEL: &str = "Shuffle library";
 
-pub(super) fn button(cx: &Cx<Shell>, palette: &Palette) -> El {
-    header_button(
-        SHUFFLE_ID,
-        IconName::Shuffle,
-        SHUFFLE_LABEL,
-        palette,
-        cx,
-        |shell: &mut Shell, _: &mut Tx| shell.start_mix(MixSeed::Library),
-    )
+pub(super) fn button(theme: &ActiveTheme, scale: f32) -> El {
+    small_pill(SHUFFLE_ID, IconName::Shuffle, SHUFFLE_LABEL, theme, scale)
+        .on_press(|shell: &mut Shell| shell.start_mix(MixSeed::Library))
 }

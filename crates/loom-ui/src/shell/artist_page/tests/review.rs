@@ -4,7 +4,7 @@ use std::time::SystemTime;
 use loom_domain::{AlbumId, Artist, ArtistId, ArtistInfo, CoverArtId, CreditedArtist, Favorite};
 use rune::{Key, KeyEvent, Mods, Runtime};
 
-use super::super::DETAIL_TASK;
+use super::super::load::DETAIL_TASK;
 use super::{
     ARTIST, ARTIST_HEART_ID, artist_favorite, artist_page_id, artist_settings, browser,
     open_artist, page, require_fixture,
@@ -333,7 +333,7 @@ fn a_credited_artist_without_id_is_plain_text_and_not_a_link() {
         },
     ];
     let Some((runtime, _executor, _connector)) =
-        open_artist(FakeLibrary::with_top_song_artists(credited))
+        open_artist(FakeLibrary::with_top_song_artists(credited).with_albums_per_artist(3))
     else {
         unreachable!("the test setup is available");
     };

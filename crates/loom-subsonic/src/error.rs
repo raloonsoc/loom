@@ -1,5 +1,7 @@
 use thiserror::Error;
 
+const NOT_OFFERED_STATUSES: [u16; 4] = [404, 405, 410, 501];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorCode {
     Generic,
@@ -88,9 +90,44 @@ pub enum SubsonicError {
     InvalidQueue(#[from] loom_domain::QueueError),
 }
 
+impl SubsonicError {
+    #[must_use]
+    pub fn says_not_offered(&self) -> bool {
+        match self {
+            Self::Server { .. } => true,
+            Self::Request(RequestError::HttpStatus(status)) => {
+                NOT_OFFERED_STATUSES.contains(status)
+            }
+            _ => false,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_answer_says_that_something_is_not_offered() {
+        let refused = SubsonicError::Server {
+            code: ErrorCode::Generic,
+            message: None,
+        };
+        assert!(refused.says_not_offered());
+        for (error, not_offered) in [
+            (RequestError::HttpStatus(501), true),
+            (RequestError::HttpStatus(410), true),
+            (RequestError::HttpStatus(502), false),
+            (RequestError::Connection, false),
+            (RequestError::Timeout, false),
+        ] {
+            assert_eq!(
+                SubsonicError::Request(error).says_not_offered(),
+                not_offered,
+                "{error}"
+            );
+        }
+    }
 
     #[test]
     fn maps_every_documented_code_to_its_variant() {

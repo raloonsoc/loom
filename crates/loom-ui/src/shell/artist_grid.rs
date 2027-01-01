@@ -1,16 +1,20 @@
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::Arc;
 
-use loom_domain::Artist;
+use loom_domain::{Artist, ArtistId};
 use rune::{Cx, El, GrowthSpec, ScrollSpec, Spring, Transition, col, row};
 
-use super::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, Tile, TileStyle, grid_layout};
-use super::albums::{HEADER_BOTTOM, heading};
+use super::album_tile::{COLUMN_GAP, ROW_GAP, Tile, TileStyle, grid_layout};
+use super::chrome::PAGE_BOTTOM;
 use super::library::Browser;
+use super::page_heading::{headed_page, heading};
+use super::page_scroll::Rows;
 use super::{LibraryView, Shell};
 use crate::background::{Change, Task};
+use crate::kept_library::from_one_folder;
 use crate::visual::fade_edges;
 use crate::{ActiveTheme, CoverArea, status_text};
 
@@ -38,11 +42,22 @@ pub(in crate::shell) struct ArtistGrid {
     artists: Vec<Artist>,
     load: ArtistLoad,
     revision: u64,
+    rows: Cell<Option<Rows>>,
     task: Option<Task>,
 }
 
 impl ArtistGrid {
-    fn fail(&mut self) {
+    pub(in crate::shell) fn restore(&mut self, artists: Vec<Artist>) {
+        self.artists = artists;
+        self.load = ArtistLoad::Ready;
+        self.revision += 1;
+    }
+
+    pub(in crate::shell) fn find(&self, id: &ArtistId) -> Option<&Artist> {
+        self.artists.iter().find(|artist| artist.id == *id)
+    }
+
+    pub(in crate::shell) fn fail(&mut self) {
         if self.load != ArtistLoad::Ready {
             self.load = ArtistLoad::Failed;
         }
@@ -79,19 +94,37 @@ impl Shell {
         else {
             return;
         };
+        let Some(kept) = self.browser().map(|browser| browser.kept.clone()) else {
+            return;
+        };
         let scheduled = self.background.run(
             ARTISTS_TASK,
-            move || library.artists(),
-            move |shell, result, _| {
+            move || {
+                from_one_folder(
+                    library.as_ref(),
+                    || library.artists(),
+                    |folder, artists| kept.keep_artists(folder, artists),
+                )
+            },
+            move |shell, result, tx| {
                 let Some(browser) = shell.browser_owned_mut(owner) else {
                     return Change::Silent;
                 };
                 browser.artists.task = None;
                 match result {
                     Ok(artists) => {
-                        browser.artists.artists = artists;
-                        browser.artists.load = ArtistLoad::Ready;
-                        browser.artists.revision += 1;
+                        let grid = &mut browser.artists;
+                        if grid.load == ArtistLoad::Ready && artists == grid.artists {
+                            return Change::Silent;
+                        }
+                        let ids = |artists: &[Artist]| -> Vec<_> {
+                            artists.iter().map(|artist| artist.id.clone()).collect()
+                        };
+                        if let Some(page) = browser.views.get(LibraryView::Artists) {
+                            let (before, after) = (ids(&grid.artists), ids(&artists));
+                            page.scroll.keep_place(grid.rows.get(), &before, &after, tx);
+                        }
+                        grid.restore(artists);
                     }
                     Err(error) => {
                         tracing::warn!(%error, "could not load the artists");
@@ -132,19 +165,12 @@ pub(super) fn render(
         reduced_motion: cx.is_reduced_motion(),
     };
     let grid = &browser.artists;
-    let header = heading(TITLE, &grid.subtitle(), palette, scale).pb(HEADER_BOTTOM);
+    let header = heading(TITLE, &grid.subtitle(), palette, scale);
     let body = match grid.status() {
         Some(message) => status_text(message, palette, scale),
         None => grid_body(browser, view, page_width, &style),
     };
-    col()
-        .w_full()
-        .h_full()
-        .px(PAGE_PADDING)
-        .pt(PAGE_PADDING)
-        .fill(palette.surface.into())
-        .child(header)
-        .child(body)
+    headed_page(header, body)
 }
 
 fn grid_body(browser: &Browser, view: LibraryView, page_width: f32, style: &TileStyle) -> El {
@@ -159,6 +185,7 @@ fn grid_body(browser: &Browser, view: LibraryView, page_width: f32, style: &Tile
     let count = browser.artists.artists.len();
     let revision = browser.artists.revision;
     let height = style.height(width) + ROW_GAP;
+    browser.artists.rows.set(Some(Rows { columns, height }));
     let rows = col()
         .w_full()
         .growth(GrowthSpec::default())
@@ -210,6 +237,7 @@ fn grid_body(browser: &Browser, view: LibraryView, page_width: f32, style: &Tile
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .mount_whole()
+            .pb(PAGE_BOTTOM)
             .child(rows),
     );
     scroll.attach(viewport)

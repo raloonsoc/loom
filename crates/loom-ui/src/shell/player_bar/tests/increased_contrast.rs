@@ -8,7 +8,6 @@ use super::player;
 use crate::shell::library::PAGE_AREA_KEY;
 use crate::shell::sidebar::SIDEBAR_ID;
 use crate::shell::test_support::{border_color, click, settle};
-use crate::shell::title_bar::TITLE_BAR_BRAND_KEY;
 use crate::{ActiveTheme, Appearance, ContrastLevel, Palette, contrast};
 
 const VISIBLE: f32 = 3.0;
@@ -60,12 +59,7 @@ fn now_playing_has_visible_lines_between_its_parts() {
         }
         let (runtime, _executor, _connector) = expanded(settings(theme));
 
-        for key in [
-            SIDEBAR_ID,
-            TITLE_BAR_BRAND_KEY,
-            PAGE_AREA_KEY,
-            SIDE_PANEL_KEY,
-        ] {
+        for key in [SIDEBAR_ID, PAGE_AREA_KEY, SIDE_PANEL_KEY] {
             assert_eq!(
                 border_color(&runtime, key),
                 Some(palette.border.into()),

@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use loom_domain::{
-    AccentColor, HexColor, ModeMemory, MotionPreference, Normalization, Settings, SpatialAudio,
-    StreamQuality,
+    AccentColor, Crossfade, HexColor, ModeMemory, MotionPreference, Normalization, Settings,
+    SpatialAudio, StreamQuality,
 };
 use rune::{Cx, Tx};
 
@@ -10,6 +10,7 @@ use super::super::player_bar::{Player, tap_on_volume_limit, volume_at};
 use super::super::{Page, Screen};
 use super::{SettingsSection, Shell, section_scroll};
 use crate::background::Change;
+use crate::theme::GlassFinish;
 use crate::window_material;
 use crate::{ActiveTheme, Appearance, ContrastLevel};
 
@@ -32,7 +33,7 @@ impl Shell {
     }
 
     pub fn open_settings(&mut self, section: SettingsSection, tx: &mut Tx) {
-        self.close_album_sort_menu();
+        self.close_sort_menu();
         self.close_action_menu();
         let Screen::Library { page, .. } = &mut self.screen else {
             return;
@@ -50,6 +51,11 @@ impl Shell {
             cx.system_dark(),
             ContrastLevel::of_system(cx.system_contrast(), cx.system_increased_contrast()),
         )
+        .with_finish(if cx.blur_allowed() {
+            GlassFinish::Frosted
+        } else {
+            GlassFinish::Solid
+        })
     }
 
     pub(crate) fn active_theme(&self, system_dark: bool, system: ContrastLevel) -> ActiveTheme {
@@ -117,6 +123,13 @@ impl Shell {
         }
     }
 
+    pub(super) fn set_crossfade(&mut self, crossfade: Crossfade) {
+        self.change_settings(|settings| settings.crossfade = crossfade);
+        if let Some(player) = self.player() {
+            player.set_crossfade(crossfade);
+        }
+    }
+
     pub(super) fn set_spatial_audio(&mut self, spatial_audio: SpatialAudio) {
         self.change_settings(|settings| settings.spatial_audio = spatial_audio);
         if let Some(player) = self.player() {
@@ -142,7 +155,7 @@ impl Shell {
         });
     }
 
-    pub(super) fn sign_out(&mut self) {
+    pub(in crate::shell) fn sign_out(&mut self) {
         let Screen::Library { server, .. } = &self.screen else {
             return;
         };

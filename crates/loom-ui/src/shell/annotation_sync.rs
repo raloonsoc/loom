@@ -8,8 +8,8 @@ use super::Shell;
 use super::action_menu::MenuTarget;
 use super::action_menu::{FAVORITE_LABEL, UNFAVORITE_LABEL};
 use super::library::PageId;
-use crate::IconName;
 use crate::background::{Change, Task};
+use crate::{ActiveTheme, IconName, Rgba};
 
 pub(in crate::shell) const SET_FAVORITE_TASK: &str = "loom-menu-set-favorite";
 pub(in crate::shell) const SET_RATING_TASK: &str = "loom-set-rating";
@@ -43,6 +43,14 @@ pub(in crate::shell) const fn heart_icon(favorite: Favorite) -> IconName {
     }
 }
 
+#[must_use]
+pub(in crate::shell) fn heart_color(favorite: Favorite, theme: &ActiveTheme) -> Rgba {
+    match favorite {
+        Favorite::Starred => theme.palette.playing_accent,
+        Favorite::Unstarred => theme.outline_button_colors().label,
+    }
+}
+
 impl AnnotationSync {
     pub(in crate::shell) fn favorite_for(
         &self,
@@ -60,48 +68,59 @@ impl AnnotationSync {
             .map_or(fallback, |update| update.desired)
     }
 
-    pub(in crate::shell) fn reconcile_detail(&mut self, detail: &AlbumDetail) {
+    pub(in crate::shell) fn reconcile_detail(&mut self, detail: &AlbumDetail) -> Change {
         let album = StarTarget::Album(detail.album.id.clone());
-        self.reconcile_favorite(&album, detail.album.favorite);
-        self.reconcile_rating(&album, detail.album.rating);
+        let mut changes = vec![
+            self.reconcile_favorite(&album, detail.album.favorite),
+            self.reconcile_rating(&album, detail.album.rating),
+        ];
         for track in &detail.tracks {
             let target = StarTarget::Track(track.id.clone());
-            self.reconcile_favorite(&target, track.favorite);
-            self.reconcile_rating(&target, track.rating);
+            changes.push(self.reconcile_favorite(&target, track.favorite));
+            changes.push(self.reconcile_rating(&target, track.rating));
         }
+        Change::of(&changes)
     }
 
-    pub(in crate::shell) fn forget_settled_favorite(&mut self, target: &StarTarget) {
+    pub(in crate::shell) fn forget_settled_favorite(&mut self, target: &StarTarget) -> Change {
         if self
             .favorites
             .get(target)
-            .is_some_and(|update| update.pending.is_none())
+            .is_none_or(|update| update.pending.is_some())
         {
-            self.favorites.remove(target);
+            return Change::Silent;
         }
+        self.favorites.remove(target);
+        Change::Visible
     }
 
-    pub(in crate::shell) fn reconcile_favorite(&mut self, target: &StarTarget, favorite: Favorite) {
-        reconcile(&mut self.favorites, target, favorite);
+    pub(in crate::shell) fn reconcile_favorite(
+        &mut self,
+        target: &StarTarget,
+        favorite: Favorite,
+    ) -> Change {
+        reconcile(&mut self.favorites, target, favorite)
     }
 
-    fn reconcile_rating(&mut self, target: &StarTarget, rating: Rating) {
-        reconcile(&mut self.ratings, target, rating);
+    fn reconcile_rating(&mut self, target: &StarTarget, rating: Rating) -> Change {
+        reconcile(&mut self.ratings, target, rating)
     }
 }
 
-fn reconcile<T: Copy>(
+fn reconcile<T: Copy + PartialEq>(
     updates: &mut HashMap<StarTarget, SyncEntry<T>>,
     target: &StarTarget,
     value: T,
-) {
+) -> Change {
     let Some(update) = updates.get_mut(target) else {
-        return;
+        return Change::Silent;
     };
     update.confirmed = value;
-    if update.pending.is_none() {
-        update.desired = value;
+    if update.pending.is_some() || update.desired == value {
+        return Change::Silent;
     }
+    update.desired = value;
+    Change::Visible
 }
 
 impl Shell {
@@ -203,11 +222,16 @@ impl Shell {
         }
         let favorite = update.desired;
         let library = Arc::clone(&browser.library);
+        let kept = browser.kept.clone();
         let request = star.clone();
         let reply = star.clone();
         let result = self.background.run(
             SET_FAVORITE_TASK,
-            move || library.set_favorite(&request, favorite),
+            move || {
+                library
+                    .set_favorite(&request, favorite)
+                    .inspect(|()| kept.keep_favorite(&request, favorite))
+            },
             move |shell, result, _| {
                 if let Err(error) = &result {
                     tracing::warn!(%error, "the server did not record the favorite");
@@ -256,6 +280,9 @@ impl Shell {
             }
         };
         if accepted {
+            if let Some(browser) = self.browser_owned_mut(owner) {
+                browser.known.keep_favorite(&star, favorite);
+            }
             self.send_favorite(owner, star);
             if settled && favorite == Favorite::Starred {
                 self.reload_favorites();
@@ -281,11 +308,16 @@ impl Shell {
         }
         let rating = update.desired;
         let library = Arc::clone(&browser.library);
+        let kept = browser.kept.clone();
         let request = star.clone();
         let reply = star.clone();
         let result = self.background.run(
             SET_RATING_TASK,
-            move || library.set_rating(&request, rating),
+            move || {
+                library
+                    .set_rating(&request, rating)
+                    .inspect(|()| kept.keep_rating(&request, rating))
+            },
             move |shell, result, _| {
                 if let Err(error) = &result {
                     tracing::warn!(%error, "the server did not record the rating");

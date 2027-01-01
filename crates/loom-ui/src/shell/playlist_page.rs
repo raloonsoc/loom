@@ -1,42 +1,45 @@
-mod actions;
 mod cover;
+mod header;
+pub(super) mod sort;
 
 #[cfg(test)]
 mod tests;
 
-use std::sync::Arc;
-use std::time::Duration;
-
-use loom_domain::{PlaybackState, Playlist, PlaylistDetail, PlaylistId, TrackId};
+use loom_domain::{
+    PlaybackState, Playlist, PlaylistDetail, PlaylistId, PlaylistSort, Track, TrackId,
+};
 use loom_subsonic::SubsonicError;
-use rune::{Cx, El, Tx, col};
+use rune::{Cx, DragAutoScroll, El, ScrollSpec, Tx, col};
 
 use super::Shell;
+use super::album_tile::PAGE_PADDING;
+use super::chrome::PAGE_BOTTOM;
+use super::known_pages::{KnownPlaylist, PlaylistSource};
 use super::library::PageId;
 use super::page_scroll::PageScroll;
+use super::playlist_mosaic::Mosaic;
 use super::playlists::move_entry;
-use super::track_table::{RowEditing, TableEdit, TableHeight, TrackTable};
+use super::track_table::{RowEditing, TableEdit, TrackTable};
 use crate::ActiveTheme;
 use crate::background::{Change, Task};
-use crate::visual::status_text;
+use crate::visual::{fade_edges, status_text};
 
 pub(super) const TRACKS_LIST_ID: &str = "playlist-track";
 pub(super) const PLAY_ID: &str = "playlist-play";
 pub(super) const SHUFFLE_ID: &str = "playlist-shuffle";
-pub(super) const DELETE_ID: &str = "playlist-delete";
+pub(super) const MORE_ID: &str = "playlist-more";
 pub(super) const CONFIRM_DELETE_ID: &str = "playlist-confirm-delete";
 pub(super) const CANCEL_DELETE_ID: &str = "playlist-cancel-delete";
 pub(super) const LOAD_TASK: &str = "loom-playlist-page";
 
 const LOADING_LABEL: &str = "Loading playlist…";
 const FAILED_LABEL: &str = "Couldn't load this playlist from the server.";
-const SUMMARY_SEPARATOR: &str = " · ";
-const SONG_SINGULAR: &str = "song";
-const SONG_PLURAL: &str = "songs";
-const MINUTES_SUFFIX: &str = "min";
-const SECONDS_PER_MINUTE: u64 = 60;
-const PAGE_PADDING: f32 = 40.0;
-const PAGE_BOTTOM_PADDING: f32 = 96.0;
+pub(super) const NOT_CONFIRMED_NOTICE: &str =
+    "Loom is still asking the server for this playlist. Try again in a moment.";
+pub(super) const PLAYLIST_CHANGED_NOTICE: &str =
+    "This playlist has just changed. Open the menu of the song again to remove it.";
+const PAGE_ID: &str = "playlist-page";
+const PAGE_TOP: f32 = 20.0;
 
 pub(super) struct LoadedPlaylist {
     pub(super) playlist: Playlist,
@@ -47,7 +50,15 @@ impl From<&PlaylistDetail> for LoadedPlaylist {
     fn from(detail: &PlaylistDetail) -> Self {
         Self {
             playlist: detail.playlist.clone(),
-            summary: summary(detail),
+            summary: header::summary(
+                &detail.playlist,
+                detail.tracks.len(),
+                detail
+                    .tracks
+                    .iter()
+                    .filter_map(|track| track.duration)
+                    .sum(),
+            ),
         }
     }
 }
@@ -67,11 +78,16 @@ pub struct PlaylistPage {
     pub(super) confirming_delete: bool,
     pub(super) tracks: TrackTable,
     loading: Option<Task>,
+    confirmed: bool,
 }
 
 impl PlaylistPage {
     pub fn set_now_playing(&mut self, now_playing: Option<(TrackId, PlaybackState)>) {
         self.tracks.set_now_playing(now_playing);
+    }
+
+    fn songs(&self) -> Vec<Track> {
+        self.tracks.in_playlist_order().cloned().collect()
     }
 
     pub(super) fn new(id: PageId, playlist: PlaylistId, scroll: PageScroll) -> Self {
@@ -83,43 +99,31 @@ impl PlaylistPage {
             scroll,
             state: PlaylistState::Loading,
             confirming_delete: false,
-            tracks: TrackTable::new(TRACKS_LIST_ID, TableHeight::Fill)
+            tracks: TrackTable::new(TRACKS_LIST_ID)
                 .with_covers()
                 .with_editing(editing, playlist_table_edit),
             loading: None,
+            confirmed: false,
         }
+    }
+
+    fn show(&mut self, detail: PlaylistDetail) -> Change {
+        let same = matches!(
+            &self.state,
+            PlaylistState::Ready(shown) if shown.playlist == detail.playlist
+        ) && self.tracks.in_playlist_order().eq(&detail.tracks);
+        if same {
+            return Change::Silent;
+        }
+        self.title = Some(detail.playlist.name.clone());
+        self.state = PlaylistState::Ready(LoadedPlaylist::from(&detail));
+        self.tracks.set_tracks(detail.tracks);
+        Change::Visible
     }
 }
 
 fn playlist_table_edit(shell: &mut Shell, edit: TableEdit, _: &mut Tx) {
     shell.edit_open_playlist(edit);
-}
-
-fn summary(detail: &PlaylistDetail) -> String {
-    let songs = detail.tracks.len();
-    let noun = if songs == 1 {
-        SONG_SINGULAR
-    } else {
-        SONG_PLURAL
-    };
-    let minutes = detail
-        .tracks
-        .iter()
-        .filter_map(|track| track.duration)
-        .sum::<Duration>()
-        .as_secs()
-        .div_ceil(SECONDS_PER_MINUTE);
-    detail
-        .playlist
-        .owner
-        .iter()
-        .cloned()
-        .chain([
-            format!("{songs} {noun}"),
-            format!("{minutes} {MINUTES_SUFFIX}"),
-        ])
-        .collect::<Vec<_>>()
-        .join(SUMMARY_SEPARATOR)
 }
 
 pub(super) fn render(
@@ -129,38 +133,53 @@ pub(super) fn render(
     theme: &ActiveTheme,
     scale: f32,
 ) -> El {
-    let page_el = col()
+    let palette = &theme.palette;
+    let content = col()
+        .key(PAGE_ID)
         .w_full()
-        .h_full()
-        .padding(PAGE_PADDING)
-        .pb(PAGE_BOTTOM_PADDING)
-        .fill(theme.palette.surface.into());
-    match &page.state {
-        PlaylistState::Loading => page_el.child(status_text(LOADING_LABEL, &theme.palette, scale)),
-        PlaylistState::Failed => page_el.child(status_text(FAILED_LABEL, &theme.palette, scale)),
-        PlaylistState::Ready(loaded) => page_el
-            .child(actions::header(shell, page, loaded, theme, scale))
-            .child(
-                page.tracks
-                    .render_with_scroll(cx, theme, Some(&page.scroll)),
-            ),
-    }
+        .px(PAGE_PADDING)
+        .pt(PAGE_TOP)
+        .pb(PAGE_BOTTOM);
+    let content = match &page.state {
+        PlaylistState::Loading => content.child(status_text(LOADING_LABEL, palette, scale)),
+        PlaylistState::Failed => content.child(status_text(FAILED_LABEL, palette, scale)),
+        PlaylistState::Ready(loaded) => {
+            let room = shell.page_width(cx) - 2.0 * PAGE_PADDING;
+            content
+                .child(header::render(shell, page, loaded, room, theme, scale))
+                .child(if page.tracks.is_empty() {
+                    header::nothing_here(palette, scale)
+                } else {
+                    page.tracks.render(cx, theme)
+                })
+        }
+    };
+    page.scroll.attach(fade_edges(
+        palette,
+        col()
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec::default())
+            .no_scroll_anchor()
+            .scroll_drag_auto_scroll(DragAutoScroll::default())
+            .child(content),
+    ))
 }
 
 impl Shell {
     pub(super) fn start_playlist_load(&mut self, owner: PageId, page_id: PageId) {
-        let Some((playlist, library)) = self.browser_owned(owner).and_then(|browser| {
+        let Some((playlist, source)) = self.browser_owned(owner).and_then(|browser| {
             let page = browser
                 .playlist
                 .as_ref()
                 .filter(|page| page.id == page_id)?;
-            Some((page.playlist.clone(), Arc::clone(&browser.library)))
+            Some((page.playlist.clone(), PlaylistSource::from(browser)))
         }) else {
             return;
         };
         let result = self.background.run(
             LOAD_TASK,
-            move || library.playlist(&playlist),
+            move || source.read(&playlist),
             move |shell, result, _| shell.finish_playlist_load(owner, page_id, result),
         );
         match result {
@@ -185,26 +204,57 @@ impl Shell {
         &mut self,
         owner: PageId,
         page_id: PageId,
-        result: Result<PlaylistDetail, SubsonicError>,
+        result: Result<(PlaylistDetail, KnownPlaylist), SubsonicError>,
     ) -> Change {
         let Some(page) = self.open_playlist_page_mut(owner, page_id) else {
             return Change::Silent;
         };
         page.loading = None;
-        match result {
-            Ok(detail) => {
-                page.title = Some(detail.playlist.name.clone());
-                page.state = PlaylistState::Ready(LoadedPlaylist::from(&detail));
-                page.tracks.set_tracks(detail.tracks);
-            }
+        let (detail, mut known) = match result {
+            Ok(answer) => answer,
             Err(error) => {
                 tracing::warn!(%error, "could not load the playlist");
                 if !matches!(page.state, PlaylistState::Ready(_)) {
                     page.state = PlaylistState::Failed;
                 }
+                return Change::Visible;
             }
+        };
+        if matches!(page.state, PlaylistState::Ready(_)) {
+            known.order = page.tracks.order();
+        } else {
+            page.tracks.show_in(known.order);
         }
-        Change::Visible
+        page.confirmed = true;
+        let playlist = page.playlist.clone();
+        let mosaic = Mosaic::new(&detail.playlist, &detail.tracks);
+        let shown = page.show(detail);
+        let Some(browser) = self.browser_owned_mut(owner) else {
+            return shown;
+        };
+        let songs = known.songs.clone();
+        browser.known.keep_playlist(playlist.clone(), known);
+        let pictured = browser.playlists.remember_mosaic(playlist.clone(), mosaic);
+        self.keep(owner, move |kept| {
+            kept.keep_playlist_songs(&playlist, &songs);
+        });
+        Change::of(&[shown, pictured])
+    }
+
+    pub(super) fn show_known_playlist(&mut self, owner: PageId) -> Change {
+        let Some((page_id, (detail, order))) = self.browser_owned(owner).and_then(|browser| {
+            let page = browser.playlist.as_ref()?;
+            let waiting = matches!(page.state, PlaylistState::Loading);
+            let known = browser.known_playlist(&page.playlist).filter(|_| waiting)?;
+            Some((page.id, known))
+        }) else {
+            return Change::Silent;
+        };
+        let Some(page) = self.open_playlist_page_mut(owner, page_id) else {
+            return Change::Silent;
+        };
+        page.tracks.show_in(order);
+        page.show(detail)
     }
 
     pub(super) fn reload_playlist_if_open(&mut self, playlist: &PlaylistId) {
@@ -229,15 +279,22 @@ impl Shell {
     }
 
     pub(super) fn edit_open_playlist(&mut self, edit: TableEdit) {
-        let Some(owner) = self.browser().map(|browser| browser.id) else {
+        let Some((owner, confirmed)) = self.browser().and_then(|browser| {
+            let page = browser.playlist.as_ref()?;
+            Some((browser.id, page.confirmed))
+        }) else {
             return;
         };
+        if !confirmed {
+            self.show_notice(NOT_CONFIRMED_NOTICE);
+            return;
+        }
         let Some((playlist, change)) = self.browser_owned_mut(owner).and_then(|browser| {
             let page = browser.playlist.as_mut()?;
             let playlist = page.playlist.clone();
             match edit {
                 TableEdit::Remove(index) => {
-                    let mut tracks = page.tracks.tracks().to_vec();
+                    let mut tracks = page.songs();
                     if index >= tracks.len() {
                         return None;
                     }
@@ -246,7 +303,10 @@ impl Shell {
                     Some((playlist, PageChange::Remove(index)))
                 }
                 TableEdit::Move { from, to } => {
-                    let mut tracks = page.tracks.tracks().to_vec();
+                    if page.tracks.order() != PlaylistSort::PlaylistOrder {
+                        return None;
+                    }
+                    let mut tracks = page.songs();
                     move_entry(&mut tracks, from, to);
                     let order = tracks.iter().map(|track| track.id.clone()).collect();
                     page.tracks.set_tracks(tracks);

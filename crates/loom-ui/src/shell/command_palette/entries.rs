@@ -25,7 +25,6 @@ pub(super) enum Entry {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Section {
-    Top,
     Kind(ResultKind),
     Lyrics,
 }
@@ -187,9 +186,7 @@ pub(super) fn lines(found: &Found, filter: Filter) -> Vec<Line> {
     let mut section = None;
     for (position, entry) in entries(found, filter).into_iter().enumerate() {
         let top = position == 0 && filter == Filter::All && found.ranked.top.is_some();
-        if top {
-            lines.push(Line::Heading(Section::Top));
-        } else if section != Some(entry.section()) {
+        if !top && section != Some(entry.section()) {
             section = Some(entry.section());
             lines.push(Line::Heading(entry.section()));
         }
@@ -275,7 +272,7 @@ mod tests {
     }
 
     #[test]
-    fn the_top_result_gets_its_own_heading_before_the_sections() {
+    fn the_top_result_leads_without_a_heading() {
         let found = found("track 2");
         assert!(found.is_some(), "the fixtures are valid");
         let Some(found) = found else { return };
@@ -283,10 +280,9 @@ mod tests {
         let listed = lines(&found, Filter::All);
 
         assert_eq!(
-            listed.get(..3),
+            listed.get(..2),
             Some(
                 &[
-                    Line::Heading(Section::Top),
                     Line::Row {
                         entry: Entry::Song(0),
                         top: true,

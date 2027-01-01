@@ -15,7 +15,7 @@ use loom_domain::{AlbumId, CoverArtId, PlaybackEvent, PlaybackState, PlaylistId,
 use loom_subsonic::StarTarget;
 use rune::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, ScrollSpec, Tx, col};
 
-use super::{RowEditing, TableHeight, TrackTable};
+use super::{RowEditing, TrackTable};
 use crate::CoverArea;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
@@ -31,8 +31,11 @@ thread_local! {
     static EDITS: RefCell<Vec<TableEdit>> = const { RefCell::new(Vec::new()) };
     static SHOWN: Cell<bool> = const { Cell::new(true) };
     static FOLLOW: Cell<bool> = const { Cell::new(false) };
+    static TABLE_RENDERS: Cell<usize> = const { Cell::new(0) };
 }
 
+const MARK_FRAMES: usize = 12;
+const MARK_FRAME_SECONDS: f64 = 0.05;
 const TRIGGER_KEY: &str = "test-trigger";
 
 fn fixture_tracks() -> Vec<Track> {
@@ -44,6 +47,7 @@ fn fixture_tracks() -> Vec<Track> {
 }
 
 fn table_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
+    TABLE_RENDERS.set(TABLE_RENDERS.get() + 1);
     let theme = shell.theme_for(cx);
     if FOLLOW.with(Cell::get) {
         TABLE.with_borrow_mut(|table| {
@@ -85,27 +89,24 @@ fn covered_tracks(prefix: &str, count: usize) -> Vec<Track> {
 
 fn table_runtime(
     library: FakeLibrary,
-    height: TableHeight,
     editing: RowEditing,
 ) -> (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>) {
-    table_runtime_with(library, height, editing, false)
+    table_runtime_with(library, editing, false)
 }
 
 fn covers_table_runtime(
     library: FakeLibrary,
-    height: TableHeight,
     editing: RowEditing,
 ) -> (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>) {
-    table_runtime_with(library, height, editing, true)
+    table_runtime_with(library, editing, true)
 }
 
 fn table_runtime_with(
     library: FakeLibrary,
-    height: TableHeight,
     editing: RowEditing,
     covers: bool,
 ) -> (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>) {
-    let mut table = TrackTable::new(TABLE_ID, height).with_editing(editing, |_, edit, _| {
+    let mut table = TrackTable::new(TABLE_ID).with_editing(editing, |_, edit, _| {
         EDITS.with_borrow_mut(|edits| edits.push(edit));
     });
     if covers {
@@ -142,7 +143,7 @@ fn table_runtime_with(
 fn following_table_runtime(
     library: FakeLibrary,
 ) -> (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>) {
-    let mut table = TrackTable::new(TABLE_ID, TableHeight::Fill);
+    let mut table = TrackTable::new(TABLE_ID);
     table.set_tracks(fixture_tracks());
     TABLE.set(Some(table));
     SHOWN.set(true);
@@ -193,7 +194,7 @@ fn focus(runtime: &mut Runtime<Shell>) -> Option<String> {
 #[test]
 fn dragging_the_middle_track_to_each_end_emits_the_exact_index() {
     let editing = RowEditing::Playlist(require_fixture(PlaylistId::try_from("playlist-0").ok()));
-    let (mut runtime, _, _) = table_runtime(FakeLibrary::default(), TableHeight::Fill, editing);
+    let (mut runtime, _, _) = table_runtime(FakeLibrary::default(), editing);
     let (_, y) = center(&runtime, 1);
     let x = 24.0;
     for (slot, expected) in [(0, 0), (2, 2)] {
@@ -221,11 +222,8 @@ fn dragging_the_middle_track_to_each_end_emits_the_exact_index() {
 
 #[test]
 fn the_menu_shortcut_keeps_its_track_after_rows_refresh_and_the_pointer_moves() {
-    let (mut runtime, executor, connector) = table_runtime(
-        FakeLibrary::default(),
-        TableHeight::Content,
-        RowEditing::Locked,
-    );
+    let (mut runtime, executor, connector) =
+        table_runtime(FakeLibrary::default(), RowEditing::Locked);
     let mut tracks = fixture_tracks();
     let original = tracks[0].clone();
     let (x, y) = center(&runtime, 0);
@@ -249,11 +247,8 @@ fn the_menu_shortcut_keeps_its_track_after_rows_refresh_and_the_pointer_moves() 
 
 #[test]
 fn refusal_restores_the_original_favorite_and_shows_a_notice() {
-    let (mut runtime, executor, _) = table_runtime(
-        FakeLibrary::rejecting_favorites(),
-        TableHeight::Content,
-        RowEditing::Locked,
-    );
+    let (mut runtime, executor, _) =
+        table_runtime(FakeLibrary::rejecting_favorites(), RowEditing::Locked);
     let track = fixture_tracks().remove(0);
     let before = track.favorite;
     let target = MenuTarget::track(track);
@@ -275,11 +270,7 @@ fn refusal_restores_the_original_favorite_and_shows_a_notice() {
 
 #[test]
 fn escape_and_outside_click_return_focus_to_the_trigger() {
-    let (mut runtime, _, _) = table_runtime(
-        FakeLibrary::default(),
-        TableHeight::Content,
-        RowEditing::Locked,
-    );
+    let (mut runtime, _, _) = table_runtime(FakeLibrary::default(), RowEditing::Locked);
     let track = fixture_tracks().remove(0);
     runtime.update(|_, tx| tx.focus(TRIGGER_KEY, true));
     settle(&mut runtime);
@@ -302,12 +293,8 @@ fn escape_and_outside_click_return_focus_to_the_trigger() {
 }
 
 #[test]
-fn a_content_height_table_virtualizes_against_the_ancestor_scroll_view() {
-    let (mut runtime, _, _) = table_runtime(
-        FakeLibrary::default(),
-        TableHeight::Content,
-        RowEditing::Locked,
-    );
+fn a_table_virtualizes_against_the_ancestor_scroll_view() {
+    let (mut runtime, _, _) = table_runtime(FakeLibrary::default(), RowEditing::Locked);
     let tracks: Vec<_> = fixture_tracks().into_iter().cycle().take(500).collect();
     runtime.update(|_, _| {
         TABLE.with_borrow_mut(|table| require_fixture(table.as_mut()).set_tracks(tracks));
@@ -321,11 +308,7 @@ fn a_content_height_table_virtualizes_against_the_ancestor_scroll_view() {
 fn clicking_a_row_plays_the_table_from_it() {
     use loom_audio::Command;
 
-    let (mut runtime, _, connector) = table_runtime(
-        FakeLibrary::default(),
-        TableHeight::Fill,
-        RowEditing::Locked,
-    );
+    let (mut runtime, _, connector) = table_runtime(FakeLibrary::default(), RowEditing::Locked);
     for index in [0, 1] {
         let (_, y) = center(&runtime, index);
         runtime.pointer_down(24.0, y);
@@ -341,11 +324,8 @@ fn clicking_a_row_plays_the_table_from_it() {
 
 #[test]
 fn a_second_right_click_moves_the_menu_to_that_track() {
-    let (mut runtime, executor, connector) = table_runtime(
-        FakeLibrary::default(),
-        TableHeight::Fill,
-        RowEditing::Locked,
-    );
+    let (mut runtime, executor, connector) =
+        table_runtime(FakeLibrary::default(), RowEditing::Locked);
     runtime.set_viewport((600.0, 900.0), 1.0);
     settle(&mut runtime);
     let tracks = fixture_tracks();
@@ -369,11 +349,7 @@ fn a_second_right_click_moves_the_menu_to_that_track() {
 
 #[test]
 fn changing_the_view_closes_the_menu() {
-    let (mut runtime, _, _) = table_runtime(
-        FakeLibrary::default(),
-        TableHeight::Fill,
-        RowEditing::Locked,
-    );
+    let (mut runtime, _, _) = table_runtime(FakeLibrary::default(), RowEditing::Locked);
     let track = fixture_tracks().remove(0);
     for navigate in [
         (|shell: &mut Shell, tx: &mut Tx| shell.show_view(crate::LibraryView::Artists, tx))
@@ -422,7 +398,7 @@ fn a_table_follows_the_player_when_created_and_on_every_change() {
     );
 
     runtime.update(|_, _| {
-        let mut replacement = TrackTable::new(TABLE_ID, TableHeight::Fill);
+        let mut replacement = TrackTable::new(TABLE_ID);
         replacement.set_tracks(tracks.clone());
         TABLE.set(Some(replacement));
     });
@@ -444,12 +420,35 @@ fn a_table_follows_the_player_when_created_and_on_every_change() {
 }
 
 #[test]
-fn only_a_listed_playing_track_animates_the_mark() {
-    let (mut runtime, _, _) = table_runtime(
-        FakeLibrary::default(),
-        TableHeight::Fill,
-        RowEditing::Locked,
+fn the_playing_mark_moves_without_building_the_page_again() {
+    let (mut runtime, _, _) = table_runtime(FakeLibrary::default(), RowEditing::Locked);
+    runtime.window_focus(true);
+    let tracks = fixture_tracks();
+    let playing = Some((tracks[0].id.clone(), PlaybackState::Playing));
+    runtime.update(|_, _| {
+        TABLE.with_borrow_mut(|table| {
+            let table = require_fixture(table.as_mut());
+            table.set_tracks(tracks.clone());
+            table.set_now_playing(playing);
+        });
+    });
+    settle(&mut runtime);
+    assert!(
+        runtime
+            .loop_step_checked_headless(MARK_FRAME_SECONDS)
+            .is_ok()
     );
+    TABLE_RENDERS.set(0);
+    let repainted_alone = (0..MARK_FRAMES)
+        .map(|_| runtime.loop_step_checked_headless(MARK_FRAME_SECONDS))
+        .collect::<Vec<_>>();
+    assert_eq!(repainted_alone, vec![Ok((0, 0.0)); MARK_FRAMES]);
+    assert_eq!(TABLE_RENDERS.get(), 0);
+}
+
+#[test]
+fn only_a_listed_playing_track_animates_the_mark() {
+    let (mut runtime, _, _) = table_runtime(FakeLibrary::default(), RowEditing::Locked);
     runtime.window_focus(true);
     let tracks = fixture_tracks();
     let playing = Some((tracks[0].id.clone(), PlaybackState::Playing));
@@ -476,11 +475,7 @@ fn only_a_listed_playing_track_animates_the_mark() {
 
 #[test]
 fn the_playing_mark_stops_waking_the_view_when_its_row_scrolls_offscreen() {
-    let (mut runtime, _, _) = table_runtime(
-        FakeLibrary::default(),
-        TableHeight::Fill,
-        RowEditing::Locked,
-    );
+    let (mut runtime, _, _) = table_runtime(FakeLibrary::default(), RowEditing::Locked);
     runtime.window_focus(true);
     let mut tracks = fixture_tracks();
     let playing = tracks[0].id.clone();
@@ -531,11 +526,8 @@ fn presented_rows(runtime: &Runtime<Shell>, count: usize) -> Vec<(usize, [f32; 4
 #[test]
 fn replacing_tracks_requests_the_new_visible_covers_with_the_same_range()
 -> Result<(), Box<dyn std::error::Error>> {
-    let (mut runtime, executor, connector) = covers_table_runtime(
-        FakeLibrary::default(),
-        TableHeight::Fill,
-        RowEditing::Locked,
-    );
+    let (mut runtime, executor, connector) =
+        covers_table_runtime(FakeLibrary::default(), RowEditing::Locked);
     let initial = connector.library.cover_fetches();
     for index in 0..3 {
         assert!(initial.contains_key(&CoverArtId::try_from(format!("old-{index}"))?));
@@ -581,11 +573,8 @@ fn replacing_tracks_requests_the_new_visible_covers_with_the_same_range()
 
 #[test]
 fn replacing_tracks_keeps_the_scroll_position() {
-    let (mut runtime, executor, _) = covers_table_runtime(
-        FakeLibrary::default(),
-        TableHeight::Fill,
-        RowEditing::Locked,
-    );
+    let (mut runtime, executor, _) =
+        covers_table_runtime(FakeLibrary::default(), RowEditing::Locked);
     let many = covered_tracks("old", 30);
     runtime.update(|_, _| {
         TABLE.with_borrow_mut(|table| require_fixture(table.as_mut()).set_tracks(many));
@@ -629,11 +618,8 @@ fn replacing_tracks_keeps_the_scroll_position() {
 
 #[test]
 fn replacing_tracks_keeps_the_hover_of_an_unchanged_row() {
-    let (mut runtime, _executor, _) = covers_table_runtime(
-        FakeLibrary::default(),
-        TableHeight::Fill,
-        RowEditing::Locked,
-    );
+    let (mut runtime, _executor, _) =
+        covers_table_runtime(FakeLibrary::default(), RowEditing::Locked);
     let (x, y) = center(&runtime, 1);
     runtime.pointer_move(x, y);
     runtime.frame(0.0);
@@ -663,11 +649,8 @@ fn replacing_tracks_keeps_the_hover_of_an_unchanged_row() {
 
 #[test]
 fn unmounting_the_table_hides_its_cover_area() {
-    let (mut runtime, _executor, _) = covers_table_runtime(
-        FakeLibrary::default(),
-        TableHeight::Fill,
-        RowEditing::Locked,
-    );
+    let (mut runtime, _executor, _) =
+        covers_table_runtime(FakeLibrary::default(), RowEditing::Locked);
     let area = TABLE.with_borrow(|table| {
         table
             .as_ref()
@@ -698,11 +681,8 @@ fn unmounting_the_table_hides_its_cover_area() {
 #[test]
 fn replacing_the_table_with_a_new_instance_forgets_the_old_cover_area()
 -> Result<(), Box<dyn std::error::Error>> {
-    let (mut runtime, executor, _) = covers_table_runtime(
-        FakeLibrary::default(),
-        TableHeight::Fill,
-        RowEditing::Locked,
-    );
+    let (mut runtime, executor, _) =
+        covers_table_runtime(FakeLibrary::default(), RowEditing::Locked);
     let Some(old_area) = TABLE.with_borrow(|table| {
         table
             .as_ref()
@@ -717,7 +697,7 @@ fn replacing_the_table_with_a_new_instance_forgets_the_old_cover_area()
             .is_some_and(|browser| browser.covers.shows(old_area)),
         "the old table shows its cover area"
     );
-    let mut replacement = TrackTable::new(TABLE_ID, TableHeight::Fill).with_covers();
+    let mut replacement = TrackTable::new(TABLE_ID).with_covers();
     replacement.set_tracks(covered_tracks("new", 3));
     let new_instance = replacement.instance;
     TABLE.set(Some(replacement));

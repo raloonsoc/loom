@@ -1,57 +1,14 @@
-use std::collections::HashSet;
-
 use jiff::civil::Date;
 use jiff::{SignedDuration, Timestamp};
 use loom_domain::{Album, ServerId};
-use rune::{Cursor, El, Spring, Tx, col, icon, row, text};
-
-use super::super::super::album_tile::{TileShape, render_cover};
-use super::Home;
-use super::render::cover_scope;
-use crate::shell::Shell;
-use crate::shell::library::PageId;
-use crate::theme::{FOCUS_RING_WIDTH, gpui_scaled_text_style, gpui_text_style};
-use crate::visual::hoverable_button;
-use crate::visual::truncated_text;
-use crate::visual::{button_press, surface_press};
-use crate::{ActiveTheme, CoverCache, IconName};
 
 pub(super) const FEATURED_ID: &str = "home-featured";
-pub(super) const FEATURED_PLAY_ID: &str = "home-featured-play";
-pub(super) const FEATURED_SHUFFLE_ID: &str = "home-featured-shuffle";
 const FORGOTTEN_DAYS: i64 = 30;
 const HOURS_PER_DAY: i64 = 24;
 const FORGOTTEN_AFTER: SignedDuration = SignedDuration::from_hours(FORGOTTEN_DAYS * HOURS_PER_DAY);
-const EYEBROW: &str = "FEATURED TODAY";
-const PLAY_LABEL: &str = "Play";
-const SHUFFLE_LABEL: &str = "Shuffle";
-const SUBTITLE_SEPARATOR: &str = " · ";
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 const EPOCH_DAY_DIVISOR: i64 = 24;
-
-const HERO_GAP: f32 = 28.0;
-const COVER_SIZE: f32 = 200.0;
-const TEXT_GAP: f32 = 6.0;
-const EYEBROW_SIZE: f32 = 11.0;
-const TITLE_SIZE: f32 = 28.0;
-const SUBTITLE_SIZE: f32 = 14.0;
-const ACTIONS_TOP: f32 = 12.0;
-const ACTIONS_GAP: f32 = 8.0;
-const SEMIBOLD: f32 = 600.0;
-const BOLD: f32 = 700.0;
-const REGULAR: f32 = 400.0;
-const ZERO_MIN_WIDTH: f32 = 0.0;
-const GROW: f32 = 1.0;
-
-const BUTTON_HEIGHT: f32 = 32.0;
-const BUTTON_PADDING_X: f32 = 10.0;
-const BUTTON_RADIUS: f32 = 6.0;
-const BUTTON_GAP: f32 = 8.0;
-const BUTTON_BORDER: f32 = 1.0;
-const BUTTON_ICON_SIZE: f32 = 16.0;
-const BUTTON_FONT_SIZE: f32 = 14.0;
-const BUTTON_LINE_FACTOR: f32 = 1.25;
 
 pub(super) struct FeaturedDay<'a> {
     pub(super) today: Date,
@@ -115,137 +72,6 @@ pub(super) fn featured_album(
         .filter(|&count| count > 0)?;
     let index = usize::try_from(seed % count).ok()?;
     candidates.into_iter().nth(index)
-}
-
-pub(super) fn render_featured(
-    home: &Home,
-    covers: &CoverCache<Shell>,
-    owner: PageId,
-    theme: &ActiveTheme,
-    scale: f32,
-) -> Option<El> {
-    let album = home.featured.as_ref()?;
-    let palette = &theme.palette;
-    let id = album.id.clone();
-    let cover = album.cover_art.as_ref().and_then(|art| covers.image(art));
-    let cover_button = col()
-        .key(format!("{FEATURED_ID}-0"))
-        .cursor(Cursor::Pointer)
-        .motion(Spring::NONE)
-        .focusable(false)
-        .on_press(move |shell: &mut Shell, _: &mut Tx| shell.open_album(id.clone()))
-        .child(render_cover(
-            cover,
-            IconName::Album,
-            COVER_SIZE,
-            TileShape::Square,
-            palette,
-        ));
-    let mut subtitle_parts: Vec<String> = album.artists.display.clone().into_iter().collect();
-    if let Some(year) = album.year {
-        subtitle_parts.push(year.to_string());
-    }
-    let subtitle = subtitle_parts.join(SUBTITLE_SEPARATOR);
-    let details = col()
-        .grow(GROW)
-        .min_w(ZERO_MIN_WIDTH)
-        .gap(TEXT_GAP)
-        .child(
-            text(EYEBROW)
-                .font(gpui_text_style(EYEBROW_SIZE, SEMIBOLD, scale))
-                .color(palette.muted_text.into()),
-        )
-        .child(
-            truncated_text(&album.name)
-                .w_full()
-                .motion(Spring::NONE)
-                .font(gpui_text_style(TITLE_SIZE, BOLD, scale))
-                .color(palette.text.into()),
-        )
-        .child(
-            truncated_text(&subtitle)
-                .w_full()
-                .motion(Spring::NONE)
-                .font(gpui_text_style(SUBTITLE_SIZE, REGULAR, scale))
-                .color(palette.muted_text.into()),
-        )
-        .child(
-            row()
-                .pt(ACTIONS_TOP)
-                .gap(ACTIONS_GAP)
-                .child(action_button(true, theme, scale))
-                .child(action_button(false, theme, scale)),
-        );
-    let hero = row()
-        .w_full()
-        .items_end()
-        .gap(HERO_GAP)
-        .child(surface_press(cover_button))
-        .child(details);
-    let ids: HashSet<_> = album.cover_art.iter().cloned().collect();
-    Some(cover_scope(
-        FEATURED_ID,
-        home.cover_revision(FEATURED_ID),
-        owner,
-        ids,
-        hero,
-    ))
-}
-
-fn action_button(primary: bool, theme: &ActiveTheme, scale: f32) -> El {
-    let (key, label, glyph, colors) = if primary {
-        (
-            FEATURED_PLAY_ID,
-            PLAY_LABEL,
-            IconName::Play,
-            theme.button_colors(),
-        )
-    } else {
-        (
-            FEATURED_SHUFFLE_ID,
-            SHUFFLE_LABEL,
-            IconName::Shuffle,
-            theme.outline_button_colors(),
-        )
-    };
-    let base = hoverable_button(row(), &colors)
-        .key(key)
-        .h(BUTTON_HEIGHT)
-        .px(BUTTON_PADDING_X)
-        .shrink_by(0.0)
-        .items_center()
-        .gap(BUTTON_GAP)
-        .radius(BUTTON_RADIUS)
-        .cursor(Cursor::Default)
-        .focusable(true)
-        .keyboard_focus_only()
-        .preserve_focus_on_press(true)
-        .tab_always(true)
-        .press_on_return()
-        .role("button")
-        .label(label)
-        .focus_ring(FOCUS_RING_WIDTH, 0.0, theme.focus_ring().into())
-        .motion(Spring::NONE);
-    let button = if primary {
-        base.on_press(|shell: &mut Shell, _: &mut Tx| shell.play_featured(false))
-    } else {
-        base.border_layout()
-            .border(BUTTON_BORDER, theme.input_colors().border.into())
-            .color(colors.label.into())
-            .on_press(|shell: &mut Shell, _: &mut Tx| shell.play_featured(true))
-    };
-    button_press(button)
-        .child(icon(glyph.icon(), BUTTON_ICON_SIZE).color(colors.label.into()))
-        .child(
-            text(label)
-                .font(gpui_scaled_text_style(
-                    BUTTON_FONT_SIZE,
-                    REGULAR,
-                    BUTTON_LINE_FACTOR,
-                    scale,
-                ))
-                .color(colors.label.into()),
-        )
 }
 
 #[cfg(test)]

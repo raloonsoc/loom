@@ -3,18 +3,42 @@ use super::{
     FEATURED_ARTIST, FEATURING_TRACK, FIRST_ALBUM_YEAR, FIRST_DISC_TRACKS, FakeLibrary,
     FavoriteReplies, LONG_TRACK_TITLE, MIX_ARTIST_PREFIX, MIX_SONGS, MIX_TRACK_PREFIX,
     REISSUE_DISC_TITLES, REISSUE_LABEL, REISSUE_ORIGINAL_YEAR, STARRED_ALBUM, STARRED_TRACK,
-    TRACK_COVER_PREFIX, TRACK_SECONDS, TRACKS_PER_ALBUM, TrackTitles,
+    SongLists, TRACK_COVER_PREFIX, TRACK_SECONDS, TRACKS_PER_ALBUM, TrackTitles,
 };
 use loom_domain::{
     Album, AlbumDetail, AlbumId, AlbumMetadata, Artist, ArtistCredits, ArtistId, CoverArtId,
     CreditedArtist, DiscTitle, ExplicitStatus, Favorite, LibraryItems, Rating, ReleaseDate,
     ReleaseType, ReplayGain, SearchQuery, Track, TrackFormat, TrackId, TrackOrigin,
 };
-use loom_subsonic::{AlbumListType, StarTarget, SubsonicError};
+use loom_subsonic::{AlbumListType, RequestError, StarTarget, SubsonicError};
 use std::sync::PoisonError;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+const MOST_LISTED_SONGS: usize = 20_000;
+
 impl FakeLibrary {
+    pub fn with_listed_songs(mut self) -> Self {
+        self.songs_listed = SongLists::EveryAlbum;
+        self.song_catalog = (0..self.album_count())
+            .filter_map(|index| Self::album(index).ok())
+            .filter_map(|album| Self::first_tracks(&album.id, self.tracks_per_album).ok())
+            .flatten()
+            .take(MOST_LISTED_SONGS)
+            .collect();
+        self
+    }
+
+    pub(super) fn counted(&self, album: Album) -> Album {
+        Album {
+            track_count: match self.songs_listed {
+                SongLists::EveryAlbum => u32::try_from(self.tracks_per_album).ok(),
+                SongLists::Chosen => album.track_count,
+            },
+            ..album
+        }
+    }
+
     pub(super) fn mix(&self) -> Result<Vec<Track>, SubsonicError> {
         if !self.last_fm {
             return Ok(Vec::new());
@@ -121,7 +145,7 @@ impl FakeLibrary {
         })
     }
 
-    pub(super) fn artist_named(index: usize) -> Result<Artist, SubsonicError> {
+    pub(crate) fn artist_named(index: usize) -> Result<Artist, SubsonicError> {
         Ok(Artist {
             id: ArtistId::try_from(format!("{ARTIST_ID_PREFIX}{index}"))?,
             name: format!("Artist {index}"),
@@ -188,7 +212,11 @@ impl FakeLibrary {
     ///
     /// Returns an error if a fixture track ID is invalid.
     pub fn tracks(album: &AlbumId) -> Result<Vec<Track>, SubsonicError> {
-        (0..TRACKS_PER_ALBUM)
+        Self::first_tracks(album, TRACKS_PER_ALBUM)
+    }
+
+    fn first_tracks(album: &AlbumId, count: usize) -> Result<Vec<Track>, SubsonicError> {
+        (0..count)
             .map(|number| {
                 Ok(Track {
                     id: TrackId::try_from(format!("{album}-track-{number}"))?,
@@ -248,13 +276,16 @@ impl FakeLibrary {
     }
 
     pub(super) fn album_detail(&self, id: &AlbumId) -> Result<AlbumDetail, SubsonicError> {
+        if self.refusing_albums.load(Ordering::SeqCst) {
+            return Err(SubsonicError::Request(RequestError::Connection));
+        }
         let index = id
             .as_ref()
             .trim_start_matches("album-")
             .parse()
             .unwrap_or_default();
 
-        let mut tracks = Self::tracks(id)?;
+        let mut tracks = Self::first_tracks(id, self.tracks_per_album)?;
         if self.kind == AlbumKind::Reissue {
             for track in &mut tracks {
                 track.disc_number = Some(Self::reissue_disc(track.track_number));
@@ -270,7 +301,7 @@ impl FakeLibrary {
                 LONG_TRACK_TITLE.clone_into(&mut track.title);
             }
         }
-        let album = Self::album(index)?;
+        let album = self.counted(Self::album(index)?);
         Ok(AlbumDetail {
             album: match self.kind {
                 AlbumKind::Solo => album,

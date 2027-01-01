@@ -7,8 +7,9 @@ use rune::{Cursor, Cx, El, GrowthSpec, ScrollSpec, Spring, col, row, text};
 
 use super::{AlbumFilter, AlbumList, AlbumLoad, Browser};
 use crate::background::{Change, Task};
-use crate::shell::album_tile::{COLUMN_GAP, PAGE_PADDING, ROW_GAP, grid_layout};
-use crate::shell::albums::{HEADER_BOTTOM, heading};
+use crate::shell::album_tile::{COLUMN_GAP, ROW_GAP, grid_layout};
+use crate::shell::chrome::PAGE_BOTTOM;
+use crate::shell::page_heading::{headed_page, heading};
 use crate::shell::{LibraryView, PageScroll, Shell};
 use crate::theme::{WHITE, gpui_text_style, hex, readable_under_white};
 use crate::visual::fade_edges;
@@ -30,7 +31,7 @@ const ALBUM_NOUNS: (&str, &str) = ("album", "albums");
 const MIN_TILE_WIDTH: f32 = 200.0;
 const TILE_ASPECT: f32 = 0.56;
 const TILE_BORDER: f32 = 1.0;
-const TILE_RADIUS: f32 = 10.0;
+const TILE_RADIUS: f32 = 16.0;
 const TILE_PADDING: f32 = 16.0;
 const TITLE_SIZE: f32 = 20.0;
 const TITLE_WEIGHT: f32 = 700.0;
@@ -170,7 +171,7 @@ impl Shell {
 }
 
 impl Genres {
-    fn fail(&mut self) {
+    pub(super) fn fail(&mut self) {
         if !matches!(self.state, GenreLoad::Ready(_)) {
             self.state = GenreLoad::Failed;
         }
@@ -353,14 +354,7 @@ pub(super) fn render(
         ),
         Err(message) => (String::new(), status_text(message, palette, scale)),
     };
-    col()
-        .w_full()
-        .h_full()
-        .px(PAGE_PADDING)
-        .pt(PAGE_PADDING)
-        .fill(palette.surface.into())
-        .child(heading(title, &summary, palette, scale).pb(HEADER_BOTTOM))
-        .child(body)
+    headed_page(heading(title, &summary, palette, scale), body)
 }
 
 fn grid(
@@ -383,6 +377,7 @@ fn grid(
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .mount_whole()
+            .pb(PAGE_BOTTOM)
             .child(
                 col()
                     .w_full()

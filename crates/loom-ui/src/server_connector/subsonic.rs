@@ -1,22 +1,31 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use loom_audio::{Codecs, DeviceOutput, Engine, EngineOptions, system_player};
-use loom_cache::{CacheError, Database, PasswordStore, PlaylistCoverStore};
-use loom_domain::{CredentialKind, Credentials, Server, ServerUrl};
+use loom_cache::{
+    CacheError, CoverArtStore, Database, LibraryStore, PasswordStore, PlaylistCoverStore,
+    PlaylistSortStore,
+};
+use loom_domain::{CredentialKind, Credentials, LibraryCopy, Server, ServerUrl};
 use loom_subsonic::SubsonicClient;
 
 use super::track_source::SubsonicTrackSource;
-use super::{ConnectError, ServerConnector, Session};
+use super::{ConnectError, ServerConnector, ServerLink, Session};
+use crate::kept_covers::KeptCovers;
+use crate::kept_library::KeptLibrary;
 use crate::listening_history::ServerHistory;
 use crate::lyrics_index::ServerLyricsIndex;
 use crate::playback::Playback;
 use crate::playlist_covers::ServerPlaylistCovers;
+use crate::playlist_sorts::ServerPlaylistSorts;
 use crate::scrobble_backlog::ServerBacklog;
 
 pub struct SubsonicConnector {
     database: Arc<Mutex<Database>>,
     passwords: PasswordStore,
     playlist_covers: Arc<PlaylistCoverStore>,
+    playlist_sorts: Arc<PlaylistSortStore>,
+    library: Arc<Mutex<LibraryStore>>,
+    artwork: Arc<CoverArtStore>,
 }
 
 impl SubsonicConnector {
@@ -24,12 +33,16 @@ impl SubsonicConnector {
     pub fn new(
         database: Arc<Mutex<Database>>,
         passwords: PasswordStore,
-        playlist_covers: Arc<PlaylistCoverStore>,
+        (playlist_covers, playlist_sorts): (Arc<PlaylistCoverStore>, Arc<PlaylistSortStore>),
+        (library, artwork): (Arc<Mutex<LibraryStore>>, Arc<CoverArtStore>),
     ) -> Self {
         Self {
             database,
             passwords,
             playlist_covers,
+            playlist_sorts,
+            library,
+            artwork,
         }
     }
 
@@ -50,14 +63,23 @@ impl SubsonicConnector {
         Ok(server)
     }
 
-    fn session(&self, server: Server, client: SubsonicClient) -> Session {
+    fn session(&self, server: Server, client: SubsonicClient, link: ServerLink) -> Session {
         client.set_music_folder(server.music_folder.clone());
         let backlog = ServerBacklog::new(Arc::clone(&self.database), server.id.clone());
         let history = ServerHistory::new(Arc::clone(&self.database), server.id.clone());
         let lyrics = ServerLyricsIndex::new(Arc::clone(&self.database), server.id.clone());
         let covers =
             ServerPlaylistCovers::new(Arc::clone(&self.playlist_covers), server.id.clone());
-        session(server, client, (backlog, history, lyrics), covers)
+        let sorts = ServerPlaylistSorts::new(Arc::clone(&self.playlist_sorts), server.id.clone());
+        let kept = KeptLibrary::new(Arc::clone(&self.library), server.id.clone());
+        let artwork = KeptCovers::open(Arc::clone(&self.artwork), server.id.clone());
+        session(
+            server,
+            client,
+            (backlog, history, lyrics),
+            (covers, sorts),
+            (kept, artwork, link),
+        )
     }
 }
 
@@ -76,7 +98,7 @@ impl ServerConnector for SubsonicConnector {
         })?;
 
         tracing::info!(server_id = %server.id, "server connected and saved");
-        Ok(self.session(server, client))
+        Ok(self.session(server, client, ServerLink::Connected))
     }
 
     #[tracing::instrument(skip_all, fields(server_id = %server.id))]
@@ -89,14 +111,26 @@ impl ServerConnector for SubsonicConnector {
                 ConnectError::PasswordMissing
             })?
             .ok_or(ConnectError::PasswordMissing)?;
+        let kept = KeptLibrary::new(Arc::clone(&self.library), server.id.clone());
+        if kept.has_albums(server.music_folder.clone()) {
+            let client = SubsonicClient::unconnected(server.url.clone(), credentials);
+            return Ok(self.session(server, client, ServerLink::Connecting));
+        }
         let client = open_client(server.url.clone(), credentials)?;
 
         tracing::info!("saved server connected");
-        Ok(self.session(server, client))
+        Ok(self.session(server, client, ServerLink::Connected))
     }
 
     #[tracing::instrument(skip_all, fields(server_id = %server.id))]
     fn forget(&self, server: &Server) -> Result<(), CacheError> {
+        self.library
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .forget(&server.id)?;
+        if let Err(error) = self.artwork.forget(&server.id) {
+            tracing::warn!(%error, "could not delete the covers of the server");
+        }
         self.passwords.delete(&server.id)?;
         self.database
             .lock()
@@ -118,7 +152,8 @@ fn session(
     server: Server,
     client: SubsonicClient,
     (backlog, history, lyrics): (ServerBacklog, ServerHistory, ServerLyricsIndex),
-    playlist_covers: ServerPlaylistCovers,
+    (playlist_covers, playlist_sorts): (ServerPlaylistCovers, ServerPlaylistSorts),
+    (kept, artwork, link): (KeptLibrary, KeptCovers, ServerLink),
 ) -> Session {
     let client = Arc::new(client);
     let codecs = Arc::new(Codecs::default());
@@ -147,5 +182,10 @@ fn session(
         history: Arc::new(history),
         lyrics: Arc::new(lyrics),
         playlist_covers: Arc::new(playlist_covers),
+        playlist_sorts: Arc::new(playlist_sorts),
+        kept,
+        covers: Some(artwork),
+        copy: LibraryCopy::default(),
+        link,
     }
 }

@@ -1,9 +1,10 @@
 use rune::{
-    Anim, Beat, Cursor, Cx, El, ScrollSpec, Spring, SurfaceFit, Transition, Tx, col, el, icon, row,
-    text,
+    Anim, Beat, Cursor, Cx, El, ScrollSpec, Spring, SurfaceFit, TextStyle, Transition, Tx, col, el,
+    icon, row, text,
 };
 
 use loom_domain::Track;
+use loom_subsonic::StarTarget;
 
 use super::super::stream_status::{self, SHEET_STREAM_STATUS_KEY, StatusPlacement};
 use super::super::view::{self, ControlSizes, PROGRESS_KEY, TABULAR_FEATURES, VOLUME_KEY};
@@ -11,19 +12,22 @@ use super::super::{Player, Sheet};
 use super::divider;
 use super::scale::{PanelLimits, SheetScale};
 use super::{
-    COLLAPSE_KEY, PLAYING_COLUMN_KEY, SHEET_COVER_KEY, SHEET_KEY, TRACK_REVEAL, TRACK_REVEAL_KEY,
+    COLLAPSE_KEY, FAVORITE_KEY, PLAYING_COLUMN_KEY, SHEET_COVER_KEY, SHEET_KEY, TITLE_KEY,
+    TRACK_REVEAL, TRACK_REVEAL_KEY,
 };
 use crate::ActiveTheme;
 use crate::keymap::{CLOSE_NOW_PLAYING_KEYS, shortcut_keycaps};
 use crate::shell::Shell;
+use crate::shell::annotation_sync::{favorite_label, heart_color, heart_icon};
 use crate::shell::cover_flight::{flying, now_playing_key};
 use crate::shell::immersive::Immersion;
 use crate::shell::library::Browser;
 use crate::shell::title_bar::page_height;
-use crate::visual::button_press;
+use crate::theme::gpui_scaled_text_style;
 use crate::visual::entrance::{entrance, rise};
 use crate::visual::hoverable;
 use crate::visual::{LineSlider, SliderRange, shadow_layer};
+use crate::visual::{button_press, round_button_with};
 use crate::{IconName, Palette};
 
 const SHEET_COVER_LEFT_KEY: &str = "now-playing-cover-left";
@@ -32,24 +36,31 @@ const TRACK_RISE: f32 = 12.0;
 const TRACK_RISE_BEATS: [Beat; 2] = rise(TRACK_REVEAL, TRACK_RISE);
 const ARTIST_SEPARATOR: &str = " · ";
 const CONTROL_ICON_SIZE: f32 = 20.0;
-const TOGGLE_SIZE: f32 = 56.0;
-const COVER_RADIUS: f32 = 20.0;
+const TOGGLE_SIZE: f32 = 62.0;
+const TOGGLE_ICON_SIZE: f32 = 24.0;
+const COVER_RADIUS: f32 = 26.0;
 const COVER_SHADOW_OFFSET_Y: f32 = 24.0;
 const COVER_SHADOW_BLUR: f32 = 48.0;
 const PLACEHOLDER_ICON_SIZE: f32 = 64.0;
-const TITLE_TOP: f32 = 32.0;
-const TITLE_SIZE: f32 = 24.0;
+const TITLE_TOP: f32 = 24.0;
+const TITLE_SIZE: f32 = 26.0;
+const TITLE_LINE: f32 = 1.23;
+const TITLE_TRACKING: f32 = -0.025;
 const BOLD: f32 = 700.0;
 const SUBTITLE_SIZE: f32 = 15.0;
 const NORMAL: f32 = 400.0;
 const SUBTITLE_TOP: f32 = 2.0;
-const BADGE_ROW_TOP: f32 = 10.0;
-const BADGE_ROW_GAP: f32 = 8.0;
-const PROGRESS_TOP: f32 = 24.0;
-const TIME_SIZE: f32 = 11.0;
-const CONTROLS_TOP: f32 = 24.0;
-const CONTROLS_PADDING_X: f32 = 20.0;
-const VOLUME_TOP: f32 = 28.0;
+const FAVORITE_SIZE: f32 = 42.0;
+const FAVORITE_ICON_SIZE: f32 = 20.0;
+const FAVORITE_GAP: f32 = 12.0;
+const STATUS_TOP: f32 = 10.0;
+const PROGRESS_TOP: f32 = 18.0;
+const TIME_SIZE: f32 = 12.0;
+const TIMES_GAP: f32 = 8.0;
+const TIME_ROOM: f32 = 48.0;
+const CONTROLS_TOP: f32 = 16.0;
+const CONTROLS_PADDING_X: f32 = 8.0;
+const VOLUME_TOP: f32 = 20.0;
 pub(super) const STACK_GAPS: f32 = TITLE_TOP + PROGRESS_TOP + CONTROLS_TOP + VOLUME_TOP;
 const VOLUME_GAP: f32 = 12.0;
 const VOLUME_ICON_SIZE: f32 = 16.0;
@@ -106,7 +117,7 @@ fn render_sheet(
     };
     sheet
         .child(render_playing_column(
-            shell, browser, player, cx, theme, scale, immersion,
+            shell, browser, player, cx, theme, scale,
         ))
         .children(shell.render_side_panel(
             cx,
@@ -124,7 +135,6 @@ fn render_playing_column(
     cx: &Cx<Shell>,
     theme: &ActiveTheme,
     scale: SheetScale,
-    immersion: Immersion,
 ) -> El {
     let palette = &theme.palette;
     let column = col()
@@ -142,38 +152,17 @@ fn render_playing_column(
         .cover_art
         .as_ref()
         .and_then(|id| browser.covers.image(id));
-    let subtitle = [track.artists.display.as_deref(), track.album.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(ARTIST_SEPARATOR);
-    let title = player.sheet_title_marquee.render(
-        &track.title,
-        scale.text(TITLE_SIZE, BOLD),
-        palette.text,
-        player.state,
-        cx,
-    );
-    let subtitle = player.sheet_subtitle_marquee.render(
-        &subtitle,
-        scale.text(SUBTITLE_SIZE, NORMAL),
-        palette.muted_text,
-        player.state,
-        cx,
-    );
     let reveal = col()
         .key(TRACK_REVEAL_KEY)
         .w_full()
         .transition(Transition::none())
         .child(sheet_cover(player, track, cover, palette, scale))
-        .child(el().pt(scale.gap(TITLE_TOP)).w_full().child(title))
-        .child(el().pt(scale.px(SUBTITLE_TOP)).w_full().child(subtitle));
+        .child(render_heading(browser, player, track, cx, theme, scale));
     let reveal = entrance(
         format!("{TRACK_REVEAL_KEY}-{}", track.id),
         el().child(reveal),
         &TRACK_RISE_BEATS,
     );
-    let format = shell.render_playback_format(theme, scale, immersion.backdrop);
     let stream_status = stream_status::render(
         player,
         SHEET_STREAM_STATUS_KEY,
@@ -181,15 +170,8 @@ fn render_playing_column(
         palette,
         scale.device(),
     );
-    let badges = (format.is_some() || stream_status.is_some()).then(|| {
-        row()
-            .pt(scale.px(BADGE_ROW_TOP))
-            .flex_wrap()
-            .items_center()
-            .gap(scale.px(BADGE_ROW_GAP))
-            .children(format)
-            .children(stream_status)
-    });
+    let status =
+        stream_status.map(|status| row().pt(scale.px(STATUS_TOP)).items_center().child(status));
     let controls = el()
         .pt(scale.gap(CONTROLS_TOP))
         .px(scale.px(CONTROLS_PADDING_X))
@@ -215,12 +197,78 @@ fn render_playing_column(
                     .max_w_full()
                     .transition(Transition::none())
                     .child(reveal)
-                    .children(badges)
-                    .child(render_progress(player, palette, scale))
+                    .children(status)
+                    .child(render_progress(shell, player, theme, scale))
                     .child(controls)
                     .child(render_volume(shell, player, theme, scale)),
             ),
     )
+}
+
+fn render_heading(
+    browser: &Browser,
+    player: &Player,
+    track: &Track,
+    cx: &Cx<Shell>,
+    theme: &ActiveTheme,
+    scale: SheetScale,
+) -> El {
+    let palette = &theme.palette;
+    let subtitle = [track.artists.display.as_deref(), track.album.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(ARTIST_SEPARATOR);
+    let title = player.sheet_title_marquee.render(
+        &track.title,
+        title_font(scale),
+        palette.text,
+        player.state,
+        cx,
+    );
+    let subtitle = player.sheet_subtitle_marquee.render(
+        &subtitle,
+        scale.text(SUBTITLE_SIZE, NORMAL),
+        palette.muted_text,
+        player.state,
+        cx,
+    );
+    row()
+        .pt(scale.gap(TITLE_TOP))
+        .w_full()
+        .items_center()
+        .gap(scale.px(FAVORITE_GAP))
+        .child(
+            col()
+                .key(TITLE_KEY)
+                .grow(1.0)
+                .min_w(0.0)
+                .child(title)
+                .child(el().pt(scale.px(SUBTITLE_TOP)).w_full().child(subtitle)),
+        )
+        .child(render_favorite(browser, track, theme, scale))
+}
+
+fn render_favorite(browser: &Browser, track: &Track, theme: &ActiveTheme, scale: SheetScale) -> El {
+    let owner = browser.id;
+    let target = StarTarget::Track(track.id.clone());
+    let known = track.favorite;
+    let favorite = browser.annotations.favorite_for(&target, known);
+    round_button_with(
+        FAVORITE_KEY,
+        scale.px(FAVORITE_SIZE),
+        (heart_icon(favorite), scale.px(FAVORITE_ICON_SIZE)),
+        heart_color(favorite, theme),
+        favorite_label(favorite),
+        theme,
+    )
+    .wheel_passes_below()
+    .on_press(move |shell: &mut Shell, _: &mut Tx| shell.toggle_favorite(owner, &target, known))
+}
+
+fn title_font(scale: SheetScale) -> TextStyle {
+    let size = scale.px(TITLE_SIZE);
+    gpui_scaled_text_style(size, BOLD, TITLE_LINE, scale.device()).tracking(size * TITLE_TRACKING)
 }
 
 fn sheet_controls(scale: SheetScale) -> ControlSizes {
@@ -228,7 +276,7 @@ fn sheet_controls(scale: SheetScale) -> ControlSizes {
         gap: 0.0,
         icon: scale.px(CONTROL_ICON_SIZE),
         toggle: scale.px(TOGGLE_SIZE),
-        toggle_icon: scale.px(CONTROL_ICON_SIZE),
+        toggle_icon: scale.px(TOGGLE_ICON_SIZE),
     }
 }
 
@@ -307,7 +355,8 @@ pub(super) fn render_cover(
     }
 }
 
-fn render_progress(player: &Player, palette: &Palette, scale: SheetScale) -> El {
+fn render_progress(shell: &Shell, player: &Player, theme: &ActiveTheme, scale: SheetScale) -> El {
+    let palette = &theme.palette;
     let slider = SliderRange::new(0.0, 1.0, Some(super::super::view::PROGRESS_STEP)).map(|range| {
         LineSlider {
             range,
@@ -330,6 +379,7 @@ fn render_progress(player: &Player, palette: &Palette, scale: SheetScale) -> El 
             .font_features(TABULAR_FEATURES)
             .color(palette.muted_text.into())
     };
+    let side = || row().w(0.0).grow(1.0).min_w(scale.px(TIME_ROOM));
     let elapsed = player.elapsed.get();
     let remaining = player.remaining.get();
     col()
@@ -340,9 +390,15 @@ fn render_progress(player: &Player, palette: &Palette, scale: SheetScale) -> El 
         .child(
             row()
                 .w_full()
-                .justify_between()
-                .child(time(&elapsed).live_text(&player.elapsed))
-                .child(time(&remaining).live_text(&player.remaining)),
+                .items_center()
+                .gap(scale.px(TIMES_GAP))
+                .child(side().child(time(&elapsed).live_text(&player.elapsed)))
+                .children(shell.render_playback_format(theme, scale))
+                .child(
+                    side()
+                        .justify_end()
+                        .child(time(&remaining).live_text(&player.remaining)),
+                ),
         )
 }
 

@@ -3,10 +3,10 @@ use std::sync::Arc;
 
 use loom_domain::{Settings, StartView, Theme, WindowMaterial};
 use rune::render::unpack_fade;
-use rune::{App, Cx, El, Env, Runtime, col};
+use rune::{App, Cx, El, Env, Runtime};
 
-use super::title_bar::{self, window_frame::WindowFrame};
-use super::{INITIAL_SIZE, Shell, Startup, app, app_with_executor, app_with_view};
+use super::title_bar::window_frame::WindowFrame;
+use super::{INITIAL_SIZE, Shell, Startup, app, app_with_executor, app_with_view, view_on};
 use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
@@ -50,29 +50,11 @@ pub(crate) fn runtime() -> Runtime<Shell> {
 }
 
 fn macos_frame_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
-    frame_view(shell, cx, WindowFrame::Macos)
+    view_on(shell, cx, WindowFrame::Macos)
 }
 
 fn own_controls_frame_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
-    frame_view(shell, cx, WindowFrame::OwnControls)
-}
-
-fn frame_view(shell: &Shell, cx: &mut Cx<Shell>, frame: WindowFrame) -> El {
-    let theme = shell.theme_for(cx);
-    let scale = cx.env().scale;
-    cx.foreground(theme.palette.text.into());
-    col()
-        .w_full()
-        .h_full()
-        .fill(theme.palette.page_background.into())
-        .child(title_bar::render_on(
-            shell,
-            cx,
-            &theme,
-            scale,
-            frame,
-            crate::shell::immersive::Immersion::default(),
-        ))
+    view_on(shell, cx, WindowFrame::OwnControls)
 }
 
 fn app_on_frame(

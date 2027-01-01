@@ -28,6 +28,8 @@ pub const RAMP_STEP: i16 = 1_000;
 const FIXTURE: &str = "tests/fixtures/sine_44100_stereo.flac";
 const FIXTURE_SAMPLE_RATE: u32 = 44_100;
 const DOLBY_FIXTURE: &str = "tests/fixtures/sine_48000_mono_ac3.mp4";
+const FIRST_HALF_FIXTURE: &str = "tests/fixtures/tone_first_half_44100.flac";
+const SECOND_HALF_FIXTURE: &str = "tests/fixtures/tone_second_half_48000.flac";
 const MONO: u16 = 1;
 const STEREO: u16 = 2;
 const BYTES_PER_SAMPLE: u16 = 2;
@@ -42,7 +44,7 @@ const CALLBACK_AUDIO: Duration = Duration::from_millis(20);
 const FAST_FORWARD: u32 = 10;
 const NANOS_PER_SECOND: u128 = 1_000_000_000;
 const I16_SCALE: f32 = 32_768.0;
-const LEVEL_CLIP: Duration = Duration::from_secs(20);
+pub const LEVEL_CLIP: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pace {
@@ -62,6 +64,14 @@ impl Pace {
 enum Control {
     Start(SampleConsumer),
     Stop,
+    Suspend,
+    Resume,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rest {
+    Suspended,
+    Resumed,
 }
 
 enum FirstSample {
@@ -73,9 +83,29 @@ pub struct FakeOutput {
     format: AudioFormat,
     control: Sender<Control>,
     endpoint: Arc<Mutex<RouteEndpoint>>,
+    refused: Vec<Rest>,
+    rests: Arc<Mutex<Vec<Rest>>>,
 }
 
 impl FakeOutput {
+    pub fn refusing(mut self, refused: &[Rest]) -> Self {
+        self.refused = refused.to_vec();
+        self
+    }
+
+    fn rest(&self, rest: Rest, control: Control) -> Result<(), OutputError> {
+        self.rests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(rest);
+        if self.refused.contains(&rest) {
+            return Err(OutputError::UnsupportedConfig);
+        }
+        self.control
+            .send(control)
+            .map_err(|_| OutputError::NoDevice)
+    }
+
     pub fn routed(self, endpoint: RouteEndpoint) -> Self {
         *self.endpoint.lock().unwrap_or_else(PoisonError::into_inner) = endpoint;
         self
@@ -107,12 +137,28 @@ impl Levels {
 }
 
 pub struct FakeDevice {
+    heard: Arc<Mutex<Vec<f32>>>,
     consumed: Arc<AtomicUsize>,
     levels: Arc<Levels>,
+    rests: Arc<Mutex<Vec<Rest>>>,
     pub first_samples: Receiver<f32>,
 }
 
 impl FakeDevice {
+    pub fn heard(&self) -> Vec<f32> {
+        self.heard
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn rests(&self) -> Vec<Rest> {
+        self.rests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     pub fn consumed_samples(&self) -> usize {
         self.consumed.load(Ordering::SeqCst)
     }
@@ -140,16 +186,19 @@ impl FakeOutput {
         let (first_sample, first_samples) = mpsc::channel();
         let consumed = Arc::new(AtomicUsize::new(0));
         let levels = Arc::new(Levels::default());
+        let rests = Arc::new(Mutex::new(Vec::new()));
         let callback_samples = samples_for(format, CALLBACK_AUDIO);
         let device_consumed = Arc::clone(&consumed);
         let device_levels = Arc::clone(&levels);
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let device_heard = Arc::clone(&heard);
         thread::Builder::new()
             .name("fake-audio-device".into())
             .spawn(move || {
                 run_device(
                     &controls,
                     &device_consumed,
-                    &device_levels,
+                    (&device_levels, &device_heard),
                     &first_sample,
                     callback_samples,
                     pace,
@@ -160,10 +209,14 @@ impl FakeOutput {
                 format,
                 control,
                 endpoint: Arc::new(Mutex::new(RouteEndpoint::Other)),
+                refused: Vec::new(),
+                rests: Arc::clone(&rests),
             },
             FakeDevice {
+                heard,
                 consumed,
                 levels,
+                rests,
                 first_samples,
             },
         ))
@@ -192,31 +245,49 @@ impl AudioOutput for FakeOutput {
     fn stop(&mut self) {
         self.control.send(Control::Stop).unwrap_or_default();
     }
+
+    fn suspend(&mut self) -> Result<(), OutputError> {
+        self.rest(Rest::Suspended, Control::Suspend)
+    }
+
+    fn resume(&mut self) -> Result<(), OutputError> {
+        self.rest(Rest::Resumed, Control::Resume)
+    }
 }
 
 fn run_device(
     controls: &Receiver<Control>,
     played: &AtomicUsize,
-    levels: &Levels,
+    (levels, heard): (&Levels, &Mutex<Vec<f32>>),
     first_sample: &Sender<f32>,
     callback_samples: usize,
     pace: Pace,
 ) {
     let mut current: Option<(SampleConsumer, FirstSample)> = None;
     let mut buffer = vec![0.0_f32; callback_samples];
+    let mut running = true;
     loop {
         loop {
             match controls.try_recv() {
-                Ok(Control::Start(consumer)) => current = Some((consumer, FirstSample::Pending)),
+                Ok(Control::Start(consumer)) => {
+                    current = Some((consumer, FirstSample::Pending));
+                    running = true;
+                }
                 Ok(Control::Stop) => current = None,
+                Ok(Control::Suspend) => running = false,
+                Ok(Control::Resume) => running = true,
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return,
             }
         }
-        if let Some((consumer, first)) = current.as_mut() {
+        if running && let Some((consumer, first)) = current.as_mut() {
             let written = consumer.fill(&mut buffer);
             played.fetch_add(written, Ordering::SeqCst);
             levels.record(&buffer[..written]);
+            let mut heard = heard.lock().unwrap_or_else(PoisonError::into_inner);
+            if written > 0 || !heard.is_empty() {
+                heard.extend_from_slice(&buffer);
+            }
             if written > 0 && matches!(first, FirstSample::Pending) {
                 *first = FirstSample::Reported;
                 first_sample.send(buffer[0]).unwrap_or_default();
@@ -231,10 +302,18 @@ pub enum Clip {
     Fixture,
     Ramp(Duration),
     Level(i16),
+    Half(Half),
     Garbage,
+    Silent,
     Dolby,
     DolbyUnlessConverted(Duration),
     Missing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Half {
+    First,
+    Second,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -313,7 +392,10 @@ impl TrackSource for FakeSource {
                 Rendition::Compatible => ramp_wav(starts_at, *duration),
             },
             Some(Clip::Ramp(duration)) => ramp_wav(starts_at, *duration),
+            Some(Clip::Half(Half::First)) => fixture(FIRST_HALF_FIXTURE)?,
+            Some(Clip::Half(Half::Second)) => fixture(SECOND_HALF_FIXTURE)?,
             Some(Clip::Level(level)) => level_wav(*level),
+            Some(Clip::Silent) => wav(&[]),
             Some(Clip::Garbage) => vec![GARBAGE_BYTE; GARBAGE_LENGTH],
             Some(Clip::Missing) | None => return Err(StreamError::HttpStatus(404)),
         };

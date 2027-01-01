@@ -1,12 +1,13 @@
 use loom_domain::{PlaylistId, Settings};
 use rune::Runtime;
 
-use super::super::cover::{COVER_AREA, mosaic_covers};
+use super::super::cover::COVER_AREA;
 use super::open_page;
 use crate::CoverArea;
 use crate::MusicLibrary;
 use crate::fixtures::FakeLibrary;
 use crate::shell::Shell;
+use crate::shell::playlist_mosaic::mosaic_covers;
 use crate::shell::sidebar::LibraryView;
 use crate::shell::test_support::{click, open_library, pump, require_fixture, settle};
 

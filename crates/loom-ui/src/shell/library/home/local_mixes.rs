@@ -10,11 +10,14 @@ use thiserror::Error;
 use super::catalog::{Scope, catalog};
 use super::made_for_you::{Card, daily_card, on_repeat_card};
 use crate::background::{Change, Task};
+use crate::kept_library::from_one_folder;
 use crate::shell::Shell;
-use crate::shell::library::PageId;
+use crate::shell::known_pages::Catalog;
+use crate::shell::library::{Browser, PageId};
 use crate::{ListeningHistory, MusicLibrary};
 
 const LOCAL_MIXES_TASK: &str = "loom-home-local-mixes";
+const KNOWN_MIXES_TASK: &str = "loom-home-known-mixes";
 const LOCAL_MIXES_GRACE_TASK: &str = "loom-home-local-mixes-grace";
 const LOCAL_MIXES_GRACE: Duration = Duration::from_secs(3);
 
@@ -45,10 +48,11 @@ enum Outcome {
 pub(super) struct LocalMixes {
     edition: Option<Edition>,
     outcome: Outcome,
-    songs: Option<Arc<[Track]>>,
+    songs: Option<Arc<Catalog>>,
     pub(super) mixes: Vec<Card>,
     pub(super) on_repeat: Option<Card>,
     loading: Option<Task>,
+    remembering: Option<Task>,
     grace: Option<Task>,
 }
 
@@ -59,8 +63,16 @@ struct Moment {
     seed: DailySeed,
 }
 
+struct FolderCatalog {
+    folder: Option<MusicFolderId>,
+    catalog: Arc<Catalog>,
+}
+
+type Listed = (Arc<Catalog>, Option<FolderCatalog>);
+
 struct Built {
-    songs: Option<Arc<[Track]>>,
+    listed: Option<FolderCatalog>,
+    songs: Option<Arc<Catalog>>,
     mixes: Vec<DailyMix>,
     on_repeat: Vec<Track>,
 }
@@ -70,28 +82,31 @@ impl LocalMixes {
         matches!(self.outcome, Outcome::Overdue | Outcome::Unavailable)
     }
 
+    pub(super) fn is_loading(&self) -> bool {
+        self.outcome == Outcome::Pending || self.loading.is_some()
+    }
+
     pub(super) fn is_ready(&self) -> bool {
         self.outcome == Outcome::Ready
     }
 
-    fn open(&mut self, edition: Edition) -> bool {
+    fn open(&mut self, edition: Edition) {
         match &self.edition {
-            Some(current) if *current == edition => return self.loading.is_none(),
+            Some(current) if *current == edition => return,
             Some(current) if current.folder == edition.folder => {
                 self.songs = None;
                 self.loading = None;
+                self.remembering = None;
                 self.grace = None;
             }
             _ => *self = Self::default(),
         }
         self.edition = Some(edition);
-        true
     }
 
-    fn finish(&mut self, built: Built) -> bool {
-        self.loading = None;
+    fn show(&mut self, built: Built) -> bool {
+        self.remembering = None;
         self.grace = None;
-        self.songs = built.songs;
         let mixes: Vec<Card> = built.mixes.into_iter().map(daily_card).collect();
         let on_repeat = on_repeat_card(built.on_repeat);
         let changed = mixes != self.mixes || on_repeat != self.on_repeat;
@@ -106,24 +121,42 @@ impl LocalMixes {
     }
 }
 
-fn build(
+fn listed(
     library: &dyn MusicLibrary,
-    history: &dyn ListeningHistory,
-    cached: Option<Arc<[Track]>>,
+    listens: &[Listen],
     scope: Scope,
+) -> Result<Listed, SubsonicError> {
+    let mut listed_in = None;
+    let songs = from_one_folder(
+        library,
+        || {
+            let songs = catalog(library, listens, scope)?;
+            Ok(songs.into_iter().map(Arc::new).collect::<Vec<_>>())
+        },
+        |folder, _| listed_in = Some(folder),
+    )?;
+    let catalog = Arc::new(Catalog::new(songs));
+    let listed = listed_in.map(|folder| FolderCatalog {
+        folder,
+        catalog: Arc::clone(&catalog),
+    });
+    Ok((catalog, listed))
+}
+
+fn build(
+    history: &dyn ListeningHistory,
     moment: Moment,
+    songs: impl FnOnce(&[Listen]) -> Result<Listed, SubsonicError>,
 ) -> Result<Built, Unbuilt> {
     let earliest = moment
         .day_start
         .checked_sub(LISTEN_RETENTION)
         .unwrap_or(SystemTime::UNIX_EPOCH);
     let listens = history.since(earliest)?;
-    let songs: Arc<[Track]> = match cached {
-        Some(songs) => songs,
-        None => catalog(library, &listens, scope)?.into(),
-    };
+    let (songs, listed) = songs(&listens)?;
     if songs.is_empty() {
         return Ok(Built {
+            listed,
             songs: Some(songs),
             mixes: Vec::new(),
             on_repeat: Vec::new(),
@@ -134,21 +167,19 @@ fn build(
         .filter(|listen| listen.started_at < moment.day_start)
         .cloned()
         .collect();
-    let mixes = Taste::new(&songs, &before_today, moment.day_start).mixes(moment.seed);
-    let on_repeat = Taste::new(&songs, &listens, moment.now).on_repeat();
+    let mixes = Taste::new(songs.tracks(), &before_today, moment.day_start).mixes(moment.seed);
+    let on_repeat = Taste::new(songs.tracks(), &listens, moment.now).on_repeat();
     Ok(Built {
+        listed,
         songs: Some(songs),
         mixes,
         on_repeat,
     })
 }
 
-impl Shell {
-    pub(super) fn start_local_mixes(&mut self, owner: PageId) {
-        let Some(browser) = self.browser_owned_mut(owner) else {
-            return;
-        };
-        let today = &browser.home.today.now;
+impl Browser {
+    fn open_local_mixes(&mut self) -> Moment {
+        let today = &self.home.today.now;
         let day = today.date();
         let now = SystemTime::try_from(today.timestamp()).unwrap_or_else(|_| SystemTime::now());
         let day_start = today
@@ -156,26 +187,86 @@ impl Shell {
             .ok()
             .and_then(|start| SystemTime::try_from(start.timestamp()).ok())
             .unwrap_or(now);
-        let folder = browser.folders.chosen.clone();
-        let scope = if folder.is_none() {
+        let folder = self.folders.chosen.clone();
+        self.home.local.open(Edition { day, folder });
+        Moment {
+            day_start,
+            now,
+            seed: DailySeed::from(day),
+        }
+    }
+}
+
+impl Shell {
+    pub(in crate::shell) fn start_known_mixes(&mut self, owner: PageId) {
+        let Some(browser) = self.browser_owned_mut(owner) else {
+            return;
+        };
+        let Some(catalog) = browser.known.catalog().map(Arc::clone) else {
+            return;
+        };
+        let moment = browser.open_local_mixes();
+        if browser.home.local.is_ready() {
+            return;
+        }
+        let history = Arc::clone(&browser.history);
+        let task = self.background.run(
+            KNOWN_MIXES_TASK,
+            move || build(history.as_ref(), moment, |_| Ok((catalog, None))),
+            move |shell: &mut Shell, result, _tx| shell.finish_known_mixes(owner, result),
+        );
+        match task {
+            Ok(task) => {
+                if let Some(browser) = self.browser_owned_mut(owner) {
+                    browser.home.local.remembering = Some(task);
+                }
+            }
+            Err(error) => tracing::warn!(%error, "could not schedule the mixes of the last time"),
+        }
+    }
+
+    fn finish_known_mixes(&mut self, owner: PageId, result: Result<Built, Unbuilt>) -> Change {
+        let Some(browser) = self.browser_owned_mut(owner) else {
+            return Change::Silent;
+        };
+        browser.home.local.remembering = None;
+        match result {
+            Ok(built) if !built.mixes.is_empty() && !browser.home.local.is_ready() => {
+                browser.home.show_local_mixes(built);
+                Change::Visible
+            }
+            Ok(_) => Change::Silent,
+            Err(error) => {
+                tracing::warn!(%error, "could not build the mixes of the last time");
+                Change::Silent
+            }
+        }
+    }
+
+    pub(super) fn start_local_mixes(&mut self, owner: PageId) {
+        let Some(browser) = self.browser_owned_mut(owner) else {
+            return;
+        };
+        let moment = browser.open_local_mixes();
+        if browser.home.local.loading.is_some() {
+            return;
+        }
+        let scope = if browser.folders.chosen.is_none() {
             Scope::WholeLibrary
         } else {
             Scope::MusicFolder
         };
-        if !browser.home.local.open(Edition { day, folder }) {
-            return;
-        }
         let cached = browser.home.local.songs.clone();
         let library = Arc::clone(&browser.library);
         let history = Arc::clone(&browser.history);
-        let moment = Moment {
-            day_start,
-            now,
-            seed: DailySeed::from(day),
-        };
         let task = self.background.run(
             LOCAL_MIXES_TASK,
-            move || build(library.as_ref(), history.as_ref(), cached, scope, moment),
+            move || {
+                build(history.as_ref(), moment, |listens| match cached {
+                    Some(songs) => Ok((songs, None)),
+                    None => listed(library.as_ref(), listens, scope),
+                })
+            },
             move |shell: &mut Shell, result, _tx| shell.finish_local_mixes(owner, result),
         );
         match task {
@@ -224,11 +315,29 @@ impl Shell {
         let Some(browser) = self.browser_owned_mut(owner) else {
             return Change::Silent;
         };
-        let built = result.unwrap_or_else(|error| {
-            tracing::warn!(%error, "could not build the daily mixes");
-            Built::nothing()
-        });
-        browser.home.finish_local_mixes(built);
+        browser.home.local.loading = None;
+        let mut built = match result {
+            Ok(built) => built,
+            Err(error) => {
+                tracing::warn!(%error, "could not build the daily mixes");
+                if browser.home.local.is_ready() {
+                    return Change::Silent;
+                }
+                Built::nothing()
+            }
+        };
+        let listed = built.listed.take();
+        if let Some(songs) = &built.songs {
+            browser.known.keep_catalog(Arc::clone(songs));
+        }
+        browser.home.local.songs = built.songs.take();
+        browser.home.show_local_mixes(built);
+        if let Some(FolderCatalog { folder, catalog }) = listed {
+            self.keep(owner, move |kept| {
+                kept.keep_songs(folder, catalog.songs());
+            });
+        }
+        self.show_known_album(owner);
         self.start_fallback_mixes(owner);
         Change::Visible
     }
@@ -237,6 +346,7 @@ impl Shell {
 impl Built {
     fn nothing() -> Self {
         Self {
+            listed: None,
             songs: None,
             mixes: Vec::new(),
             on_repeat: Vec::new(),
@@ -245,14 +355,15 @@ impl Built {
 }
 
 impl super::Home {
-    fn finish_local_mixes(&mut self, built: Built) {
-        if self.local.finish(built) {
+    fn show_local_mixes(&mut self, built: Built) {
+        if self.local.show(built) {
             self.bump_cover(super::made_for_you::CARD_PREFIX);
         }
         if self.local.is_ready() {
             self.mixes.clear();
             self.mix_sources.clear();
             self.mix_loading.clear();
+            self.mixes_left = 0;
         }
     }
 }

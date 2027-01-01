@@ -12,6 +12,7 @@ const NOW_PLAYING_AREA: &str = "now-playing";
 pub(super) struct CoverFlight {
     pub(super) key: String,
     pub(super) cover: Option<CoverArtId>,
+    pub(super) title: String,
 }
 
 impl CoverFlight {
@@ -23,6 +24,7 @@ impl CoverFlight {
                 album.id
             ),
             cover: album.cover_art.clone(),
+            title: album.name.clone(),
         }
     }
 }
@@ -38,10 +40,13 @@ pub(super) fn flying(cover: El, key: &str) -> El {
 impl Shell {
     pub(super) fn open_album_from_cover(&mut self, album: AlbumId, flight: CoverFlight) {
         self.open_album(album);
-        if let Some(page) = self
-            .browser_mut()
-            .and_then(|browser| browser.album.as_mut())
-        {
+        let Some(browser) = self.browser_mut() else {
+            return;
+        };
+        if let Some(cover) = &flight.cover {
+            browser.covers.request_colors(cover);
+        }
+        if let Some(page) = browser.album.as_mut() {
             page.fly_from(flight);
         }
     }

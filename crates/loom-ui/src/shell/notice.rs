@@ -3,22 +3,20 @@ use std::time::Duration;
 use rune::{El, Spring, row, text};
 
 use super::Shell;
-use crate::ActiveTheme;
 use crate::background::{Change, Task};
-use crate::shadow_md;
 use crate::theme::gpui_text_style;
+use crate::{ActiveTheme, glass_surface};
 
 pub const NOTICE_KEY: &str = "notice";
 const NOTICE_LAYER_KEY: &str = "notice-layer";
 const NOTICE_DISMISS_TASK: &str = "loom-notice-dismiss";
 const NOTICE_DURATION: Duration = Duration::from_secs(4);
 const NOTICE_TOP: f32 = 56.0;
-const NOTICE_PADDING_X: f32 = 16.0;
+const NOTICE_PADDING_X: f32 = 18.0;
 const NOTICE_PADDING_Y: f32 = 10.0;
-const NOTICE_RADIUS: f32 = 10.0;
-const NOTICE_BORDER: f32 = 1.0;
+const NOTICE_RADIUS: f32 = 20.0;
 const NOTICE_TEXT_SIZE: f32 = 13.0;
-const NOTICE_TEXT_WEIGHT: f32 = 400.0;
+const NOTICE_TEXT_WEIGHT: f32 = 500.0;
 
 pub struct Notice {
     pub message: String,
@@ -48,15 +46,12 @@ impl Shell {
 }
 
 pub(super) fn render(notice: &Notice, theme: &ActiveTheme, scale: f32) -> El {
+    let theme = &theme.on_glass();
     let inner = row()
         .key(NOTICE_KEY)
         .items_center()
         .px(NOTICE_PADDING_X)
         .py(NOTICE_PADDING_Y)
-        .radius(NOTICE_RADIUS)
-        .border_layout()
-        .border(NOTICE_BORDER, theme.palette.border.into())
-        .fill(theme.palette.surface.into())
         .child(
             text(notice.message.clone())
                 .font(gpui_text_style(NOTICE_TEXT_SIZE, NOTICE_TEXT_WEIGHT, scale))
@@ -67,7 +62,7 @@ pub(super) fn render(notice: &Notice, theme: &ActiveTheme, scale: f32) -> El {
         .pin(Some(0.0), Some(NOTICE_TOP), Some(0.0), None)
         .justify_center()
         .motion(Spring::NONE)
-        .child(shadow_md(inner, &theme.palette))
+        .child(glass_surface(inner, NOTICE_RADIUS, theme))
 }
 
 #[cfg(test)]

@@ -1,11 +1,10 @@
-use std::time::Duration;
-
-use loom_domain::{Album, AlbumDetail, AlbumId, CoverArtId, PlaybackState, Track, TrackId};
-use rune::{Cx, El, ScrollSpec, TextEdit, col};
+use loom_domain::{AlbumDetail, AlbumId, CoverArtId, PlaybackState, SidebarMode, TrackId};
+use rune::{Cx, El, TextEdit, col};
 
 mod favorites;
 mod header;
 mod load;
+mod loaded;
 mod menus;
 mod ratings;
 mod release;
@@ -17,11 +16,18 @@ pub(in crate::shell) use menus::MORE_TRACK_LABEL;
 #[cfg(test)]
 mod tests;
 
+pub(super) use loaded::format_duration;
+use loaded::{LoadedAlbum, Songs, TrackRow};
+
 use super::Shell;
+use super::ambience::PageCover;
+use super::chrome::{PAGE_BOTTOM, page_left, under_the_chrome};
 use super::cover_flight::CoverFlight;
 use super::library::{Browser, PageId};
+use super::page_header::{self, Shape};
+use super::page_picture::{PagePicture, pictured};
 use super::page_scroll::PageScroll;
-use crate::visual::fade_edges;
+use crate::page_picture::Framing;
 use crate::{ActiveTheme, CoverArea, status_text};
 
 pub(in crate::shell) const ALBUM_COVER_AREA: &str = "album-page";
@@ -29,69 +35,22 @@ pub(in crate::shell) const FILTER_ID: &str = "album-filter";
 pub(in crate::shell) const FILTER_PLACEHOLDER: &str = "Filter songs";
 #[cfg(test)]
 pub(in crate::shell) use header::PLAY_ID;
+#[cfg(test)]
+pub(in crate::shell) use {header::TITLE_ID, tracks::track_id};
 const PAGE_ID: &str = "album-page";
-const FEATURING_PREFIX: &str = "feat.";
 const LOADING_LABEL: &str = "Loading album…";
 const FAILED_LABEL: &str = "Couldn't load this album from the server.";
+const SONGS_LOADING_LABEL: &str = "Loading songs…";
+const SONGS_FAILED_LABEL: &str = "Couldn't load the songs from the server.";
 const SUMMARY_SEPARATOR: &str = " · ";
-const SONG_SINGULAR: &str = "song";
-const SONG_PLURAL: &str = "songs";
-const MINUTES_SUFFIX: &str = "min";
-const SECONDS_PER_MINUTE: u64 = 60;
 
 const PAGE_PADDING: f32 = 40.0;
-const PAGE_BOTTOM_PADDING: f32 = 120.0;
+const COVER_FOCUS: f32 = 0.5;
 
-struct TrackRow {
-    number: String,
-    title: String,
-    featuring: Option<String>,
-    duration: String,
-    search: String,
-}
-
-struct LoadedAlbum {
-    album: Album,
-    title: String,
-    eyebrow: String,
-    artist_cover: Option<CoverArtId>,
-    details: String,
-    cover_art: Option<CoverArtId>,
-    tracks: Vec<Track>,
-    rows: Vec<TrackRow>,
-}
-
-impl From<AlbumDetail> for LoadedAlbum {
-    fn from(detail: AlbumDetail) -> Self {
-        let rows = detail
-            .tracks
-            .iter()
-            .enumerate()
-            .map(|(index, track)| {
-                let (title, featuring) = title::split_featuring(&track.title);
-                TrackRow {
-                    number: track
-                        .track_number
-                        .map_or_else(|| (index + 1).to_string(), |number| number.to_string()),
-                    title: title.to_owned(),
-                    featuring: featuring.map(|artists| format!("{FEATURING_PREFIX} {artists}")),
-                    duration: track.duration.map_or_else(String::new, format_duration),
-                    search: track.title.to_lowercase(),
-                }
-            })
-            .collect();
-
-        Self {
-            title: detail.album.name.clone(),
-            eyebrow: release::eyebrow(&detail.album.metadata),
-            details: details(&detail),
-            artist_cover: None,
-            cover_art: detail.album.cover_art.clone(),
-            album: detail.album,
-            tracks: detail.tracks,
-            rows,
-        }
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Playing {
+    From(usize),
+    Shuffled,
 }
 
 enum AlbumState {
@@ -105,10 +64,12 @@ pub struct AlbumPage {
     pub album: AlbumId,
     pub title: Option<String>,
     pub scroll: PageScroll,
+    pub(super) picture: PagePicture,
     cover_area: CoverArea,
     state: AlbumState,
     loading: Option<crate::Task>,
     artist_loading: Option<crate::Task>,
+    wanted: Option<Playing>,
     filter: TextEdit,
     now_playing: Option<(TrackId, PlaybackState)>,
     flight: Option<CoverFlight>,
@@ -116,17 +77,24 @@ pub struct AlbumPage {
 }
 
 impl AlbumPage {
-    pub(crate) fn new(id: PageId, album: AlbumId, scroll: PageScroll) -> Self {
+    pub(super) fn new(
+        id: PageId,
+        album: AlbumId,
+        scroll: PageScroll,
+        picture: PagePicture,
+    ) -> Self {
         let cover_area = CoverArea::owned(ALBUM_COVER_AREA, id.value());
         Self {
             id,
             album,
             title: None,
             scroll,
+            picture,
             cover_area,
             state: AlbumState::Loading,
             loading: None,
             artist_loading: None,
+            wanted: None,
             filter: TextEdit::default(),
             now_playing: None,
             flight: None,
@@ -157,12 +125,32 @@ impl AlbumPage {
         matches!(&self.state, AlbumState::Ready(_)).then_some(&mut self.filter)
     }
 
+    fn cover_art(&self) -> Option<&CoverArtId> {
+        match &self.state {
+            AlbumState::Ready(album) => album.cover_art.as_ref(),
+            AlbumState::Loading => self.flight.as_ref()?.cover.as_ref(),
+            AlbumState::Failed => None,
+        }
+    }
+
+    pub(super) fn page_cover(&self) -> PageCover<'_> {
+        match (&self.state, self.cover_art()) {
+            (AlbumState::Loading, None) => PageCover::Arriving,
+            (_, cover) => cover.into(),
+        }
+    }
+
     fn show_album(&mut self, state: AlbumState) {
         let previous = std::mem::replace(&mut self.state, state);
         match (&mut self.state, previous) {
-            (AlbumState::Failed, AlbumState::Ready(shown)) => self.state = AlbumState::Ready(shown),
+            (AlbumState::Failed, AlbumState::Ready(mut shown)) => {
+                if shown.songs == Songs::Coming {
+                    shown.songs = Songs::Missing;
+                }
+                self.state = AlbumState::Ready(shown);
+            }
             (AlbumState::Ready(loaded), AlbumState::Ready(shown)) => {
-                loaded.artist_cover = shown.artist_cover;
+                loaded.artist_cover = loaded.artist_cover.take().or(shown.artist_cover);
             }
             _ => {}
         }
@@ -198,12 +186,31 @@ impl AlbumPage {
             .collect()
     }
 
-    #[cfg(test)]
+    fn known_title(&self) -> &str {
+        self.title
+            .as_deref()
+            .or_else(|| Some(self.flight.as_ref()?.title.as_str()))
+            .unwrap_or_default()
+    }
+
     fn loaded(&self) -> Option<&LoadedAlbum> {
         match &self.state {
             AlbumState::Ready(album) => Some(album),
             AlbumState::Loading | AlbumState::Failed => None,
         }
+    }
+
+    fn has_songs(&self) -> bool {
+        self.loaded()
+            .is_some_and(|album| album.songs == Songs::Here)
+    }
+
+    fn shows(&self, detail: &AlbumDetail) -> bool {
+        self.loaded().is_some_and(|shown| {
+            shown.songs == Songs::Here
+                && shown.album == detail.album
+                && shown.tracks == detail.tracks
+        })
     }
 
     #[cfg(test)]
@@ -223,31 +230,60 @@ pub(crate) fn render(
     cx: &Cx<Shell>,
     theme: &ActiveTheme,
     scale: f32,
+    mode: SidebarMode,
 ) -> El {
     let palette = &theme.palette;
-    let body =
-        match &page.state {
-            AlbumState::Loading => col()
-                .w_full()
-                .children(page.flight.as_ref().map(|flight| {
-                    header::render_arriving(browser, flight, page.flight_key(), palette)
-                }))
-                .child(status_text(LOADING_LABEL, palette, scale)),
-            AlbumState::Failed => status_text(FAILED_LABEL, palette, scale),
-            AlbumState::Ready(album) => col()
-                .w_full()
-                .child(header::render(browser, page, album, theme, scale))
-                .child(tracks::render(browser, page, album, cx, theme, scale)),
-        };
+    let cover = pictured(theme, page.cover_art());
+    let room = cx.window_width() - page_left(mode) - 2.0 * PAGE_PADDING - header::HEADER_LEFT;
+    let title_top = page_header::title_top(page.known_title(), room, scale);
+    let framing = Framing {
+        width: cx.window_width(),
+        left: page_left(mode),
+        focus: COVER_FOCUS,
+        title_top,
+        name_left: None,
+    };
+    page.picture.follow(&browser.covers, cover, framing, theme);
+    let shape = if cover.is_some() {
+        Shape::over_the_picture(title_top)
+    } else {
+        Shape::on_the_page(PAGE_PADDING)
+    };
+    let body = match &page.state {
+        AlbumState::Loading => header::arriving(
+            browser,
+            page,
+            shape.backing,
+            palette,
+            status_text(LOADING_LABEL, palette, scale),
+        ),
+        AlbumState::Failed => status_text(FAILED_LABEL, palette, scale),
+        AlbumState::Ready(album) => col()
+            .w_full()
+            .child(header::render(
+                browser,
+                page,
+                album,
+                shape.backing,
+                room,
+                theme,
+                scale,
+            ))
+            .child(match album.songs {
+                Songs::Here => tracks::render(browser, page, album, cx, theme, scale),
+                Songs::Coming => status_text(SONGS_LOADING_LABEL, palette, scale),
+                Songs::Missing => status_text(SONGS_FAILED_LABEL, palette, scale),
+            }),
+    };
     let owner = browser.id;
     let page_id = page.id;
     let cover_area = page.cover_area;
     let content = col()
         .key(PAGE_ID)
         .w_full()
-        .pt(PAGE_PADDING)
+        .pt(shape.top)
         .px(PAGE_PADDING)
-        .pb(PAGE_BOTTOM_PADDING)
+        .pb(PAGE_BOTTOM)
         .on_mount(move |shell: &mut Shell, _| {
             shell.sync_album_covers(owner, page_id);
         })
@@ -257,20 +293,18 @@ pub(crate) fn render(
             }
         })
         .child(body);
-    let viewport = fade_edges(
-        palette,
-        col()
-            .w_full()
-            .h_full()
-            .scroll(ScrollSpec::default())
-            .mount_whole()
-            .fill(palette.surface.into())
-            .child(content),
+    let flown = cover.and_then(|_| header::dissolving(browser, page, page_left(mode)));
+    let viewport = under_the_chrome(
+        theme,
+        mode,
+        page.picture.render().into_iter().chain(flown),
+        shape.covered_after,
+        content,
     );
     let hidden = page.cover_hidden;
     page.scroll
         .attach_watching(viewport, move |shell: &mut Shell, offset, tx| {
-            let now_hidden = offset >= PAGE_PADDING + header::COVER_SIZE;
+            let now_hidden = offset >= shape.gone_after;
             if now_hidden == hidden {
                 tx.live_only();
                 return;
@@ -285,67 +319,39 @@ pub(crate) fn render(
         })
 }
 
-pub(super) fn format_duration(duration: Duration) -> String {
-    let seconds = duration.as_secs();
-    format!(
-        "{}:{:02}",
-        seconds / SECONDS_PER_MINUTE,
-        seconds % SECONDS_PER_MINUTE
-    )
-}
-
-fn details(detail: &AlbumDetail) -> String {
-    let songs = detail.tracks.len();
-    let noun = if songs == 1 {
-        SONG_SINGULAR
-    } else {
-        SONG_PLURAL
-    };
-    let minutes = detail
-        .tracks
-        .iter()
-        .filter_map(|track| track.duration)
-        .sum::<Duration>()
-        .as_secs()
-        .div_ceil(SECONDS_PER_MINUTE);
-    let counts = format!("{songs} {noun}, {minutes} {MINUTES_SUFFIX}");
-
-    let album = &detail.album;
-    album
-        .year
-        .map(|year| year.to_string())
-        .into_iter()
-        .chain(release::original_release(album))
-        .chain([counts])
-        .chain(release::record_labels(&album.metadata))
-        .collect::<Vec<_>>()
-        .join(SUMMARY_SEPARATOR)
-}
-
 impl Shell {
-    fn album_tracks(&self, owner: PageId, page: PageId) -> Option<Vec<Track>> {
-        let album = self
-            .browser_owned(owner)?
-            .album
-            .as_ref()
-            .filter(|album| album.id == page)?;
-        let AlbumState::Ready(album) = &album.state else {
-            return None;
-        };
-        Some(album.tracks.clone())
-    }
-
     fn play_album_from(&mut self, owner: PageId, page: PageId, index: usize) {
-        let Some(tracks) = self.album_tracks(owner, page) else {
-            return;
-        };
-        self.play_tracks(tracks, index);
+        self.play_open_album(owner, page, Playing::From(index));
     }
 
     fn shuffle_album(&mut self, owner: PageId, page: PageId) {
-        let Some(tracks) = self.album_tracks(owner, page) else {
+        self.play_open_album(owner, page, Playing::Shuffled);
+    }
+
+    fn play_open_album(&mut self, owner: PageId, page: PageId, playing: Playing) {
+        let Some(album) = self
+            .browser_owned_mut(owner)
+            .and_then(|browser| browser.album.as_mut())
+            .filter(|album| album.id == page)
+        else {
             return;
         };
-        self.shuffle_tracks(tracks);
+        let AlbumState::Ready(loaded) = &mut album.state else {
+            return;
+        };
+        if loaded.songs == Songs::Here {
+            let tracks = loaded.tracks.clone();
+            match playing {
+                Playing::From(index) => self.play_tracks(tracks, index),
+                Playing::Shuffled => self.shuffle_tracks(tracks),
+            }
+            return;
+        }
+        let missing = loaded.songs == Songs::Missing;
+        loaded.songs = Songs::Coming;
+        album.wanted = Some(playing);
+        if missing {
+            self.start_album_detail_load(owner, page);
+        }
     }
 }

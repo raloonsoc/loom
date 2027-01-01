@@ -50,6 +50,19 @@ fn typing_quickly_searches_only_for_the_final_query() {
 }
 
 #[test]
+fn a_captured_search_always_shows_the_same_time() {
+    let mut opened = open();
+    opened
+        .0
+        .update(|shell, _| shell.capture_palette_search(FINAL_QUERY));
+    pump(&mut opened.0, &opened.1);
+
+    let stats = require_fixture(footer_stats(&opened.0));
+    assert!(stats.ends_with("12 ms"), "{stats}");
+    assert_eq!(shown_query(&opened.0), Some(FINAL_QUERY.to_owned()));
+}
+
+#[test]
 fn a_slow_response_for_an_older_query_does_not_replace_newer_results() {
     let mut opened = open();
     search_for(&mut opened, SLOW_QUERY);
@@ -88,7 +101,7 @@ fn the_footer_shows_the_library_size_and_the_search_time() {
     assert!(
         stats
             .as_deref()
-            .is_some_and(|stats| stats.starts_with("12,482 TRACKS · ") && stats.ends_with(" MS")),
+            .is_some_and(|stats| stats.starts_with("12,482 songs · ") && stats.ends_with(" ms")),
         "{stats:?} shows {LIBRARY_TRACKS} tracks and the search time"
     );
 }
@@ -105,7 +118,7 @@ fn a_server_without_scan_status_shows_no_track_count() {
     assert!(
         stats
             .as_deref()
-            .is_some_and(|stats| !stats.contains("TRACKS")),
+            .is_some_and(|stats| !stats.contains("songs")),
         "{stats:?} hides the track count"
     );
 }

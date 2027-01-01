@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use loom_domain::{Folder, FolderContents, PlaybackState, TrackId};
+use loom_domain::{Folder, FolderContents, PlaybackState, ServerFeature, TrackId};
 use loom_subsonic::SubsonicError;
 
 use super::Shell;
 use super::library::PageId;
-use super::track_table::{TableHeight, TrackTable};
+use super::track_table::TrackTable;
 use crate::background::{Change, Task};
 
 pub(super) const BACK_ID: &str = "folder-back";
@@ -37,7 +37,6 @@ pub(crate) struct FolderView {
     tracks: TrackTable,
     path: Vec<Folder>,
     state: FolderLoad,
-    available: bool,
     loading: Option<Task>,
     request: u64,
 }
@@ -49,22 +48,12 @@ impl FolderView {
 
     pub(super) fn new() -> Self {
         Self {
-            tracks: TrackTable::new(TRACKS_LIST_ID, TableHeight::Content).with_covers(),
+            tracks: TrackTable::new(TRACKS_LIST_ID).with_covers(),
             path: Vec::new(),
             state: FolderLoad::Loading,
-            available: false,
             loading: None,
             request: 0,
         }
-    }
-
-    pub(super) const fn available(&self) -> bool {
-        self.available
-    }
-
-    #[cfg(test)]
-    pub(super) fn set_available(&mut self, available: bool) {
-        self.available = available;
     }
 
     #[cfg(test)]
@@ -226,6 +215,13 @@ impl Shell {
             return Change::Silent;
         }
         view.loading = None;
+        if at_root {
+            self.settle_feature(owner, ServerFeature::Folders, result.as_ref().err());
+        }
+        let Some(browser) = self.browser_owned_mut(owner) else {
+            return Change::Silent;
+        };
+        let view = &mut browser.extras.folder_view;
         let FolderContents { folders, tracks } = match result {
             Ok(contents) => contents,
             Err(error) => {
@@ -234,9 +230,6 @@ impl Shell {
                 return Change::Visible;
             }
         };
-        if at_root {
-            view.available = true;
-        }
         view.tracks.set_tracks(tracks);
         view.state = FolderLoad::Ready(folders);
         Change::Visible

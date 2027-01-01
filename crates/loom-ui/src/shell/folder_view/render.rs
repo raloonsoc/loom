@@ -2,33 +2,28 @@ use loom_domain::Folder;
 use rune::{Cursor, Cx, El, ScrollSpec, Spring, Tx, col, icon, row, text};
 
 use super::super::album_tile::PAGE_PADDING;
+use super::super::chrome::PAGE_BOTTOM;
+use super::super::page_heading::{HEADING_TOP, heading};
 use super::super::{PageScroll, Shell};
 use super::{
     BACK_ID, BACK_LABEL, FOLDERS_HEADING, FolderLoad, FolderView, PLAY_FOLDER_ID, PLAY_LABEL,
     ROOT_TITLE, SONGS_HEADING, folder_row_id, summary,
 };
 use crate::theme::gpui_text_style;
-use crate::visual::fade_edges;
-use crate::visual::hoverable;
-use crate::{ActiveTheme, IconName, Palette, header_button, page_section, status_text};
+use crate::visual::{fade_edges, hoverable, small_pill};
+use crate::{ActiveTheme, IconName, Palette, page_section, status_text};
 
 const PAGE_ID: &str = "folders-page";
 const FOLDERS_SECTION_KEY: &str = "folders-section-folders";
 const SONGS_SECTION_KEY: &str = "folders-section-songs";
-const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const SECTION_GAP: f32 = 32.0;
-const HEADER_GAP: f32 = 4.0;
 const ACTIONS_GAP: f32 = 8.0;
-const TITLE_SIZE: f32 = 32.0;
-const TITLE_WEIGHT: f32 = 700.0;
-const SUBTITLE_SIZE: f32 = 14.0;
-const SUBTITLE_WEIGHT: f32 = 400.0;
-const ROW_HEIGHT: f32 = 40.0;
+const ROW_HEIGHT: f32 = 48.0;
 const ROW_PADDING_X: f32 = 12.0;
 const ROW_GAP: f32 = 12.0;
-const ROW_RADIUS: f32 = 8.0;
+const ROW_RADIUS: f32 = 14.0;
 const ROW_TEXT_SIZE: f32 = 14.0;
-const ROW_TEXT_WEIGHT: f32 = 400.0;
+const ROW_TEXT_WEIGHT: f32 = 600.0;
 const ROW_ICON_SIZE: f32 = 16.0;
 const LOADING_LABEL: &str = "Loading folder…";
 const FAILED_LABEL: &str = "Couldn't open this folder.";
@@ -48,10 +43,11 @@ pub(in crate::shell) fn render(
     let content = col()
         .key(PAGE_ID)
         .w_full()
-        .padding(PAGE_PADDING)
-        .pb(PAGE_BOTTOM_PADDING)
+        .px(PAGE_PADDING)
+        .pt(HEADING_TOP)
+        .pb(PAGE_BOTTOM)
         .gap(SECTION_GAP)
-        .child(header(view, cx, &palette, scale))
+        .child(header(view, theme, scale))
         .child(contents(view, cx, theme));
     let viewport = fade_edges(
         &palette,
@@ -60,13 +56,12 @@ pub(in crate::shell) fn render(
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(palette.surface.into())
             .child(content),
     );
     scroll.attach(viewport)
 }
 
-fn header(view: &FolderView, cx: &Cx<Shell>, palette: &Palette, scale: f32) -> El {
+fn header(view: &FolderView, theme: &ActiveTheme, scale: f32) -> El {
     let track_count = view.tracks.tracks().len();
     let folder_count = match &view.state {
         FolderLoad::Ready(folders) => folders.len(),
@@ -78,45 +73,27 @@ fn header(view: &FolderView, cx: &Cx<Shell>, palette: &Palette, scale: f32) -> E
         .map_or_else(|| ROOT_TITLE.to_owned(), |folder| folder.name.clone());
     let mut actions = row().gap(ACTIONS_GAP).items_center();
     if !view.path.is_empty() {
-        actions = actions.child(header_button(
-            BACK_ID,
-            IconName::ChevronLeft,
-            BACK_LABEL,
-            palette,
-            cx,
-            |shell: &mut Shell, _: &mut Tx| shell.folder_back(),
-        ));
+        actions = actions.child(
+            small_pill(BACK_ID, IconName::ChevronLeft, BACK_LABEL, theme, scale)
+                .on_press(|shell: &mut Shell, _: &mut Tx| shell.folder_back()),
+        );
     }
     if track_count > 0 {
-        actions = actions.child(header_button(
-            PLAY_FOLDER_ID,
-            IconName::Play,
-            PLAY_LABEL,
-            palette,
-            cx,
-            |shell: &mut Shell, _: &mut Tx| shell.play_folder(),
-        ));
+        actions = actions.child(
+            small_pill(PLAY_FOLDER_ID, IconName::Play, PLAY_LABEL, theme, scale)
+                .on_press(|shell: &mut Shell, _: &mut Tx| shell.play_folder()),
+        );
     }
     row()
         .w_full()
         .items_end()
         .justify_between()
-        .child(
-            col()
-                .gap(HEADER_GAP)
-                .child(
-                    text(title)
-                        .wrap()
-                        .font(gpui_text_style(TITLE_SIZE, TITLE_WEIGHT, scale))
-                        .color(palette.text.into()),
-                )
-                .child(
-                    text(summary(folder_count, track_count))
-                        .wrap()
-                        .font(gpui_text_style(SUBTITLE_SIZE, SUBTITLE_WEIGHT, scale))
-                        .color(palette.muted_text.into()),
-                ),
-        )
+        .child(heading(
+            &title,
+            &summary(folder_count, track_count),
+            &theme.palette,
+            scale,
+        ))
         .child(actions)
 }
 

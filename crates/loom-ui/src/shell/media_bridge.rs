@@ -4,10 +4,10 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use loom_cache::CoverArtStore;
+use loom_cache::{CoverArtStore, CoverKey, Freshness};
 use loom_domain::{CoverArtId, MediaControlRequest, NowPlaying, PlaybackState, ServerId, Track};
 use loom_os::{MediaSession, request_channel};
 use rune::WindowHandle;
@@ -17,7 +17,6 @@ use super::screen::{LibraryContent, Screen};
 use crate::background::{Background, Change, Task};
 use crate::{MediaSessionPort, MusicLibrary, SystemMedia};
 
-pub(in crate::shell) const MEDIA_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const MEDIA_REQUESTS_TASK: &str = "loom-media-requests";
 const MEDIA_ARTWORK_TASK: &str = "loom-media-artwork";
 const ARTWORK_FETCH_SIZE: NonZeroU32 = match NonZeroU32::new(600) {
@@ -252,30 +251,15 @@ impl Shell {
     }
 
     fn listen_media_requests(&mut self, receiver: Receiver<MediaControlRequest>) {
-        let mut receiver = Some(receiver);
-        let task = self.background.run_after_when(
-            MEDIA_REQUESTS_TASK,
-            MEDIA_POLL_INTERVAL,
-            move || {
-                let (requests, open) = drain(receiver.as_ref()?);
-                if requests.is_empty() && open {
-                    return None;
-                }
-                let receiver = open.then(|| receiver.take()).flatten();
-                Some((requests, receiver))
-            },
-            move |shell, (requests, receiver), _| {
-                let moved_line = shell.handle_media_requests(requests);
-                if let Some(receiver) = receiver {
-                    shell.listen_media_requests(receiver);
-                }
-                if moved_line {
+        let task = self
+            .background
+            .listen(MEDIA_REQUESTS_TASK, receiver, |shell, requests, _| {
+                if shell.handle_media_requests(requests) {
                     Change::Visible
                 } else {
                     Change::Silent
                 }
-            },
-        );
+            });
         match task {
             Ok(task) => {
                 if let Some(media) = self.media.as_mut() {
@@ -317,16 +301,12 @@ impl Shell {
     }
 }
 
-fn drain(receiver: &Receiver<MediaControlRequest>) -> (Vec<MediaControlRequest>, bool) {
-    let mut requests = Vec::new();
-    let open = loop {
-        match receiver.try_recv() {
-            Ok(request) => requests.push(request),
-            Err(TryRecvError::Empty) => break true,
-            Err(TryRecvError::Disconnected) => break false,
-        }
-    };
-    (requests, open)
+pub(super) fn artwork_key(server: &ServerId, cover: &CoverArtId) -> CoverKey {
+    CoverKey {
+        server: server.clone(),
+        cover: cover.clone(),
+        side: ARTWORK_FETCH_SIZE,
+    }
 }
 
 fn store_artwork(
@@ -335,8 +315,10 @@ fn store_artwork(
     library: &dyn MusicLibrary,
     cover: &CoverArtId,
 ) -> Artwork {
-    let path = store.path_for(server, cover);
-    if path.is_file() {
+    let key = artwork_key(server, cover);
+    let path = store.path_for(&key);
+    let kept = store.freshness(&key).filter(|_| path.is_file());
+    if kept == Some(Freshness::Checked) {
         return Artwork::Stored(path);
     }
     let bytes = match library.cover_art(cover, ARTWORK_FETCH_SIZE) {
@@ -347,11 +329,11 @@ fn store_artwork(
                 cover_art_id = %cover,
                 "artwork for the system media controls is unavailable"
             );
-            return Artwork::Unavailable;
+            return kept.map_or(Artwork::Unavailable, |_| Artwork::Stored(path));
         }
     };
-    match store.store(server, cover, bytes.as_slice()) {
-        Ok(path) => Artwork::Stored(path),
+    match store.store(&key, bytes.as_slice()) {
+        Ok(stored) => stored.map_or(Artwork::Unavailable, Artwork::Stored),
         Err(error) => {
             tracing::warn!(
                 %error,

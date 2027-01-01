@@ -136,7 +136,7 @@ impl SubsonicClient {
         request: &TranscodeRequest<'_>,
     ) -> Result<Option<TranscodePlan>, SubsonicError> {
         if !self
-            .capabilities
+            .capabilities()
             .supports(OpenSubsonicExtension::Transcoding)
         {
             return Ok(None);

@@ -2,19 +2,20 @@ use std::time::Duration;
 
 use rune::{Cursor, El, Spring, col, el, row, text};
 
-use super::super::album_tile::PLAYING_MARK_GAP;
+use super::super::cover_marks::playing_veil;
 use super::PlayingAlbum;
 use super::{Location, Shell, TileStyle, cover, with_menu};
 use crate::theme::gpui_text_style;
 use crate::visual::hoverable;
-use crate::visual::playing_bars;
 use crate::{IconName, TileShape, render_cover};
 
-pub(super) const ROW_HEIGHT: f32 = 56.0;
-const ROW_PADDING_X: f32 = 8.0;
+pub(super) const ROW_HEIGHT: f32 = 60.0;
+const ROW_PADDING_X: f32 = 12.0;
 const ROW_GAP: f32 = 14.0;
-const ROW_RADIUS: f32 = 8.0;
-const COVER_SIZE: f32 = 40.0;
+const ROW_RADIUS: f32 = 14.0;
+const COVER_KEY: &str = "list-cover";
+const COVER_SIZE: f32 = 44.0;
+const COVER_RADIUS: f32 = 10.0;
 const TEXT_GAP: f32 = 2.0;
 const DETAIL_SIZE: f32 = 13.0;
 const DETAIL_WEIGHT: f32 = 400.0;
@@ -22,7 +23,6 @@ const YEAR_WIDTH: f32 = 56.0;
 const SONGS_WIDTH: f32 = 88.0;
 const DURATION_WIDTH: f32 = 64.0;
 const SECONDS_PER_MINUTE: u64 = 60;
-const PLAYING_MARK_KEY: &str = "playing-mark";
 
 pub(super) fn render_row(
     shell: &Shell,
@@ -44,11 +44,18 @@ pub(super) fn render_row(
     };
     let playing = playing
         .filter(|(playing, _, _)| playing == &album.id)
-        .map(|(_, _, heights)| *heights);
-    let mark = playing.map(|heights| playing_bars(PLAYING_MARK_KEY, &style.palette, heights));
+        .map(|(_, _, motion)| *motion);
+    let name = style.name(&album.name);
+    let name = if playing.is_some() {
+        name.color(style.palette.playing_accent.into())
+    } else {
+        name
+    };
+    let veil = playing.map(|motion| playing_veil(motion, COVER_RADIUS, &style.palette));
     let id = album.id.clone();
     let content = with_menu(hoverable(row(), &style.palette), album)
         .key(id.as_ref())
+        .w_full()
         .h(ROW_HEIGHT)
         .px(ROW_PADDING_X)
         .gap(ROW_GAP)
@@ -58,27 +65,24 @@ pub(super) fn render_row(
         .motion(Spring::NONE)
         .on_press(move |shell: &mut Shell| shell.open_album(id.clone()))
         .focusable(false)
-        .child(render_cover(
-            image,
-            IconName::Album,
-            COVER_SIZE,
-            TileShape::Square,
-            &style.palette,
-        ))
+        .child(
+            render_cover(
+                image,
+                IconName::Album,
+                COVER_SIZE,
+                TileShape::Square,
+                &style.palette,
+            )
+            .key(COVER_KEY)
+            .radius(COVER_RADIUS)
+            .children(veil),
+        )
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(TEXT_GAP)
-                .child(
-                    row()
-                        .w_full()
-                        .min_w(0.0)
-                        .items_center()
-                        .gap(PLAYING_MARK_GAP)
-                        .children(mark)
-                        .child(style.name(&album.name)),
-                )
+                .child(name)
                 .child(style.subtitle(album.artists.display.as_deref().unwrap_or_default())),
         )
         .child(detail(YEAR_WIDTH, album.year.map(|year| year.to_string())))

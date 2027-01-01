@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use loom_domain::{AlbumId, AlbumLayout, AlbumSort, ArtistId, Decade, PlaylistId};
+use loom_domain::{AlbumId, AlbumLayout, AlbumSort, ArtistId, CoverArtId, Decade, PlaylistId};
 use loom_subsonic::AlbumListType;
 use rune::{Key, KeyEvent, Mods};
 
@@ -18,7 +18,9 @@ use crate::fixtures::{
     FakeConnector, FakeLibrary, MIX_ARTIST_PREFIX, MIX_SONGS, MemorySettings, saved_server,
 };
 use crate::shell::action_menu::MENU_KEY;
-use crate::shell::test_support::{click, manual_runtime, pump, settle, view_renders};
+use crate::shell::test_support::{
+    click, manual_runtime, pump, require_fixture, settle, view_renders,
+};
 use crate::shell::{AlbumFilter, Browser, LibraryView, Page, Startup};
 
 type OpenRoute = fn(&mut crate::Shell, AlbumId, ArtistId, PlaylistId, &mut rune::Tx);
@@ -30,6 +32,11 @@ fn has_text(runtime: &rune::Runtime<crate::Shell>, expected: &str) -> bool {
         .any(|element| element.text.as_deref() == Some(expected))
 }
 
+const MANY_ALBUMS: usize = 1_000;
+const ALBUMS_PER_TURN: usize = 10;
+const WHEEL_TURN: f32 = -900.0;
+const LAST_COVER: &str = "cover-999";
+const STANDARD_COVER_SIDE: u32 = 400;
 const GRID: &str = "album-grid";
 const LIST: &str = "album-list";
 const GRID_BUTTON: &str = "album-layout-grid";
@@ -40,6 +47,7 @@ const COVER_GRID: &str = "album-grid";
 const COVER_LIST: &str = "album-list";
 const ALBUMS: usize = 40;
 
+mod cards;
 mod playing;
 
 #[test]
@@ -190,9 +198,9 @@ fn a_full_grid_keeps_the_same_card_width_and_restores_the_gpui_pixel_offset() {
     let Some((next, _)) = runtime.presented("album-5") else {
         unreachable!("the second row is visible");
     };
-    assert!((first[0] - 272.0).abs() <= 0.5);
+    assert!((first[0] - 280.0).abs() <= 0.5);
     assert!((last[0] + last[2] - 1240.0).abs() <= 0.5);
-    assert!((next[1] - first[1] - 257.0).abs() <= 0.5);
+    assert!((next[1] - first[1] - 245.0).abs() <= 0.5);
     let Some(key) = albums_scroll_key(&runtime) else {
         unreachable!("the test setup is available");
     };
@@ -261,6 +269,27 @@ fn grid_fetches_visible_covers_and_reuses_them_after_scrolling_back() {
             .cover_fetches()
             .values()
             .all(|count| *count == 1)
+    );
+}
+
+#[test]
+fn scrolling_a_thousand_albums_never_asks_for_a_large_cover() {
+    let (mut runtime, executor, connector) =
+        require_fixture(open_albums(FakeLibrary::with_albums(MANY_ALBUMS)));
+    for _ in 0..MANY_ALBUMS / ALBUMS_PER_TURN {
+        wheel(&mut runtime, WHEEL_TURN);
+        pump(&mut runtime, &executor);
+    }
+    let asked = connector.library.cover_sizes();
+    let last = require_fixture(CoverArtId::try_from(LAST_COVER).ok());
+    assert!(
+        asked.iter().any(|(id, _)| *id == last),
+        "the grid reaches its end"
+    );
+    assert!(
+        asked
+            .iter()
+            .all(|(_, size)| size.get() == STANDARD_COVER_SIDE)
     );
 }
 

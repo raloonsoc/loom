@@ -12,15 +12,20 @@ pub(in crate::shell) const SIDE_PANEL_KEY: &str = "now-playing-side-panel";
 const UP_NEXT_LABEL: &str = "Up next";
 const LYRICS_LABEL: &str = "Lyrics";
 
-const PANEL_PADDING: f32 = 20.0;
+pub(super) const TABS_KEY: &str = "sheet-tabs";
+
+const PANEL_PADDING_X: f32 = 8.0;
+const PANEL_PADDING_RIGHT: f32 = 16.0;
+const PANEL_PADDING_TOP: f32 = 20.0;
+const TABS_INSET: f32 = 12.0;
 const PANEL_BORDER: f32 = 1.0;
 const PANEL_BORDER_SIDES: [f32; 4] = [0.0, 0.0, 0.0, PANEL_BORDER];
-const TAB_PADDING_X: f32 = 12.0;
-const TAB_PADDING_Y: f32 = 6.0;
+const TAB_PADDING_X: f32 = 16.0;
+const TAB_HEIGHT: f32 = 32.0;
 const TAB_STRIP_PADDING: f32 = 3.0;
-const TAB_RADIUS: f32 = 8.0;
-const TAB_TEXT_SIZE: f32 = 14.0;
-const MEDIUM: f32 = 500.0;
+const TAB_GAP: f32 = 2.0;
+const TAB_TEXT_SIZE: f32 = 13.0;
+const TAB_WEIGHT: f32 = 600.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(in crate::shell) enum PanelTab {
@@ -30,7 +35,7 @@ pub(in crate::shell) enum PanelTab {
 }
 
 impl PanelTab {
-    const ALL: [Self; 2] = [Self::UpNext, Self::Lyrics];
+    const ALL: [Self; 2] = [Self::Lyrics, Self::UpNext];
 
     const fn id(self) -> &'static str {
         match self {
@@ -64,10 +69,12 @@ fn render(
     };
     let tabs =
         PanelTab::ALL.map(|tab| render_tab(tab, player.panel == tab, selected, palette, scale));
-    let strip = row().child(
+    let strip = row().pl(scale.px(TABS_INSET)).child(
         row()
+            .key(TABS_KEY)
             .padding(scale.px(TAB_STRIP_PADDING))
-            .radius(scale.px(TAB_RADIUS))
+            .gap(scale.px(TAB_GAP))
+            .radius(scale.px(TAB_HEIGHT) / 2.0 + scale.px(TAB_STRIP_PADDING))
             .fill(strip.into())
             .children(tabs),
     );
@@ -81,16 +88,24 @@ fn render(
             scale,
         ),
     };
-    Some(
-        col()
-            .key(SIDE_PANEL_KEY)
-            .w(scale.panel_width())
-            .shrink_by(0.0)
-            .h_full()
-            .padding(scale.px(PANEL_PADDING))
+    let panel = col()
+        .key(SIDE_PANEL_KEY)
+        .w(scale.panel_width())
+        .shrink_by(0.0)
+        .h_full()
+        .pl(scale.px(PANEL_PADDING_X))
+        .pr(scale.px(PANEL_PADDING_RIGHT))
+        .pt(scale.px(PANEL_PADDING_TOP));
+    let panel = if palette.contrast.is_increased() {
+        panel
             .border_layout()
             .border_sides(PANEL_BORDER_SIDES, palette.border.into())
             .fill(chrome.into())
+    } else {
+        panel
+    };
+    Some(
+        panel
             .child(strip)
             .child(col().w_full().grow(1.0).min_h(0.0).child(content)),
     )
@@ -104,14 +119,14 @@ fn render_tab(
     scale: SheetScale,
 ) -> El {
     let label = text(tab.label())
-        .font(scale.text(TAB_TEXT_SIZE, MEDIUM))
+        .font(scale.text(TAB_TEXT_SIZE, TAB_WEIGHT))
         .motion(Spring::NONE);
     let element = row()
         .key(tab.id())
         .px(scale.px(TAB_PADDING_X))
-        .py(scale.px(TAB_PADDING_Y))
+        .h(scale.px(TAB_HEIGHT))
         .items_center()
-        .radius(scale.px(TAB_RADIUS));
+        .radius(scale.px(TAB_HEIGHT) / 2.0);
     if selected {
         outline_selected(element.fill(selected_surface.into()), palette)
             .child(label.color(palette.text.into()))

@@ -1,10 +1,12 @@
-use loom_domain::{SidebarMode, StartView};
-use rune::{Color, Cursor, El, Spring, Tx, col, icon, row, text};
+use loom_domain::{ServerFeature, SidebarMode, StartView};
+use rune::{Color, Cursor, Cx, El, Spring, Tx, col, el, icon, row, text};
 
+use super::chrome::{EDGE_GAP, PANE_BORDER, PANE_RADIUS, sidebar_pane};
 use super::immersive::Immersion;
 use super::playlist_shelf;
 use super::screen::Page;
 use super::settings::SettingsSection;
+use super::title_bar::{self, window_frame::WindowFrame};
 use super::{LibraryContent, Screen, Shell};
 use crate::keymap::{FOCUS_SEARCH_KEYS, OpenCommandPalette, shortcut_keycaps, shortcut_label};
 use crate::theme::FOCUS_RING_WIDTH;
@@ -12,12 +14,14 @@ use crate::theme::gpui_text_style;
 use crate::visual::fade_edges;
 use crate::visual::hoverable;
 use crate::visual::outline_selected;
-use crate::{ActiveTheme, IconName};
+use crate::{ActiveTheme, IconName, ServerLink};
 
 pub(super) mod rail;
 
 const LIBRARY_SECTION: &str = "Library";
 const SETTINGS_LABEL: &str = "Settings";
+pub(super) const CONNECTION_ENTRY_ID: &str = "sidebar-connection";
+const CONNECTION_LABEL: &str = "Not connected";
 pub(super) const SETTINGS_ENTRY_ID: &str = "sidebar-settings";
 const PLAYLISTS_SCROLL_ID: &str = "sidebar-playlists-scroll";
 const LIBRARY_SECTION_KEY: &str = "sidebar-library";
@@ -30,7 +34,7 @@ const SECTION_GAP: f32 = 20.0;
 const ENTRY_GAP: f32 = 2.0;
 const ENTRY_HEIGHT: f32 = 30.0;
 const ENTRY_PADDING_X: f32 = 8.0;
-const ENTRY_RADIUS: f32 = 8.0;
+const ENTRY_RADIUS: f32 = 10.0;
 const ENTRY_ICON_GAP: f32 = 10.0;
 const ENTRY_ICON_SIZE: f32 = 16.0;
 const ENTRY_TEXT_SIZE: f32 = 14.0;
@@ -48,8 +52,6 @@ const SEARCH_TEXT_WEIGHT: f32 = 400.0;
 const SEARCH_HINT_SIZE: f32 = 12.0;
 const SEARCH_HINT_WEIGHT: f32 = 400.0;
 const SEARCH_BORDER: f32 = 1.0;
-const SIDEBAR_BORDER: f32 = 1.0;
-const SIDEBAR_BORDER_SIDES: [f32; 4] = [0.0, SIDEBAR_BORDER, 0.0, 0.0];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LibraryView {
@@ -149,7 +151,7 @@ pub(super) struct SidebarEntry {
 
 impl Shell {
     pub fn show_view(&mut self, view: LibraryView, tx: &mut Tx) {
-        self.close_album_sort_menu();
+        self.close_sort_menu();
         self.close_action_menu();
         let Screen::Library { page, .. } = &mut self.screen else {
             return;
@@ -167,34 +169,37 @@ impl Shell {
     }
 }
 
-fn offers_view(view: LibraryView, content: &LibraryContent) -> bool {
-    match (view, content) {
-        (LibraryView::Folders, LibraryContent::Ready(browser)) => {
-            browser.extras.folders_available()
-        }
-        (LibraryView::Radio, LibraryContent::Ready(browser)) => browser.extras.radio_available(),
-        (LibraryView::Podcasts, LibraryContent::Ready(browser)) => {
-            browser.extras.podcasts_available()
-        }
-        (
-            LibraryView::Folders | LibraryView::Radio | LibraryView::Podcasts,
-            LibraryContent::Connecting | LibraryContent::Failed(_),
-        ) => false,
-        _ => true,
+const fn feature(view: LibraryView) -> Option<ServerFeature> {
+    match view {
+        LibraryView::Folders => Some(ServerFeature::Folders),
+        LibraryView::Radio => Some(ServerFeature::Radio),
+        LibraryView::Podcasts => Some(ServerFeature::Podcasts),
+        _ => None,
     }
+}
+
+fn offers_view(view: LibraryView, content: &LibraryContent) -> bool {
+    feature(view).is_none_or(|feature| match content {
+        LibraryContent::Ready(browser) => browser.extras.offers(feature),
+        LibraryContent::Connecting | LibraryContent::Failed(_) => false,
+    })
 }
 
 pub(super) fn render(
     shell: &Shell,
-    page: Page,
-    content: &LibraryContent,
-    theme: &ActiveTheme,
+    cx: &Cx<Shell>,
+    window: &ActiveTheme,
     scale: f32,
     immersion: Immersion,
+    frame: WindowFrame,
 ) -> El {
-    let theme = &immersion.theme(theme);
+    let Screen::Library { page, content, .. } = &shell.screen else {
+        return el();
+    };
+    let page = *page;
+    let theme = &immersion.theme(&window.on_glass());
     let palette = &theme.palette;
-    let mode = shell.settings.sidebar;
+    let mode = shell.sidebar_mode();
     let section = col()
         .key(LIBRARY_SECTION_KEY)
         .gap(ENTRY_GAP)
@@ -232,19 +237,16 @@ pub(super) fn render(
                     )
                 }),
         );
-    let mut sidebar = col()
-        .key(SIDEBAR_ID)
-        .animated_width(rail::width(mode), rail::slide())
-        .clip_corners([0.0; 4])
-        .h_full()
-        .shrink_by(0.0)
-        .padding(SIDEBAR_PADDING)
-        .gap(SECTION_GAP)
-        .fill(immersion.chrome(palette.sidebar_background).into())
-        .border_layout()
-        .border_sides(SIDEBAR_BORDER_SIDES, palette.border.into());
+    let mut entries = col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .px(SIDEBAR_PADDING - PANE_BORDER)
+        .pt(SECTION_GAP)
+        .pb(SIDEBAR_PADDING - PANE_BORDER)
+        .gap(SECTION_GAP);
     if matches!(content, LibraryContent::Ready(_)) {
-        sidebar = sidebar.child(search_button(mode, theme, scale));
+        entries = entries.child(search_button(mode, theme, scale));
     }
     let mut playlists = fade_edges(
         palette,
@@ -263,7 +265,9 @@ pub(super) fn render(
             shell, theme, scale, immersion,
         ));
     }
-    sidebar.child(section).child(playlists).child(sidebar_entry(
+    let connection = connection_entry(content, mode, theme, scale);
+    let entries = entries.child(section).child(playlists).children(connection);
+    let entries = entries.child(sidebar_entry(
         SidebarEntry {
             id: SETTINGS_ENTRY_ID,
             icon: IconName::Settings,
@@ -274,7 +278,40 @@ pub(super) fn render(
         |shell: &mut Shell, tx: &mut Tx| shell.open_settings(SettingsSection::default(), tx),
         theme,
         scale,
-    ))
+    ));
+    let panel = col()
+        .key(SIDEBAR_ID)
+        .pin(Some(EDGE_GAP), Some(EDGE_GAP), None, Some(EDGE_GAP))
+        .animated_width(rail::width(mode), rail::slide())
+        .hit()
+        .child(title_bar::render_brand(cx, mode, theme, scale, frame))
+        .child(entries);
+    sidebar_pane(panel, window, immersion).clip_rounded(PANE_RADIUS)
+}
+
+fn connection_entry(
+    content: &LibraryContent,
+    mode: SidebarMode,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> Option<El> {
+    let LibraryContent::Ready(browser) = content else {
+        return None;
+    };
+    (browser.link == ServerLink::Unreachable).then(|| {
+        sidebar_entry(
+            SidebarEntry {
+                id: CONNECTION_ENTRY_ID,
+                icon: IconName::Refresh,
+                label: CONNECTION_LABEL,
+                selected: false,
+                mode,
+            },
+            |shell: &mut Shell, _: &mut Tx| shell.reach_server_now(),
+            theme,
+            scale,
+        )
+    })
 }
 
 fn search_button(mode: SidebarMode, theme: &ActiveTheme, scale: f32) -> El {

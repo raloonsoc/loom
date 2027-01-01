@@ -10,8 +10,10 @@ mod shortcuts;
 mod updates;
 
 use loom_domain::{AccentColor, Server, Settings, SidebarMode};
-use rune::{Cx, El, ScrollSpec, TextEdit, Tx, col, row, text};
+use rune::{El, ScrollSpec, TextEdit, Tx, col, row, text};
 
+use super::chrome::PAGE_BOTTOM;
+use super::page_heading::{HEADING_TOP, heading};
 use super::screen::LibraryContent;
 use super::sidebar::{SidebarEntry, sidebar_entry};
 use super::update_pill::short_version;
@@ -22,24 +24,21 @@ use crate::{ActiveTheme, IconName};
 
 const SCROLL_KEY_PREFIX: &str = "scroll-";
 
-const NAV_LABEL: &str = "SETTINGS";
+const NAV_LABEL: &str = "Settings";
 const NAV_WIDTH: f32 = 200.0;
 const NAV_PADDING: f32 = 12.0;
 const NAV_GAP: f32 = 2.0;
-const NAV_LABEL_SIZE: f32 = 11.0;
+const NAV_ENTRY_HEIGHT: f32 = 36.0;
+const NAV_ENTRY_RADIUS: f32 = NAV_ENTRY_HEIGHT / 2.0;
+const NAV_LABEL_SIZE: f32 = 12.0;
 const NAV_LABEL_PADDING_X: f32 = 8.0;
 const NAV_LABEL_PADDING_BOTTOM: f32 = 10.0;
 const NAV_APART_GAP: f32 = 16.0;
 const NAV_VERSION_SIZE: f32 = 12.0;
-const NAV_BORDER_SIDES: [f32; 4] = [0.0, controls::BORDER_WIDTH, 0.0, 0.0];
 const PAGE_PADDING_X: f32 = 40.0;
-const PAGE_PADDING_TOP: f32 = 32.0;
-const PAGE_PADDING_BOTTOM: f32 = 112.0;
+const HEADER_GAP: f32 = 24.0;
 const PAGE_GAP: f32 = 24.0;
 const PAGE_MAX_WIDTH: f32 = 880.0;
-const HEADER_GAP: f32 = 4.0;
-const TITLE_SIZE: f32 = 28.0;
-const SUBTITLE_SIZE: f32 = 14.0;
 
 #[cfg(test)]
 mod tests;
@@ -124,6 +123,7 @@ pub(super) struct SettingsUi {
     custom_accent: TextEdit,
     pub(in crate::shell) volume_draft: Option<f32>,
     preamp_draft: Option<f32>,
+    crossfade_draft: Option<f32>,
 }
 
 impl SettingsUi {
@@ -136,6 +136,7 @@ impl SettingsUi {
             custom_accent: TextEdit::new(custom_text),
             volume_draft: None,
             preamp_draft: None,
+            crossfade_draft: None,
         }
     }
 }
@@ -149,13 +150,13 @@ pub(super) fn render(
     section: SettingsSection,
     server: &Server,
     content: &LibraryContent,
-    cx: &Cx<Shell>,
+    page_width: f32,
     theme: &ActiveTheme,
     scale: f32,
 ) -> El {
     let palette = &theme.palette;
     let header = header(section, theme, scale);
-    let body = section_body(shell, section, server, content, cx, theme, scale);
+    let body = section_body(shell, section, server, content, page_width, theme, scale);
     let content = col()
         .w_full()
         .max_w(PAGE_MAX_WIDTH)
@@ -172,15 +173,13 @@ pub(super) fn render(
             .scroll(ScrollSpec::default())
             .mount_whole()
             .px(PAGE_PADDING_X)
-            .pt(PAGE_PADDING_TOP)
-            .pb(PAGE_PADDING_BOTTOM)
-            .fill(palette.surface.into())
+            .pt(HEADING_TOP)
+            .pb(PAGE_BOTTOM)
             .child(content),
     );
     row()
         .w_full()
         .h_full()
-        .fill(palette.surface.into())
         .child(settings_nav(section, theme, scale))
         .child(shell.settings_scroll.attach(viewport))
 }
@@ -193,8 +192,6 @@ fn settings_nav(active: SettingsSection, theme: &ActiveTheme, scale: f32) -> El 
         .shrink_by(0.0)
         .padding(NAV_PADDING)
         .gap(NAV_GAP)
-        .border_layout()
-        .border_sides(NAV_BORDER_SIDES, palette.border.into())
         .child(
             col()
                 .w_full()
@@ -219,7 +216,9 @@ fn settings_nav(active: SettingsSection, theme: &ActiveTheme, scale: f32) -> El 
                 move |shell: &mut Shell, tx: &mut Tx| shell.open_settings(section, tx),
                 theme,
                 scale,
-            );
+            )
+            .h(NAV_ENTRY_HEIGHT)
+            .radius(NAV_ENTRY_RADIUS);
             match section {
                 SettingsSection::Updates => with_installed_version(entry, theme, scale),
                 SettingsSection::General
@@ -241,23 +240,7 @@ fn with_installed_version(entry: El, theme: &ActiveTheme, scale: f32) -> El {
 }
 
 fn header(section: SettingsSection, theme: &ActiveTheme, scale: f32) -> El {
-    let palette = &theme.palette;
-    let left = col()
-        .gap(HEADER_GAP)
-        .child(
-            text(section.label())
-                .w_full()
-                .wrap()
-                .font(gpui_text_style(TITLE_SIZE, controls::BOLD, scale))
-                .color(palette.text.into()),
-        )
-        .child(
-            text(section.subtitle())
-                .w_full()
-                .wrap()
-                .font(gpui_text_style(SUBTITLE_SIZE, controls::NORMAL, scale))
-                .color(palette.muted_text.into()),
-        );
+    let left = heading(section.label(), section.subtitle(), &theme.palette, scale);
     let action = match section {
         SettingsSection::Servers => Some(servers::sign_out_button(theme, scale)),
         SettingsSection::General
@@ -271,7 +254,8 @@ fn header(section: SettingsSection, theme: &ActiveTheme, scale: f32) -> El {
         .w_full()
         .items_end()
         .justify_between()
-        .child(left)
+        .gap(HEADER_GAP)
+        .child(left.grow(1.0))
         .children(action)
 }
 
@@ -280,14 +264,14 @@ fn section_body(
     section: SettingsSection,
     server: &Server,
     content: &LibraryContent,
-    cx: &Cx<Shell>,
+    page_width: f32,
     theme: &ActiveTheme,
     scale: f32,
 ) -> El {
     match section {
         SettingsSection::General => general::render(shell, theme, scale),
-        SettingsSection::Library => library::render(shell, content, cx, theme, scale),
-        SettingsSection::Servers => servers::render(server, content, theme, scale),
+        SettingsSection::Library => library::render(shell, content, theme, scale),
+        SettingsSection::Servers => servers::render(server, content, page_width, theme, scale),
         SettingsSection::Playback => playback::render(shell, theme, scale),
         SettingsSection::Shortcuts => shortcuts::render(theme, scale),
         SettingsSection::Appearance => appearance::render(shell, theme, scale),

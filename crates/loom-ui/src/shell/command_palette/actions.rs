@@ -1,18 +1,17 @@
-use rune::{Cursor, El, Spring, col, row, text};
+use rune::{Cursor, El, Spring, row, text};
 
 use super::CommandPalette;
 use super::entries::Entry;
+use crate::ActiveTheme;
 use crate::keymap::{ADD_TO_QUEUE_KEYS, PLAY_NEXT_KEYS, START_RADIO_KEYS, shortcut_label};
 use crate::shell::action_menu::MenuCommand;
 use crate::shell::instant_mix::MixSeed;
 use crate::shell::{MenuTarget, Shell};
 use crate::theme::gpui_text_style;
-use crate::visual::hoverable;
-use crate::{ActiveTheme, Palette};
+use crate::visual::hoverable_button;
 
 const ACTIONS_ID: &str = "palette-actions";
-const ACTIONS_HEADING: &str = "ACTIONS";
-const SONG_ACTIONS: [PaletteAction; 3] = [
+pub(super) const SONG_ACTIONS: [PaletteAction; 3] = [
     PaletteAction::StartRadio,
     PaletteAction::PlayNext,
     PaletteAction::AddToQueue,
@@ -20,17 +19,17 @@ const SONG_ACTIONS: [PaletteAction; 3] = [
 const ALBUM_ACTIONS: [PaletteAction; 2] = [PaletteAction::PlayNext, PaletteAction::AddToQueue];
 const ARTIST_ACTIONS: [PaletteAction; 1] = [PaletteAction::StartRadio];
 
-const SECTION_PADDING_TOP: f32 = 6.0;
-const HEADING_PADDING_X: f32 = 10.0;
-const HEADING_PADDING_BOTTOM: f32 = 4.0;
-const HEADING_SIZE: f32 = 11.0;
-const HEADING_WEIGHT: f32 = 400.0;
-const ACTION_HEIGHT: f32 = 30.0;
-const ACTION_PADDING_X: f32 = 10.0;
-const ACTION_RADIUS: f32 = 8.0;
+const PADDING_X: f32 = 12.0;
+const PADDING_TOP: f32 = 12.0;
+const ACTIONS_GAP: f32 = 7.0;
+const ACTION_HEIGHT: f32 = 32.0;
+const ACTION_PADDING_X: f32 = 12.0;
+const ACTION_RADIUS: f32 = ACTION_HEIGHT / 2.0;
+const ACTION_GAP: f32 = 7.0;
 const ACTION_SIZE: f32 = 13.0;
-const SHORTCUT_SIZE: f32 = 11.0;
-const REGULAR_WEIGHT: f32 = 400.0;
+const ACTION_WEIGHT: f32 = 600.0;
+const SHORTCUT_SIZE: f32 = 12.0;
+const SHORTCUT_WEIGHT: f32 = 500.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum PaletteAction {
@@ -61,6 +60,14 @@ impl PaletteAction {
             Self::StartRadio => "palette-action-start-radio",
             Self::PlayNext => "palette-action-play-next",
             Self::AddToQueue => "palette-action-add-to-queue",
+        }
+    }
+
+    pub(super) const fn best_id(self) -> &'static str {
+        match self {
+            Self::StartRadio => "palette-best-start-radio",
+            Self::PlayNext => "palette-best-play-next",
+            Self::AddToQueue => "palette-best-add-to-queue",
         }
     }
 
@@ -119,10 +126,20 @@ impl CommandPalette {
 
 impl Shell {
     pub(super) fn run_palette_action(&mut self, action: PaletteAction) {
-        let Some(subject) = self.browser().and_then(|browser| {
-            let entry = browser.palette.selected_entry()?;
-            browser.palette.subject(entry, action)
-        }) else {
+        let Some(entry) = self
+            .browser()
+            .and_then(|browser| browser.palette.selected_entry())
+        else {
+            return;
+        };
+        self.run_palette_action_on(entry, action);
+    }
+
+    fn run_palette_action_on(&mut self, entry: Entry, action: PaletteAction) {
+        let Some(subject) = self
+            .browser()
+            .and_then(|browser| browser.palette.subject(entry, action))
+        else {
             return;
         };
         self.close_command_palette();
@@ -141,32 +158,63 @@ impl Shell {
     }
 }
 
-fn action_row(action: PaletteAction, palette: &Palette, scale: f32) -> El {
-    hoverable(row(), palette)
-        .key(action.row_id())
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Card { selected: bool },
+    Below,
+}
+
+fn action_pill(
+    action: PaletteAction,
+    entry: Entry,
+    place: Place,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    let (key, answers_keys) = match place {
+        Place::Card { selected } => (action.best_id(), selected),
+        Place::Below => (action.row_id(), true),
+    };
+    let colors = theme.panel_button_colors();
+    hoverable_button(row(), &colors)
+        .key(key)
         .h(ACTION_HEIGHT)
         .shrink_by(0.0)
         .px(ACTION_PADDING_X)
+        .gap(ACTION_GAP)
         .items_center()
-        .justify_between()
         .radius(ACTION_RADIUS)
+        .border_layout()
+        .border(theme.quiet_edge_width(), theme.quiet_edge().into())
         .motion(Spring::NONE)
         .cursor(Cursor::Pointer)
         .focusable(false)
         .preserve_focus_on_press(true)
-        .on_press(move |shell: &mut Shell| shell.run_palette_action(action))
+        .on_press(move |shell: &mut Shell| shell.run_palette_action_on(entry, action))
         .child(
             text(action.label())
                 .motion(Spring::NONE)
-                .font(gpui_text_style(ACTION_SIZE, REGULAR_WEIGHT, scale))
-                .color(palette.text.into()),
+                .font(gpui_text_style(ACTION_SIZE, ACTION_WEIGHT, scale))
+                .color(colors.label.into()),
         )
-        .child(
+        .children(answers_keys.then(|| {
             text(shortcut_label(action.keys()))
                 .motion(Spring::NONE)
-                .font(gpui_text_style(SHORTCUT_SIZE, REGULAR_WEIGHT, scale))
-                .color(palette.muted_text.into()),
-        )
+                .font(gpui_text_style(SHORTCUT_SIZE, SHORTCUT_WEIGHT, scale))
+                .color(theme.palette.muted_text.into())
+        }))
+}
+
+fn pills(entry: Entry, place: Place, theme: &ActiveTheme, scale: f32) -> El {
+    row().flex_wrap().gap(ACTIONS_GAP).children(
+        PaletteAction::available(entry)
+            .iter()
+            .map(|action| action_pill(*action, entry, place, theme, scale)),
+    )
+}
+
+pub(super) fn inside_card(entry: Entry, selected: bool, theme: &ActiveTheme, scale: f32) -> El {
+    pills(entry, Place::Card { selected }, theme, scale).w_full()
 }
 
 pub(super) fn render(
@@ -174,29 +222,14 @@ pub(super) fn render(
     theme: &ActiveTheme,
     scale: f32,
 ) -> Option<El> {
-    let entry = palette_state.selected_entry()?;
-    let palette = &theme.palette;
-    let actions = PaletteAction::available(entry);
+    let entry = palette_state
+        .selected_entry()
+        .filter(|_| !palette_state.best_is_selected())?;
     Some(
-        col()
+        pills(entry, Place::Below, theme, scale)
             .key(ACTIONS_ID)
             .shrink_by(0.0)
-            .pt(SECTION_PADDING_TOP)
-            .child(
-                row()
-                    .px(HEADING_PADDING_X)
-                    .pb(HEADING_PADDING_BOTTOM)
-                    .child(
-                        text(ACTIONS_HEADING)
-                            .motion(Spring::NONE)
-                            .font(gpui_text_style(HEADING_SIZE, HEADING_WEIGHT, scale))
-                            .color(palette.muted_text.into()),
-                    ),
-            )
-            .children(
-                actions
-                    .iter()
-                    .map(|action| action_row(*action, palette, scale)),
-            ),
+            .px(PADDING_X)
+            .pt(PADDING_TOP),
     )
 }

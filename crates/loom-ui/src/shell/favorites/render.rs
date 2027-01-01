@@ -1,30 +1,23 @@
 use loom_domain::{Album, Artist};
-use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
+use rune::{Cx, El, ScrollSpec, Tx, col, row};
 
 use super::super::album_tile::{COLUMN_GAP, PAGE_PADDING};
+use super::super::chrome::PAGE_BOTTOM;
 use super::super::cover_flight::CoverFlight;
+use super::super::page_heading::{HEADING_TOP, heading};
 use super::super::{MenuTarget, PageScroll, Shell};
 use super::{
     ALBUM_TILE_PREFIX, ALBUMS_HEADING, ARTIST_TILE_PREFIX, ARTISTS_HEADING, EMPTY_LABEL,
     FAILED_LABEL, FavoritesState, FavoritesView, LOADING_LABEL, SONGS_HEADING, TITLE, subtitle,
 };
-use crate::theme::gpui_text_style;
 use crate::visual::fade_edges;
-use crate::{
-    ActiveTheme, AlbumSubtitle, Palette, Tile, TileStyle, page_section, status_text, tile_width,
-};
+use crate::{ActiveTheme, AlbumSubtitle, Tile, TileStyle, page_section, status_text, tile_width};
 
 const PAGE_ID: &str = "favorites-page";
-const PAGE_BOTTOM_PADDING: f32 = 120.0;
 const SECTION_GAP: f32 = 32.0;
-const HEADER_GAP: f32 = 4.0;
 const ARTISTS_SECTION_KEY: &str = "favorites-section-artists";
 const ALBUMS_SECTION_KEY: &str = "favorites-section-albums";
 const SONGS_SECTION_KEY: &str = "favorites-section-songs";
-const TITLE_SIZE: f32 = 32.0;
-const TITLE_WEIGHT: f32 = 700.0;
-const SUBTITLE_SIZE: f32 = 14.0;
-const SUBTITLE_WEIGHT: f32 = 400.0;
 
 pub(in crate::shell) fn render(
     shell: &Shell,
@@ -45,10 +38,11 @@ pub(in crate::shell) fn render(
     let content = col()
         .key(PAGE_ID)
         .w_full()
-        .padding(PAGE_PADDING)
-        .pb(PAGE_BOTTOM_PADDING)
+        .px(PAGE_PADDING)
+        .pt(HEADING_TOP)
+        .pb(PAGE_BOTTOM)
         .gap(SECTION_GAP)
-        .child(header(view, &palette, scale))
+        .child(heading(TITLE, &subtitle(view), &palette, scale))
         .child(items(shell, view, cx, theme, &style))
         .on_mount(|shell: &mut Shell, _: &mut Tx| shell.sync_favorites_covers())
         .on_unmount(|shell: &mut Shell, _| shell.hide_favorites_covers());
@@ -59,30 +53,9 @@ pub(in crate::shell) fn render(
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(palette.surface.into())
             .child(content),
     );
     scroll.attach(viewport)
-}
-
-fn header(view: &FavoritesView, palette: &Palette, scale: f32) -> El {
-    col()
-        .w_full()
-        .gap(HEADER_GAP)
-        .child(
-            text(TITLE)
-                .w_full()
-                .wrap()
-                .font(gpui_text_style(TITLE_SIZE, TITLE_WEIGHT, scale))
-                .color(palette.text.into()),
-        )
-        .child(
-            text(subtitle(view))
-                .w_full()
-                .wrap()
-                .font(gpui_text_style(SUBTITLE_SIZE, SUBTITLE_WEIGHT, scale))
-                .color(palette.muted_text.into()),
-        )
 }
 
 fn items(

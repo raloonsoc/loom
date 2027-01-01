@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use loom_audio::Command;
 use loom_domain::{
-    AudioCodec, BitDepth, DecodedFormat, Hertz, MotionPreference, PlaybackEvent, PlaybackState,
-    Settings, Track, TrackId,
+    AudioCodec, BitDepth, ContrastPreference, DecodedFormat, Hertz, MotionPreference,
+    PlaybackEvent, PlaybackState, Settings, Track, TrackId,
 };
 use rune::Runtime;
 
@@ -15,7 +15,7 @@ use super::super::tests::{
     tick,
 };
 use super::super::up_next::row_key;
-use super::super::view::{BAR_KEY, TOGGLE_KEY};
+use super::super::view::{BAR_KEY, PROGRESS_KEY, TOGGLE_KEY};
 use super::*;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FIRST_ALBUM_TITLE, FakeConnector, FakeLibrary};
@@ -25,6 +25,7 @@ use crate::shell::test_support::{click, pump, settle};
 use crate::shell::title_bar::BREADCRUMB_ROOT_ID;
 
 mod divider;
+mod favorite;
 
 const NARROW_WINDOW: (f32, f32) = (960.0, 800.0);
 const FULL_SCREEN: (f32, f32) = (1920.0, 1080.0);
@@ -140,6 +141,40 @@ fn the_sheet_shows_the_format_the_engine_decodes() -> Result<(), Box<dyn std::er
 
     assert!(runtime.presented(FORMAT_BADGE_KEY).is_some());
     Ok(())
+}
+
+#[test]
+fn the_audio_quality_sits_between_the_two_times() -> Result<(), Box<dyn std::error::Error>> {
+    let (runtime, _executor, _connector) = expanded_with_a_queue()?;
+
+    let quality = drawn(&runtime, FORMAT_BADGE_KEY);
+    let progress = drawn(&runtime, PROGRESS_KEY);
+    let toggle = drawn(&runtime, TOGGLE_KEY);
+    let middle = |rect: [f32; 4]| rect[0] + rect[2] / 2.0;
+
+    assert!((middle(quality) - middle(progress)).abs() <= 1.0);
+    assert!(quality[1] >= progress[1] + progress[3]);
+    assert!(quality[1] + quality[3] <= toggle[1]);
+    Ok(())
+}
+
+#[test]
+fn the_side_panel_has_a_box_only_with_increased_contrast() {
+    for contrast in [ContrastPreference::Standard, ContrastPreference::Increased] {
+        let settings = Settings {
+            contrast,
+            ..Settings::default()
+        };
+        let (runtime, _executor, _connector) = expanded_with(default_tracks(), settings);
+
+        let filled = runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some(SIDE_PANEL_KEY))
+            .is_some_and(|panel| panel.fill.a > 0.0);
+
+        assert_eq!(filled, contrast == ContrastPreference::Increased);
+    }
 }
 
 #[test]
@@ -456,7 +491,7 @@ fn now_playing_keeps_its_size_in_a_window_smaller_than_usual()
     let row = drawn(&runtime, &row_key(0));
 
     assert_eq!([usual[2], usual[3]], [400.0, 400.0]);
-    assert_eq!(row[3], 50.0);
+    assert_eq!(row[3], 56.0);
     Ok(())
 }
 

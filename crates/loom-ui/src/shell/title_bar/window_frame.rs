@@ -15,7 +15,7 @@ pub(in crate::shell) enum WindowFrame {
 }
 
 impl WindowFrame {
-    pub(super) const fn current() -> Self {
+    pub(in crate::shell) const fn current() -> Self {
         if cfg!(target_os = "macos") {
             Self::Macos
         } else {

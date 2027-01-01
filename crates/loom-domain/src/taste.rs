@@ -85,9 +85,13 @@ fn credited(track: &Track) -> impl Iterator<Item = &str> {
 
 impl<'a> Taste<'a> {
     #[must_use]
-    pub fn new(tracks: &'a [Track], history: &'a [Listen], now: SystemTime) -> Self {
+    pub fn new(
+        tracks: impl IntoIterator<Item = &'a Track>,
+        history: &'a [Listen],
+        now: SystemTime,
+    ) -> Self {
         let mut tracks: Vec<&Track> = tracks
-            .iter()
+            .into_iter()
             .filter(|track| track.origin == TrackOrigin::Library)
             .collect();
         tracks.sort_by(|first, second| first.id.cmp(&second.id));

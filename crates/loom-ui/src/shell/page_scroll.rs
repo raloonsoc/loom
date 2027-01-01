@@ -1,7 +1,37 @@
 use std::cell::Cell;
+use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::hash::Hash;
 use std::rc::Rc;
 
 use rune::{El, ScrollPos, Tx};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Rows {
+    pub(super) columns: usize,
+    pub(super) height: f32,
+}
+
+impl Rows {
+    fn moved<T: Eq + Hash>(self, offset: f32, before: &[T], after: &[T]) -> Option<f32> {
+        let columns = self.columns.max(1);
+        let hidden = (1..=u16::MAX)
+            .take_while(|rows| f32::from(*rows) * self.height <= offset)
+            .count();
+        let places: HashMap<&T, usize> = after.iter().zip(0..).collect();
+        let (old, new) = before
+            .iter()
+            .enumerate()
+            .skip(hidden * columns)
+            .find_map(|(old, item)| Some((old / columns, places.get(item)? / columns)))?;
+        let rows = f32::from(u16::try_from(new.abs_diff(old)).ok()?);
+        match new.cmp(&old) {
+            Ordering::Less => Some(-rows * self.height),
+            Ordering::Equal => None,
+            Ordering::Greater => Some(rows * self.height),
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct PageScroll {
@@ -21,6 +51,25 @@ impl PageScroll {
     #[must_use]
     pub fn key(&self) -> &str {
         &self.key
+    }
+
+    pub(super) fn keep_place<T: Eq + Hash>(
+        &self,
+        rows: Option<Rows>,
+        before: &[T],
+        after: &[T],
+        tx: &mut Tx,
+    ) {
+        let offset = self.offset.get();
+        let Some(rows) = rows.filter(|_| offset > 0.0) else {
+            return;
+        };
+        let Some(moved) = rows.moved(offset, before, after) else {
+            return;
+        };
+        let kept = (offset + moved).max(0.0);
+        self.offset.set(kept);
+        tx.scroll_to_instant(self.key.clone(), 0.0, kept);
     }
 
     pub(super) fn reset(&self, tx: &mut Tx) {

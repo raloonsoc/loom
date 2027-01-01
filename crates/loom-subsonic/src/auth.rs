@@ -21,6 +21,7 @@ pub(crate) enum AuthMethod {
     ApiKey,
 }
 
+#[derive(Clone)]
 pub(crate) enum Authentication {
     Token { username: String, password: Secret },
     LegacyPassword { username: String, password: Secret },

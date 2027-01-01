@@ -12,15 +12,17 @@ use crate::shell::action_menu::MenuTarget;
 use crate::shell::album_tile::{AlbumSubtitle, COLUMN_GAP, Tile, TileStyle};
 use crate::shell::cover_flight::CoverFlight;
 use crate::shell::library::PageId;
-use crate::theme::gpui_text_style;
+use crate::theme::{gpui_scaled_text_style, gpui_text_style};
 use crate::visual::fade_edges;
-use crate::{ActiveTheme, CoverCache};
+use crate::{ActiveTheme, CoverCache, Palette};
 
 pub(super) const SEE_ALL_LABEL: &str = "See all";
-pub(super) const TILE_WIDTH: f32 = 168.0;
-const HEADING_SIZE: f32 = 18.0;
+pub(super) const HEADING_LINE: f32 = 26.0;
+const HEADING_SIZE: f32 = 20.0;
+const HEADING_WEIGHT: f32 = 700.0;
+const HEADING_TRACKING: f32 = -0.015;
+const HEADER_HEIGHT: f32 = 32.0;
 const SEE_ALL_SIZE: f32 = 13.0;
-const SEMIBOLD: f32 = 600.0;
 const REGULAR: f32 = 400.0;
 const HEADING_GAP: f32 = 12.0;
 const NON_SHELF_ROWS: usize = 2;
@@ -136,6 +138,28 @@ pub(super) struct RowContext<'a> {
     pub(super) theme: &'a ActiveTheme,
     pub(super) scale: f32,
     pub(super) cx: &'a Cx<Shell>,
+    pub(super) tile_width: f32,
+}
+
+impl RowContext<'_> {
+    pub(super) fn tiles(&self) -> TileStyle {
+        TileStyle {
+            palette: self.theme.palette,
+            scale: self.scale,
+            reduced_motion: self.cx.is_reduced_motion(),
+        }
+    }
+}
+
+pub(super) fn row_heading(heading: &'static str, palette: &Palette, scale: f32) -> El {
+    let style = gpui_scaled_text_style(
+        HEADING_SIZE,
+        HEADING_WEIGHT,
+        HEADING_LINE / HEADING_SIZE,
+        scale,
+    )
+    .tracking(HEADING_SIZE * HEADING_TRACKING);
+    text(heading).wrap().font(style).color(palette.text.into())
 }
 
 pub(super) struct RowArgs {
@@ -168,17 +192,13 @@ pub(super) fn render_row(args: RowArgs, metrics: RowMetrics, ctx: &RowContext<'_
                 ),
         );
     }
-    header_actions = header_actions.child(render_row_arrows(args.row, metrics, ctx.theme, ctx.cx));
+    header_actions = header_actions.child(render_row_arrows(args.row, metrics, ctx.theme));
     let header = row()
         .w_full()
+        .min_h(HEADER_HEIGHT)
         .items_center()
         .justify_between()
-        .child(
-            text(args.heading)
-                .wrap()
-                .font(gpui_text_style(HEADING_SIZE, SEMIBOLD, ctx.scale))
-                .color(palette.text.into()),
-        )
+        .child(row_heading(args.heading, palette, ctx.scale))
         .child(header_actions);
 
     let row_id = args.row.row_id();
@@ -232,17 +252,16 @@ pub(super) fn render_row(args: RowArgs, metrics: RowMetrics, ctx: &RowContext<'_
 }
 
 pub(super) fn render_home_tile(
-    page: PageId,
+    ctx: &RowContext<'_>,
     prefix: &str,
     position: usize,
     album: &Album,
     subtitle: Option<&str>,
     cover: Option<&Image>,
-    style: &TileStyle,
 ) -> El {
     let id = album.id.clone();
     let target = MenuTarget::Album(Box::new(album.clone()));
-    let flight = CoverFlight::new(page, prefix, position, album);
+    let flight = CoverFlight::new(ctx.owner, prefix, position, album);
     let flight_key = flight.key.clone();
     let tile = Tile {
         flight: Some(&flight_key),
@@ -255,9 +274,13 @@ pub(super) fn render_home_tile(
         },
         None => tile,
     };
-    tile.render(TILE_WIDTH, style, move |shell: &mut Shell, _: &mut Tx| {
-        shell.open_album_from_cover(id.clone(), flight.clone());
-    })
+    tile.render(
+        ctx.tile_width,
+        &ctx.tiles(),
+        move |shell: &mut Shell, _: &mut Tx| {
+            shell.open_album_from_cover(id.clone(), flight.clone());
+        },
+    )
     .key(format!("{prefix}-{position}"))
     .on_secondary_press(move |shell: &mut Shell, point, tx| {
         shell.open_action_menu(target.clone(), (point.x, point.y), tx);
@@ -271,25 +294,12 @@ pub(super) fn render_shelf(
     covers: &CoverCache<crate::shell::Shell>,
     ctx: &RowContext<'_>,
 ) -> El {
-    let style = TileStyle {
-        palette: ctx.theme.palette,
-        scale: ctx.scale,
-        reduced_motion: ctx.cx.is_reduced_motion(),
-    };
     let tiles: Vec<El> = albums
         .iter()
         .enumerate()
         .map(|(position, album)| {
             let cover = album.cover_art.as_ref().and_then(|art| covers.image(art));
-            render_home_tile(
-                ctx.owner,
-                shelf.tile_prefix(),
-                position,
-                album,
-                None,
-                cover,
-                &style,
-            )
+            render_home_tile(ctx, shelf.tile_prefix(), position, album, None, cover)
         })
         .collect();
     let ids: HashSet<CoverArtId> = albums

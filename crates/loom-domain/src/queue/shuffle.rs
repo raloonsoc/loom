@@ -3,11 +3,13 @@ use crate::split_mix::SplitMix64;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ShuffleSeed(pub u64);
 
-pub(super) fn shuffle<T>(items: &mut [T], seed: ShuffleSeed) {
-    let mut random = SplitMix64::new(seed.0);
-    for last in (1..items.len()).rev() {
-        let swap_with = random.index_below(last + 1);
-        items.swap(last, swap_with);
+impl ShuffleSeed {
+    pub fn shuffle<T>(self, items: &mut [T]) {
+        let mut random = SplitMix64::new(self.0);
+        for last in (1..items.len()).rev() {
+            let swap_with = random.index_below(last + 1);
+            items.swap(last, swap_with);
+        }
     }
 }
 
@@ -19,7 +21,7 @@ mod tests {
 
     fn shuffled(seed: ShuffleSeed) -> Vec<usize> {
         let mut items: Vec<usize> = (0..ITEM_COUNT).collect();
-        shuffle(&mut items, seed);
+        seed.shuffle(&mut items);
         items
     }
 

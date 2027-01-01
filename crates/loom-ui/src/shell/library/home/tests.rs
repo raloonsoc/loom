@@ -1,4 +1,5 @@
 mod behavior;
+mod look;
 mod made_for_you;
 mod sections;
 
@@ -12,7 +13,8 @@ use loom_domain::{
 use loom_subsonic::AlbumListType;
 use rune::Runtime;
 
-use super::featured::{FEATURED_ID, FEATURED_PLAY_ID, FEATURED_SHUFFLE_ID};
+use super::featured::FEATURED_ID;
+use super::featured_card::{FEATURED_PLAY_ID, FEATURED_SHUFFLE_ID};
 use super::made_for_you::CARD_PREFIX;
 use super::on_this_day::TILE_PREFIX;
 use super::recent::ROW_PREFIX;

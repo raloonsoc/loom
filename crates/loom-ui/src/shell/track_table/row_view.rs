@@ -1,26 +1,29 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use loom_domain::{Track, TrackId};
+use loom_domain::{PlaylistSort, Track, TrackId};
 use rune::{Cursor, El, Spring, Tx, col, el, icon, row, text};
 
-use super::{Edit, ROW_HEIGHT, RowEditing, menu_target};
-use crate::shell::Shell;
+use super::{Edit, ROW_HEIGHT, RowEditing, RowWidth, TrackListing};
 use crate::shell::album_page::MORE_TRACK_LABEL;
 use crate::shell::artist_links;
 use crate::shell::cover_thumb::thumbnail;
+use crate::shell::{MenuTarget, PlaylistEntry, Shell};
 use crate::theme::gpui_text_style;
 use crate::visual::hoverable;
 use crate::visual::outline_selected;
-use crate::visual::playing_bars;
 use crate::visual::truncated_text;
+use crate::visual::{MarkMotion, playing_bars};
 use crate::{IconName, Palette};
 
 const PADDING_X: f32 = 16.0;
-pub(super) const ROW_RADIUS: f32 = 8.0;
+pub(super) const ROW_RADIUS: f32 = 12.0;
 const NUMBER_WIDTH: f32 = 32.0;
 const GAP: f32 = 16.0;
 pub(super) const ROW_TEXT_SIZE: f32 = 14.0;
+const TITLE_TEXT_SIZE: f32 = 15.0;
+const TITLE_WEIGHT: f32 = 500.0;
+const PLAYING_TITLE_WEIGHT: f32 = 600.0;
 const ALBUM_FRACTION: f32 = 0.3;
 const CONTROL_SIZE: f32 = 28.0;
 const CONTROL_ICON: f32 = 16.0;
@@ -37,9 +40,11 @@ pub(super) struct Rows {
     pub(super) id: &'static str,
     pub(super) tracks: Arc<[Track]>,
     pub(super) editing: RowEditing,
+    pub(super) order: PlaylistSort,
     pub(super) playlist_edit: Option<Edit>,
     pub(super) covers: bool,
-    pub(super) playing: Option<(TrackId, [f32; 3])>,
+    pub(super) width: RowWidth,
+    pub(super) playing: Option<(TrackId, MarkMotion)>,
     pub(super) palette: Palette,
     pub(super) scale: f32,
 }
@@ -51,7 +56,7 @@ impl Rows {
         };
         let playing = self.playing.as_ref().filter(|(id, _)| id == &track.id);
         let number = match playing {
-            Some((_, heights)) => playing_bars("playing-mark", &self.palette, *heights),
+            Some((_, motion)) => playing_bars("playing-mark", self.palette.playing_accent, *motion),
             None => self
                 .label((index + 1).to_string(), ROW_TEXT_SIZE)
                 .font_features(TABULAR)
@@ -81,7 +86,7 @@ impl Rows {
         } else {
             line = hoverable(line, &self.palette);
         }
-        let target = Arc::new(menu_target(track, &self.editing, index));
+        let target = Arc::new(self.menu_target(track, index));
         line = self
             .row_interactions(line, index, Arc::clone(&target))
             .child(
@@ -92,7 +97,7 @@ impl Rows {
                     .child(number),
             )
             .child(self.title(shell, track, index, playing.is_some()))
-            .child(self.album(track))
+            .children((self.width == RowWidth::Wide).then(|| self.album(track)))
             .child(
                 self.label(
                     track.duration.map_or_else(String::new, clock),
@@ -112,7 +117,29 @@ impl Rows {
             .child(line.key(format!("{}-{index}", self.id)))
     }
 
-    fn row_interactions(&self, line: El, index: usize, target: Arc<super::MenuTarget>) -> El {
+    fn menu_target(&self, track: &Track, index: usize) -> MenuTarget {
+        let entry = match &self.editing {
+            RowEditing::Locked => None,
+            RowEditing::Playlist(playlist) => {
+                self.order
+                    .position(index, self.tracks.len())
+                    .map(|index| PlaylistEntry {
+                        playlist: playlist.clone(),
+                        index,
+                        listing: TrackListing {
+                            tracks: Arc::clone(&self.tracks),
+                            order: self.order,
+                        },
+                    })
+            }
+        };
+        MenuTarget::Track {
+            track: Box::new(track.clone()),
+            entry,
+        }
+    }
+
+    fn row_interactions(&self, line: El, index: usize, target: Arc<MenuTarget>) -> El {
         let tracks = Arc::clone(&self.tracks);
         line.on_press(move |shell: &mut Shell, _: &mut Tx| {
             shell.play_tracks(tracks.to_vec(), index);
@@ -123,7 +150,7 @@ impl Rows {
         })
     }
 
-    fn more_button(&self, target: Arc<super::MenuTarget>) -> El {
+    fn more_button(&self, target: Arc<MenuTarget>) -> El {
         hoverable(row(), &self.palette)
             .key("track-more")
             .size(CONTROL_SIZE, CONTROL_SIZE)
@@ -151,13 +178,18 @@ impl Rows {
     }
 
     fn title(&self, shell: &Shell, track: &Track, index: usize, playing: bool) -> El {
-        let mut title =
-            truncated_text(&track.title).font(gpui_text_style(ROW_TEXT_SIZE, REGULAR, self.scale));
-        if playing {
-            title = title.color(self.palette.playing_accent.into());
-        }
+        let (weight, ink) = if playing {
+            (PLAYING_TITLE_WEIGHT, self.palette.playing_accent)
+        } else {
+            (TITLE_WEIGHT, self.palette.text)
+        };
+        let title = truncated_text(&track.title)
+            .font(gpui_text_style(TITLE_TEXT_SIZE, weight, self.scale))
+            .color(ink.into());
         let mut lines = col().grow(1.0).min_w(0.0).gap(LINE_GAP).child(title);
-        if track.artists.display.is_some() {
+        if self.width == RowWidth::Narrow {
+            lines = lines.child(self.album_name(track, DETAIL_SIZE));
+        } else if track.artists.display.is_some() {
             let link_prefix = format!("{}-artist-{index}", self.id);
             lines = lines.child(artist_links::render(
                 &track.artists,
@@ -183,13 +215,18 @@ impl Rows {
     }
 
     fn album(&self, track: &Track) -> El {
-        row().w_frac(ALBUM_FRACTION).min_w(0.0).child(
-            truncated_text(track.album.as_deref().unwrap_or_default())
-                .font(gpui_text_style(ROW_TEXT_SIZE, REGULAR, self.scale))
-                .w_full()
-                .min_w(0.0)
-                .color(self.palette.muted_text.into()),
-        )
+        row()
+            .w_frac(ALBUM_FRACTION)
+            .min_w(0.0)
+            .child(self.album_name(track, ROW_TEXT_SIZE))
+    }
+
+    fn album_name(&self, track: &Track, size: f32) -> El {
+        truncated_text(track.album.as_deref().unwrap_or_default())
+            .font(gpui_text_style(size, REGULAR, self.scale))
+            .w_full()
+            .min_w(0.0)
+            .color(self.palette.muted_text.into())
     }
 }
 

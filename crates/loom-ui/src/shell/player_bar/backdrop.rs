@@ -1,35 +1,30 @@
 use std::cell::RefCell;
-use std::f32::consts::TAU;
+use std::mem;
 use std::ops::ControlFlow;
 use std::time::{Duration, SystemTime};
 
 use loom_domain::CoverArtId;
-use rune::{Anim, Cx, El, Live, Shadow, Spring, Transition, Tx, el};
+use rune::{Anim, Cx, El, Pixels, Spring, Transition, el};
 
+mod glow;
+mod picture;
+
+use self::glow::Glow;
+use self::picture::{Picture, Tones};
 use super::Player;
 use crate::background::{Background, Change, Task};
 use crate::shell::library::PageId;
 use crate::shell::{Shell, immersive::Immersion};
-use crate::theme::{ActiveTheme, Rgba};
+use crate::theme::ActiveTheme;
 use crate::visual::easing::EASE_OUT_QUINT;
-use crate::{CoverCache, CoverColors, CoverTint, MOST_COLORS};
+use crate::{CoverCache, CoverColors, CoverTint};
 
 pub(in crate::shell) const BACKDROP_KEY: &str = "now-playing-backdrop";
 const FADED_KEY: &str = "now-playing-backdrop-faded";
-pub(in crate::shell) const DRIFT_KEY: &str = "now-playing-backdrop-drift";
 pub(in crate::shell) const DRIFT_TASK: &str = "loom-now-playing-drift";
 pub(in crate::shell) const FADE_IN: Duration = Duration::from_millis(900);
 const DRIFT_PERIOD: Duration = Duration::from_secs(30);
 pub(in crate::shell) const DRIFT_FRAME: Duration = Duration::from_millis(66);
-const FIELD_SIZE: f32 = 0.7;
-const FIELD_BLUR: f32 = 260.0;
-const BLUR_PER_SIGMA: f32 = 2.0;
-const FIELD_SPREAD: f32 = 40.0;
-const DRIFT_REACH: f32 = 0.24;
-const FIELD_HALF: f32 = 0.5;
-const FIELD_ANCHORS: [(f32, f32); MOST_COLORS] = [(-0.2, -0.25), (0.5, -0.1), (0.15, 0.5)];
-const FIELD_LAPS: [[f32; 2]; MOST_COLORS] = [[1.0, 2.0], [2.0, 1.0], [1.0, 1.0]];
-const FIELD_PHASES: [f32; MOST_COLORS] = [0.0, 1.0 / 3.0, 2.0 / 3.0];
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Shade {
@@ -43,14 +38,15 @@ struct State {
     since: Option<SystemTime>,
     drift: Drift,
     tick: Option<Task>,
-    size: [f32; 2],
+    current: Picture,
+    leaving: Picture,
 }
 
 pub(in crate::shell) struct Backdrop {
     owner: PageId,
     background: Background<Shell>,
     state: RefCell<State>,
-    offsets: [Live<[f32; 2]>; MOST_COLORS],
+    glow: Glow,
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -98,9 +94,10 @@ impl Backdrop {
                 since: None,
                 drift: Drift::default(),
                 tick: None,
-                size: [0.0; 2],
+                current: Picture::default(),
+                leaving: Picture::default(),
             }),
-            offsets: std::array::from_fn(|_| Live::new([0.0, 0.0])),
+            glow: Glow::new(),
         }
     }
 
@@ -133,6 +130,10 @@ impl Backdrop {
         }
         state.faded = shade.as_ref().and(state.shade.take());
         state.shade = shade;
+        let State {
+            current, leaving, ..
+        } = &mut *state;
+        mem::swap(current, leaving);
         state.since = Some(now);
     }
 
@@ -195,7 +196,7 @@ impl Backdrop {
                 else {
                     return ControlFlow::Break(Change::Silent);
                 };
-                player.backdrop.advance_drift(tx.wall_time());
+                player.backdrop.apply_turn(tx.wall_time());
                 ControlFlow::Continue(Change::Silent)
             });
         match tick {
@@ -204,54 +205,19 @@ impl Backdrop {
         }
     }
 
-    fn advance_drift(&self, now: SystemTime) {
-        let state = self.state.borrow();
-        let turn = state.drift.turn(now);
-        self.write_offsets(turn, state.size);
-    }
-
     pub(super) fn apply_turn(&self, now: SystemTime) {
-        let state = self.state.borrow();
+        let mut state = self.state.borrow_mut();
         let turn = state.drift.turn(now);
-        self.write_offsets(turn, state.size);
-    }
-
-    fn write_offsets(&self, turn: f32, [width, height]: [f32; 2]) {
-        for (index, offset) in offsets(turn, width, height).into_iter().enumerate() {
-            if let Some(live) = self.offsets.get(index) {
-                live.set(offset);
-            }
+        state.current.drift(&self.glow, turn);
+        if state.faded.is_some() {
+            state.leaving.drift(&self.glow, turn);
         }
     }
 
-    pub(super) fn locate(&self, width: f32, height: f32, now: SystemTime) {
-        if !width.is_finite() || !height.is_finite() {
-            return;
-        }
-        {
-            let mut state = self.state.borrow_mut();
-            let same = state
-                .size
-                .into_iter()
-                .zip([width, height])
-                .all(|(current, next)| (current - next).abs() <= f32::EPSILON);
-            if same {
-                return;
-            }
-            state.size = [width, height];
-        }
-        self.apply_turn(now);
+    #[cfg(test)]
+    pub(in crate::shell) fn colors_shown(&self) -> Vec<u8> {
+        self.state.borrow().current.pixels.rgba()
     }
-}
-
-fn offsets(turn: f32, width: f32, height: f32) -> [[f32; 2]; MOST_COLORS] {
-    let reach_x = DRIFT_REACH * width;
-    let reach_y = DRIFT_REACH * height;
-    std::array::from_fn(|index| {
-        let [across, down] =
-            FIELD_LAPS[index].map(|laps| (turn * laps + FIELD_PHASES[index]) * TAU);
-        [reach_x * across.sin(), reach_y * down.cos()]
-    })
 }
 
 pub(in crate::shell) fn render(
@@ -264,102 +230,43 @@ pub(in crate::shell) fn render(
         return None;
     }
     let now = cx.wall_time();
-    let reduced = cx.is_reduced_motion();
     let backdrop = &player.backdrop;
-    let state = backdrop.state.borrow();
-    let shade = state.shade.as_ref()?;
-    let turn = (!reduced).then(|| state.drift.turn(now));
-    let faded = state
-        .faded
-        .as_ref()
-        .map(|faded| render_shade(FADED_KEY, faded, 1.0, turn, backdrop, theme, cx));
-    let current = render_shade(
-        BACKDROP_KEY,
+    let backdrop_opacity = backdrop.fade_in(now);
+    let mut state = backdrop.state.borrow_mut();
+    let State {
         shade,
-        backdrop.fade_in(now),
-        turn,
-        backdrop,
-        theme,
-        cx,
-    );
+        faded,
+        drift,
+        current,
+        leaving,
+        ..
+    } = &mut *state;
+    let shade = shade.as_ref()?;
+    let turn = (!cx.is_reduced_motion()).then(|| drift.turn(now));
+    let faded = faded.as_ref().map(|faded| {
+        leaving.show(&backdrop.glow, Tones::of(&faded.colors, theme), turn);
+        layer(FADED_KEY, &leaving.pixels, 1.0)
+    });
+    current.show(&backdrop.glow, Tones::of(&shade.colors, theme), turn);
+    let current = layer(BACKDROP_KEY, &current.pixels, backdrop_opacity);
     Some(
         el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .opacity(immersion.level())
             .opacity_motion(Anim::INSTANT)
             .transition(Transition::none())
-            .on_layout_tx(|shell: &mut Shell, [_, _, width, height], tx: &mut Tx| {
-                if let Some(player) = shell
-                    .browser_mut()
-                    .and_then(|browser| browser.player.as_mut())
-                {
-                    player.backdrop.locate(width, height, tx.wall_time());
-                }
-                tx.live_only();
-            })
             .children(faded)
             .child(current),
     )
 }
 
-fn render_shade(
-    key: &'static str,
-    shade: &Shade,
-    opacity: f32,
-    turn: Option<f32>,
-    backdrop: &Backdrop,
-    theme: &ActiveTheme,
-    cx: &Cx<Shell>,
-) -> El {
-    let (width, height) = cx.window_size();
-    let radius = FIELD_SIZE * width.min(height) * FIELD_HALF;
-    let fields = FIELD_ANCHORS
-        .into_iter()
-        .zip(FIELD_PHASES)
-        .zip(shade.colors.iter().cycle())
-        .enumerate()
-        .map(|(index, ((anchor, _phase), color))| {
-            field(index, anchor, color, turn, radius, backdrop, theme)
-        });
+fn layer(key: &'static str, pixels: &Pixels, opacity: f32) -> El {
     el().key(key)
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .opacity(opacity)
         .opacity_motion(Anim::INSTANT)
         .transition(Transition::none())
-        .clip_corners([0.0; 4])
-        .fill(theme.backdrop_tone(shade.colors.primary()).into())
         .motion(Spring::NONE)
-        .children(fields)
-}
-
-fn field(
-    index: usize,
-    anchor: (f32, f32),
-    color: Rgba,
-    turn: Option<f32>,
-    radius: f32,
-    backdrop: &Backdrop,
-    theme: &ActiveTheme,
-) -> El {
-    let field = el()
-        .key(format!("{DRIFT_KEY}-{index}"))
-        .absolute_frac(anchor.0, anchor.1)
-        .w_frac(FIELD_SIZE)
-        .h_frac(FIELD_SIZE)
-        .radius(radius)
-        .motion(Spring::NONE)
-        .transition(Transition::none())
-        .box_shadow(Shadow {
-            x: 0.0,
-            y: 0.0,
-            blur: FIELD_BLUR * BLUR_PER_SIGMA,
-            spread: FIELD_SPREAD,
-            color: theme.backdrop_tone(color).into(),
-            inset: false,
-        });
-    match (turn, backdrop.offsets.get(index)) {
-        (Some(_), Some(offset)) => field.live_offset(offset),
-        _ => field,
-    }
+        .pixels(pixels)
 }
 
 #[cfg(test)]
@@ -388,34 +295,5 @@ mod tests {
         let held = drift.turn(stopped_at);
 
         assert!((drift.turn(stopped_at + Duration::from_secs(10)) - held).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn every_field_travels_a_fifth_of_the_window_in_each_direction() {
-        let (width, height) = (1_000.0, 500.0);
-        let steps: Vec<_> = (0_u8..100)
-            .map(|step| offsets(f32::from(step) / 100.0, width, height))
-            .collect();
-
-        for index in 0..MOST_COLORS {
-            for (axis, size) in [width, height].into_iter().enumerate() {
-                let along = steps.iter().map(|fields| fields[index][axis]);
-                let (least, most) = along.fold((0.0_f32, 0.0_f32), |(least, most), offset| {
-                    (least.min(offset), most.max(offset))
-                });
-
-                assert!(most >= size / 5.0, "field {index} axis {axis}: {most}");
-                assert!(least <= -size / 5.0, "field {index} axis {axis}: {least}");
-            }
-        }
-    }
-
-    #[test]
-    fn the_drift_starts_over_without_a_jump() {
-        let (start, end) = (offsets(0.0, 1_000.0, 500.0), offsets(1.0, 1_000.0, 500.0));
-
-        for (start, end) in start.into_iter().flatten().zip(end.into_iter().flatten()) {
-            assert!((start - end).abs() < 0.01, "{start} then {end}");
-        }
     }
 }

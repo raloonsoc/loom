@@ -3,18 +3,20 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
 use loom_cache::{CacheError, PendingScrobble, PendingScrobbleId};
-use loom_domain::{PlaybackEvent, PlaybackState, Settings, Submission, TrackId};
+use loom_domain::{LibraryCopy, PlaybackEvent, PlaybackState, Settings, Submission, TrackId};
 use rune::Runtime;
 
 use super::{SCROBBLE_FLUSH_TASK, SCROBBLE_RETRY_INTERVAL};
+use crate::KeptLibrary;
 use crate::ScrobbleBacklog;
 use crate::ServerConnector;
+use crate::ServerLink;
 use crate::Session;
 use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{
     FakeConnector, FakeLibrary, MemoryBacklog, MemoryHistory, MemoryLyricsIndex,
-    MemoryPlaylistCovers, MemorySettings, saved_server,
+    MemoryPlaylistCovers, MemoryPlaylistSorts, MemorySettings, empty_copy, saved_server,
 };
 use crate::shell::library::open_session;
 use crate::shell::player_bar::tests::{deliver, play_first, runtime_with, tick};
@@ -192,6 +194,10 @@ fn a_flush_requested_while_sending_runs_after_the_first_finishes() {
         unreachable!("the fixture server is available");
     };
     let session = Session {
+        kept: KeptLibrary::new(empty_copy(), server.id.clone()),
+        covers: None,
+        copy: LibraryCopy::default(),
+        link: ServerLink::Connected,
         server,
         library: Arc::clone(&library) as Arc<dyn MusicLibrary>,
         playback: None,
@@ -199,6 +205,7 @@ fn a_flush_requested_while_sending_runs_after_the_first_finishes() {
         history: Arc::default() as Arc<MemoryHistory>,
         lyrics: Arc::new(MemoryLyricsIndex::default()),
         playlist_covers: Arc::new(MemoryPlaylistCovers::default()),
+        playlist_sorts: Arc::new(MemoryPlaylistSorts::default()),
     };
     let connector: Arc<dyn ServerConnector> = Arc::new(FakeConnector::default());
     let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());

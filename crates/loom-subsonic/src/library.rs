@@ -104,6 +104,10 @@ fn last_played(played: Option<&str>) -> Option<Timestamp> {
         .ok()
 }
 
+fn known_year(year: Option<u16>) -> Option<u16> {
+    year.filter(|&year| year != 0)
+}
+
 fn rating(stars: Option<u8>) -> Rating {
     let Some(stars) = stars else {
         return Rating::Unrated;

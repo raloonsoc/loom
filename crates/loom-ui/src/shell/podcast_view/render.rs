@@ -1,12 +1,15 @@
 use loom_domain::PodcastEpisode;
-use rune::{Cx, El, ScrollSpec, col, row, text};
+use rune::{El, ScrollSpec, Tx, col, row, text};
 
+use super::super::album_tile::PAGE_PADDING;
+use super::super::chrome::PAGE_BOTTOM;
+use super::super::page_heading::{HEADING_TOP, lone_heading};
 use super::super::{PageScroll, Shell};
 use super::rows;
 use super::{BACK_ID, EpisodeList, Load, OpenChannel, PodcastView, SECTION_GAP};
 use crate::theme::gpui_text_style;
-use crate::visual::fade_edges;
-use crate::{ActiveTheme, IconName, Palette, header_button, page_section, status_text};
+use crate::visual::{fade_edges, small_pill};
+use crate::{ActiveTheme, IconName, Palette, page_section, status_text};
 
 const PODCASTS_PAGE_ID: &str = "podcasts-page";
 const TITLE: &str = "Podcasts";
@@ -18,18 +21,13 @@ const LOADING_LABEL: &str = "Loading podcasts…";
 const FAILED_LABEL: &str = "Couldn't load the podcasts.";
 const EMPTY_LABEL: &str = "No podcasts yet. Subscribe to them in your server's web interface.";
 const NO_EPISODES_LABEL: &str = "This show has no episodes yet.";
-const PAGE_PADDING: f32 = 40.0;
-const PAGE_BOTTOM_PADDING: f32 = 120.0;
-const HEADER_GAP: f32 = 4.0;
-const TITLE_SIZE: f32 = 32.0;
-const TITLE_WEIGHT: f32 = 700.0;
+const HEADER_GAP: f32 = 2.0;
 const SUBTITLE_SIZE: f32 = 14.0;
 const TEXT_WEIGHT: f32 = 400.0;
 
 pub(in crate::shell) fn render(
     shell: &Shell,
     scroll: &PageScroll,
-    cx: &Cx<Shell>,
     theme: &ActiveTheme,
     scale: f32,
 ) -> El {
@@ -44,10 +42,11 @@ pub(in crate::shell) fn render(
     let content = col()
         .key(PODCASTS_PAGE_ID)
         .w_full()
-        .padding(PAGE_PADDING)
-        .pb(PAGE_BOTTOM_PADDING)
+        .px(PAGE_PADDING)
+        .pt(HEADING_TOP)
+        .pb(PAGE_BOTTOM)
         .gap(SECTION_GAP)
-        .child(render_header(view, cx, palette, scale))
+        .child(render_header(view, theme, scale))
         .child(body);
     let viewport = fade_edges(
         palette,
@@ -56,19 +55,19 @@ pub(in crate::shell) fn render(
             .h_full()
             .scroll(ScrollSpec::default())
             .mount_whole()
-            .fill(palette.surface.into())
             .child(content),
     );
     scroll.attach(viewport)
 }
 
-fn render_header(view: &PodcastView, cx: &Cx<Shell>, palette: &Palette, scale: f32) -> El {
+fn render_header(view: &PodcastView, theme: &ActiveTheme, scale: f32) -> El {
+    let palette = &theme.palette;
     let (title, subtitle) = match &view.open {
         Some(open) => (
-            open.channel.title.clone(),
-            open.channel.description.clone().unwrap_or_default(),
+            open.channel.title.as_str(),
+            open.channel.description.clone(),
         ),
-        None => (TITLE.to_owned(), String::new()),
+        None => (TITLE, None),
     };
     let mut header = row()
         .w_full()
@@ -80,28 +79,19 @@ fn render_header(view: &PodcastView, cx: &Cx<Shell>, palette: &Palette, scale: f
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(HEADER_GAP)
-                .child(
-                    text(title)
-                        .truncate()
-                        .font(gpui_text_style(TITLE_SIZE, TITLE_WEIGHT, scale))
-                        .color(palette.text.into()),
-                )
-                .child(
+                .child(lone_heading(title, palette, scale))
+                .children(subtitle.map(|subtitle| {
                     text(subtitle)
                         .truncate()
                         .font(gpui_text_style(SUBTITLE_SIZE, TEXT_WEIGHT, scale))
-                        .color(palette.muted_text.into()),
-                ),
+                        .color(palette.muted_text.into())
+                })),
         );
     if view.open.is_some() {
-        header = header.child(header_button(
-            BACK_ID,
-            IconName::ChevronLeft,
-            BACK_LABEL,
-            palette,
-            cx,
-            |shell, _| shell.back_from_podcast_channel(),
-        ));
+        header = header.child(
+            small_pill(BACK_ID, IconName::ChevronLeft, BACK_LABEL, theme, scale)
+                .on_press(|shell: &mut Shell, _: &mut Tx| shell.back_from_podcast_channel()),
+        );
     }
     header
 }

@@ -47,7 +47,9 @@ impl ContrastTheme {
     pub const fn palette(self) -> Palette {
         Palette {
             page_background: self.window,
+            page_surface: self.window,
             surface: self.window,
+            chrome_line: self.text,
             border: self.text,
             icon_surface: self.window,
             text: self.text,

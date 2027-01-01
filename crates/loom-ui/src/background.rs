@@ -2,13 +2,38 @@ use std::io;
 use std::marker::PhantomData;
 use std::ops::ControlFlow;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::mpsc::{Receiver, RecvError, TryRecvError};
+use std::thread;
 use std::time::Duration;
 
 use rune::{AppHandle, Tx};
 
 pub type Job = Box<dyn FnOnce() + Send>;
+pub type Listener = Box<dyn FnMut(Wait) -> ControlFlow<()> + Send>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wait {
+    UntilSomethingArrives,
+    Never,
+}
+
+impl Wait {
+    fn receive<T>(self, receiver: &Receiver<T>) -> Result<Vec<T>, RecvError> {
+        let mut arrived = match self {
+            Self::UntilSomethingArrives => vec![receiver.recv()?],
+            Self::Never => Vec::new(),
+        };
+        loop {
+            match receiver.try_recv() {
+                Ok(value) => arrived.push(value),
+                Err(TryRecvError::Disconnected) if arrived.is_empty() => return Err(RecvError),
+                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return Ok(arrived),
+            }
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
@@ -17,6 +42,14 @@ pub enum Change {
 }
 
 impl Change {
+    pub(crate) fn of(changes: &[Self]) -> Self {
+        if changes.contains(&Self::Visible) {
+            Self::Visible
+        } else {
+            Self::Silent
+        }
+    }
+
     pub(crate) fn redraws(self) -> bool {
         self == Self::Visible
     }
@@ -29,6 +62,11 @@ pub trait Executor: Send + Sync {
     ///
     /// Returns an error when the executor cannot schedule the job.
     fn run_after(&self, name: &'static str, delay: Duration, job: Job) -> io::Result<()>;
+
+    /// # Errors
+    ///
+    /// Returns an error when the executor cannot start listening.
+    fn listen(&self, name: &'static str, listener: Listener) -> io::Result<()>;
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -41,6 +79,13 @@ impl Executor for ThreadExecutor {
         } else {
             rune::task::spawn_after(name, delay, job)
         }
+    }
+
+    fn listen(&self, name: &'static str, mut listener: Listener) -> io::Result<()> {
+        thread::Builder::new()
+            .name(name.to_owned())
+            .spawn(move || while listener(Wait::UntilSomethingArrives).is_continue() {})
+            .map(drop)
     }
 }
 
@@ -131,23 +176,39 @@ impl<S: 'static> Background<S> {
 
     /// # Errors
     ///
-    /// Returns an error when the executor cannot schedule the timer.
-    pub fn run_after_when<T: Send + 'static>(
+    /// Returns an error when the executor cannot start listening.
+    pub fn listen<T: Send + 'static>(
         &self,
         name: &'static str,
-        delay: Duration,
-        work: impl FnMut() -> Option<T> + Send + 'static,
-        apply: impl FnOnce(&mut S, T, &mut Tx) -> Change + Send + 'static,
+        receiver: Receiver<T>,
+        apply: impl Fn(&mut S, Vec<T>, &mut Tx) -> Change + Send + Sync + 'static,
     ) -> io::Result<Task> {
         let cancelled = Arc::new(AtomicBool::new(false));
-        schedule_when(
+        let seen = Arc::clone(&cancelled);
+        let handle = self.handle.clone();
+        let apply = Arc::new(apply);
+        self.executor.listen(
             name,
-            delay,
-            Arc::clone(&cancelled),
-            self.handle.clone(),
-            &self.executor,
-            Arc::new(Mutex::new(work)),
-            Arc::new(Mutex::new(Some(apply))),
+            Box::new(move |wait| {
+                if seen.load(Ordering::Acquire) {
+                    return ControlFlow::Break(());
+                }
+                let Ok(arrived) = wait.receive(&receiver) else {
+                    return ControlFlow::Break(());
+                };
+                if arrived.is_empty() {
+                    return ControlFlow::Continue(());
+                }
+                let seen = Arc::clone(&seen);
+                let apply = Arc::clone(&apply);
+                handle.update_if(move |state, tx| {
+                    if seen.load(Ordering::Acquire) {
+                        return false;
+                    }
+                    apply(state, arrived, tx).redraws()
+                });
+                ControlFlow::Continue(())
+            }),
         )?;
         Ok(Task::new(cancelled))
     }
@@ -184,64 +245,6 @@ impl<S: 'static> Background<S> {
         )?;
         Ok(Task::new(cancelled))
     }
-}
-
-fn schedule_when<S: 'static, T: Send + 'static, W, A>(
-    name: &'static str,
-    delay: Duration,
-    cancelled: Arc<AtomicBool>,
-    handle: AppHandle<S>,
-    executor: &Arc<dyn Executor>,
-    work: Arc<Mutex<W>>,
-    apply: Arc<Mutex<Option<A>>>,
-) -> io::Result<()>
-where
-    W: FnMut() -> Option<T> + Send + 'static,
-    A: FnOnce(&mut S, T, &mut Tx) -> Change + Send + 'static,
-{
-    let job_executor = Arc::clone(executor);
-    let job_handle = handle.clone();
-    executor.run_after(
-        name,
-        delay,
-        Box::new(move || {
-            if cancelled.load(Ordering::Acquire) {
-                return;
-            }
-            let value = {
-                let mut work = work.lock().unwrap_or_else(PoisonError::into_inner);
-                work()
-            };
-            let Some(value) = value else {
-                if cancelled.load(Ordering::Acquire) {
-                    return;
-                }
-                if let Err(error) = schedule_when(
-                    name,
-                    delay,
-                    Arc::clone(&cancelled),
-                    job_handle,
-                    &job_executor,
-                    work,
-                    apply,
-                ) {
-                    tracing::error!(%error, task = name, "could not reschedule waiting task");
-                }
-                return;
-            };
-            let apply = Arc::clone(&apply);
-            handle.update_if(move |state, tx| {
-                if cancelled.load(Ordering::Acquire) {
-                    return false;
-                }
-                let Some(apply) = apply.lock().unwrap_or_else(PoisonError::into_inner).take()
-                else {
-                    return false;
-                };
-                apply(state, value, tx).redraws()
-            });
-        }),
-    )
 }
 
 fn schedule_tick<S: 'static, T: FnMut(&mut S, &mut Tx) -> Tick + Send + 'static>(

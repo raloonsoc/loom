@@ -57,7 +57,8 @@ fn scroll_y(runtime: &Runtime<Shell>, key: &str) -> f64 {
 
 const ARTIST_GRID_AREA: &str = "artist-grid";
 const WIDE_VIEW: (f32, f32) = (1280.0, 800.0);
-const NARROW_VIEW: (f32, f32) = (900.0, 800.0);
+const NARROW_VIEW: (f32, f32) = (760.0, 800.0);
+const SHORT_VIEW: (f32, f32) = (760.0, 480.0);
 const WIDE_COLUMNS: &str = "-5-";
 const NARROW_COLUMNS: &str = "-3-";
 
@@ -251,6 +252,7 @@ fn reloading_the_artists_requests_new_covers_without_losing_scroll() {
     let before = row_keys(&runtime);
     assert_ne!(before.len(), 0);
 
+    forget_artists(&mut runtime, FAKE_ARTISTS - 1..FAKE_ARTISTS);
     runtime.update(|shell, _| shell.load_artists());
     pump(&mut runtime, &executor);
     settle(&mut runtime);
@@ -287,6 +289,7 @@ fn choosing_a_music_folder_reloads_the_artist_grid_without_losing_scroll() {
     assert!(saved > 0.0);
     let before = row_keys(&runtime);
 
+    forget_artists(&mut runtime, FAKE_ARTISTS - 1..FAKE_ARTISTS);
     runtime.update(move |shell, _| shell.choose_music_folder(Some(folder.id)));
     pump(&mut runtime, &executor);
     settle(&mut runtime);
@@ -296,6 +299,68 @@ fn choosing_a_music_folder_reloads_the_artist_grid_without_losing_scroll() {
         scroll_y(&runtime, &key),
         saved,
         "a folder change keeps the grid scroll position"
+    );
+}
+
+fn forget_artists(runtime: &mut Runtime<Shell>, forgotten: std::ops::Range<usize>) {
+    runtime.update(move |shell, _| {
+        if let Some(browser) = shell.browser_mut() {
+            browser.artists.artists.drain(forgotten);
+        }
+    });
+}
+
+#[test]
+fn the_same_artists_are_not_drawn_again() {
+    let Some((mut runtime, executor)) = open_artists(FakeLibrary::default()) else {
+        unreachable!("the test setup is available");
+    };
+    let before = row_keys(&runtime);
+    assert_ne!(before.len(), 0);
+
+    runtime.update(|shell, _| shell.load_artists());
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+
+    assert_eq!(row_keys(&runtime), before);
+}
+
+#[test]
+fn new_artists_above_do_not_move_the_ones_being_looked_at() {
+    let Some((mut runtime, executor)) = open_artists(FakeLibrary::default()) else {
+        unreachable!("the test setup is available");
+    };
+    runtime.set_viewport(SHORT_VIEW, 1.0);
+    settle(&mut runtime);
+    let Some(key) = browser(&runtime)
+        .and_then(|browser| browser.view_page(LibraryView::Artists))
+        .map(|page| page.scroll.key().to_owned())
+    else {
+        unreachable!("the test setup is available");
+    };
+    let Some(rows) = artists(&runtime).and_then(|grid| grid.rows.get()) else {
+        unreachable!("the rows are on screen");
+    };
+    runtime.update(move |shell, _| {
+        if let Some(browser) = shell.browser_mut() {
+            browser.artists.artists.rotate_left(rows.columns);
+        }
+    });
+    settle(&mut runtime);
+    runtime.wheel(WHEEL_X, WHEEL_Y, -60.0);
+    runtime.frame(FRAME);
+    runtime.frame(SETTLE_FRAMES);
+    let before = scroll_y(&runtime, &key);
+    assert!(before > 0.0);
+
+    runtime.update(|shell, _| shell.load_artists());
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+
+    let moved = scroll_y(&runtime, &key) - before;
+    assert!(
+        (moved - f64::from(rows.height)).abs() < 1.0,
+        "moved {moved}"
     );
 }
 

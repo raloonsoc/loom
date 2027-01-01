@@ -6,7 +6,7 @@ use serde::de::IgnoredAny;
 
 use super::album_metadata::{AlbumMetadataPayload, NamePayload, genres};
 use super::credits::{ClassicArtist, CreditedArtistPayload, artist_credits};
-use super::{favorite, last_played, rating};
+use super::{favorite, known_year, last_played, rating};
 use crate::SubsonicError;
 
 #[derive(Debug, Deserialize)]
@@ -70,7 +70,7 @@ impl TryFrom<AlbumHeader> for Album {
                     id: header.artist_id,
                 },
             )?,
-            year: header.year,
+            year: known_year(header.year),
             genres: genres(header.genres, header.genre),
             track_count: header.song_count,
             duration: header.duration.map(Duration::from_secs),

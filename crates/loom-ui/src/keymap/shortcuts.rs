@@ -73,6 +73,14 @@ pub const MENU_SHARE_KEY: MenuKey = MenuKey {
     keys: "s",
     cap: "S",
 };
+pub const MENU_CHOOSE_PHOTO_KEY: MenuKey = MenuKey {
+    keys: "c",
+    cap: "C",
+};
+pub const MENU_REMOVE_PHOTO_KEY: MenuKey = MenuKey {
+    keys: "r",
+    cap: "R",
+};
 pub const MENU_REMOVE_KEY: MenuKey = MenuKey {
     keys: "backspace",
     cap: "⌫",

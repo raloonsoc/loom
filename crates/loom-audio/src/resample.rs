@@ -8,6 +8,8 @@ use rubato::{
 use crate::{ChannelCount, SampleRate};
 
 const CHUNK_FRAMES: usize = 1024;
+const SHORTEST_EDGE_FRAMES: usize = 512;
+const LONGEST_EDGE_FRAMES: usize = 4096;
 
 pub(crate) struct Resampler {
     conversion: Conversion,
@@ -26,8 +28,41 @@ struct FftStream {
     pending: Vec<f32>,
     scratch: Vec<f32>,
     delay_frames: usize,
+    edge: Edge,
+    opening: Option<Vec<f32>>,
+    ending: Vec<f32>,
     input_frames: u64,
     output_frames: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Edge {
+    input_frames: usize,
+    output_frames: usize,
+}
+
+impl Edge {
+    fn between(from: usize, to: usize) -> Self {
+        let step = from / greatest_common_divisor(from, to);
+        let input_frames = SHORTEST_EDGE_FRAMES.next_multiple_of(step);
+        if input_frames > LONGEST_EDGE_FRAMES {
+            return Self {
+                input_frames: 0,
+                output_frames: 0,
+            };
+        }
+        Self {
+            input_frames,
+            output_frames: input_frames * to / from,
+        }
+    }
+}
+
+fn greatest_common_divisor(mut a: usize, mut b: usize) -> usize {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a.max(1)
 }
 
 impl Resampler {
@@ -52,6 +87,7 @@ impl Resampler {
         .map_err(|_| ResampleError::Construction)?;
         let scratch = vec![0.0; resampler.output_frames_max() * channels];
         let delay_frames = resampler.output_delay();
+        let edge = Edge::between(sample_rate_hz(from), sample_rate_hz(to));
         Ok(Self {
             conversion: Conversion::Fft(Box::new(FftStream {
                 resampler,
@@ -61,6 +97,9 @@ impl Resampler {
                 pending: Vec::new(),
                 scratch,
                 delay_frames,
+                edge,
+                opening: Some(Vec::new()),
+                ending: Vec::new(),
                 input_frames: 0,
                 output_frames: 0,
             })),
@@ -91,11 +130,55 @@ impl Resampler {
 
 impl FftStream {
     fn process(&mut self, input: &[f32], output: &mut Vec<f32>) -> Result<(), ResampleError> {
-        self.pending.extend_from_slice(input);
         self.input_frames += frames_u64(input.len() / self.channels);
+        self.remember_ending(input);
+        if let Some(mut opening) = self.opening.take() {
+            opening.extend_from_slice(input);
+            if opening.len() / self.channels <= self.edge.input_frames {
+                self.opening = Some(opening);
+                return Ok(());
+            }
+            self.start_with(&opening);
+        } else {
+            self.pending.extend_from_slice(input);
+        }
+        self.convert_whole_chunks(output, u64::MAX)
+    }
+
+    fn start_with(&mut self, opening: &[f32]) {
+        let edge = self.edge.input_frames;
+        for frame in (1..=edge).rev() {
+            self.pending
+                .extend(mirrored(opening, self.channels, 0, frame));
+        }
+        self.pending.extend_from_slice(opening);
+        self.delay_frames += self.edge.output_frames;
+    }
+
+    fn remember_ending(&mut self, input: &[f32]) {
+        self.ending.extend_from_slice(input);
+        let kept = (self.edge.input_frames + 1) * self.channels;
+        self.ending.drain(..self.ending.len().saturating_sub(kept));
+    }
+
+    fn extend_ending(&mut self) {
+        let Some(last) = (self.ending.len() / self.channels).checked_sub(1) else {
+            return;
+        };
+        for frame in (0..last).rev() {
+            self.pending
+                .extend(mirrored(&self.ending, self.channels, last, frame));
+        }
+    }
+
+    fn convert_whole_chunks(
+        &mut self,
+        output: &mut Vec<f32>,
+        limit: u64,
+    ) -> Result<(), ResampleError> {
         let mut offset = 0;
         while self.pending_frames() - offset >= self.resampler.input_frames_next() {
-            let consumed = self.convert_chunk(offset, None, output, u64::MAX)?;
+            let consumed = self.convert_chunk(offset, None, output, limit)?;
             offset += consumed;
         }
         self.pending.drain(..offset * self.channels);
@@ -104,6 +187,11 @@ impl FftStream {
 
     fn finish(&mut self, output: &mut Vec<f32>) -> Result<(), ResampleError> {
         let expected = self.expected_output_frames();
+        if let Some(opening) = self.opening.take() {
+            self.pending.extend_from_slice(&opening);
+        }
+        self.extend_ending();
+        self.convert_whole_chunks(output, expected)?;
         let remaining = self.pending_frames();
         if remaining > 0 {
             self.convert_chunk(0, Some(remaining), output, expected)?;
@@ -160,6 +248,18 @@ impl FftStream {
     }
 }
 
+fn mirrored(
+    frames: &[f32],
+    channels: usize,
+    center: usize,
+    frame: usize,
+) -> impl Iterator<Item = f32> + '_ {
+    let samples_of = move |frame: usize| frames.iter().skip(frame * channels).take(channels);
+    samples_of(center)
+        .zip(samples_of(frame))
+        .map(|(center, sample)| center + (center - sample))
+}
+
 fn sample_rate_hz(rate: SampleRate) -> usize {
     usize::try_from(rate.0.get()).unwrap_or(usize::MAX)
 }
@@ -186,6 +286,7 @@ mod tests {
     const RAMP_PERIOD: u16 = 1_000;
     const LEVEL: f32 = 0.5;
     const LEVEL_TOLERANCE: f32 = 0.01;
+    const EDGE_TOLERANCE: f32 = 0.001;
 
     fn ramp(frames: usize) -> Vec<f32> {
         (0..frames * usize::from(STEREO))
@@ -242,6 +343,33 @@ mod tests {
         let count = f32::from(u16::try_from(output.len()).unwrap_or(u16::MAX));
         let mean = output.iter().sum::<f32>() / count;
         assert!((mean - LEVEL).abs() <= LEVEL_TOLERANCE, "mean level {mean}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_sound_cut_at_its_loudest_keeps_its_level_at_both_ends() -> Result<(), ResampleError> {
+        for (from, to) in [(CD_RATE, DEVICE_RATE), (DEVICE_RATE, CD_RATE)] {
+            let mut resampler = Resampler::new(from, to, STEREO)?;
+            let blocks = vec![vec![LEVEL; ODD_TAIL_FRAMES * usize::from(STEREO)]; BLOCK_COUNT];
+
+            let output = render(&mut resampler, &blocks)?;
+
+            let worst = output
+                .iter()
+                .map(|sample| (sample - LEVEL).abs())
+                .fold(0.0, f32::max);
+            assert!(worst <= EDGE_TOLERANCE, "off by {worst} from {from:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_sound_shorter_than_the_lead_in_keeps_its_length() -> Result<(), ResampleError> {
+        let mut resampler = Resampler::new(CD_RATE, DEVICE_RATE, STEREO)?;
+
+        let output = render(&mut resampler, &[ramp(1), ramp(20)])?;
+
+        assert_eq!(output.len(), device_frames(21) * usize::from(STEREO));
         Ok(())
     }
 }

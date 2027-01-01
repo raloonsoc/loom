@@ -23,6 +23,7 @@ pub(super) enum Voice {
     Samples {
         format: AudioFormat,
         transport: Arc<Transport>,
+        longest_overlap: Duration,
     },
     Native(NativeVoice),
 }
@@ -40,10 +41,17 @@ pub(super) struct Current {
 impl Current {
     pub(super) fn position(&self) -> Duration {
         match &self.voice {
-            Voice::Samples { format, transport } => {
-                self.base + format.sample_rate.duration_of(transport.frames_played())
-            }
+            Voice::Samples {
+                format, transport, ..
+            } => self.base + format.sample_rate.duration_of(transport.frames_played()),
             Voice::Native(_) => self.base,
+        }
+    }
+
+    pub(super) fn transport(&self) -> Option<&Arc<Transport>> {
+        match &self.voice {
+            Voice::Samples { transport, .. } => Some(transport),
+            Voice::Native(_) => None,
         }
     }
 

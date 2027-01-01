@@ -3,6 +3,8 @@ use crate::SystemMedia;
 use loom_cache::CoverArtStore;
 use loom_domain::NowPlaying;
 use loom_os::{RequestSender, request_channel};
+use std::fs::{self, File};
+use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -44,24 +46,58 @@ pub struct MediaProbe {
     pub published: PublishedMedia,
     pub requests: RequestSender,
     pub artwork: Arc<CoverArtStore>,
-    covers_directory: PathBuf,
+    _covers: TemporaryCovers,
 }
 
-impl Drop for MediaProbe {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.covers_directory);
+pub struct TemporaryCovers {
+    path: PathBuf,
+}
+
+impl Default for TemporaryCovers {
+    fn default() -> Self {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+        let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+        Self {
+            path: std::env::temp_dir().join(format!(
+                "{COVERS_DIRECTORY_PREFIX}-{}-{unique}",
+                std::process::id()
+            )),
+        }
     }
 }
 
-pub fn fake_media() -> (SystemMedia, MediaProbe) {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
+impl TemporaryCovers {
+    #[must_use]
+    pub fn open(&self) -> Arc<CoverArtStore> {
+        Arc::new(CoverArtStore::new(self.path.clone()))
+    }
 
-    let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let covers_directory = std::env::temp_dir().join(format!(
-        "{COVERS_DIRECTORY_PREFIX}-{}-{unique}",
-        std::process::id()
-    ));
-    let artwork = Arc::new(CoverArtStore::new(covers_directory.clone()));
+    /// # Errors
+    ///
+    /// Returns an error when a file cannot be listed or written.
+    pub fn rewrite(&self, change: impl Fn(&File) -> io::Result<()>) -> io::Result<usize> {
+        let mut changed = 0;
+        for server in fs::read_dir(&self.path)? {
+            for cover in fs::read_dir(server?.path())? {
+                change(&File::options().write(true).open(cover?.path())?)?;
+                changed += 1;
+            }
+        }
+        Ok(changed)
+    }
+}
+
+impl Drop for TemporaryCovers {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+#[must_use]
+pub fn fake_media() -> (SystemMedia, MediaProbe) {
+    let covers = TemporaryCovers::default();
+    let artwork = covers.open();
     let published = PublishedMedia::default();
     let (requests, receiver) = request_channel();
     let media = SystemMedia {
@@ -73,7 +109,7 @@ pub fn fake_media() -> (SystemMedia, MediaProbe) {
         published,
         requests,
         artwork,
-        covers_directory,
+        _covers: covers,
     };
     (media, probe)
 }

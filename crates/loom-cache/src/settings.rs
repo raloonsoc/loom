@@ -1,4 +1,4 @@
-use loom_domain::{Decibels, Normalization, PanelShare, Settings, Volume};
+use loom_domain::{Crossfade, Decibels, Normalization, PanelShare, Settings, Volume};
 use rusqlite::OptionalExtension;
 
 use crate::database::Database;
@@ -7,14 +7,14 @@ use crate::error::{CacheError, InvalidRow};
 const SELECT_SETTINGS: &str = "SELECT theme, volume, mode_memory, shuffle, repeat, start_view, \
      window_material, accent, motion, album_sort, album_layout, stream_quality, normalization, \
      preamp, update_channel, spatial_audio, history_recording, sidebar, contrast, \
-     now_playing_panel \
+     now_playing_panel, crossfade \
      FROM settings WHERE id = 1";
 const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      (id, theme, volume, mode_memory, shuffle, repeat, start_view, window_material, accent, \
      motion, album_sort, album_layout, stream_quality, normalization, preamp, update_channel, \
-     spatial_audio, history_recording, sidebar, contrast, now_playing_panel) \
+     spatial_audio, history_recording, sidebar, contrast, now_playing_panel, crossfade) \
      VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, \
-     ?19, ?20) \
+     ?19, ?20, ?21) \
      ON CONFLICT (id) DO UPDATE SET theme = excluded.theme, volume = excluded.volume, \
      mode_memory = excluded.mode_memory, shuffle = excluded.shuffle, \
      repeat = excluded.repeat, start_view = excluded.start_view, \
@@ -24,7 +24,8 @@ const UPSERT_SETTINGS: &str = "INSERT INTO settings \
      normalization = excluded.normalization, preamp = excluded.preamp, \
      update_channel = excluded.update_channel, spatial_audio = excluded.spatial_audio, \
      history_recording = excluded.history_recording, sidebar = excluded.sidebar, \
-     contrast = excluded.contrast, now_playing_panel = excluded.now_playing_panel";
+     contrast = excluded.contrast, now_playing_panel = excluded.now_playing_panel, \
+     crossfade = excluded.crossfade";
 
 struct SettingsRow {
     theme: String,
@@ -47,6 +48,7 @@ struct SettingsRow {
     sidebar: String,
     contrast: String,
     now_playing_panel: Option<f32>,
+    crossfade: u8,
 }
 
 impl TryFrom<SettingsRow> for Settings {
@@ -79,6 +81,7 @@ impl TryFrom<SettingsRow> for Settings {
                 .now_playing_panel
                 .map(PanelShare::try_from)
                 .transpose()?,
+            crossfade: Crossfade::try_from(row.crossfade)?,
         })
     }
 }
@@ -114,6 +117,7 @@ impl Database {
                     sidebar: row.get(17)?,
                     contrast: row.get(18)?,
                     now_playing_panel: row.get(19)?,
+                    crossfade: row.get(20)?,
                 })
             })
             .optional()?;
@@ -154,6 +158,7 @@ impl Database {
                 settings
                     .now_playing_panel
                     .map(|share| f64::from(share.fraction())),
+                settings.crossfade.seconds(),
             ],
         )?;
 
@@ -166,8 +171,8 @@ mod tests {
     use std::error::Error;
 
     use loom_domain::{
-        AccentColor, AlbumLayout, AlbumSort, Bitrate, ContrastPreference, Decibels, HexColor,
-        HistoryRecording, ModeMemory, MotionPreference, Normalization, NormalizationMode,
+        AccentColor, AlbumLayout, AlbumSort, Bitrate, ContrastPreference, Crossfade, Decibels,
+        HexColor, HistoryRecording, ModeMemory, MotionPreference, Normalization, NormalizationMode,
         PanelShare, RepeatMode, Settings, ShuffleMode, SidebarMode, SpatialAudio, StartView,
         StreamFormat, StreamQuality, Theme, UpdateChannel, Volume, WindowMaterial,
     };
@@ -200,6 +205,8 @@ mod tests {
     const SCHEMA_BEFORE_SIDEBAR: usize = 18;
     const SCHEMA_BEFORE_CONTRAST: usize = 19;
     const SCHEMA_BEFORE_PANEL_SHARE: usize = 20;
+    const SCHEMA_BEFORE_CROSSFADE: usize = 21;
+    const SIX_SECONDS: u8 = 6;
     const INSERT_UNKNOWN_THEME: &str = "INSERT INTO settings \
          (id, theme, volume, mode_memory, shuffle, repeat, start_view) \
          VALUES (1, 'sepia', 100, 'forget', 'off', 'off', 'albums')";
@@ -231,7 +238,25 @@ mod tests {
             sidebar: SidebarMode::Compact,
             contrast: ContrastPreference::Increased,
             now_playing_panel: Some(PanelShare::try_from(0.4)?),
+            crossfade: Crossfade::try_from(SIX_SECONDS)?,
         })
+    }
+
+    #[test]
+    fn settings_saved_before_crossfade_existed_keep_it_off() -> Result<(), Box<dyn Error>> {
+        let temporary = TemporaryDatabase::new();
+        {
+            let mut connection = Connection::open(&temporary.path)?;
+            migrate(&mut connection, &MIGRATIONS[..SCHEMA_BEFORE_CROSSFADE])?;
+            connection.execute(INSERT_ALBUMS_START_VIEW, [])?;
+        }
+
+        let upgraded = Database::open(&temporary.path)?;
+
+        assert_eq!(upgraded.settings()?.crossfade, Crossfade::OFF);
+        assert_eq!(upgraded.settings()?.start_view, StartView::Albums);
+
+        Ok(())
     }
 
     #[test]

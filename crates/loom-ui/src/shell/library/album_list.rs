@@ -1,20 +1,23 @@
-use std::cell::RefCell;
-use std::ops::Range;
-use std::rc::Rc;
+use std::cell::Cell;
 use std::sync::Arc;
 
-use loom_domain::{Album, AlbumSort};
+use loom_domain::{Album, AlbumSort, MusicFolderId};
 use loom_subsonic::{AlbumListType, MAX_PAGE_SIZE, Page, SubsonicError};
+
+use rune::Tx;
 
 use super::PageId;
 use crate::MusicLibrary;
 use crate::background::{Background, Change, Task};
+use crate::kept_library::from_one_folder;
 use crate::shell::Shell;
+use crate::shell::page_scroll::Rows;
 use crate::shell::sidebar::LibraryView;
 
 const FIRST_PAGE_OFFSET: u32 = 0;
 const ALBUM_COUNT_SUFFIX: &str = "albums";
 pub(crate) const ALBUM_PAGE_TASK: &str = "loom-album-page";
+const KEEP_ALBUMS_TASK: &str = "loom-keep-albums";
 pub(crate) const ALBUM_REFRESH_TASK: &str = "loom-album-refresh";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,7 +39,8 @@ pub struct AlbumList {
     pub load: AlbumLoad,
     pub revision: u64,
     pub count_label: String,
-    pub(crate) visible_albums: Rc<RefCell<Range<usize>>>,
+    pub(in crate::shell) rows: Cell<Option<Rows>>,
+    folder: Option<MusicFolderId>,
     task: Option<Task>,
 }
 
@@ -48,7 +52,8 @@ impl AlbumList {
             load: AlbumLoad::Loading,
             revision: 0,
             count_label: String::new(),
-            visible_albums: Rc::new(RefCell::new(0..0)),
+            rows: Cell::new(None),
+            folder: None,
             task: None,
         }
     }
@@ -66,6 +71,11 @@ impl AlbumList {
         self.albums.extend(albums);
         self.count_label = format!("{} {ALBUM_COUNT_SUFFIX}", self.albums.len());
         self.revision += 1;
+    }
+
+    pub(super) fn restore(&mut self, albums: Vec<Album>) {
+        self.append(albums);
+        self.load = AlbumLoad::Complete;
     }
 
     fn replace(&mut self, albums: Vec<Album>) {
@@ -102,10 +112,16 @@ fn all_albums(
 
 impl Shell {
     pub(crate) fn start_album_load(&mut self, owner: PageId, slot: AlbumSlot, page: PageId) {
-        let Some(list) = self
-            .album_list(owner, slot, page)
-            .map(|list| list.list.clone())
+        let Some(folder) = self
+            .browser_owned(owner)
+            .map(|browser| browser.library.music_folder())
         else {
+            return;
+        };
+        let Some(list) = self.album_list_mut(owner, slot, page).map(|list| {
+            list.folder = folder;
+            list.list.clone()
+        }) else {
             return;
         };
         let background = self.background.clone();
@@ -119,18 +135,28 @@ impl Shell {
         else {
             return;
         };
-        let Some(library) = self
+        let Some((library, kept)) = self
             .browser_owned(owner)
-            .map(|browser| Arc::clone(&browser.library))
+            .map(|browser| (Arc::clone(&browser.library), browser.kept.clone()))
         else {
             return;
         };
+        let kept_order = self.kept_order(slot, &list);
         let background = self.background.clone();
-        let work_list = list.clone();
         let scheduled = background.run(
             ALBUM_REFRESH_TASK,
-            move || all_albums(library.as_ref(), &work_list),
-            move |shell, result, _| shell.apply_album_refresh(owner, slot, page, result),
+            move || {
+                from_one_folder(
+                    library.as_ref(),
+                    || all_albums(library.as_ref(), &list),
+                    |folder, albums| {
+                        if let Some(sort) = kept_order {
+                            kept.keep_albums(folder, sort, albums);
+                        }
+                    },
+                )
+            },
+            move |shell, result, tx| shell.apply_album_refresh(owner, slot, page, result, tx),
         );
         match scheduled {
             Ok(task) => {
@@ -139,6 +165,37 @@ impl Shell {
                 }
             }
             Err(error) => tracing::warn!(%error, "could not refresh the albums"),
+        }
+    }
+
+    fn kept_order(&self, slot: AlbumSlot, list: &AlbumListType) -> Option<AlbumSort> {
+        let sort = self.settings.album_sort;
+        let kept =
+            slot == AlbumSlot::View(LibraryView::Albums) && AlbumListType::from(sort) == *list;
+        kept.then_some(sort)
+    }
+
+    fn keep_loaded_albums(&mut self, owner: PageId, slot: AlbumSlot, page: PageId) {
+        let Some(list) = self.album_list(owner, slot, page) else {
+            return;
+        };
+        let Some(sort) = self.kept_order(slot, &list.list) else {
+            return;
+        };
+        let folder = list.folder.clone();
+        let Some(browser) = self.browser_owned(owner) else {
+            return;
+        };
+        if browser.library.music_folder() != folder {
+            self.refresh_album_list(owner, slot, page);
+            return;
+        }
+        let albums = list.albums.clone();
+        let kept = browser.kept.clone();
+        if let Err(error) = self.background.spawn(KEEP_ALBUMS_TASK, move || {
+            kept.keep_albums(folder, sort, &albums);
+        }) {
+            tracing::warn!(%error, "could not keep the albums on this computer");
         }
     }
 
@@ -211,6 +268,10 @@ impl Shell {
             if let Some(list_state) = self.album_list_mut(owner, slot, page) {
                 list_state.finish(AlbumLoad::Complete);
             }
+            if let Some(browser) = self.browser_owned_mut(owner) {
+                browser.albums_settled();
+            }
+            self.keep_loaded_albums(owner, slot, page);
             return Change::Visible;
         }
         if let Some(list_state) = self.album_list_mut(owner, slot, page) {
@@ -228,15 +289,30 @@ impl Shell {
         slot: AlbumSlot,
         page: PageId,
         result: Result<Vec<Album>, SubsonicError>,
+        tx: &mut Tx,
     ) -> Change {
+        let scroll = self
+            .browser_owned(owner)
+            .and_then(|browser| browser.album_scroll(slot, page))
+            .cloned();
         let Some(list) = self.album_list_mut(owner, slot, page) else {
             return Change::Silent;
         };
         match result {
             Ok(albums) => {
+                list.task = None;
+                if albums == list.albums {
+                    return Change::Silent;
+                }
+                if let Some(scroll) = scroll {
+                    let ids = |albums: &[Album]| -> Vec<_> {
+                        albums.iter().map(|album| album.id.clone()).collect()
+                    };
+                    scroll.keep_place(list.rows.get(), &ids(&list.albums), &ids(&albums), tx);
+                }
                 list.replace(albums);
                 if let Some(browser) = self.browser_owned_mut(owner) {
-                    browser.sync_decades();
+                    browser.albums_settled();
                 }
                 Change::Visible
             }

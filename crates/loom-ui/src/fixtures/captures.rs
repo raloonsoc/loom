@@ -10,6 +10,7 @@ use super::{FakeConnector, FakeLibrary};
 
 pub const SETTLED: Duration = Duration::from_secs(2);
 pub const RGBA_CHANNELS: usize = 4;
+const ROUNDING_LEVELS: u8 = 1;
 pub const RUNE: &str = "rune";
 pub const PNG: &str = "png";
 pub const TREE: &str = "tree.txt";
@@ -210,7 +211,8 @@ pub fn connector() -> FakeConnector {
 
 /// # Errors
 ///
-/// Returns an error when the buffers differ in length or at any pixel.
+/// Returns an error when the buffers differ in length or by more than one level
+/// at any pixel.
 pub fn compare_pixels(capture: Capture, first: &[u8], second: &[u8]) -> io::Result<()> {
     if first.len() != second.len() {
         return Err(io::Error::other(format!(
@@ -220,15 +222,55 @@ pub fn compare_pixels(capture: Capture, first: &[u8], second: &[u8]) -> io::Resu
             second.len(),
         )));
     }
-    if let Some(byte) = first.iter().zip(second).position(|(a, b)| a != b) {
-        let pixel = byte / RGBA_CHANNELS;
+    let differences: Vec<(usize, u8)> = first
+        .chunks(RGBA_CHANNELS)
+        .zip(second.chunks(RGBA_CHANNELS))
+        .map(|(one, other)| {
+            let levels = one.iter().zip(other).map(|(a, b)| a.abs_diff(*b));
+            levels.max().unwrap_or_default()
+        })
+        .enumerate()
+        .filter(|&(_, levels)| levels > ROUNDING_LEVELS)
+        .collect();
+    if let Some((pixel, _)) = differences.first() {
         let width = usize::from(capture.width) * usize::from(capture.scale);
+        let largest = differences.iter().map(|&(_, levels)| levels).max();
         return Err(io::Error::other(format!(
-            "{}: pixel ({}, {}) differs",
+            "{}: {} pixels differ by up to {} levels, the first at ({}, {})",
             capture.name(),
+            differences.len(),
+            largest.unwrap_or_default(),
             pixel % width,
             pixel / width,
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIRST: [u8; 8] = [10, 20, 30, 255, 40, 50, 60, 255];
+
+    fn compare(second: &[u8]) -> Option<String> {
+        let capture = Capture::all().next()?;
+        let error = compare_pixels(capture, &FIRST, second).err()?;
+        Some(error.to_string())
+    }
+
+    #[test]
+    fn a_rounding_of_the_graphics_card_is_not_a_difference() {
+        assert_eq!(compare(&FIRST), None);
+        assert_eq!(compare(&[11, 20, 29, 255, 40, 50, 60, 255]), None);
+    }
+
+    #[test]
+    fn a_difference_says_where_it_starts_and_how_large_it_is() {
+        let message = compare(&[11, 20, 30, 255, 40, 57, 58, 255]).unwrap_or_default();
+
+        assert!(message.contains("1 pixels differ"), "{message}");
+        assert!(message.contains("up to 7 levels"), "{message}");
+        assert!(message.contains("the first at (1, 0)"), "{message}");
+    }
 }

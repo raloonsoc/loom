@@ -4,8 +4,10 @@ use std::str::FromStr;
 use thiserror::Error;
 
 use crate::accent::AccentColor;
+use crate::crossfade::Crossfade;
 use crate::listening::HistoryRecording;
 use crate::panel_share::PanelShare;
+use crate::playlist::PlaylistSort;
 use crate::queue::{RepeatMode, ShuffleMode};
 use crate::replay_gain::{Normalization, NormalizationMode};
 use crate::spatial_audio::SpatialAudio;
@@ -143,6 +145,7 @@ pub struct Settings {
     pub sidebar: SidebarMode,
     pub contrast: ContrastPreference,
     pub now_playing_panel: Option<PanelShare>,
+    pub crossfade: Crossfade,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -221,6 +224,13 @@ impl StoredName for AlbumSort {
         (Self::RecentlyAdded, "recently-added"),
         (Self::MostPlayed, "most-played"),
         (Self::RecentlyPlayed, "recently-played"),
+    ];
+}
+
+impl StoredName for PlaylistSort {
+    const NAMES: &'static [(Self, &'static str)] = &[
+        (Self::PlaylistOrder, "playlist-order"),
+        (Self::NewestFirst, "newest-first"),
     ];
 }
 
@@ -306,7 +316,8 @@ stored_name_conversions!(
     SpatialAudio,
     HistoryRecording,
     SidebarMode,
-    ContrastPreference
+    ContrastPreference,
+    PlaylistSort
 );
 
 #[cfg(test)]
@@ -328,6 +339,7 @@ mod tests {
         round_trips(&[StartView::Home, StartView::Albums, StartView::Artists]);
         round_trips(&[ModeMemory::Forget, ModeMemory::Remember]);
         round_trips(&AlbumSort::ALL);
+        round_trips(&PlaylistSort::ALL);
         round_trips(&[AlbumLayout::Grid, AlbumLayout::List]);
         round_trips(&[ShuffleMode::Off, ShuffleMode::On]);
         round_trips(&[

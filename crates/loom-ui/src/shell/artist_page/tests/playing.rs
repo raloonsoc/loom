@@ -1,10 +1,9 @@
-use loom_domain::{ArtistId, PlaybackEvent, PlaybackState, Track};
-use loom_subsonic::SongCount;
+use loom_domain::{ArtistId, PlaybackEvent, PlaybackState};
 use rune::Runtime;
 
-use super::super::{ALBUM_TILE_PREFIX, TOP_SONG_COUNT, TOP_SONGS_LIST_ID};
-use super::{artist_settings, open_artist, require_fixture};
-use crate::MusicLibrary;
+use super::super::TOP_SONGS_LIST_ID;
+use super::super::sections::ALBUM_TILE_PREFIX;
+use super::{artist_settings, open_artist, require_fixture, top_songs};
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{FakeConnector, FakeLibrary};
 use crate::shell::Shell;
@@ -14,12 +13,6 @@ use crate::shell::test_support::{click, open_library, pump, settle};
 const TALL_VIEWPORT: (f32, f32) = (1280.0, 1600.0);
 const PLAYING_MARK_KEY: &str = "playing-mark";
 const NOW_PLAYING_TOGGLE_KEY: &str = "album-card-toggle";
-
-fn top_songs() -> Vec<Track> {
-    let library = FakeLibrary::default();
-    let count = require_fixture(SongCount::new(TOP_SONG_COUNT).ok());
-    require_fixture(library.top_songs("Artist 0", count).ok())
-}
 
 fn deliver(
     runtime: &mut Runtime<Shell>,

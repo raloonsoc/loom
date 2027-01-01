@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use loom_domain::{Lyrics, SungText, SyncedLyrics, Track, TrackId};
 use rune::{
-    Anim, Cursor, Curve, Cx, El, RetainedRegion, ScrollGlide, ScrollSpec, Spring, Transition, Tx,
-    col, el, text,
+    Anim, Cursor, Curve, Cx, El, RetainedRegion, ScrollGlide, ScrollSpec, Spring, TextStyle,
+    Transition, Tx, col, el, text,
 };
 
 use super::Player;
@@ -34,17 +34,20 @@ const LOADING_LABEL: &str = "Loading lyrics…";
 const MISSING_LABEL: &str = "No lyrics for this track";
 const LYRICS_TASK: &str = "loom-track-lyrics";
 
-const CONTENT_TOP: f32 = 24.0;
-const LINE_SIZE: f32 = 26.0;
+const CONTENT_TOP: f32 = 18.0;
+const LINE_SIZE: f32 = 29.0;
+const LINE_HEIGHT: f32 = 1.21;
+const LINE_TRACKING: f32 = -0.025;
 const BOLD: f32 = 700.0;
 const NORMAL: f32 = 400.0;
-const LINE_PADDING_X: f32 = 8.0;
-const LINE_PADDING_Y: f32 = 10.0;
-const LINE_RADIUS: f32 = 10.0;
-const PLAIN_SIZE: f32 = 16.0;
-const STATUS_SIZE: f32 = 13.0;
+const LINE_PADDING_X: f32 = 12.0;
+const LINE_PADDING_Y: f32 = 9.0;
+const LINE_RADIUS: f32 = 14.0;
+const PLAIN_SIZE: f32 = 18.0;
+const PLAIN_LINE_HEIGHT: f32 = 1.6;
+const STATUS_SIZE: f32 = 15.0;
 
-const FOCUS_FRACTION: f32 = 1.0 / 3.0;
+const FOCUS_FRACTION: f32 = 0.5;
 const LINE_FADE: Duration = Duration::from_millis(250);
 const SCROLL_SPRING: Spring = Spring::new(0.25, 0.0);
 
@@ -255,7 +258,7 @@ fn render_synced(
     let view = &player.lyrics_view;
     let animate = !cx.is_reduced_motion();
     let style = LineStyle {
-        font: scale.lyrics_text(LINE_SIZE, BOLD),
+        font: line_font(scale),
         ink,
     };
     let lines = synced.lines().iter().enumerate().map(|(index, line)| {
@@ -333,7 +336,13 @@ fn render_synced(
 fn focus_target(cx: &Cx<Shell>, viewport: [f32; 4], line: usize) -> Option<f32> {
     let item = cx.layout(&lyrics_line(line))?;
     let top_in_content = item[1] - viewport[1];
-    Some((top_in_content - viewport[3] * FOCUS_FRACTION).max(0.0))
+    let above = ((viewport[3] - item[3]) * FOCUS_FRACTION).max(0.0);
+    Some((top_in_content - above).max(0.0))
+}
+
+fn line_font(scale: SheetScale) -> TextStyle {
+    let font = scale.lyrics_text(LINE_SIZE, BOLD, LINE_HEIGHT);
+    font.tracking(font.size * LINE_TRACKING)
 }
 
 fn render_plain(content: &str, theme: &ActiveTheme, scale: SheetScale) -> El {
@@ -351,7 +360,7 @@ fn render_plain(content: &str, theme: &ActiveTheme, scale: SheetScale) -> El {
                 text(line.to_owned())
                     .w_full()
                     .wrap()
-                    .font(scale.lyrics_text(PLAIN_SIZE, NORMAL))
+                    .font(scale.lyrics_text(PLAIN_SIZE, NORMAL, PLAIN_LINE_HEIGHT))
                     .color(palette.text.into())
             })),
         palette,

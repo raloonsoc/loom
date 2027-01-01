@@ -1,7 +1,10 @@
 mod areas;
 mod cover;
 mod editing;
+mod look;
+mod menu;
 mod playing;
+mod sort;
 
 use loom_audio::Command;
 use loom_domain::{PlaylistId, Settings, TrackId};
@@ -26,6 +29,11 @@ type Opened = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
 fn open_default() -> Opened {
     require_fixture(open_library(FakeLibrary::default(), Settings::default()))
+}
+
+fn open_unread() -> Opened {
+    let library = FakeLibrary::default().with_playlist_covers();
+    require_fixture(open_library(library, Settings::default()))
 }
 
 fn open_page(runtime: &mut Runtime<Shell>, executor: &ManualExecutor, position: usize) {
@@ -194,7 +202,7 @@ fn the_open_playlist_is_highlighted_until_another_view_opens() {
 
 #[test]
 fn the_breadcrumb_shows_the_playlist_name_when_it_arrives() {
-    let (mut runtime, executor, _connector) = open_default();
+    let (mut runtime, executor, _connector) = open_unread();
     executor.hold(LOAD_TASK);
     click(&mut runtime, &entry_id(SHORT_PLAYLIST));
     pump(&mut runtime, &executor);

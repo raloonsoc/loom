@@ -3,15 +3,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use loom_domain::{CoverArtId, PlaylistId, Track};
 use rune::FileDialogKind;
 
-use super::super::cover::{COVER_ID, REMOVE_PHOTO_ID, mosaic_covers};
+use super::super::cover::COVER_ID;
 use super::{open_default, open_page};
 use crate::PlaylistCovers;
 use crate::ServerConnector;
 use crate::fixtures::FakeLibrary;
+use crate::shell::playlist_mosaic::mosaic_covers;
 use crate::shell::test_support::{click, pump, require_fixture, settle};
 
 const LONG_PLAYLIST: usize = 0;
-const PNG_IMAGE: &[u8] = include_bytes!("../../../../tests/fixtures/cover_colors/alpha.png");
+pub(super) const PNG_IMAGE: &[u8] =
+    include_bytes!("../../../../tests/fixtures/cover_colors/alpha.png");
 const NOT_AN_IMAGE: &[u8] = b"just some text";
 const TEMPORARY_PREFIX: &str = "loom-playlist-photo";
 
@@ -19,7 +21,7 @@ fn playlist() -> PlaylistId {
     require_fixture(PlaylistId::try_from("playlist-0").ok())
 }
 
-fn has_custom(runtime: &rune::Runtime<crate::Shell>) -> bool {
+pub(super) fn has_custom(runtime: &rune::Runtime<crate::Shell>) -> bool {
     runtime
         .state
         .custom_covers
@@ -27,11 +29,11 @@ fn has_custom(runtime: &rune::Runtime<crate::Shell>) -> bool {
         .is_some_and(|covers| covers.has_custom(&playlist()))
 }
 
-fn saved(connector: &crate::fixtures::FakeConnector) -> Option<Vec<u8>> {
+pub(super) fn saved(connector: &crate::fixtures::FakeConnector) -> Option<Vec<u8>> {
     connector.playlist_covers.saved(&playlist())
 }
 
-fn apply(runtime: &mut rune::Runtime<crate::Shell>, bytes: &[u8]) {
+pub(super) fn apply(runtime: &mut rune::Runtime<crate::Shell>, bytes: &[u8]) {
     let id = playlist();
     let bytes = bytes.to_vec();
     runtime.update(move |shell, _| shell.apply_playlist_cover(id, bytes));
@@ -52,14 +54,12 @@ fn temporary_file(content: &[u8]) -> Option<std::path::PathBuf> {
 fn a_chosen_image_is_saved_and_shown() {
     let (mut runtime, executor, connector) = open_default();
     open_page(&mut runtime, &executor, LONG_PLAYLIST);
-    assert!(runtime.find(REMOVE_PHOTO_ID).is_none());
 
     apply(&mut runtime, PNG_IMAGE);
     pump(&mut runtime, &executor);
     settle(&mut runtime);
 
     assert!(has_custom(&runtime));
-    assert!(runtime.find(REMOVE_PHOTO_ID).is_some());
     assert_eq!(saved(&connector).as_deref(), Some(PNG_IMAGE));
 }
 
@@ -82,23 +82,6 @@ fn a_file_that_is_not_an_image_is_rejected_with_a_notice() {
             .map(|notice| notice.message.as_str()),
         Some("That file isn't a JPEG, PNG, GIF or WebP image.")
     );
-}
-
-#[test]
-fn removing_the_photo_forgets_it() {
-    let (mut runtime, executor, connector) = open_default();
-    open_page(&mut runtime, &executor, LONG_PLAYLIST);
-    apply(&mut runtime, PNG_IMAGE);
-    pump(&mut runtime, &executor);
-    settle(&mut runtime);
-
-    click(&mut runtime, REMOVE_PHOTO_ID);
-    pump(&mut runtime, &executor);
-    settle(&mut runtime);
-
-    assert!(!has_custom(&runtime));
-    assert!(runtime.find(REMOVE_PHOTO_ID).is_none());
-    assert_eq!(saved(&connector), None);
 }
 
 #[test]

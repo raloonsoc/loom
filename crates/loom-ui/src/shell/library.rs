@@ -6,6 +6,8 @@ mod extras;
 mod home;
 mod pages;
 mod render;
+mod restore;
+mod server_link;
 #[cfg(test)]
 mod tests;
 mod wiring;
@@ -28,6 +30,7 @@ use super::artist_page::ArtistPage;
 use super::command_palette::CommandPalette;
 use super::favorites::FavoritesView;
 use super::instant_mix::InstantMix;
+use super::known_pages::KnownPages;
 use super::library_scan::LibraryScan;
 use super::music_folders::MusicFolders;
 use super::page_scroll::PageScroll;
@@ -41,6 +44,9 @@ use super::scrobble_sync::ScrobbleSync;
 use super::sidebar::LibraryView;
 use super::{Screen, Shell};
 use crate::CoverCache;
+use crate::KeptLibrary;
+use crate::PlaylistSorts;
+use crate::ServerLink;
 use crate::background::{Background, Task};
 use crate::{ListeningHistory, LyricsIndex, MusicLibrary, SettingsStore};
 
@@ -117,7 +123,7 @@ impl ShownPage {
     }
 }
 
-struct ViewPages {
+pub(in crate::shell) struct ViewPages {
     pages: BTreeMap<LibraryView, ViewPage>,
 }
 
@@ -142,7 +148,7 @@ impl ViewPages {
         Self { pages }
     }
 
-    fn get(&self, view: LibraryView) -> Option<&ViewPage> {
+    pub(in crate::shell) fn get(&self, view: LibraryView) -> Option<&ViewPage> {
         self.pages.get(&view)
     }
 
@@ -163,6 +169,7 @@ pub struct Browser {
     pub(super) confirming_history_deletion: bool,
     pub lyrics: Arc<dyn LyricsIndex>,
     pub(super) playlists: Playlists,
+    pub(super) playlist_sorts: Arc<dyn PlaylistSorts>,
     pub(super) playlist_shelf: PlaylistShelf,
     next_page: u64,
     pub home_caption: Option<String>,
@@ -180,8 +187,13 @@ pub struct Browser {
     pub(super) genres: browse::Genres,
     pub(super) artists: ArtistGrid,
     decades: browse::Decades,
-    views: ViewPages,
+    pub(in crate::shell) views: ViewPages,
     refresh_task: Option<Task>,
+    pub(in crate::shell) kept: KeptLibrary,
+    pub(in crate::shell) known: KnownPages,
+    pub(in crate::shell) known_task: Option<Task>,
+    pub(in crate::shell) link: ServerLink,
+    reach_task: Option<Task>,
 }
 
 impl Browser {
@@ -201,6 +213,11 @@ impl Browser {
             history,
             lyrics,
             playlist_covers: _,
+            playlist_sorts,
+            kept,
+            covers: kept_covers,
+            copy,
+            link,
         } = session;
         let sort = settings.album_sort;
         let mut next_page = 0;
@@ -220,8 +237,9 @@ impl Browser {
         });
         let covers = CoverCache::new(
             Arc::clone(&library),
+            kept_covers,
             Arc::new(ImageCache::new(Arc::new(|| {}))),
-            background,
+            background.clone(),
             |shell: &mut Shell| Some(&mut shell.browser_mut()?.covers),
         );
         let mut browser = Self {
@@ -235,10 +253,11 @@ impl Browser {
             confirming_history_deletion: false,
             lyrics,
             playlists: Playlists::new(),
+            playlist_sorts,
             playlist_shelf: PlaylistShelf::new(),
             next_page,
             home_caption: home_caption(now, TimeZone::system()),
-            home: home::Home::new(server.id.clone(), now),
+            home: home::Home::new(server.id.clone(), now, id, background),
             views,
             album: None,
             artist: None,
@@ -260,10 +279,31 @@ impl Browser {
             artists: ArtistGrid::default(),
             decades: browse::Decades::default(),
             refresh_task: None,
+            kept,
+            known: KnownPages::default(),
+            known_task: None,
+            link,
+            reach_task: None,
             library,
         };
+        browser.restore(copy);
         browser.sync_decades();
         browser
+    }
+
+    fn album_scroll(&self, slot: AlbumSlot, page: PageId) -> Option<&PageScroll> {
+        match slot {
+            AlbumSlot::View(view) => self
+                .views
+                .get(view)
+                .filter(|shown| shown.id == page)
+                .map(|shown| &shown.scroll),
+            AlbumSlot::Filtered => self
+                .filtered
+                .as_ref()
+                .filter(|shown| shown.id == page)
+                .map(|shown| &shown.scroll),
+        }
     }
 
     pub(crate) fn view_page(&self, view: LibraryView) -> Option<&ViewPage> {

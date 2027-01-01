@@ -40,8 +40,9 @@ It is written in Rust and drawn with [Rune](https://github.com/anomalyco/rune), 
 
 ### Your library, artwork first
 
-- **Album grid** that stays smooth on large libraries: virtualized rows and cover art cached on disk.
-- **Album pages** with artwork, artist avatar, year, track count and runtime, plus **Play**, **Shuffle** and a **favorite** toggle.
+- **Album grid** that stays smooth on large libraries, with **Play** over any cover.
+- **Album and artist pages** that fill the window with their artwork and take its colors, with **Play**, **Shuffle** and a **favorite** toggle.
+- **Opens at once**: your library and its covers are kept on your computer, and Loom asks your server for changes behind them.
 - **Track list** with featured artists, per-track favorites, a live playing indicator and a **Filter songs** field.
 
 <p align="center">
@@ -49,14 +50,15 @@ It is written in Rust and drawn with [Rune](https://github.com/anomalyco/rune), 
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/album.png" width="100%" alt="Album page with the track list and the playing track highlighted">
+  <img src="docs/screenshots/album.png" width="100%" alt="Album page with its artwork across the window, the track list and the playing track highlighted">
 </p>
 
 ### Playback that feels native
 
 - **Persistent player bar** with artwork, shuffle, previous, play/pause, next, repeat, seek and volume.
-- **Now playing sheet** that slides up over the library, with large artwork and an **Up next** queue.
+- **Now playing sheet** that slides up over the library, with large artwork, a heart for the song that plays, and **Lyrics** and **Up next** beside it.
 - **Native audio engine**: HTTP streams read into a bounded buffer, decoded with Symphonia (and `libopus` for Opus), resampled and played through `cpal`, driven by a playback state machine.
+- **Songs without a silence between them**, and an optional **crossfade** of up to 12 seconds.
 - **Dolby Atmos and surround on macOS**: Atmos, Dolby Digital and multichannel files play untouched through Apple's player, with spatial audio on supported outputs. Elsewhere they are mixed down to stereo.
 - **System media controls**: Now Playing and remote commands on macOS, System Media Transport Controls on Windows and MPRIS on Linux, with cover art served from the disk cache.
 
@@ -73,13 +75,14 @@ It is written in Rust and drawn with [Rune](https://github.com/anomalyco/rune), 
 ### Made to be lived in
 
 - **Light, dark or system** theme, and an **accent color** from a palette or any `#rrggbb` value.
+- **Contrast** that follows your accessibility settings, or always standard or increased.
 - **Window material** that lets the desktop show through: blurred or glass on macOS, mica on Windows, blurred on Linux, or opaque everywhere.
 - **Animations** that follow your accessibility settings, or always on or reduced.
 - **Remember shuffle and repeat** between sessions and pick the **volume at startup**.
 - **Secure by default**: authentication with salt and token (legacy password only as a fallback), and passwords stored in the OS keyring.
 
 <p align="center">
-  <img src="docs/screenshots/appearance.png" width="100%" alt="Appearance settings: theme, window material, animations and accent color">
+  <img src="docs/screenshots/appearance.png" width="100%" alt="Appearance settings: theme, contrast, window material, animations and accent color">
 </p>
 
 <p align="center">
@@ -169,6 +172,8 @@ Play/pause, next and previous also work from your keyboard's media keys and the 
 | What | Where |
 |---|---|
 | Servers, settings and metadata cache | `loom.sqlite3` in the `loom` folder of your OS config directory |
+| A copy of your library | `library.sqlite3` in the `loom` folder of your OS cache directory; safe to delete |
+| Covers you have seen | `covers/` in that same cache folder, up to 500 MB; safe to delete |
 | Passwords | The OS keyring (on macOS, the keychain through the system `security` tool) |
 | Logs | `logs/` in the same folder, rotated daily; set `LOOM_LOG=debug` for more detail |
 
