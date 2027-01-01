@@ -7,7 +7,7 @@ use loom_domain::{
     RepeatMode, Settings, ShuffleMode, TrackId,
 };
 
-use super::super::view::{BAR_KEY, PROGRESS_KEY};
+use super::super::view::{BAR_KEY, PROGRESS_KEY, PROGRESS_STEP};
 use super::super::{EVENT_POLL_INTERVAL, EVENTS_TASK};
 use super::{
     FIRST_TRACK, default_tracks, deliver, last_command, other_tracks, player, runtime_with,
@@ -41,6 +41,28 @@ fn playback_progress_does_not_rebuild_the_shell() {
     };
     assert_eq!(player.position, Duration::from_millis(999 * 42));
     assert_eq!(&*player.elapsed.get(), "0:41");
+}
+
+#[test]
+fn the_progress_line_moves_only_by_steps_that_show() {
+    let (mut runtime, executor, connector) = started();
+    let mut reported_at = |milliseconds| {
+        deliver(
+            &mut runtime,
+            &executor,
+            &connector,
+            vec![PlaybackEvent::Progress {
+                position: Duration::from_millis(milliseconds),
+            }],
+        );
+        player(&runtime).map(|player| (player.position, player.progress.get()))
+    };
+    assert_eq!(
+        reported_at(100),
+        Some((Duration::from_millis(100), 0.0)),
+        "a tenth of a second is less than a thousandth of the line"
+    );
+    assert!(reported_at(1_000).is_some_and(|(_, line)| line > PROGRESS_STEP));
 }
 
 #[test]

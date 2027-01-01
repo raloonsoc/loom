@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use loom_domain::{
     AlbumId, ArtistId, ContrastPreference, PlaybackEvent, PlaybackState, Theme, TrackId,
@@ -33,6 +34,9 @@ const WHEEL_DELTA: f32 = -120.0;
 const WHEELS: usize = 6;
 const HEIGHT: f32 = 900.0;
 const TOLERANCE: f32 = 1.5;
+const PLAYING_BAR: &str = "playing-bar-0";
+const LOOKS_AT_REST: Duration = Duration::from_secs(1);
+const MARK_STEP_SECONDS: f64 = 0.05;
 const LARGE_SIDE: u32 = 1200;
 
 fn open(library: FakeLibrary) -> Opened {
@@ -118,6 +122,32 @@ fn the_picture_scrolls_away_with_the_page() {
     assert!(
         (after - before - WHEEL_DELTA).abs() < TOLERANCE,
         "{before} {after}"
+    );
+}
+
+#[test]
+fn an_album_page_in_place_lets_the_playing_mark_move_alone() {
+    let (mut runtime, executor, connector) = open(FakeLibrary::default());
+    runtime.window_focus(true);
+    let track = require_fixture(TrackId::try_from(FIRST_TRACK).ok());
+    let album = require_fixture(AlbumId::try_from(FIRST_ALBUM).ok());
+    let tracks = require_fixture(FakeLibrary::tracks(&album).ok());
+    runtime.update(|shell, _| shell.play_tracks(tracks, 0));
+    connector.emit(PlaybackEvent::TrackStarted(track));
+    connector.emit(PlaybackEvent::StateChanged(PlaybackState::Playing));
+    executor.advance(EVENT_POLL_INTERVAL);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    executor.advance(LOOKS_AT_REST);
+    pump(&mut runtime, &executor);
+    settle(&mut runtime);
+    assert!(runtime.find(PLAYING_BAR).is_some());
+    runtime.frame(MARK_STEP_SECONDS);
+    assert_eq!(
+        runtime
+            .loop_step_checked_headless(MARK_STEP_SECONDS)
+            .map(|_| ()),
+        Ok(())
     );
 }
 

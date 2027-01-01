@@ -44,14 +44,14 @@ pub(super) fn render_row(
     };
     let playing = playing
         .filter(|(playing, _, _)| playing == &album.id)
-        .map(|(_, _, heights)| *heights);
+        .map(|(_, _, motion)| *motion);
     let name = style.name(&album.name);
     let name = if playing.is_some() {
         name.color(style.palette.playing_accent.into())
     } else {
         name
     };
-    let veil = playing.map(|heights| playing_veil(heights, COVER_RADIUS, &style.palette));
+    let veil = playing.map(|motion| playing_veil(motion, COVER_RADIUS, &style.palette));
     let id = album.id.clone();
     let content = with_menu(hoverable(row(), &style.palette), album)
         .key(id.as_ref())

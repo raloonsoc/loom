@@ -31,8 +31,11 @@ thread_local! {
     static EDITS: RefCell<Vec<TableEdit>> = const { RefCell::new(Vec::new()) };
     static SHOWN: Cell<bool> = const { Cell::new(true) };
     static FOLLOW: Cell<bool> = const { Cell::new(false) };
+    static TABLE_RENDERS: Cell<usize> = const { Cell::new(0) };
 }
 
+const MARK_FRAMES: usize = 12;
+const MARK_FRAME_SECONDS: f64 = 0.05;
 const TRIGGER_KEY: &str = "test-trigger";
 
 fn fixture_tracks() -> Vec<Track> {
@@ -44,6 +47,7 @@ fn fixture_tracks() -> Vec<Track> {
 }
 
 fn table_view(shell: &Shell, cx: &mut Cx<Shell>) -> El {
+    TABLE_RENDERS.set(TABLE_RENDERS.get() + 1);
     let theme = shell.theme_for(cx);
     if FOLLOW.with(Cell::get) {
         TABLE.with_borrow_mut(|table| {
@@ -413,6 +417,33 @@ fn a_table_follows_the_player_when_created_and_on_every_change() {
         "the table still marks the paused track"
     );
     assert!(runtime.next_wake().is_none(), "the mark rests while paused");
+}
+
+#[test]
+fn the_playing_mark_moves_without_building_the_page_again() {
+    let (mut runtime, _, _) = table_runtime(FakeLibrary::default(), RowEditing::Locked);
+    runtime.window_focus(true);
+    let tracks = fixture_tracks();
+    let playing = Some((tracks[0].id.clone(), PlaybackState::Playing));
+    runtime.update(|_, _| {
+        TABLE.with_borrow_mut(|table| {
+            let table = require_fixture(table.as_mut());
+            table.set_tracks(tracks.clone());
+            table.set_now_playing(playing);
+        });
+    });
+    settle(&mut runtime);
+    assert!(
+        runtime
+            .loop_step_checked_headless(MARK_FRAME_SECONDS)
+            .is_ok()
+    );
+    TABLE_RENDERS.set(0);
+    let repainted_alone = (0..MARK_FRAMES)
+        .map(|_| runtime.loop_step_checked_headless(MARK_FRAME_SECONDS))
+        .collect::<Vec<_>>();
+    assert_eq!(repainted_alone, vec![Ok((0, 0.0)); MARK_FRAMES]);
+    assert_eq!(TABLE_RENDERS.get(), 0);
 }
 
 #[test]

@@ -1,6 +1,4 @@
-use std::cell::{Cell, RefCell};
-use std::ops::Range;
-use std::rc::Rc;
+use std::cell::Cell;
 use std::sync::Arc;
 
 use loom_domain::{Album, AlbumSort, MusicFolderId};
@@ -41,7 +39,6 @@ pub struct AlbumList {
     pub load: AlbumLoad,
     pub revision: u64,
     pub count_label: String,
-    pub(crate) visible_albums: Rc<RefCell<Range<usize>>>,
     pub(in crate::shell) rows: Cell<Option<Rows>>,
     folder: Option<MusicFolderId>,
     task: Option<Task>,
@@ -55,7 +52,6 @@ impl AlbumList {
             load: AlbumLoad::Loading,
             revision: 0,
             count_label: String::new(),
-            visible_albums: Rc::new(RefCell::new(0..0)),
             rows: Cell::new(None),
             folder: None,
             task: None,

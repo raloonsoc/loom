@@ -18,7 +18,8 @@ fn entrances(page: u8) -> El {
 }
 
 #[test]
-fn first_frame_and_background_pages_rise_without_exit_or_replay() -> Result<(), &'static str> {
+fn the_first_page_is_in_place_and_the_next_ones_rise_without_exit_or_replay()
+-> Result<(), &'static str> {
     let mut runtime = App::new(AppSpec::without_init("entrances", SIZE, |page, _| {
         entrances(*page)
     }))
@@ -28,32 +29,36 @@ fn first_frame_and_background_pages_rise_without_exit_or_replay() -> Result<(), 
     let sample = |runtime: &rune::Runtime<u8>, key, seconds: f32, duration: f32, distance: f32| {
         let (rect, opacity) = runtime.presented(key).ok_or("entrance is missing")?;
         let remaining = (1.0 - seconds / duration).max(0.0).powi(5);
-        assert!((rect[1] - distance * remaining).abs() <= 1.0 / 64.0);
+        assert!(
+            (rect[1] - distance * remaining).abs() <= 1.0 / 64.0,
+            "{key} at {seconds}: {rect:?} {opacity}"
+        );
         near(opacity, 1.0 - remaining);
         Ok::<(), &'static str>(())
     };
-    sample(&runtime, "page-0", 0.0, 0.260, 10.0)?;
+    sample(&runtime, "page-0", 0.260, 0.260, 10.0)?;
     sample(&runtime, "menu", 0.0, 0.180, 8.0)?;
+
+    runtime.update(|page, tx| {
+        *page = 1;
+        tx.animated();
+    });
+    runtime.frame(0.0);
+    assert!(runtime.presented("page-0").is_none());
+    sample(&runtime, "page-1", 0.0, 0.260, 10.0)?;
     let mut elapsed = 0.0;
     for next in [0.09, 0.13, 0.179, 0.180, 0.259, 0.260] {
         runtime.frame(f64::from(next - elapsed));
         elapsed = next;
-        sample(&runtime, "page-0", next, 0.260, 10.0)?;
+        sample(&runtime, "page-1", next, 0.260, 10.0)?;
         sample(&runtime, "menu", next, 0.180, 8.0)?;
+        runtime.update(|_, _| {});
+        runtime.frame(0.0);
+        sample(&runtime, "page-1", next, 0.260, 10.0)?;
     }
     runtime.frame(0.02);
     assert!(!runtime.animating());
     assert_eq!(runtime.next_wake(), None);
-
-    runtime.update(|page, _| *page = 1);
-    runtime.frame(0.0);
-    assert!(runtime.presented("page-0").is_none());
-    sample(&runtime, "page-1", 0.0, 0.260, 10.0)?;
-    runtime.frame(0.13);
-    sample(&runtime, "page-1", 0.13, 0.260, 10.0)?;
-    runtime.update(|_, _| {});
-    runtime.frame(0.0);
-    sample(&runtime, "page-1", 0.13, 0.260, 10.0)?;
     Ok(())
 }
 

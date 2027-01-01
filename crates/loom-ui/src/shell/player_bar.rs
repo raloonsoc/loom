@@ -339,13 +339,15 @@ impl Player {
         let position = self.displayed_position();
         self.elapsed.set(format_duration(position));
         self.remaining.set(self.remaining_label());
-        let fraction = self
-            .duration()
+        self.progress.set(self.fraction_at(position));
+    }
+
+    fn fraction_at(&self, position: Duration) -> f32 {
+        self.duration()
             .filter(|duration| !duration.is_zero())
             .map_or(0.0, |duration| {
                 (position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0)
-            });
-        self.progress.set(fraction);
+            })
     }
 
     fn clear_stream_status(&mut self) {
@@ -392,13 +394,10 @@ impl Player {
                 self.remaining.set(self.remaining_label());
             }
             if !self.seeking {
-                let fraction = self
-                    .duration()
-                    .filter(|duration| !duration.is_zero())
-                    .map_or(0.0, |duration| {
-                        (position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0)
-                    });
-                self.progress.set(fraction);
+                let fraction = self.fraction_at(position);
+                if (fraction - self.progress.get()).abs() >= view::PROGRESS_STEP {
+                    self.progress.set(fraction);
+                }
             }
         }
         self.follow_lyrics() && self.lyrics_shown()

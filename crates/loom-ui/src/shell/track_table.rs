@@ -5,9 +5,7 @@ mod row_view;
 mod tests;
 
 use std::borrow::Cow;
-use std::cell::RefCell;
 use std::ops::Range;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -18,7 +16,7 @@ use super::Shell;
 use super::row_drag::is_move;
 use crate::ActiveTheme;
 use crate::CoverArea;
-use crate::visual::playing_heights;
+use crate::visual::MarkMotion;
 
 use row_view::Rows;
 
@@ -58,7 +56,6 @@ pub struct TrackTable {
     row_revisions: Arc<[u64]>,
     on_edit: Option<Edit>,
     now_playing: Option<(TrackId, PlaybackState)>,
-    visible_rows: Rc<RefCell<Range<usize>>>,
 }
 
 impl TrackTable {
@@ -76,7 +73,6 @@ impl TrackTable {
             row_revisions: Arc::from([]),
             on_edit: None,
             now_playing: None,
-            visible_rows: Rc::default(),
         }
     }
 
@@ -174,23 +170,10 @@ impl TrackTable {
             (RowEditing::Playlist(_), PlaylistSort::PlaylistOrder) => self.on_edit,
             (RowEditing::Locked, _) | (_, PlaylistSort::NewestFirst) => None,
         };
-        let animated_track = self
+        let playing = self
             .now_playing
             .as_ref()
-            .filter(|(_, state)| {
-                *state == PlaybackState::Playing && cx.window_focused() && !cx.is_reduced_motion()
-            })
-            .map(|(track, _)| track.clone());
-        let playing = self.now_playing.as_ref().map(|(track, state)| {
-            let state = if animated_track.is_some()
-                && !visible_track(&self.tracks, &self.visible_rows.borrow(), track)
-            {
-                PlaybackState::Paused
-            } else {
-                *state
-            };
-            (track.clone(), playing_heights(state, cx))
-        });
+            .map(|(track, state)| (track.clone(), MarkMotion::of(*state, cx)));
         let rows = Rows {
             id,
             tracks: Arc::clone(&self.tracks),
@@ -222,7 +205,7 @@ impl TrackTable {
             )
             .virtual_rows_version(revision)
             .no_scroll_anchor();
-        let list = self.track_visible_rows(list, animated_track, area);
+        let list = self.show_visible_covers(list, area);
         let rows = f32::from(u16::try_from(len).unwrap_or(u16::MAX));
         col()
             .key(id)
@@ -233,15 +216,10 @@ impl TrackTable {
             .child(list)
     }
 
-    fn track_visible_rows(&self, list: El, animated_track: Option<TrackId>, area: CoverArea) -> El {
+    fn show_visible_covers(&self, list: El, area: CoverArea) -> El {
         let tracks = Arc::clone(&self.tracks);
-        let visible_rows = Rc::clone(&self.visible_rows);
         let covers = self.covers;
         list.on_visible_rows(move |shell: &mut Shell, visible: Range<usize>| {
-            let previous = visible_rows.replace(visible.clone());
-            let animate = animated_track.as_ref().is_some_and(|track| {
-                visible_track(&tracks, &previous, track) != visible_track(&tracks, &visible, track)
-            });
             if covers && let Some(browser) = shell.browser_mut() {
                 let covers = tracks
                     .get(visible)
@@ -251,7 +229,7 @@ impl TrackTable {
                     .collect();
                 browser.covers.show(area, covers);
             }
-            animate
+            false
         })
         .on_unmount(move |shell: &mut Shell, _| {
             if covers && let Some(browser) = shell.browser_mut() {
@@ -263,10 +241,4 @@ impl TrackTable {
 
 fn move_edit(from: usize, to: usize, count: usize) -> Option<TableEdit> {
     is_move(from, to, count).then_some(TableEdit::Move { from, to })
-}
-
-fn visible_track(tracks: &[Track], rows: &Range<usize>, playing: &TrackId) -> bool {
-    tracks[rows.start.min(tracks.len())..rows.end.min(tracks.len())]
-        .iter()
-        .any(|track| &track.id == playing)
 }

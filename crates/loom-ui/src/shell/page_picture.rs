@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use loom_domain::CoverArtId;
-use rune::{Beat, El, Image, ImageCache, el};
+use rune::{El, Image, ImageCache, el};
 
 use super::Shell;
 use super::library::{LibraryContent, PageId, ShownPage};
@@ -11,7 +11,7 @@ use super::screen::{Page, Screen};
 use crate::background::{Background, Change, Task};
 use crate::page_picture::{Bitmap, Framing, Look, PICTURE_HEIGHT, prepare};
 use crate::theme::Beneath;
-use crate::visual::entrance::{entrance, rise};
+use crate::visual::entrance::passing_entrance;
 use crate::{ActiveTheme, CoverCache, CoverTint};
 
 pub(in crate::shell) const PICTURE_KEY: &str = "page-picture";
@@ -19,7 +19,7 @@ pub(in crate::shell) const PREPARE_TASK: &str = "loom-page-picture";
 pub(in crate::shell) const RESIZE_REST: Duration = Duration::from_millis(150);
 const FIRST_FRAME: usize = 0;
 const APPEARANCE_TIME: Duration = Duration::from_millis(180);
-const APPEARANCE_BEATS: [Beat; 2] = rise(APPEARANCE_TIME, 0.0);
+const APPEARANCE_RISE: f32 = 0.0;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Wanted {
@@ -138,7 +138,10 @@ impl PagePicture {
             PREPARE_TASK,
             delay,
             move || finished(&cover, &images, framing, &look),
-            move |shell, picture, _| {
+            move |shell, picture, tx| {
+                if !shell.motion_reduced() {
+                    tx.animated();
+                }
                 let Some(shown) = shell.page_picture(owner, page) else {
                     return Change::Silent;
                 };
@@ -169,7 +172,12 @@ impl PagePicture {
             .w_full()
             .h(PICTURE_HEIGHT)
             .pixels(image.pixels());
-        Some(entrance(PICTURE_KEY, picture, &APPEARANCE_BEATS))
+        Some(passing_entrance(
+            PICTURE_KEY,
+            picture,
+            APPEARANCE_TIME,
+            APPEARANCE_RISE,
+        ))
     }
 
     fn is_shown(&self) -> bool {

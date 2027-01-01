@@ -12,8 +12,8 @@ use crate::shell::{MenuTarget, PlaylistEntry, Shell};
 use crate::theme::gpui_text_style;
 use crate::visual::hoverable;
 use crate::visual::outline_selected;
-use crate::visual::playing_bars;
 use crate::visual::truncated_text;
+use crate::visual::{MarkMotion, playing_bars};
 use crate::{IconName, Palette};
 
 const PADDING_X: f32 = 16.0;
@@ -44,7 +44,7 @@ pub(super) struct Rows {
     pub(super) playlist_edit: Option<Edit>,
     pub(super) covers: bool,
     pub(super) width: RowWidth,
-    pub(super) playing: Option<(TrackId, [f32; 3])>,
+    pub(super) playing: Option<(TrackId, MarkMotion)>,
     pub(super) palette: Palette,
     pub(super) scale: f32,
 }
@@ -56,9 +56,7 @@ impl Rows {
         };
         let playing = self.playing.as_ref().filter(|(id, _)| id == &track.id);
         let number = match playing {
-            Some((_, heights)) => {
-                playing_bars("playing-mark", self.palette.playing_accent, *heights)
-            }
+            Some((_, motion)) => playing_bars("playing-mark", self.palette.playing_accent, *motion),
             None => self
                 .label((index + 1).to_string(), ROW_TEXT_SIZE)
                 .font_features(TABULAR)

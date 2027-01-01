@@ -17,7 +17,7 @@ use super::library::{AlbumList, AlbumSlot, Browser, PageId};
 use super::page_heading::headed_page;
 use super::page_scroll::Rows;
 use super::{PageScroll, Shell};
-use crate::visual::{fade_edges, playing_heights};
+use crate::visual::{MarkMotion, fade_edges};
 use crate::{ActiveTheme, CoverArea, MenuTarget, Palette, TileStyle};
 
 const GRID_KEY: &str = "album-grid";
@@ -37,27 +37,16 @@ impl Location {
             .get(index)
     }
 
-    fn show_covers(
-        self,
-        shell: &mut Shell,
-        range: Range<usize>,
-        area: CoverArea,
-        animated_album: Option<&AlbumId>,
-    ) -> bool {
+    fn show_covers(self, shell: &mut Shell, range: Range<usize>, area: CoverArea) {
         if shell.shown_page_id() != Some(self.page) {
-            return false;
+            return;
         }
         let Some(browser) = shell.browser_mut() else {
-            return false;
+            return;
         };
         let Some(list) = browser.album_list(self.slot, self.page) else {
-            return false;
+            return;
         };
-        let previous = list.visible_albums.replace(range.clone());
-        let animate = animated_album.is_some_and(|album| {
-            visible_album(&list.albums, &previous, album)
-                != visible_album(&list.albums, &range, album)
-        });
         let visible: HashSet<_> = list
             .albums
             .get(range)
@@ -66,7 +55,6 @@ impl Location {
             .filter_map(|album| album.cover_art.clone())
             .collect();
         browser.covers.show(area, visible);
-        animate
     }
 }
 
@@ -110,8 +98,7 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
     let count = shown.list.albums.len();
     let revision = shown.list.revision;
     let area = cover_area(shown.layout, shown.page);
-    let animated_album = animated_playing_album(shell, cx);
-    let playing = playing_album(shell, cx, shown.list, animated_album.as_ref());
+    let playing = playing_album(shell, cx, shown.list);
     let rows = col()
         .w_full()
         .growth(GrowthSpec::default())
@@ -171,8 +158,8 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
                 shell,
                 visible.start * columns..(visible.end * columns).min(count),
                 area,
-                animated_album.as_ref(),
-            )
+            );
+            false
         })
         .on_unmount(move |shell: &mut Shell, _| {
             if let Some(browser) = shell.browser_mut() {
@@ -184,39 +171,12 @@ pub(super) fn render(shell: &Shell, cx: &Cx<Shell>, theme: &ActiveTheme, shown: 
     headed_page(header::render(shell, theme, shown, scale), viewport)
 }
 
-fn animated_playing_album(shell: &Shell, cx: &Cx<Shell>) -> Option<AlbumId> {
-    shell
-        .now_playing_album()
-        .filter(|(_, state)| {
-            *state == PlaybackState::Playing && cx.window_focused() && !cx.is_reduced_motion()
-        })
-        .map(|(album, _)| album)
-}
-
-fn playing_album(
-    shell: &Shell,
-    cx: &Cx<Shell>,
-    list: &AlbumList,
-    animated_album: Option<&AlbumId>,
-) -> Option<PlayingAlbum> {
+fn playing_album(shell: &Shell, cx: &Cx<Shell>, list: &AlbumList) -> Option<PlayingAlbum> {
     let (album, state) = shell.now_playing_album()?;
-    if !list.albums.iter().any(|shown| shown.id == album) {
-        return None;
-    }
-    let state = if animated_album.is_some()
-        && !visible_album(&list.albums, &list.visible_albums.borrow(), &album)
-    {
-        PlaybackState::Paused
-    } else {
-        state
-    };
-    Some((album, state, playing_heights(state, cx)))
-}
-
-fn visible_album(albums: &[Album], rows: &Range<usize>, playing: &AlbumId) -> bool {
-    albums[rows.start.min(albums.len())..rows.end.min(albums.len())]
+    list.albums
         .iter()
-        .any(|album| &album.id == playing)
+        .any(|shown| shown.id == album)
+        .then(|| (album, state, MarkMotion::of(state, cx)))
 }
 
 fn cover_area(layout: AlbumLayout, page: PageId) -> CoverArea {
@@ -227,11 +187,11 @@ fn cover_area(layout: AlbumLayout, page: PageId) -> CoverArea {
     CoverArea::owned(name, page.value())
 }
 
-type PlayingAlbum = (AlbumId, PlaybackState, [f32; 3]);
+type PlayingAlbum = (AlbumId, PlaybackState, MarkMotion);
 
 fn album_playing_state(playing: Option<&PlayingAlbum>, album: &Album) -> Option<PlayingNow> {
-    let (id, state, heights) = playing?;
-    (id == &album.id).then_some((*state, *heights))
+    let (id, state, motion) = playing?;
+    (id == &album.id).then_some((*state, *motion))
 }
 
 fn with_menu(card: El, album: &Album) -> El {
