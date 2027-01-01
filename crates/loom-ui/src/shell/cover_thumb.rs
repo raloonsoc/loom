@@ -4,7 +4,7 @@ use rune::{El, Image};
 use super::Shell;
 use crate::{IconName, Palette, TileShape, render_cover};
 
-const COVER_KEY: &str = "cover-thumbnail";
+pub(super) const COVER_KEY: &str = "cover-thumbnail";
 
 pub(super) fn thumbnail(
     shell: &Shell,

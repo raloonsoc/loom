@@ -179,6 +179,10 @@ impl Shell {
         page_id: PageId,
         result: Result<PlaylistDetail, SubsonicError>,
     ) -> Change {
+        if let (Some(page), Ok(detail)) = (self.open_playlist_page_mut(owner, page_id), &result) {
+            let playlist = page.playlist.clone();
+            self.remember_mosaic(owner, &playlist, &detail.tracks);
+        }
         let Some(page) = self.open_playlist_page_mut(owner, page_id) else {
             return Change::Silent;
         };

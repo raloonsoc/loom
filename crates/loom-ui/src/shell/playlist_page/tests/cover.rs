@@ -3,11 +3,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use loom_domain::{CoverArtId, PlaylistId, Track};
 use rune::FileDialogKind;
 
-use super::super::cover::{COVER_ID, mosaic_covers};
+use super::super::cover::COVER_ID;
 use super::{open_default, open_page};
 use crate::PlaylistCovers;
 use crate::ServerConnector;
 use crate::fixtures::FakeLibrary;
+use crate::shell::playlist_mosaic::mosaic_covers;
 use crate::shell::test_support::{click, pump, require_fixture, settle};
 
 const LONG_PLAYLIST: usize = 0;

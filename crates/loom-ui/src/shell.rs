@@ -67,6 +67,7 @@ mod page_heading;
 mod page_picture;
 mod page_scroll;
 mod player_bar;
+mod playlist_mosaic;
 mod playlist_page;
 mod playlist_shelf;
 mod playlists;

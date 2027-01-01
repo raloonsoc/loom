@@ -15,6 +15,8 @@ const SEARCH_BUTTON: &str = "sidebar-search";
 const LIBRARY_LABEL: &str = "Library";
 const PLAYLISTS_LABEL: &str = "Playlists";
 
+mod mosaic;
+
 fn open_default() -> (
     Runtime<Shell>,
     std::sync::Arc<crate::background::manual::ManualExecutor>,

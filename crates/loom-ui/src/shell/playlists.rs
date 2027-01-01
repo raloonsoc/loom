@@ -1,11 +1,13 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use loom_domain::{AlbumId, Playlist, PlaylistId, TrackId};
+use loom_domain::{AlbumId, CoverArtId, Playlist, PlaylistId, TrackId};
 use loom_subsonic::{PlaylistChanges, SubsonicError};
 use rune::Tx;
 
 use super::Shell;
 use super::library::PageId;
+use super::playlist_mosaic::Mosaic;
 use super::sidebar::LibraryView;
 use crate::MusicLibrary;
 use crate::background::{Change, Task};
@@ -16,14 +18,26 @@ pub(super) const EDIT_TASK: &str = "loom-playlist-edit";
 
 pub(super) struct Playlists {
     pub(super) entries: Vec<Playlist>,
+    pub(super) mosaics: HashMap<PlaylistId, Mosaic>,
+    pub(super) reading: Option<Task>,
     loading: Option<Task>,
 }
 
 impl Playlists {
-    pub(super) const fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             entries: Vec::new(),
+            mosaics: HashMap::new(),
+            reading: None,
             loading: None,
+        }
+    }
+
+    pub(super) fn covers_of<'a>(&'a self, playlist: &'a Playlist) -> &'a [CoverArtId] {
+        match (&playlist.cover_art, self.mosaics.get(&playlist.id)) {
+            (Some(cover), _) => std::slice::from_ref(cover),
+            (None, Some(mosaic)) => mosaic.covers(),
+            (None, None) => &[],
         }
     }
 }
@@ -80,7 +94,11 @@ impl Shell {
         browser.playlists.loading = None;
         match result {
             Ok(entries) => {
+                browser.playlists.mosaics.retain(|id, mosaic| {
+                    !mosaic.is_empty() && entries.iter().any(|playlist| playlist.id == *id)
+                });
                 browser.playlists.entries = entries;
+                self.load_next_mosaic(owner);
                 Change::Visible
             }
             Err(error) => {

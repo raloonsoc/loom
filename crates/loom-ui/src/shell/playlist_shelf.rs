@@ -7,8 +7,10 @@ use rune::{
 };
 
 use super::Shell;
-use super::cover_thumb::{cover_image, cover_key, thumbnail};
+use super::album_tile::THUMB_RADIUS;
+use super::cover_thumb::{cover_image, cover_key};
 use super::immersive::Immersion;
+use super::playlist_mosaic;
 use super::sidebar::rail;
 use crate::text_field::text_field_opt;
 use crate::theme::{FOCUS_RING_WIDTH, Rgba, gpui_text_style, mix};
@@ -80,16 +82,19 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32, immersion: 
     let state = &browser.playlist_shelf;
     let owner = browser.id;
     let area = CoverArea::owned(COVER_AREA, owner.value());
-    let mut visible = Vec::new();
-    for playlist in &browser.playlists.entries {
-        let custom = shell
-            .custom_covers
-            .as_ref()
-            .is_some_and(|covers| covers.has_custom(&playlist.id));
-        if !custom && let Some(cover) = playlist.cover_art.clone() {
-            visible.push(cover);
-        }
-    }
+    let visible: Vec<CoverArtId> = browser
+        .playlists
+        .entries
+        .iter()
+        .filter(|playlist| {
+            !shell
+                .custom_covers
+                .as_ref()
+                .is_some_and(|covers| covers.has_custom(&playlist.id))
+        })
+        .flat_map(|playlist| browser.playlists.covers_of(playlist))
+        .cloned()
+        .collect();
     let mut entries = col().w_full().gap(ENTRY_GAP);
     for (position, playlist) in browser.playlists.entries.iter().enumerate() {
         let selected = state.selected.as_ref() == Some(&playlist.id);
@@ -309,13 +314,10 @@ fn entry_cover(shell: &Shell, playlist: &Playlist, theme: &ActiveTheme) -> El {
     {
         cover_image(image, IconName::Playlist, THUMB_SIZE, palette)
     } else {
-        thumbnail(
-            shell,
-            playlist.cover_art.as_ref(),
-            IconName::Playlist,
-            THUMB_SIZE,
-            palette,
-        )
+        let covers = shell
+            .browser()
+            .map_or(&[][..], |browser| browser.playlists.covers_of(playlist));
+        playlist_mosaic::render(shell, covers, THUMB_SIZE, THUMB_RADIUS, palette)
     };
     let id = playlist.id.clone();
     row()
