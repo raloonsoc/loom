@@ -4,6 +4,7 @@ use super::{Action, Failure, LONGEST_WAIT, Visit};
 use crate::fixtures::FakeLibrary;
 
 const ANSWER_TIME: Duration = Duration::from_millis(250);
+const UNMISTAKABLE_ANSWER_TIME: Duration = Duration::from_secs(2);
 const SHORT_PATIENCE: Duration = Duration::from_millis(20);
 const FEW_ALBUMS: usize = 20;
 const PAGES_OF_ALBUMS: u32 = 3;
@@ -55,10 +56,10 @@ fn every_action_is_measured_once() -> Result<(), Failure> {
 
 #[test]
 fn opening_loom_again_does_not_wait_for_the_server() -> Result<(), Failure> {
-    let library = || slow_library(ALBUMS_IN_THREE_PAGES).with_listed_songs();
+    let library = || FakeLibrary::with_albums(ALBUMS_IN_THREE_PAGES).with_listed_songs();
     let mut visit = Visit::begin(library(), LONGEST_WAIT)?;
     visit.walk()?;
-    visit.open_again(library())?;
+    visit.open_again(library().with_answer_time(UNMISTAKABLE_ANSWER_TIME))?;
     for action in [
         Action::OpenLoomAgain,
         Action::ShowCoversAgain,
@@ -66,14 +67,20 @@ fn opening_loom_again_does_not_wait_for_the_server() -> Result<(), Failure> {
         Action::AlbumNeverOpened,
     ] {
         let waited = visit.waited(action).ok_or("the wait was measured")?;
-        assert!(waited < ANSWER_TIME, "{} took {waited:?}", action.name());
+        assert!(
+            waited < UNMISTAKABLE_ANSWER_TIME,
+            "{} took {waited:?}",
+            action.name()
+        );
     }
     Ok(())
 }
 
 #[test]
 fn what_was_open_before_does_not_wait_for_the_server() -> Result<(), Failure> {
-    let library = slow_library(FEW_ALBUMS).with_playlist_covers();
+    let library = FakeLibrary::with_albums(FEW_ALBUMS)
+        .with_playlist_covers()
+        .with_answer_time(UNMISTAKABLE_ANSWER_TIME);
     let mut visit = Visit::begin(library, LONGEST_WAIT)?;
     visit.walk()?;
     for action in [
@@ -83,7 +90,11 @@ fn what_was_open_before_does_not_wait_for_the_server() -> Result<(), Failure> {
         Action::PlaylistAgain,
     ] {
         let waited = visit.waited(action).ok_or("the wait was measured")?;
-        assert!(waited < ANSWER_TIME, "{} took {waited:?}", action.name());
+        assert!(
+            waited < UNMISTAKABLE_ANSWER_TIME,
+            "{} took {waited:?}",
+            action.name()
+        );
     }
     Ok(())
 }

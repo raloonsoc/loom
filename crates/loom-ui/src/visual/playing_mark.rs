@@ -103,8 +103,9 @@ fn pose_height(pose: u8) -> f32 {
 fn turns_of(pose: u8) -> [(f32, f32); 10] {
     let at = |step: u8| f32::from(step) / f32::from(STEPS);
     let (rising, falling) = (pose, STEPS - 1 - pose);
+    let at_the_start = if rising == 0 { SHOWN } else { HIDDEN };
     [
-        (0.0, HIDDEN),
+        (0.0, at_the_start),
         (at(rising), HIDDEN),
         (at(rising), SHOWN),
         (at(rising + 1), SHOWN),
@@ -147,6 +148,7 @@ mod tests {
             let shown = shown_at((f32::from(moment) + 0.3) / f32::from(MOMENTS));
             assert_eq!(shown.len(), 1, "{shown:?} at {moment}");
         }
+        assert_eq!(shown_at(0.0), [0]);
     }
 
     #[test]
