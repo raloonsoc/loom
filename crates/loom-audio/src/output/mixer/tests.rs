@@ -18,6 +18,8 @@ const RING: Duration = Duration::from_millis(100);
 const TOLERANCE: f32 = 0.000_1;
 const OLD: f32 = 0.5;
 const NEW: f32 = 0.25;
+const LONG_ENOUGH_TO_OVERLAP: usize = 3;
+const REPLACEMENTS: usize = 20;
 
 struct Songs {
     consumer: SampleConsumer,
@@ -41,7 +43,7 @@ fn ended(frames: usize, level: f32) -> (super::Lane, Arc<Transport>) {
 
 fn songs(frames: usize, overlap_frames: usize) -> Songs {
     let (old_lane, old) = ended(frames, OLD);
-    let (new_lane, new) = ended(frames, NEW);
+    let (new_lane, new) = ended(frames * LONG_ENOUGH_TO_OVERLAP, NEW);
     let (consumer, mut relay) = SampleConsumer::starting_with(old_lane);
     assert!(relay.send(Handover {
         lane: new_lane,
@@ -220,4 +222,97 @@ fn a_next_song_that_is_late_starts_when_it_arrives() {
     assert_eq!(consumer.fill(&mut output), 3);
     assert_eq!(output, [NEW; 3]);
     assert!(new.is_sounding());
+}
+
+#[test]
+fn a_late_song_waits_while_it_is_paused() {
+    let (old_lane, _) = ended(4, OLD);
+    let (mut producer, new_lane, new) = filled(0, NEW);
+    let (mut consumer, mut relay) = SampleConsumer::starting_with(old_lane);
+    assert!(relay.send(Handover {
+        lane: new_lane,
+        overlap_frames: 0,
+    }));
+    assert_eq!(consumer.fill(&mut [0.0_f32; 6]), 4);
+    new.set_gate(Gate::Closed);
+    assert_eq!(producer.push_all(&[NEW; 8]), Delivery::Delivered);
+
+    let mut paused = [1.0_f32; 4];
+    assert_eq!(consumer.fill(&mut paused), 0);
+    assert_eq!(paused, [0.0; 4]);
+
+    new.set_gate(Gate::Open);
+    let mut resumed = [0.0_f32; 4];
+    assert_eq!(consumer.fill(&mut resumed), 4);
+    assert_eq!(resumed, [NEW; 4]);
+}
+
+#[test]
+fn a_next_song_without_any_sound_ends_at_once() {
+    let (old_lane, old) = ended(4, OLD);
+    let (new_lane, new) = ended(0, NEW);
+    let (mut consumer, mut relay) = SampleConsumer::starting_with(old_lane);
+    assert!(relay.send(Handover {
+        lane: new_lane,
+        overlap_frames: 2,
+    }));
+    let mut output = [1.0_f32; 6];
+
+    assert_eq!(consumer.fill(&mut output), 4);
+
+    assert_eq!(output, [OLD, OLD, OLD, OLD, 0.0, 0.0]);
+    assert!(old.is_drained());
+    assert!(new.is_sounding());
+    assert!(new.is_drained());
+}
+
+#[test]
+fn a_short_next_song_overlaps_no_more_than_a_third_of_it() {
+    let (old_lane, _) = ended(20, OLD);
+    let (new_lane, _) = ended(6, NEW);
+    let (mut consumer, mut relay) = SampleConsumer::starting_with(old_lane);
+    assert!(relay.send(Handover {
+        lane: new_lane,
+        overlap_frames: 10,
+    }));
+    let mut output = [0.0_f32; 24];
+
+    assert_eq!(consumer.fill(&mut output), 24);
+
+    assert_eq!(output[..18], [OLD; 18]);
+    assert_eq!(output[20..], [NEW; 4]);
+}
+
+#[test]
+fn songs_are_never_freed_while_filling_the_output() {
+    let (old_lane, _) = ended(4, OLD);
+    let (mut consumer, mut relay) = SampleConsumer::starting_with(old_lane);
+    let mut replaced = Vec::new();
+    for round in 0..REPLACEMENTS {
+        let (lane, transport) = ended(4, NEW);
+        if relay.send(Handover {
+            lane,
+            overlap_frames: 0,
+        }) {
+            replaced.push(transport);
+        }
+        if round == 0 {
+            consumer.fill(&mut [0.0_f32; 1]);
+        }
+    }
+    assert!(replaced.iter().all(|transport| transport.withdraw()));
+    let held = |songs: &[Arc<Transport>]| songs.iter().map(Arc::strong_count).sum::<usize>();
+    let before = held(&replaced);
+    assert!(before > replaced.len() + 1);
+
+    consumer.fill(&mut [0.0_f32; 1]);
+
+    assert_eq!(held(&replaced), before);
+    relay.drop_retired();
+    assert_eq!(held(&replaced), replaced.len());
+    let (lane, _) = ended(4, NEW);
+    assert!(relay.send(Handover {
+        lane,
+        overlap_frames: 0,
+    }));
 }

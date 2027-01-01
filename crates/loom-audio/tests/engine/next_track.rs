@@ -23,6 +23,7 @@ const OLD: i16 = 16_384;
 const NEW: i16 = 8_192;
 const NEWEST: i16 = 4_096;
 const SIX_SECONDS: u8 = 6;
+const TWELVE_SECONDS: u8 = 12;
 const TOLERANCE: f32 = 1.0e-3;
 const TONE_FREQUENCY: f32 = 441.0;
 const TONE_RATE: u16 = 44_100;
@@ -389,5 +390,43 @@ fn a_next_song_that_needs_a_conversion_is_prepared_converted() -> TestResult {
             Rendition::Compatible
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn a_last_song_without_any_sound_still_ends_the_queue() -> TestResult {
+    let (old, mut silent) = (song("old")?, song("silent")?);
+    silent.duration = None;
+    let songs = listen(&[(&old, Clip::Level(OLD)), (&silent, Clip::Silent)], 0)?;
+    songs.engine.send(Command::Play(queue(&[&old, &silent])?))?;
+
+    wait_for(&songs.events, &PlaybackEvent::QueueFinished)?;
+    Ok(())
+}
+
+#[test]
+fn a_song_of_unknown_length_fades_no_more_than_a_third_of_it() -> TestResult {
+    let (mut old, mut new) = (song("old")?, song("new")?);
+    (old.duration, new.duration) = (None, None);
+    let songs = listen(
+        &[(&old, Clip::Level(OLD)), (&new, Clip::Level(NEW))],
+        TWELVE_SECONDS,
+    )?;
+    songs.engine.send(Command::Play(queue(&[&old, &new])?))?;
+
+    wait_for(&songs.events, &started(&new.id))?;
+    wait_until(|| songs.device.consumed_samples() > samples_in(LEVEL_CLIP))?;
+
+    let heard = songs.device.heard();
+    let unfaded = samples_in(LEVEL_CLIP * 2 / 3) - 1;
+    assert!(
+        heard[..unfaded]
+            .iter()
+            .all(|sample| close(*sample, level_sample(OLD)))
+    );
+    assert!(!close(
+        heard[samples_in(Duration::from_secs(17))],
+        level_sample(OLD)
+    ));
     Ok(())
 }

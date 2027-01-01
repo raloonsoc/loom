@@ -12,26 +12,51 @@ use super::{
     ring::{Lane, audible},
 };
 
-const RELAY_CAPACITY: usize = 4;
+const MOST_LANES: usize = 6;
+const LARGEST_SHARE_OF_A_SONG: usize = 3;
 
 pub(crate) struct Handover {
     pub(crate) lane: Lane,
     pub(crate) overlap_frames: usize,
 }
 
+impl Handover {
+    fn overlap(&self) -> usize {
+        if self.lane.transport().is_complete() {
+            self.overlap_frames
+                .min(self.lane.frames() / LARGEST_SHARE_OF_A_SONG)
+        } else {
+            self.overlap_frames
+        }
+    }
+
+    fn can_start(&self) -> bool {
+        let transport = self.lane.transport();
+        transport.gate() == Gate::Open && (self.lane.frames() > 0 || transport.is_complete())
+    }
+}
+
 pub(crate) struct Relay {
     handovers: HeapProd<Handover>,
     retired: HeapCons<Lane>,
+    lanes: usize,
 }
 
 impl Relay {
     #[must_use]
     pub(crate) fn send(&mut self, handover: Handover) -> bool {
-        self.handovers.try_push(handover).is_ok()
+        self.drop_retired();
+        if self.lanes >= MOST_LANES || self.handovers.try_push(handover).is_err() {
+            return false;
+        }
+        self.lanes += 1;
+        true
     }
 
     pub(crate) fn drop_retired(&mut self) {
-        while self.retired.try_pop().is_some() {}
+        while self.retired.try_pop().is_some() {
+            self.lanes = self.lanes.saturating_sub(1);
+        }
     }
 }
 
@@ -62,8 +87,8 @@ pub struct SampleConsumer {
 
 impl SampleConsumer {
     pub(crate) fn starting_with(lead: Lane) -> (Self, Relay) {
-        let (handovers, incoming) = HeapRb::new(RELAY_CAPACITY).split();
-        let (retired, outgoing) = HeapRb::new(RELAY_CAPACITY).split();
+        let (handovers, incoming) = HeapRb::new(MOST_LANES).split();
+        let (retired, outgoing) = HeapRb::new(MOST_LANES).split();
         (
             Self {
                 lead,
@@ -75,6 +100,7 @@ impl SampleConsumer {
             Relay {
                 handovers,
                 retired: outgoing,
+                lanes: 1,
             },
         )
     }
@@ -154,12 +180,12 @@ impl SampleConsumer {
             .filter(|next| self.can_follow(next))
             .map_or(usize::MAX, |next| {
                 self.lead
-                    .samples_in(self.lead.frames().saturating_sub(next.overlap_frames))
+                    .samples_in(self.lead.frames().saturating_sub(next.overlap()))
             })
     }
 
     fn can_follow(&self, next: &Handover) -> bool {
-        self.lead.transport().is_complete() && next.lane.frames() > 0
+        self.lead.transport().is_complete() && next.can_start()
     }
 
     fn start_next_when_due(&mut self) -> bool {
@@ -167,7 +193,7 @@ impl SampleConsumer {
         let due = self
             .next
             .as_ref()
-            .is_some_and(|next| self.can_follow(next) && remaining <= next.overlap_frames);
+            .is_some_and(|next| self.can_follow(next) && remaining <= next.overlap());
         if !due {
             return false;
         }

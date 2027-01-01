@@ -304,6 +304,7 @@ pub enum Clip {
     Level(i16),
     Half(Half),
     Garbage,
+    Silent,
     Dolby,
     DolbyUnlessConverted(Duration),
     Missing,
@@ -394,6 +395,7 @@ impl TrackSource for FakeSource {
             Some(Clip::Half(Half::First)) => fixture(FIRST_HALF_FIXTURE)?,
             Some(Clip::Half(Half::Second)) => fixture(SECOND_HALF_FIXTURE)?,
             Some(Clip::Level(level)) => level_wav(*level),
+            Some(Clip::Silent) => wav(&[]),
             Some(Clip::Garbage) => vec![GARBAGE_BYTE; GARBAGE_LENGTH],
             Some(Clip::Missing) | None => return Err(StreamError::HttpStatus(404)),
         };

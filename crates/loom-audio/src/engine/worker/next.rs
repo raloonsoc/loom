@@ -12,6 +12,8 @@ use crate::{
     output::Handover,
 };
 
+const LARGEST_SHARE_OF_A_SONG: u32 = 3;
+
 pub(super) struct Next {
     pub(super) current: Current,
     opened: Option<(Duration, DecodedFormat)>,
@@ -54,7 +56,7 @@ impl<O: AudioOutput> Worker<O> {
         else {
             return;
         };
-        let overlap = self
+        let longest_overlap = self
             .crossfade
             .between(playing, following)
             .min(*longest_overlap);
@@ -64,12 +66,15 @@ impl<O: AudioOutput> Worker<O> {
                 .sample_rate
                 .duration_of(u64::try_from(frames).unwrap_or(u64::MAX))
         };
-        let remaining = if transport.is_complete() {
-            Some(in_the_buffer())
+        let (remaining, overlap) = if transport.is_complete() {
+            let remaining = in_the_buffer();
+            let share = (position + remaining) / LARGEST_SHARE_OF_A_SONG;
+            (Some(remaining), longest_overlap.min(share))
         } else {
-            playing
+            let remaining = playing
                 .duration
-                .map(|duration| duration.saturating_sub(position))
+                .map(|duration| duration.saturating_sub(position));
+            (remaining, longest_overlap)
         };
         if remaining.is_none_or(|remaining| remaining > overlap + self.timing.next_track_lead) {
             return;
