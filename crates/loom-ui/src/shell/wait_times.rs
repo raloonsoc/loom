@@ -4,7 +4,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use loom_cache::LibraryStore;
-use loom_domain::{Settings, StartView};
+use loom_domain::{Settings, StartView, Track};
 use rune::{Env, Key, KeyEvent, KeyPlatform, Mods, Runtime};
 
 use super::album_page::{TITLE_ID, track_id};
@@ -18,7 +18,7 @@ use super::{Shell, Startup, app_with_executor};
 use crate::fixtures::{
     FakeConnector, FakeLibrary, MemorySettings, TemporaryCovers, empty_copy, saved_server,
 };
-use crate::{ServerConnector, SettingsStore, ThreadExecutor};
+use crate::{KeptLibrary, ServerConnector, SettingsStore, ThreadExecutor};
 
 #[cfg(test)]
 mod tests;
@@ -39,6 +39,7 @@ const MILLISECONDS: f64 = 1000.0;
 const HOME_KEY: &str = "home-featured-play";
 const GRID_KEY: &str = "album-grid";
 const ALBUM: &str = "album-3";
+const ALBUM_NEVER_OPENED: &str = "album-7";
 const PLAYLIST: usize = 0;
 const QUERY: [&str; 4] = ["j", "o", "n", "i"];
 
@@ -50,6 +51,7 @@ enum Action {
     OpenLoomAgain,
     ShowCoversAgain,
     LoadAlbumsAgain,
+    AlbumNeverOpened,
     AlbumName,
     AlbumSongs,
     ReturnToAlbums,
@@ -61,13 +63,14 @@ enum Action {
 }
 
 impl Action {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::OpenLoom,
         Self::ShowCovers,
         Self::LoadAlbums,
         Self::OpenLoomAgain,
         Self::ShowCoversAgain,
         Self::LoadAlbumsAgain,
+        Self::AlbumNeverOpened,
         Self::AlbumName,
         Self::AlbumSongs,
         Self::ReturnToAlbums,
@@ -86,6 +89,7 @@ impl Action {
             Self::OpenLoomAgain => "Open Loom again, until Listen now",
             Self::ShowCoversAgain => "Open Loom again, until its covers",
             Self::LoadAlbumsAgain => "Open Loom again, until every album",
+            Self::AlbumNeverOpened => "Open Loom again and an album never opened, until its songs",
             Self::AlbumName => "Open an album, until its name",
             Self::AlbumSongs => "Open an album, until its songs",
             Self::ReturnToAlbums => "Return to the albums",
@@ -130,6 +134,8 @@ impl Visit {
     }
 
     fn open_again(&mut self, library: FakeLibrary) -> Result<(), Failure> {
+        let songs: Vec<Arc<Track>> = library.every_song().iter().cloned().map(Arc::new).collect();
+        KeptLibrary::new(Arc::clone(&self.copy), saved_server()?.id).keep_songs(None, &songs);
         let began = Instant::now();
         self.runtime = open_loom(library, &self.copy, &self.covers)?;
         self.last_frame = began;
@@ -138,7 +144,12 @@ impl Visit {
             Action::OpenLoomAgain,
             Action::ShowCoversAgain,
             Action::LoadAlbumsAgain,
-        )
+        )?;
+        self.return_to_albums(None)?;
+        let began = self.click(ALBUM_NEVER_OPENED)?;
+        self.wait(Action::AlbumNeverOpened, began, |runtime| {
+            shows(runtime, &track_id(0))
+        })
     }
 
     fn wait_until_open(
@@ -307,6 +318,8 @@ fn large_library(answer_time: Duration) -> FakeLibrary {
     FakeLibrary::with_albums(ALBUMS)
         .with_long_pages()
         .with_capture_covers()
+        .with_listed_songs()
+        .with_playlist_covers()
         .with_answer_time(answer_time)
 }
 

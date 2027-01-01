@@ -107,14 +107,14 @@ fn album(row: &Row<'_>) -> Result<Album, CacheError> {
     })
 }
 
-fn joined_credits(credits: &ArtistCredits) -> Option<String> {
+pub(super) fn joined_credits(credits: &ArtistCredits) -> Option<String> {
     join_pairs(credits.artists.iter().map(|artist| {
         let id = artist.id.as_ref().map(ToString::to_string);
         (id.unwrap_or_default(), artist.name.as_str())
     }))
 }
 
-fn credited_artist(id: &str, name: &str) -> Result<CreditedArtist, InvalidRow> {
+pub(super) fn credited_artist(id: &str, name: &str) -> Result<CreditedArtist, InvalidRow> {
     Ok(CreditedArtist {
         id: (!id.is_empty())
             .then(|| ArtistId::try_from(id))

@@ -117,6 +117,17 @@ impl Home {
             .chain(&self.local.on_repeat)
     }
 
+    pub(in crate::shell) fn albums(&self) -> impl Iterator<Item = &Album> {
+        self.featured
+            .iter()
+            .chain(self.shelves.values().flatten())
+            .chain(
+                self.on_this_day
+                    .iter()
+                    .map(|anniversary| &anniversary.album),
+            )
+    }
+
     fn expected_cards(&self) -> usize {
         let loading = self.local.is_loading() || self.mixes_left > 0;
         if self.gave_up || !loading || self.cards().next().is_some() {

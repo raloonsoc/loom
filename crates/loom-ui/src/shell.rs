@@ -54,6 +54,7 @@ mod frame_cost;
 mod help_tests;
 mod immersive;
 mod instant_mix;
+mod known_pages;
 mod library;
 mod library_refresh;
 mod library_scan;

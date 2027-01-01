@@ -2,7 +2,10 @@ mod albums;
 mod artists;
 mod file;
 mod fingerprint;
+mod lists;
+mod pages;
 mod playlists;
+mod songs;
 mod texts;
 
 #[cfg(test)]
@@ -17,25 +20,16 @@ use loom_domain::{
     Album, AlbumId, AlbumSort, Artist, ArtistId, Dated, Favorite, HomeShelf, LibraryCopy,
     MusicFolderId, Playlist, Rating, ServerId,
 };
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 
 use self::file::{is_damaged, open_file, prepare, remove_file};
 use self::fingerprint::fingerprint;
+use self::lists::{ListKey, ListKind, ListRow};
 use crate::error::{CacheError, InvalidRow};
 
-const EVERY_FOLDER: &str = "";
-const ALBUMS: &str = "albums";
-const ARTISTS: &str = "artists";
-const PLAYLISTS: &str = "playlists";
-const FEATURED: &str = "featured";
-const SHELF_PREFIX: &str = "shelf-";
 const ONLY_EDITION: &str = "";
-const SELECT_LIST: &str = "SELECT id, edition, fingerprint FROM lists \
-     WHERE server_id = ?1 AND music_folder = ?2 AND kind = ?3";
-const DELETE_LIST: &str = "DELETE FROM lists WHERE id = ?1";
-const INSERT_LIST: &str = "INSERT INTO lists \
-     (server_id, music_folder, kind, edition, fingerprint) VALUES (?1, ?2, ?3, ?4, ?5)";
 const DELETE_SERVER: &str = "DELETE FROM lists WHERE server_id = ?1";
+const DELETE_SONGS: &str = "DELETE FROM songs WHERE server_id = ?1";
 const FORGET_FINGERPRINTS: &str = "UPDATE lists SET fingerprint = NULL WHERE server_id = ?1";
 const SET_ALBUM_FAVORITE: &str = "UPDATE albums SET favorite = ?3 WHERE id = ?2 \
      AND list_id IN (SELECT id FROM lists WHERE server_id = ?1)";
@@ -48,18 +42,6 @@ const SET_ALBUM_RATING: &str = "UPDATE albums SET rating = ?3 WHERE id = ?2 \
 pub struct LibraryScope {
     pub server: ServerId,
     pub folder: Option<MusicFolderId>,
-}
-
-impl LibraryScope {
-    fn folder(&self) -> &str {
-        self.folder.as_ref().map_or(EVERY_FOLDER, AsRef::as_ref)
-    }
-}
-
-struct ListRow {
-    id: i64,
-    edition: String,
-    fingerprint: Option<Vec<u8>>,
 }
 
 pub struct LibraryStore {
@@ -109,7 +91,7 @@ impl LibraryStore {
     /// Returns [`CacheError`] when the copy cannot be read.
     pub fn has_albums(&mut self, scope: &LibraryScope) -> Result<bool, CacheError> {
         self.attempt(|connection| {
-            Ok(find_list(connection, &scope.server, scope.folder(), ALBUMS)?.is_some())
+            Ok(lists::find(connection, &ListKey::in_folder(scope, ListKind::Albums))?.is_some())
         })
     }
 
@@ -124,24 +106,27 @@ impl LibraryStore {
         sort: AlbumSort,
     ) -> Result<LibraryCopy, CacheError> {
         self.attempt(|connection| {
-            let find = |kind: &str| find_list(connection, &scope.server, scope.folder(), kind);
-            let albums = find(ALBUMS)?
+            let find = |kind| lists::find(connection, &ListKey::in_folder(scope, kind));
+            let albums = find(ListKind::Albums)?
                 .filter(|list| list.edition == sort.to_string())
                 .map(|list| albums::select(connection, list.id))
                 .transpose()?;
-            let artists = find(ARTISTS)?
+            let artists = find(ListKind::Artists)?
                 .map(|list| artists::select(connection, list.id))
                 .transpose()?;
-            let playlists = find_list(connection, &scope.server, EVERY_FOLDER, PLAYLISTS)?
-                .map(|list| playlists::select(connection, list.id))
-                .transpose()?;
+            let playlists = lists::find(
+                connection,
+                &ListKey::on_server(&scope.server, ListKind::Playlists),
+            )?
+            .map(|list| playlists::select(connection, list.id))
+            .transpose()?;
             let mut shelves = HashMap::new();
             for shelf in HomeShelf::ALL {
-                if let Some(list) = find(&shelf_kind(shelf))? {
+                if let Some(list) = find(ListKind::Shelf(shelf))? {
                     shelves.insert(shelf, dated_albums(connection, &list)?);
                 }
             }
-            let featured = find(FEATURED)?
+            let featured = find(ListKind::Featured)?
                 .map(|list| dated_albums(connection, &list))
                 .transpose()?
                 .and_then(|featured| {
@@ -171,7 +156,8 @@ impl LibraryStore {
         albums: &[Album],
     ) -> Result<(), CacheError> {
         let edition = sort.to_string();
-        self.save(scope, ALBUMS, &edition, albums, albums::insert)
+        let key = ListKey::in_folder(scope, ListKind::Albums);
+        self.save(&key, &edition, albums, albums::insert)
     }
 
     /// # Errors
@@ -183,7 +169,8 @@ impl LibraryStore {
         scope: &LibraryScope,
         artists: &[Artist],
     ) -> Result<(), CacheError> {
-        self.save(scope, ARTISTS, ONLY_EDITION, artists, artists::insert)
+        let key = ListKey::in_folder(scope, ListKind::Artists);
+        self.save(&key, ONLY_EDITION, artists, artists::insert)
     }
 
     /// # Errors
@@ -195,17 +182,8 @@ impl LibraryStore {
         server: &ServerId,
         playlists: &[Playlist],
     ) -> Result<(), CacheError> {
-        let scope = LibraryScope {
-            server: server.clone(),
-            folder: None,
-        };
-        self.save(
-            &scope,
-            PLAYLISTS,
-            ONLY_EDITION,
-            playlists,
-            playlists::insert,
-        )
+        let key = ListKey::on_server(server, ListKind::Playlists);
+        self.save(&key, ONLY_EDITION, playlists, playlists::insert)
     }
 
     /// # Errors
@@ -219,13 +197,8 @@ impl LibraryStore {
         shown: &Dated<Vec<Album>>,
     ) -> Result<(), CacheError> {
         let day = shown.day.to_string();
-        self.save(
-            scope,
-            &shelf_kind(home_shelf),
-            &day,
-            &shown.value,
-            albums::insert,
-        )
+        let key = ListKey::in_folder(scope, ListKind::Shelf(home_shelf));
+        self.save(&key, &day, &shown.value, albums::insert)
     }
 
     /// # Errors
@@ -239,7 +212,8 @@ impl LibraryStore {
     ) -> Result<(), CacheError> {
         let day = featured.day.to_string();
         let album = std::slice::from_ref(&featured.value);
-        self.save(scope, FEATURED, &day, album, albums::insert)
+        let key = ListKey::in_folder(scope, ListKind::Featured);
+        self.save(&key, &day, album, albums::insert)
     }
 
     /// # Errors
@@ -288,25 +262,27 @@ impl LibraryStore {
     pub fn forget(&mut self, server: &ServerId) -> Result<(), CacheError> {
         self.signed_out.insert(server.clone());
         self.attempt(|connection| {
-            connection.execute(DELETE_SERVER, [server.as_ref()])?;
+            let transaction = connection.transaction()?;
+            transaction.execute(DELETE_SERVER, [server.as_ref()])?;
+            transaction.execute(DELETE_SONGS, [server.as_ref()])?;
+            transaction.commit()?;
             Ok(())
         })
     }
 
     fn save<T: Debug>(
         &mut self,
-        scope: &LibraryScope,
-        kind: &str,
+        key: &ListKey<'_>,
         edition: &str,
         items: &[T],
         insert: fn(&Connection, i64, &[T]) -> Result<(), CacheError>,
     ) -> Result<(), CacheError> {
-        if self.signed_out.contains(&scope.server) {
+        if self.signed_out.contains(key.server) {
             return Ok(());
         }
         let fingerprint = fingerprint(edition, items);
         self.attempt(|connection| {
-            let saved = find_list(connection, &scope.server, scope.folder(), kind)?;
+            let saved = lists::find(connection, key)?;
             if saved
                 .as_ref()
                 .is_some_and(|list| list.fingerprint.as_deref() == Some(&fingerprint))
@@ -314,20 +290,10 @@ impl LibraryStore {
                 return Ok(());
             }
             let transaction = connection.transaction()?;
-            if let Some(list) = saved {
-                transaction.execute(DELETE_LIST, [list.id])?;
-            }
-            transaction.execute(
-                INSERT_LIST,
-                params![
-                    scope.server.as_ref(),
-                    scope.folder(),
-                    kind,
-                    edition,
-                    fingerprint.as_slice(),
-                ],
-            )?;
-            insert(&transaction, transaction.last_insert_rowid(), items)?;
+            let list =
+                lists::start_again(&transaction, key, saved.as_ref(), edition, &fingerprint)?;
+            insert(&transaction, list, items)?;
+            lists::tidy(&transaction, key, list)?;
             transaction.commit()?;
             Ok(())
         })
@@ -371,28 +337,6 @@ impl LibraryStore {
         }
         Ok(())
     }
-}
-
-fn find_list(
-    connection: &Connection,
-    server: &ServerId,
-    folder: &str,
-    kind: &str,
-) -> Result<Option<ListRow>, CacheError> {
-    Ok(connection
-        .prepare_cached(SELECT_LIST)?
-        .query_row([server.as_ref(), folder, kind], |row| {
-            Ok(ListRow {
-                id: row.get(0)?,
-                edition: row.get(1)?,
-                fingerprint: row.get(2)?,
-            })
-        })
-        .optional()?)
-}
-
-fn shelf_kind(shelf: HomeShelf) -> String {
-    format!("{SHELF_PREFIX}{}", shelf.name())
 }
 
 fn dated_albums(connection: &Connection, list: &ListRow) -> Result<Dated<Vec<Album>>, CacheError> {

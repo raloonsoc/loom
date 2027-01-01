@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use loom_domain::{AlbumDetail, ArtistDetail, ArtistId, CoverArtId};
+use loom_domain::{AlbumCopy, AlbumDetail, ArtistDetail, ArtistId, CoverArtId};
 use loom_subsonic::SubsonicError;
 
 use super::{AlbumState, LoadedAlbum};
@@ -85,34 +85,92 @@ impl Shell {
         page: PageId,
         result: Result<AlbumDetail, SubsonicError>,
     ) -> Change {
-        let artist = {
-            let Some(browser) = self.browser_owned_mut(owner) else {
-                return Change::Silent;
-            };
-            let Browser {
-                album, annotations, ..
-            } = browser;
-            let Some(album_page) = album.as_mut().filter(|album| album.id == page) else {
-                return Change::Silent;
-            };
-            album_page.loading = None;
-            match result {
-                Ok(detail) => {
-                    let artist = detail.album.artists.primary_id().cloned();
-                    annotations.reconcile_detail(&detail);
-                    album_page.show_album(AlbumState::Ready(Box::new(LoadedAlbum::from(detail))));
-                    artist
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "could not load the album");
-                    album_page.show_album(AlbumState::Failed);
-                    None
-                }
+        let Some(browser) = self.browser_owned_mut(owner) else {
+            return Change::Silent;
+        };
+        let Browser {
+            album,
+            annotations,
+            known,
+            ..
+        } = browser;
+        let Some(album_page) = album.as_mut().filter(|album| album.id == page) else {
+            return Change::Silent;
+        };
+        album_page.loading = None;
+        let wanted = album_page.wanted.take();
+        let detail = match result {
+            Ok(detail) => detail,
+            Err(error) => {
+                tracing::warn!(%error, "could not load the album");
+                album_page.show_album(AlbumState::Failed);
+                self.sync_album_covers(owner, page);
+                return Change::Visible;
             }
         };
+        let artist = detail.album.artists.primary_id().cloned();
+        let mut change = annotations.reconcile_detail(&detail);
+        if !album_page.shows(&detail) {
+            let answered = AlbumCopy::from(&detail);
+            known.keep_album(answered.clone());
+            album_page.show_album(AlbumState::Ready(Box::new(LoadedAlbum::from(detail))));
+            change = Change::Visible;
+            self.keep(owner, move |kept| kept.keep_album(&answered));
+        }
+        let photo_known = self.show_known_photo(owner, page);
         self.sync_album_covers(owner, page);
-        if let Some(artist) = artist {
+        if let Some(artist) = artist.filter(|_| !photo_known) {
             self.start_album_artist_load(owner, page, artist);
+        }
+        if let Some(playing) = wanted {
+            self.play_open_album(owner, page, playing);
+            change = Change::Visible;
+        }
+        change
+    }
+
+    fn show_known_photo(&mut self, owner: PageId, page: PageId) -> bool {
+        let photo = self.browser_owned(owner).and_then(|browser| {
+            let album = browser.album.as_ref().filter(|album| album.id == page)?;
+            let artist = album.loaded()?.album.artists.primary_id()?;
+            browser.known_photo(artist).cloned()
+        });
+        let known = photo.is_some();
+        if let Some(AlbumState::Ready(loaded)) = self
+            .browser_owned_mut(owner)
+            .and_then(|browser| browser.album.as_mut())
+            .filter(|_| known)
+            .map(|album| &mut album.state)
+        {
+            loaded.artist_cover = photo;
+        }
+        known
+    }
+
+    pub(in crate::shell) fn show_known_album(&mut self, owner: PageId) -> Change {
+        let Some((page, known)) = self.browser_owned(owner).and_then(|browser| {
+            let page = browser.album.as_ref().filter(|page| !page.has_songs())?;
+            let known = browser.known_album(&page.album)?;
+            let news = known.tracks.is_some() || matches!(page.state, AlbumState::Loading);
+            news.then_some((page.id, known))
+        }) else {
+            return Change::Silent;
+        };
+        let wanted = self
+            .browser_owned_mut(owner)
+            .and_then(|browser| browser.album.as_mut())
+            .and_then(|album| {
+                album.show_album(AlbumState::Ready(Box::new(LoadedAlbum::from(known))));
+                if album.has_songs() {
+                    album.wanted.take()
+                } else {
+                    None
+                }
+            });
+        self.show_known_photo(owner, page);
+        self.sync_album_covers(owner, page);
+        if let Some(playing) = wanted {
+            self.play_open_album(owner, page, playing);
         }
         Change::Visible
     }
@@ -187,6 +245,9 @@ impl Shell {
             let AlbumState::Ready(loaded) = &mut album_page.state else {
                 return Change::Silent;
             };
+            if loaded.artist_cover == cover {
+                return Change::Silent;
+            }
             loaded.artist_cover = cover;
         }
         self.sync_album_covers(owner, page);

@@ -7,8 +7,8 @@ use super::super::header::TITLE_ID;
 use super::super::load::{DETAIL_TASK, INFO_TASK, TOP_SONGS_TASK};
 use super::super::sections::ArtistSection;
 use super::{
-    ARTIST, ArtistState, MISSING_ARTIST, SECOND_ARTIST, artist_page_id, artist_settings, browser,
-    open_artist, page, sections,
+    ARTIST, ArtistState, SECOND_ARTIST, artist_page_id, artist_settings, browser, open_artist,
+    page, sections,
 };
 use crate::MusicLibrary;
 use crate::ServerConnector;
@@ -18,6 +18,8 @@ use crate::fixtures::{ARTIST_BIOGRAPHY, FakeConnector, FakeLibrary};
 use crate::shell::Shell;
 use crate::shell::test_support::{click, library_runtime, pump, require_fixture, settle};
 use crate::shell::title_bar::REFRESH_ID;
+
+const UNLISTED_ARTIST: &str = "artist-900";
 
 fn manual_library(
     library: FakeLibrary,
@@ -166,7 +168,7 @@ fn top_songs_arrive_without_blocking_the_rest_of_the_page() {
 }
 
 #[test]
-fn the_page_names_the_artist_only_once_it_loads() {
+fn the_page_names_a_listed_artist_before_it_loads() {
     let Some((mut runtime, executor, _connector)) = manual_library(FakeLibrary::default()) else {
         unreachable!("the test setup is available");
     };
@@ -179,8 +181,8 @@ fn the_page_names_the_artist_only_once_it_loads() {
     runtime.frame(0.0);
     let breadcrumb = require_fixture(runtime.state.breadcrumb());
     assert_eq!(breadcrumb.root, "Albums");
-    assert_eq!(breadcrumb.leaf, None);
-    assert!(runtime.find(TITLE_ID).is_none());
+    assert_eq!(breadcrumb.leaf.as_deref(), Some("Artist 0"));
+    assert!(runtime.find(TITLE_ID).is_some());
 
     executor.release();
     pump(&mut runtime, &executor);
@@ -191,13 +193,13 @@ fn the_page_names_the_artist_only_once_it_loads() {
 }
 
 #[test]
-fn a_failed_artist_load_shows_no_title() {
+fn an_unknown_artist_that_fails_to_load_shows_no_title() {
     let Some((mut runtime, executor, _connector)) = manual_library(FakeLibrary::default()) else {
         unreachable!("the test setup is available");
     };
     pump(&mut runtime, &executor);
     settle(&mut runtime);
-    let missing = require_fixture(ArtistId::try_from(MISSING_ARTIST).ok());
+    let missing = require_fixture(ArtistId::try_from(UNLISTED_ARTIST).ok());
 
     runtime.update(|shell, _| shell.open_artist(missing));
     pump(&mut runtime, &executor);

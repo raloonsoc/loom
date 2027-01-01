@@ -1,9 +1,11 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use jiff::civil::Date;
 
 use crate::home_shelf::HomeShelf;
-use crate::library::{Album, Artist};
+use crate::id::{AlbumId, ArtistId, PlaylistId};
+use crate::library::{Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Track};
 use crate::playlist::Playlist;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,4 +21,34 @@ pub struct LibraryCopy {
     pub playlists: Option<Vec<Playlist>>,
     pub shelves: HashMap<HomeShelf, Dated<Vec<Album>>>,
     pub featured: Option<Dated<Album>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlbumCopy {
+    pub album: Album,
+    pub tracks: Vec<Arc<Track>>,
+}
+
+impl From<&AlbumDetail> for AlbumCopy {
+    fn from(detail: &AlbumDetail) -> Self {
+        Self {
+            album: detail.album.clone(),
+            tracks: detail.tracks.iter().cloned().map(Arc::new).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ArtistCopy {
+    pub detail: Option<ArtistDetail>,
+    pub info: Option<ArtistInfo>,
+    pub top_songs: Option<Vec<Arc<Track>>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SongsCopy {
+    pub catalog: Option<Vec<Arc<Track>>>,
+    pub albums: HashMap<AlbumId, AlbumCopy>,
+    pub artists: HashMap<ArtistId, ArtistCopy>,
+    pub playlists: HashMap<PlaylistId, Vec<Arc<Track>>>,
 }

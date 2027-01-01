@@ -31,6 +31,7 @@ impl Shell {
             browser.playlist = Some(page);
             (owner, page_id)
         };
+        self.show_known_playlist(owner);
         self.start_playlist_load(owner, page_id);
     }
 
@@ -57,6 +58,7 @@ impl Shell {
             browser.album = Some(album);
             (owner, page)
         };
+        self.show_known_album(owner);
         self.start_album_detail_load(owner, page);
     }
 
@@ -79,6 +81,7 @@ impl Shell {
             browser.artist = Some(artist);
             (browser.id, page)
         };
+        self.show_known_artist(owner);
         self.load_artist(owner, page);
     }
 

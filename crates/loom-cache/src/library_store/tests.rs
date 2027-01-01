@@ -16,9 +16,9 @@ use super::file::VERSION_PRAGMA;
 use super::{LibraryScope, LibraryStore};
 use crate::test_support::TemporaryDirectory;
 
-type TestResult = Result<(), Box<dyn Error>>;
+pub(super) type TestResult = Result<(), Box<dyn Error>>;
 
-const FILE: &str = "library.sqlite3";
+pub(super) const FILE: &str = "library.sqlite3";
 const NEW_YEAR: &str = "2027-01-01";
 const NEWER_VERSION: i64 = 99;
 const DAMAGED_FILE: &[u8] = b"this is not the library of anyone, and it is long enough to be read";
@@ -26,14 +26,14 @@ const MANY_ALBUMS: usize = 1_000;
 const PAGE_OF_THE_ALBUMS: usize = 3 * 4096;
 const DAMAGE: u8 = 0xff;
 
-fn scope(server: &str, folder: Option<&str>) -> Result<LibraryScope, Box<dyn Error>> {
+pub(super) fn scope(server: &str, folder: Option<&str>) -> Result<LibraryScope, Box<dyn Error>> {
     Ok(LibraryScope {
         server: ServerId::try_from(server)?,
         folder: folder.map(MusicFolderId::try_from).transpose()?,
     })
 }
 
-fn plain_album(id: &str) -> Result<Album, Box<dyn Error>> {
+pub(super) fn plain_album(id: &str) -> Result<Album, Box<dyn Error>> {
     Ok(Album {
         id: AlbumId::try_from(id)?,
         name: format!("Album {id}"),
@@ -50,7 +50,7 @@ fn plain_album(id: &str) -> Result<Album, Box<dyn Error>> {
     })
 }
 
-fn full_album(id: &str) -> Result<Album, Box<dyn Error>> {
+pub(super) fn full_album(id: &str) -> Result<Album, Box<dyn Error>> {
     Ok(Album {
         artists: ArtistCredits {
             display: Some("Simon & Garfunkel".to_owned()),
@@ -92,7 +92,7 @@ fn full_album(id: &str) -> Result<Album, Box<dyn Error>> {
     })
 }
 
-fn artist(id: &str) -> Result<Artist, Box<dyn Error>> {
+pub(super) fn artist(id: &str) -> Result<Artist, Box<dyn Error>> {
     Ok(Artist {
         id: ArtistId::try_from(id)?,
         name: format!("Artist {id}"),
@@ -102,7 +102,7 @@ fn artist(id: &str) -> Result<Artist, Box<dyn Error>> {
     })
 }
 
-fn playlist(id: &str) -> Result<Playlist, Box<dyn Error>> {
+pub(super) fn playlist(id: &str) -> Result<Playlist, Box<dyn Error>> {
     Ok(Playlist {
         id: PlaylistId::try_from(id)?,
         name: format!("Playlist {id}"),
@@ -115,7 +115,7 @@ fn playlist(id: &str) -> Result<Playlist, Box<dyn Error>> {
     })
 }
 
-fn albums(ids: &[&str]) -> Result<Vec<Album>, Box<dyn Error>> {
+pub(super) fn albums(ids: &[&str]) -> Result<Vec<Album>, Box<dyn Error>> {
     ids.iter().map(|id| plain_album(id)).collect()
 }
 

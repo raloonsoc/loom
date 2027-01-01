@@ -30,6 +30,7 @@ use super::artist_page::ArtistPage;
 use super::command_palette::CommandPalette;
 use super::favorites::FavoritesView;
 use super::instant_mix::InstantMix;
+use super::known_pages::KnownPages;
 use super::library_scan::LibraryScan;
 use super::music_folders::MusicFolders;
 use super::page_scroll::PageScroll;
@@ -189,6 +190,8 @@ pub struct Browser {
     pub(in crate::shell) views: ViewPages,
     refresh_task: Option<Task>,
     pub(in crate::shell) kept: KeptLibrary,
+    pub(in crate::shell) known: KnownPages,
+    pub(in crate::shell) known_task: Option<Task>,
     pub(in crate::shell) link: ServerLink,
     reach_task: Option<Task>,
 }
@@ -277,6 +280,8 @@ impl Browser {
             decades: browse::Decades::default(),
             refresh_task: None,
             kept,
+            known: KnownPages::default(),
+            known_task: None,
             link,
             reach_task: None,
             library,

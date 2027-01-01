@@ -37,6 +37,14 @@ impl Playlists {
         self.entries = playlists;
     }
 
+    pub(super) fn remember_mosaic(&mut self, playlist: PlaylistId, mosaic: Mosaic) -> Change {
+        if self.mosaics.get(&playlist) == Some(&mosaic) {
+            return Change::Silent;
+        }
+        self.mosaics.insert(playlist, mosaic);
+        Change::Visible
+    }
+
     pub(super) fn covers_of<'a>(&'a self, playlist: &'a Playlist) -> &'a [CoverArtId] {
         match (&playlist.cover_art, self.mosaics.get(&playlist.id)) {
             (Some(cover), _) => std::slice::from_ref(cover),
@@ -108,6 +116,9 @@ impl Shell {
                 browser.playlists.mosaics.retain(|id, mosaic| {
                     !mosaic.is_empty() && entries.iter().any(|playlist| playlist.id == *id)
                 });
+                browser
+                    .known
+                    .retain_playlists(|id| entries.iter().any(|playlist| playlist.id == *id));
                 browser.playlists.entries = entries;
                 self.load_next_mosaic(owner);
                 Change::Visible

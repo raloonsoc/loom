@@ -64,7 +64,7 @@ impl MusicLibrary for FakeLibrary {
             .skip(usize::try_from(page.offset()).unwrap_or(usize::MAX))
             .take(usize::from(page.size()))
             .map(|index| {
-                let album = Self::album(index)?;
+                let album = self.counted(Self::album(index)?);
                 Ok(match (index, self.first_album_release) {
                     (0, Some(release)) => Album {
                         metadata: AlbumMetadata {

@@ -26,7 +26,7 @@ pub(super) fn button(sort: PlaylistSort, theme: &ActiveTheme, scale: f32) -> El 
     sort_menu::opened_by(button, SortKind::Playlist)
 }
 
-pub(super) fn saved(sorts: &dyn PlaylistSorts, playlist: &PlaylistId) -> PlaylistSort {
+pub(in crate::shell) fn saved(sorts: &dyn PlaylistSorts, playlist: &PlaylistId) -> PlaylistSort {
     sorts
         .load(playlist)
         .inspect_err(|error| tracing::warn!(%error, "could not read the order of a playlist"))
@@ -35,15 +35,19 @@ pub(super) fn saved(sorts: &dyn PlaylistSorts, playlist: &PlaylistId) -> Playlis
 
 impl Shell {
     pub(in crate::shell) fn sort_open_playlist(&mut self, sort: PlaylistSort) {
-        let Some(page) = self
-            .browser_mut()
-            .and_then(|browser| browser.playlist.as_mut())
+        let Some(browser) = self.browser_mut() else {
+            return;
+        };
+        let Some(page) = browser
+            .playlist
+            .as_mut()
             .filter(|page| page.tracks.order() != sort)
         else {
             return;
         };
         page.tracks.show_in(sort);
         let playlist = page.playlist.clone();
+        browser.known.keep_order(&playlist, sort);
         self.save_playlist_sort(playlist, sort);
     }
 

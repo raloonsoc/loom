@@ -17,6 +17,14 @@ pub enum Change {
 }
 
 impl Change {
+    pub(crate) fn of(changes: &[Self]) -> Self {
+        if changes.contains(&Self::Visible) {
+            Self::Visible
+        } else {
+            Self::Silent
+        }
+    }
+
     pub(crate) fn redraws(self) -> bool {
         self == Self::Visible
     }

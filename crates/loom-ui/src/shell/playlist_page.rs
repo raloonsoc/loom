@@ -5,8 +5,6 @@ pub(super) mod sort;
 #[cfg(test)]
 mod tests;
 
-use std::sync::Arc;
-
 use loom_domain::{
     PlaybackState, Playlist, PlaylistDetail, PlaylistId, PlaylistSort, Track, TrackId,
 };
@@ -16,8 +14,10 @@ use rune::{Cx, DragAutoScroll, El, ScrollSpec, Tx, col};
 use super::Shell;
 use super::album_tile::PAGE_PADDING;
 use super::chrome::PAGE_BOTTOM;
+use super::known_pages::{KnownPlaylist, PlaylistSource};
 use super::library::PageId;
 use super::page_scroll::PageScroll;
+use super::playlist_mosaic::Mosaic;
 use super::playlists::move_entry;
 use super::track_table::{RowEditing, TableEdit, TrackTable};
 use crate::ActiveTheme;
@@ -34,6 +34,8 @@ pub(super) const LOAD_TASK: &str = "loom-playlist-page";
 
 const LOADING_LABEL: &str = "Loading playlist…";
 const FAILED_LABEL: &str = "Couldn't load this playlist from the server.";
+pub(super) const NOT_CONFIRMED_NOTICE: &str =
+    "Loom is still asking the server for this playlist. Try again in a moment.";
 const PAGE_ID: &str = "playlist-page";
 const PAGE_TOP: f32 = 20.0;
 
@@ -74,6 +76,7 @@ pub struct PlaylistPage {
     pub(super) confirming_delete: bool,
     pub(super) tracks: TrackTable,
     loading: Option<Task>,
+    confirmed: bool,
 }
 
 impl PlaylistPage {
@@ -98,7 +101,22 @@ impl PlaylistPage {
                 .with_covers()
                 .with_editing(editing, playlist_table_edit),
             loading: None,
+            confirmed: false,
         }
+    }
+
+    fn show(&mut self, detail: PlaylistDetail) -> Change {
+        let same = matches!(
+            &self.state,
+            PlaylistState::Ready(shown) if shown.playlist == detail.playlist
+        ) && self.tracks.in_playlist_order().eq(&detail.tracks);
+        if same {
+            return Change::Silent;
+        }
+        self.title = Some(detail.playlist.name.clone());
+        self.state = PlaylistState::Ready(LoadedPlaylist::from(&detail));
+        self.tracks.set_tracks(detail.tracks);
+        Change::Visible
     }
 }
 
@@ -148,27 +166,18 @@ pub(super) fn render(
 
 impl Shell {
     pub(super) fn start_playlist_load(&mut self, owner: PageId, page_id: PageId) {
-        let Some((playlist, library, sorts)) = self.browser_owned(owner).and_then(|browser| {
+        let Some((playlist, source)) = self.browser_owned(owner).and_then(|browser| {
             let page = browser
                 .playlist
                 .as_ref()
                 .filter(|page| page.id == page_id)?;
-            let chosen = match page.state {
-                PlaylistState::Ready(_) => None,
-                PlaylistState::Loading | PlaylistState::Failed => {
-                    Some(Arc::clone(&browser.playlist_sorts))
-                }
-            };
-            Some((page.playlist.clone(), Arc::clone(&browser.library), chosen))
+            Some((page.playlist.clone(), PlaylistSource::from(browser)))
         }) else {
             return;
         };
         let result = self.background.run(
             LOAD_TASK,
-            move || {
-                let detail = library.playlist(&playlist)?;
-                Ok((detail, sorts.map(|sorts| sort::saved(&*sorts, &playlist))))
-            },
+            move || source.read(&playlist),
             move |shell, result, _| shell.finish_playlist_load(owner, page_id, result),
         );
         match result {
@@ -193,35 +202,57 @@ impl Shell {
         &mut self,
         owner: PageId,
         page_id: PageId,
-        result: Result<(PlaylistDetail, Option<PlaylistSort>), SubsonicError>,
+        result: Result<(PlaylistDetail, KnownPlaylist), SubsonicError>,
     ) -> Change {
-        if let (Some(page), Ok((detail, _))) =
-            (self.open_playlist_page_mut(owner, page_id), &result)
-        {
-            let playlist = page.playlist.clone();
-            self.remember_mosaic(owner, &playlist, &detail.tracks);
-        }
         let Some(page) = self.open_playlist_page_mut(owner, page_id) else {
             return Change::Silent;
         };
         page.loading = None;
-        match result {
-            Ok((detail, order)) => {
-                if let Some(order) = order {
-                    page.tracks.show_in(order);
-                }
-                page.title = Some(detail.playlist.name.clone());
-                page.state = PlaylistState::Ready(LoadedPlaylist::from(&detail));
-                page.tracks.set_tracks(detail.tracks);
-            }
+        let (detail, mut known) = match result {
+            Ok(answer) => answer,
             Err(error) => {
                 tracing::warn!(%error, "could not load the playlist");
                 if !matches!(page.state, PlaylistState::Ready(_)) {
                     page.state = PlaylistState::Failed;
                 }
+                return Change::Visible;
             }
+        };
+        if matches!(page.state, PlaylistState::Ready(_)) {
+            known.order = page.tracks.order();
+        } else {
+            page.tracks.show_in(known.order);
         }
-        Change::Visible
+        page.confirmed = true;
+        let playlist = page.playlist.clone();
+        let mosaic = Mosaic::new(&detail.playlist, &detail.tracks);
+        let shown = page.show(detail);
+        let Some(browser) = self.browser_owned_mut(owner) else {
+            return shown;
+        };
+        let songs = known.songs.clone();
+        browser.known.keep_playlist(playlist.clone(), known);
+        let pictured = browser.playlists.remember_mosaic(playlist.clone(), mosaic);
+        self.keep(owner, move |kept| {
+            kept.keep_playlist_songs(&playlist, &songs);
+        });
+        Change::of(&[shown, pictured])
+    }
+
+    pub(super) fn show_known_playlist(&mut self, owner: PageId) -> Change {
+        let Some((page_id, (detail, order))) = self.browser_owned(owner).and_then(|browser| {
+            let page = browser.playlist.as_ref()?;
+            let waiting = matches!(page.state, PlaylistState::Loading);
+            let known = browser.known_playlist(&page.playlist).filter(|_| waiting)?;
+            Some((page.id, known))
+        }) else {
+            return Change::Silent;
+        };
+        let Some(page) = self.open_playlist_page_mut(owner, page_id) else {
+            return Change::Silent;
+        };
+        page.tracks.show_in(order);
+        page.show(detail)
     }
 
     pub(super) fn reload_playlist_if_open(&mut self, playlist: &PlaylistId) {
@@ -246,9 +277,16 @@ impl Shell {
     }
 
     pub(super) fn edit_open_playlist(&mut self, edit: TableEdit) {
-        let Some(owner) = self.browser().map(|browser| browser.id) else {
+        let Some((owner, confirmed)) = self.browser().and_then(|browser| {
+            let page = browser.playlist.as_ref()?;
+            Some((browser.id, page.confirmed))
+        }) else {
             return;
         };
+        if !confirmed {
+            self.show_notice(NOT_CONFIRMED_NOTICE);
+            return;
+        }
         let Some((playlist, change)) = self.browser_owned_mut(owner).and_then(|browser| {
             let page = browser.playlist.as_mut()?;
             let playlist = page.playlist.clone();

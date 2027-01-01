@@ -44,6 +44,29 @@ pub(super) fn split_pairs<T>(
         .collect()
 }
 
+pub(super) fn join_records<'a, const FIELDS: usize>(
+    records: impl IntoIterator<Item = [&'a str; FIELDS]>,
+) -> Option<String> {
+    joined(records.into_iter().map(|fields| {
+        fields
+            .map(without_separators)
+            .join(&FIELD_SEPARATOR.to_string())
+    }))
+}
+
+pub(super) fn split_records<T>(
+    joined: Option<&str>,
+    read: impl Fn(&[&str]) -> Result<T, InvalidRow>,
+) -> Result<Vec<T>, InvalidRow> {
+    let Some(joined) = joined else {
+        return Ok(Vec::new());
+    };
+    joined
+        .split(ITEM_SEPARATOR)
+        .map(|record| read(&record.split(FIELD_SEPARATOR).collect::<Vec<_>>()))
+        .collect()
+}
+
 fn joined(items: impl Iterator<Item = String>) -> Option<String> {
     items.reduce(|mut joined, item| {
         joined.push(ITEM_SEPARATOR);

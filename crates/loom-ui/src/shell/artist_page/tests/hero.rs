@@ -15,7 +15,6 @@ use super::{
     require_fixture, sections, top_songs,
 };
 use crate::MusicLibrary;
-use crate::background::Change;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::FakeLibrary;
 use crate::shell::Shell;
@@ -38,10 +37,7 @@ fn opened(change: impl FnOnce(&mut ArtistDetail)) -> Opened {
     let owner = require_fixture(browser(&runtime)).id;
     let page = require_fixture(page(&runtime)).id;
     runtime.update(|shell, _| {
-        assert_eq!(
-            shell.apply_artist_detail(owner, page, &artist, Ok(detail)),
-            Change::Visible
-        );
+        shell.apply_artist_detail(owner, page, &artist, Ok(detail));
     });
     pump(&mut runtime, &executor);
     settle(&mut runtime);

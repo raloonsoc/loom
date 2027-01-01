@@ -10,7 +10,9 @@ use thiserror::Error;
 use super::catalog::{Scope, catalog};
 use super::made_for_you::{Card, daily_card, on_repeat_card};
 use crate::background::{Change, Task};
+use crate::kept_library::from_one_folder;
 use crate::shell::Shell;
+use crate::shell::known_pages::Catalog;
 use crate::shell::library::PageId;
 use crate::{ListeningHistory, MusicLibrary};
 
@@ -45,7 +47,7 @@ enum Outcome {
 pub(super) struct LocalMixes {
     edition: Option<Edition>,
     outcome: Outcome,
-    songs: Option<Arc<[Track]>>,
+    songs: Option<Arc<Catalog>>,
     pub(super) mixes: Vec<Card>,
     pub(super) on_repeat: Option<Card>,
     loading: Option<Task>,
@@ -59,8 +61,14 @@ struct Moment {
     seed: DailySeed,
 }
 
+struct FolderCatalog {
+    folder: Option<MusicFolderId>,
+    catalog: Arc<Catalog>,
+}
+
 struct Built {
-    songs: Option<Arc<[Track]>>,
+    listed: Option<FolderCatalog>,
+    songs: Option<Arc<Catalog>>,
     mixes: Vec<DailyMix>,
     on_repeat: Vec<Track>,
 }
@@ -110,10 +118,32 @@ impl LocalMixes {
     }
 }
 
+fn listed(
+    library: &dyn MusicLibrary,
+    listens: &[Listen],
+    scope: Scope,
+) -> Result<(Arc<Catalog>, Option<FolderCatalog>), SubsonicError> {
+    let mut listed_in = None;
+    let songs = from_one_folder(
+        library,
+        || {
+            let songs = catalog(library, listens, scope)?;
+            Ok(songs.into_iter().map(Arc::new).collect::<Vec<_>>())
+        },
+        |folder, _| listed_in = Some(folder),
+    )?;
+    let catalog = Arc::new(Catalog::new(songs));
+    let listed = listed_in.map(|folder| FolderCatalog {
+        folder,
+        catalog: Arc::clone(&catalog),
+    });
+    Ok((catalog, listed))
+}
+
 fn build(
     library: &dyn MusicLibrary,
     history: &dyn ListeningHistory,
-    cached: Option<Arc<[Track]>>,
+    cached: Option<Arc<Catalog>>,
     scope: Scope,
     moment: Moment,
 ) -> Result<Built, Unbuilt> {
@@ -122,12 +152,13 @@ fn build(
         .checked_sub(LISTEN_RETENTION)
         .unwrap_or(SystemTime::UNIX_EPOCH);
     let listens = history.since(earliest)?;
-    let songs: Arc<[Track]> = match cached {
-        Some(songs) => songs,
-        None => catalog(library, &listens, scope)?.into(),
+    let (songs, listed) = match cached {
+        Some(songs) => (songs, None),
+        None => listed(library, &listens, scope)?,
     };
     if songs.is_empty() {
         return Ok(Built {
+            listed,
             songs: Some(songs),
             mixes: Vec::new(),
             on_repeat: Vec::new(),
@@ -138,9 +169,10 @@ fn build(
         .filter(|listen| listen.started_at < moment.day_start)
         .cloned()
         .collect();
-    let mixes = Taste::new(&songs, &before_today, moment.day_start).mixes(moment.seed);
-    let on_repeat = Taste::new(&songs, &listens, moment.now).on_repeat();
+    let mixes = Taste::new(songs.tracks(), &before_today, moment.day_start).mixes(moment.seed);
+    let on_repeat = Taste::new(songs.tracks(), &listens, moment.now).on_repeat();
     Ok(Built {
+        listed,
         songs: Some(songs),
         mixes,
         on_repeat,
@@ -228,11 +260,21 @@ impl Shell {
         let Some(browser) = self.browser_owned_mut(owner) else {
             return Change::Silent;
         };
-        let built = result.unwrap_or_else(|error| {
+        let mut built = result.unwrap_or_else(|error| {
             tracing::warn!(%error, "could not build the daily mixes");
             Built::nothing()
         });
+        let listed = built.listed.take();
+        if let Some(songs) = &built.songs {
+            browser.known.keep_catalog(Arc::clone(songs));
+        }
         browser.home.finish_local_mixes(built);
+        if let Some(FolderCatalog { folder, catalog }) = listed {
+            self.keep(owner, move |kept| {
+                kept.keep_songs(folder, catalog.songs());
+            });
+        }
+        self.show_known_album(owner);
         self.start_fallback_mixes(owner);
         Change::Visible
     }
@@ -241,6 +283,7 @@ impl Shell {
 impl Built {
     fn nothing() -> Self {
         Self {
+            listed: None,
             songs: None,
             mixes: Vec::new(),
             on_repeat: Vec::new(),

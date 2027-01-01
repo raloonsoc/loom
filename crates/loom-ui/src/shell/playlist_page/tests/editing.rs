@@ -6,12 +6,13 @@ use rune::{Haptic, ImpactStrength, Key, KeyPlatform};
 
 use super::super::{CONFIRM_DELETE_ID, LOAD_TASK, MORE_ID, PlaylistState, TRACKS_LIST_ID};
 use super::{
-    SHORT_PLAYLIST, browser, center, drag_row, open_default, open_page, page_ids, page_titles,
-    press, stored_ids, stored_titles,
+    SHORT_PLAYLIST, browser, center, drag_row, open_default, open_page, open_unread, page_ids,
+    page_titles, press, stored_ids, stored_titles,
 };
 use crate::MusicLibrary;
 use crate::ServerConnector;
 use crate::fixtures::{FakeLibrary, saved_server};
+use crate::shell::known_pages::KnownPlaylist;
 use crate::shell::library::open_session;
 use crate::shell::playlist_shelf::entry_id;
 use crate::shell::sidebar::LibraryView;
@@ -130,7 +131,7 @@ fn deleting_the_open_playlist_leaves_its_page() {
 
 #[test]
 fn a_late_answer_after_a_server_change_is_ignored() {
-    let (mut runtime, executor, connector) = open_default();
+    let (mut runtime, executor, connector) = open_unread();
     let old_owner = require_fixture(browser(&runtime).map(|browser| browser.id));
     let playlist = require_fixture(PlaylistId::try_from("playlist-1").ok());
     let mut stale = require_fixture(connector.library.playlist(&playlist).ok());
@@ -174,7 +175,11 @@ fn a_late_answer_after_a_server_change_is_ignored() {
     let detail = stale;
     if let Some(old_page) = old_page {
         runtime.update(move |shell, _| {
-            let change = shell.finish_playlist_load(old_owner, old_page, Ok((detail, None)));
+            let change = shell.finish_playlist_load(
+                old_owner,
+                old_page,
+                Ok((detail, KnownPlaylist::default())),
+            );
             assert_eq!(change, crate::background::Change::Silent);
         });
     }

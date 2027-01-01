@@ -19,6 +19,10 @@ impl FakeLibrary {
         self
     }
 
+    pub fn every_song(&self) -> &[Track] {
+        &self.song_catalog
+    }
+
     pub fn with_song_page_limit(mut self, limit: usize) -> Self {
         self.song_page_limit = Some(limit);
         self

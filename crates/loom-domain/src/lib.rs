@@ -57,7 +57,7 @@ pub use library::{
     Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Favorite, Folder, FolderContents, Genre,
     LibraryItems, MusicFolder, Track, TrackCount, TrackOrigin,
 };
-pub use library_copy::{Dated, LibraryCopy};
+pub use library_copy::{AlbumCopy, ArtistCopy, Dated, LibraryCopy, SongsCopy};
 pub use listening::{
     HeardTime, HistoryRecording, LISTEN_RETENTION, Listen, ListenEnd, UnknownListenEnd,
 };

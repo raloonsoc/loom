@@ -4,16 +4,19 @@ mod load;
 mod releases;
 mod sections;
 
-use loom_domain::{ArtistDetail, ArtistId, ArtistInfo, CoverArtId, PlaybackState, TrackId};
+use loom_domain::{
+    Album, ArtistDetail, ArtistId, ArtistInfo, CoverArtId, PlaybackState, Track, TrackId,
+};
 use rune::{Cx, El, Image, Spring, col};
 
 use super::ambience::PageCover;
 use super::chrome::{PAGE_BOTTOM, page_left, under_the_chrome};
+use super::known_pages::{KnownArtist, KnownSongs};
 use super::library::PageId;
 use super::page_header::{self, Shape};
 use super::page_picture::{PagePicture, pictured};
 use super::{PageScroll, Shell};
-use crate::background::Task;
+use crate::background::{Change, Task};
 use crate::page_picture::{self, Framing};
 use crate::{ActiveTheme, CoverCache, TrackTable, status_text};
 
@@ -37,6 +40,8 @@ pub struct ArtistPage {
     info_revision: u64,
     top_songs: TrackTable,
     top_songs_shown: TopSongsShown,
+    top_songs_expected: bool,
+    top_songs_of: Option<String>,
     detail_task: Option<Task>,
     info_task: Option<Task>,
     top_songs_task: Option<Task>,
@@ -88,10 +93,61 @@ impl ArtistPage {
             info_revision: 0,
             top_songs,
             top_songs_shown: TopSongsShown::Few,
+            top_songs_expected: false,
+            top_songs_of: None,
             detail_task: None,
             info_task: None,
             top_songs_task: None,
         }
+    }
+
+    pub(super) fn albums(&self) -> &[Album] {
+        match &self.state {
+            ArtistState::Ready(detail) => &detail.albums,
+            ArtistState::Loading | ArtistState::Failed => &[],
+        }
+    }
+
+    fn show_detail(&mut self, detail: ArtistDetail) -> Change {
+        if matches!(&self.state, ArtistState::Ready(shown) if *shown == detail) {
+            return Change::Silent;
+        }
+        self.title = Some(detail.artist.name.clone());
+        self.state = ArtistState::Ready(detail);
+        self.detail_revision += 1;
+        Change::Visible
+    }
+
+    fn show_info(&mut self, info: ArtistInfo) -> Change {
+        if self.info == info {
+            return Change::Silent;
+        }
+        self.info = info;
+        self.info_revision += 1;
+        Change::Visible
+    }
+
+    fn show_top_songs(&mut self, tracks: Vec<Track>) -> Change {
+        let expected = std::mem::take(&mut self.top_songs_expected);
+        if !expected && self.top_songs.tracks() == tracks {
+            return Change::Silent;
+        }
+        self.top_songs.set_tracks(tracks);
+        Change::Visible
+    }
+
+    fn show_known(&mut self, known: KnownArtist) -> Change {
+        let mut changes = vec![self.show_detail(known.detail)];
+        changes.extend(known.info.map(|info| self.show_info(info)));
+        match known.top_songs {
+            KnownSongs::Here(tracks) => changes.push(self.show_top_songs(tracks)),
+            KnownSongs::Expected if self.top_songs.is_empty() => {
+                self.top_songs_expected = true;
+                changes.push(Change::Visible);
+            }
+            KnownSongs::Expected | KnownSongs::Unknown => {}
+        }
+        Change::of(&changes)
     }
 
     fn picture(&self, covers: &CoverCache<Shell>) -> Option<&CoverArtId> {
@@ -121,7 +177,10 @@ impl ArtistPage {
             .filter(|album| album.is_short())
             .count();
         [
-            (ArtistSection::TopSongs, !self.top_songs.is_empty()),
+            (
+                ArtistSection::TopSongs,
+                self.top_songs_expected || !self.top_songs.is_empty(),
+            ),
             (ArtistSection::Albums, short < detail.albums.len()),
             (ArtistSection::Singles, short > 0),
             (

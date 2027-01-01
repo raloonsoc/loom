@@ -74,6 +74,13 @@ pub enum FavoriteReplies {
     Reject,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum SongLists {
+    #[default]
+    Chosen,
+    EveryAlbum,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TrackTitles {
     Numbered,
@@ -105,6 +112,8 @@ pub struct FakeLibrary {
     favorite_changes: Mutex<Vec<(StarTarget, Favorite)>>,
     rating_changes: Mutex<Vec<(StarTarget, Rating)>>,
     tracks_per_album: usize,
+    songs_listed: SongLists,
+    refusing_albums: AtomicBool,
     albums_per_artist: usize,
     track_covers: bool,
     cover_artwork: CoverArtwork,
@@ -143,6 +152,11 @@ impl FakeLibrary {
     pub fn with_capture_covers(mut self) -> Self {
         self.cover_artwork = CoverArtwork::Illustrated;
         self.track_covers = true;
+        self
+    }
+
+    pub fn with_tracks_per_album(mut self, tracks: usize) -> Self {
+        self.tracks_per_album = tracks;
         self
     }
 
@@ -216,6 +230,8 @@ impl FakeLibrary {
             playlists: Mutex::new(Self::initial_playlists().unwrap_or_default()),
             rejecting_playlist_edits: AtomicBool::new(false),
             scrobbles: Mutex::default(),
+            songs_listed: SongLists::default(),
+            refusing_albums: AtomicBool::new(false),
             song_catalog: Vec::new(),
             song_requests: Mutex::default(),
             song_answer: Mutex::default(),
@@ -439,6 +455,10 @@ impl FakeLibrary {
 
     pub fn set_offline(&self, offline: bool) {
         self.offline.store(offline, Ordering::SeqCst);
+    }
+
+    pub fn refuse_albums(&self, refused: bool) {
+        self.refusing_albums.store(refused, Ordering::SeqCst);
     }
 
     pub fn set_unreachable(&self, unreachable: bool) {

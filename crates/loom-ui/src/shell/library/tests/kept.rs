@@ -1,3 +1,5 @@
+mod pages;
+
 use std::sync::{Arc, Mutex};
 
 use loom_cache::LibraryStore;

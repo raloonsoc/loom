@@ -1,11 +1,12 @@
 use std::time::Duration;
 
-use loom_domain::{CoverArtId, Playlist, PlaylistDetail, PlaylistId, Track};
+use loom_domain::{CoverArtId, Playlist, PlaylistDetail, Track};
 use loom_subsonic::SubsonicError;
 use rune::{El, SurfaceFit, col, row};
 
 use super::Shell;
 use super::cover_thumb::thumbnail;
+use super::known_pages::{KnownPlaylist, PlaylistSource};
 use super::library::PageId;
 use crate::background::Change;
 use crate::{IconName, Palette};
@@ -24,7 +25,7 @@ pub(super) struct Mosaic {
 }
 
 impl Mosaic {
-    fn new(playlist: &Playlist, tracks: &[Track]) -> Self {
+    pub(super) fn new(playlist: &Playlist, tracks: &[Track]) -> Self {
         Self {
             covers: shown_covers(tracks),
             track_count: playlist.track_count,
@@ -134,7 +135,7 @@ fn tile(
 
 impl Shell {
     pub(super) fn load_next_mosaic(&mut self, owner: PageId) {
-        let Some((playlist, library)) = self.browser_owned(owner).and_then(|browser| {
+        let Some((playlist, source)) = self.browser_owned(owner).and_then(|browser| {
             let playlists = &browser.playlists;
             let playlist = playlists.entries.iter().find(|playlist| {
                 playlist.cover_art.is_none()
@@ -144,14 +145,14 @@ impl Shell {
                         .get(&playlist.id)
                         .is_none_or(|mosaic| !mosaic.belongs_to(playlist))
             })?;
-            Some((playlist.clone(), browser.library.clone()))
+            Some((playlist.clone(), PlaylistSource::from(browser)))
         }) else {
             return;
         };
         let wanted = playlist.id.clone();
         let result = self.background.run(
             MOSAIC_TASK,
-            move || library.playlist(&wanted),
+            move || source.read(&wanted),
             move |shell, result, _| shell.finish_mosaic(owner, &playlist, result),
         );
         let task = result
@@ -166,13 +167,18 @@ impl Shell {
         &mut self,
         owner: PageId,
         playlist: &Playlist,
-        result: Result<PlaylistDetail, SubsonicError>,
+        result: Result<(PlaylistDetail, KnownPlaylist), SubsonicError>,
     ) -> Change {
         let Some(browser) = self.browser_owned_mut(owner) else {
             return Change::Silent;
         };
+        let mut songs = None;
         let tracks = match result {
-            Ok(detail) => detail.tracks,
+            Ok((detail, known)) => {
+                songs = Some(known.songs.clone());
+                browser.known.keep_playlist(playlist.id.clone(), known);
+                detail.tracks
+            }
             Err(error) => {
                 tracing::warn!(%error, "the server did not give the songs of a playlist");
                 Vec::new()
@@ -182,21 +188,11 @@ impl Shell {
             .playlists
             .mosaics
             .insert(playlist.id.clone(), Mosaic::new(playlist, &tracks));
+        if let Some(songs) = songs {
+            let id = playlist.id.clone();
+            self.keep(owner, move |kept| kept.keep_playlist_songs(&id, &songs));
+        }
         self.load_next_mosaic(owner);
         Change::Visible
-    }
-
-    pub(super) fn remember_mosaic(&mut self, owner: PageId, id: &PlaylistId, tracks: &[Track]) {
-        let Some(playlists) = self
-            .browser_owned_mut(owner)
-            .map(|browser| &mut browser.playlists)
-        else {
-            return;
-        };
-        if let Some(playlist) = playlists.entries.iter().find(|playlist| playlist.id == *id) {
-            playlists
-                .mosaics
-                .insert(id.clone(), Mosaic::new(playlist, tracks));
-        }
     }
 }

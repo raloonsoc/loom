@@ -1,13 +1,10 @@
-use std::time::Duration;
-
-use loom_domain::{
-    Album, AlbumDetail, AlbumId, CoverArtId, PlaybackState, SidebarMode, Track, TrackId,
-};
+use loom_domain::{AlbumDetail, AlbumId, CoverArtId, PlaybackState, SidebarMode, TrackId};
 use rune::{Cx, El, TextEdit, col};
 
 mod favorites;
 mod header;
 mod load;
+mod loaded;
 mod menus;
 mod ratings;
 mod release;
@@ -18,6 +15,9 @@ pub(in crate::shell) use menus::MORE_TRACK_LABEL;
 
 #[cfg(test)]
 mod tests;
+
+pub(super) use loaded::format_duration;
+use loaded::{LoadedAlbum, Songs, TrackRow};
 
 use super::Shell;
 use super::ambience::PageCover;
@@ -38,66 +38,19 @@ pub(in crate::shell) use header::PLAY_ID;
 #[cfg(test)]
 pub(in crate::shell) use {header::TITLE_ID, tracks::track_id};
 const PAGE_ID: &str = "album-page";
-const FEATURING_PREFIX: &str = "feat.";
 const LOADING_LABEL: &str = "Loading album…";
 const FAILED_LABEL: &str = "Couldn't load this album from the server.";
+const SONGS_LOADING_LABEL: &str = "Loading songs…";
+const SONGS_FAILED_LABEL: &str = "Couldn't load the songs from the server.";
 const SUMMARY_SEPARATOR: &str = " · ";
-const SONG_SINGULAR: &str = "song";
-const SONG_PLURAL: &str = "songs";
-const MINUTES_SUFFIX: &str = "min";
-const SECONDS_PER_MINUTE: u64 = 60;
 
 const PAGE_PADDING: f32 = 40.0;
 const COVER_FOCUS: f32 = 0.5;
 
-struct TrackRow {
-    number: String,
-    title: String,
-    featuring: Option<String>,
-    duration: String,
-    search: String,
-}
-
-struct LoadedAlbum {
-    album: Album,
-    title: String,
-    artist_cover: Option<CoverArtId>,
-    details: String,
-    cover_art: Option<CoverArtId>,
-    tracks: Vec<Track>,
-    rows: Vec<TrackRow>,
-}
-
-impl From<AlbumDetail> for LoadedAlbum {
-    fn from(detail: AlbumDetail) -> Self {
-        let rows = detail
-            .tracks
-            .iter()
-            .enumerate()
-            .map(|(index, track)| {
-                let (title, featuring) = title::split_featuring(&track.title);
-                TrackRow {
-                    number: track
-                        .track_number
-                        .map_or_else(|| (index + 1).to_string(), |number| number.to_string()),
-                    title: title.to_owned(),
-                    featuring: featuring.map(|artists| format!("{FEATURING_PREFIX} {artists}")),
-                    duration: track.duration.map_or_else(String::new, format_duration),
-                    search: track.title.to_lowercase(),
-                }
-            })
-            .collect();
-
-        Self {
-            title: detail.album.name.clone(),
-            details: details(&detail),
-            artist_cover: None,
-            cover_art: detail.album.cover_art.clone(),
-            album: detail.album,
-            tracks: detail.tracks,
-            rows,
-        }
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Playing {
+    From(usize),
+    Shuffled,
 }
 
 enum AlbumState {
@@ -116,6 +69,7 @@ pub struct AlbumPage {
     state: AlbumState,
     loading: Option<crate::Task>,
     artist_loading: Option<crate::Task>,
+    wanted: Option<Playing>,
     filter: TextEdit,
     now_playing: Option<(TrackId, PlaybackState)>,
     flight: Option<CoverFlight>,
@@ -140,6 +94,7 @@ impl AlbumPage {
             state: AlbumState::Loading,
             loading: None,
             artist_loading: None,
+            wanted: None,
             filter: TextEdit::default(),
             now_playing: None,
             flight: None,
@@ -188,9 +143,14 @@ impl AlbumPage {
     fn show_album(&mut self, state: AlbumState) {
         let previous = std::mem::replace(&mut self.state, state);
         match (&mut self.state, previous) {
-            (AlbumState::Failed, AlbumState::Ready(shown)) => self.state = AlbumState::Ready(shown),
+            (AlbumState::Failed, AlbumState::Ready(mut shown)) => {
+                if shown.songs == Songs::Coming {
+                    shown.songs = Songs::Missing;
+                }
+                self.state = AlbumState::Ready(shown);
+            }
             (AlbumState::Ready(loaded), AlbumState::Ready(shown)) => {
-                loaded.artist_cover = shown.artist_cover;
+                loaded.artist_cover = loaded.artist_cover.take().or(shown.artist_cover);
             }
             _ => {}
         }
@@ -238,6 +198,19 @@ impl AlbumPage {
             AlbumState::Ready(album) => Some(album),
             AlbumState::Loading | AlbumState::Failed => None,
         }
+    }
+
+    fn has_songs(&self) -> bool {
+        self.loaded()
+            .is_some_and(|album| album.songs == Songs::Here)
+    }
+
+    fn shows(&self, detail: &AlbumDetail) -> bool {
+        self.loaded().is_some_and(|shown| {
+            shown.songs == Songs::Here
+                && shown.album == detail.album
+                && shown.tracks == detail.tracks
+        })
     }
 
     #[cfg(test)]
@@ -296,7 +269,11 @@ pub(crate) fn render(
                 theme,
                 scale,
             ))
-            .child(tracks::render(browser, page, album, cx, theme, scale)),
+            .child(match album.songs {
+                Songs::Here => tracks::render(browser, page, album, cx, theme, scale),
+                Songs::Coming => status_text(SONGS_LOADING_LABEL, palette, scale),
+                Songs::Missing => status_text(SONGS_FAILED_LABEL, palette, scale),
+            }),
     };
     let owner = browser.id;
     let page_id = page.id;
@@ -342,65 +319,39 @@ pub(crate) fn render(
         })
 }
 
-pub(super) fn format_duration(duration: Duration) -> String {
-    let seconds = duration.as_secs();
-    format!(
-        "{}:{:02}",
-        seconds / SECONDS_PER_MINUTE,
-        seconds % SECONDS_PER_MINUTE
-    )
-}
-
-fn details(detail: &AlbumDetail) -> String {
-    let songs = detail.tracks.len();
-    let noun = if songs == 1 {
-        SONG_SINGULAR
-    } else {
-        SONG_PLURAL
-    };
-    let minutes = detail
-        .tracks
-        .iter()
-        .filter_map(|track| track.duration)
-        .sum::<Duration>()
-        .as_secs()
-        .div_ceil(SECONDS_PER_MINUTE);
-    let counts = format!("{songs} {noun}, {minutes} {MINUTES_SUFFIX}");
-
-    let album = &detail.album;
-    release::special_types(&album.metadata)
-        .chain(album.year.map(|year| year.to_string()))
-        .chain(release::original_release(album))
-        .chain([counts])
-        .chain(release::record_labels(&album.metadata))
-        .collect::<Vec<_>>()
-        .join(SUMMARY_SEPARATOR)
-}
-
 impl Shell {
-    fn album_tracks(&self, owner: PageId, page: PageId) -> Option<Vec<Track>> {
-        let album = self
-            .browser_owned(owner)?
-            .album
-            .as_ref()
-            .filter(|album| album.id == page)?;
-        let AlbumState::Ready(album) = &album.state else {
-            return None;
-        };
-        Some(album.tracks.clone())
-    }
-
     fn play_album_from(&mut self, owner: PageId, page: PageId, index: usize) {
-        let Some(tracks) = self.album_tracks(owner, page) else {
-            return;
-        };
-        self.play_tracks(tracks, index);
+        self.play_open_album(owner, page, Playing::From(index));
     }
 
     fn shuffle_album(&mut self, owner: PageId, page: PageId) {
-        let Some(tracks) = self.album_tracks(owner, page) else {
+        self.play_open_album(owner, page, Playing::Shuffled);
+    }
+
+    fn play_open_album(&mut self, owner: PageId, page: PageId, playing: Playing) {
+        let Some(album) = self
+            .browser_owned_mut(owner)
+            .and_then(|browser| browser.album.as_mut())
+            .filter(|album| album.id == page)
+        else {
             return;
         };
-        self.shuffle_tracks(tracks);
+        let AlbumState::Ready(loaded) = &mut album.state else {
+            return;
+        };
+        if loaded.songs == Songs::Here {
+            let tracks = loaded.tracks.clone();
+            match playing {
+                Playing::From(index) => self.play_tracks(tracks, index),
+                Playing::Shuffled => self.shuffle_tracks(tracks),
+            }
+            return;
+        }
+        let missing = loaded.songs == Songs::Missing;
+        loaded.songs = Songs::Coming;
+        album.wanted = Some(playing);
+        if missing {
+            self.start_album_detail_load(owner, page);
+        }
     }
 }

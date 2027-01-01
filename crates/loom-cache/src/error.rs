@@ -1,8 +1,9 @@
 use std::num::TryFromIntError;
 
 use loom_domain::{
-    IdError, InvalidLoudness, InvalidPanelShare, InvalidRating, InvalidReleaseDate, ServerUrlError,
-    UnknownCredentialKind, UnknownListenEnd, UnknownSetting, VolumeError,
+    IdError, InvalidBitrate, InvalidLoudness, InvalidPanelShare, InvalidRating, InvalidReleaseDate,
+    InvalidTrackFormat, ServerUrlError, UnknownCredentialKind, UnknownListenEnd, UnknownSetting,
+    VolumeError,
 };
 use thiserror::Error;
 
@@ -52,6 +53,12 @@ pub enum InvalidRow {
     Rating(#[from] InvalidRating),
     #[error("stored release date is invalid")]
     ReleaseDate(#[from] InvalidReleaseDate),
+    #[error("stored song format is invalid")]
+    TrackFormat(#[from] InvalidTrackFormat),
+    #[error("stored bitrate is invalid")]
+    Bitrate(#[from] InvalidBitrate),
+    #[error("stored credit is invalid")]
+    Credit,
     #[error("stored date is invalid")]
     Date,
     #[error("stored number is invalid")]

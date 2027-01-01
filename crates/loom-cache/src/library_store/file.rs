@@ -7,7 +7,7 @@ use crate::database::without_path;
 use crate::error::CacheError;
 
 const SCHEMA: &str = include_str!("schema.sql");
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 const NEW_FILE_VERSION: i64 = 0;
 pub(super) const VERSION_PRAGMA: &str = "user_version";
 const ENABLE_FOREIGN_KEYS: &str = "PRAGMA foreign_keys = ON";

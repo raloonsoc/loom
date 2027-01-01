@@ -57,6 +57,7 @@ pub(crate) fn open_session(shell: &mut Shell, session: Session, page: Page, now:
     let Some((owner, link)) = shell.browser().map(|browser| (browser.id, browser.link)) else {
         return;
     };
+    shell.read_known_pages(owner);
     shell.connect_media();
     match link {
         ServerLink::Connected => shell.load_from_server(owner, now),

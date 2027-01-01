@@ -11,7 +11,7 @@ An older Loom does not open a `loom.sqlite3` with a newer schema, so new tables 
 
 ## Decision
 
-- **What is kept:** the albums in the order chosen, the artists, the playlists of the sidebar, the rows of Listen now and its featured album. The songs of each album are not kept.
+- **What is kept:** the albums in the order chosen, the artists, the playlists of the sidebar, the rows of Listen now and its featured album. Songs came later (see [0014](0014-known-pages.md)).
 - **Where:** `library.sqlite3` in the cache folder, apart from `loom.sqlite3`. It has one schema version and no migrations. A damaged file, or one with another version, is deleted and created again, because losing it only costs asking the server. If it cannot be created, Loom keeps the copy in memory and starts as usual.
 - **Whose it is:** each list belongs to a server entry, which is one address and one user, and to the music folder chosen. Signing out deletes what is kept of that server, and an answer that arrives later does not bring it back.
 - **Opening:** with a copy, Loom shows it without waiting for the network. The client connects behind, once, and every request made meanwhile waits for that connection. Without a copy, Loom connects first, as before.

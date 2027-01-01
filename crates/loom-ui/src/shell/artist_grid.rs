@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::Arc;
 
-use loom_domain::Artist;
+use loom_domain::{Artist, ArtistId};
 use rune::{Cx, El, GrowthSpec, ScrollSpec, Spring, Transition, col, row};
 
 use super::album_tile::{COLUMN_GAP, ROW_GAP, Tile, TileStyle, grid_layout};
@@ -51,6 +51,10 @@ impl ArtistGrid {
         self.artists = artists;
         self.load = ArtistLoad::Ready;
         self.revision += 1;
+    }
+
+    pub(in crate::shell) fn find(&self, id: &ArtistId) -> Option<&Artist> {
+        self.artists.iter().find(|artist| artist.id == *id)
     }
 
     pub(in crate::shell) fn fail(&mut self) {

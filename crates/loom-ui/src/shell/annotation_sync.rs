@@ -68,48 +68,59 @@ impl AnnotationSync {
             .map_or(fallback, |update| update.desired)
     }
 
-    pub(in crate::shell) fn reconcile_detail(&mut self, detail: &AlbumDetail) {
+    pub(in crate::shell) fn reconcile_detail(&mut self, detail: &AlbumDetail) -> Change {
         let album = StarTarget::Album(detail.album.id.clone());
-        self.reconcile_favorite(&album, detail.album.favorite);
-        self.reconcile_rating(&album, detail.album.rating);
+        let mut changes = vec![
+            self.reconcile_favorite(&album, detail.album.favorite),
+            self.reconcile_rating(&album, detail.album.rating),
+        ];
         for track in &detail.tracks {
             let target = StarTarget::Track(track.id.clone());
-            self.reconcile_favorite(&target, track.favorite);
-            self.reconcile_rating(&target, track.rating);
+            changes.push(self.reconcile_favorite(&target, track.favorite));
+            changes.push(self.reconcile_rating(&target, track.rating));
         }
+        Change::of(&changes)
     }
 
-    pub(in crate::shell) fn forget_settled_favorite(&mut self, target: &StarTarget) {
+    pub(in crate::shell) fn forget_settled_favorite(&mut self, target: &StarTarget) -> Change {
         if self
             .favorites
             .get(target)
-            .is_some_and(|update| update.pending.is_none())
+            .is_none_or(|update| update.pending.is_some())
         {
-            self.favorites.remove(target);
+            return Change::Silent;
         }
+        self.favorites.remove(target);
+        Change::Visible
     }
 
-    pub(in crate::shell) fn reconcile_favorite(&mut self, target: &StarTarget, favorite: Favorite) {
-        reconcile(&mut self.favorites, target, favorite);
+    pub(in crate::shell) fn reconcile_favorite(
+        &mut self,
+        target: &StarTarget,
+        favorite: Favorite,
+    ) -> Change {
+        reconcile(&mut self.favorites, target, favorite)
     }
 
-    fn reconcile_rating(&mut self, target: &StarTarget, rating: Rating) {
-        reconcile(&mut self.ratings, target, rating);
+    fn reconcile_rating(&mut self, target: &StarTarget, rating: Rating) -> Change {
+        reconcile(&mut self.ratings, target, rating)
     }
 }
 
-fn reconcile<T: Copy>(
+fn reconcile<T: Copy + PartialEq>(
     updates: &mut HashMap<StarTarget, SyncEntry<T>>,
     target: &StarTarget,
     value: T,
-) {
+) -> Change {
     let Some(update) = updates.get_mut(target) else {
-        return;
+        return Change::Silent;
     };
     update.confirmed = value;
-    if update.pending.is_none() {
-        update.desired = value;
+    if update.pending.is_some() || update.desired == value {
+        return Change::Silent;
     }
+    update.desired = value;
+    Change::Visible
 }
 
 impl Shell {
@@ -269,6 +280,9 @@ impl Shell {
             }
         };
         if accepted {
+            if let Some(browser) = self.browser_owned_mut(owner) {
+                browser.known.keep_favorite(&star, favorite);
+            }
             self.send_favorite(owner, star);
             if settled && favorite == Favorite::Starred {
                 self.reload_favorites();

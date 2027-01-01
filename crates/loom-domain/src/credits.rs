@@ -117,6 +117,25 @@ pub enum ContributorRole {
     Other(String),
 }
 
+impl AsRef<str> for ContributorRole {
+    fn as_ref(&self) -> &str {
+        match self {
+            Self::Composer => "composer",
+            Self::Lyricist => "lyricist",
+            Self::Arranger => "arranger",
+            Self::Conductor => "conductor",
+            Self::Producer => "producer",
+            Self::Engineer => "engineer",
+            Self::Mixer => "mixer",
+            Self::Remixer => "remixer",
+            Self::DjMixer => "djmixer",
+            Self::Performer => "performer",
+            Self::Director => "director",
+            Self::Other(role) => role,
+        }
+    }
+}
+
 impl From<&str> for ContributorRole {
     fn from(role: &str) -> Self {
         match role.to_ascii_lowercase().as_str() {

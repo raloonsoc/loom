@@ -9,9 +9,9 @@ use crate::shell::action_menu::MenuTarget;
 use crate::shell::album_tile::{AlbumSubtitle, COLUMN_GAP, Tile, TileStyle, album_grid_layout};
 use crate::shell::cover_flight::CoverFlight;
 use crate::shell::library::PageId;
-use crate::shell::track_table::RowWidth;
+use crate::shell::track_table::{ROW_HEIGHT, RowWidth};
 use crate::theme::gpui_text_style;
-use crate::visual::page_section_with;
+use crate::visual::{page_section_with, status_text};
 use crate::{ActiveTheme, Browser, Palette};
 
 pub(super) const ALBUM_TILE_PREFIX: &str = "artist-album";
@@ -20,6 +20,8 @@ pub(super) const SIMILAR_TILE_PREFIX: &str = "similar-artist";
 pub(super) const TOP_SONGS_TOGGLE_ID: &str = "artist-top-songs-toggle";
 const BIOGRAPHY_HEADING: &str = "About";
 const TOP_SONGS_HEADING: &str = "Top songs";
+const TOP_SONGS_LOADING_LABEL: &str = "Loading songs…";
+const EXPECTED_ROWS: f32 = 5.0;
 const ALBUMS_HEADING: &str = "Albums";
 const SINGLES_HEADING: &str = "Singles & EPs";
 const SIMILAR_ARTISTS_HEADING: &str = "Similar artists";
@@ -173,6 +175,10 @@ impl Section<'_> {
         let scale = self.cx.env().scale;
         let similar = &page.info.similar_artists;
         let (body, revision) = match section {
+            ArtistSection::TopSongs if page.top_songs_expected => (
+                status_text(TOP_SONGS_LOADING_LABEL, palette, scale).h(ROW_HEIGHT * EXPECTED_ROWS),
+                page.detail_revision,
+            ),
             ArtistSection::TopSongs => (
                 page.top_songs.render_rows(self.cx, self.theme, rows),
                 page.detail_revision,
