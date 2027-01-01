@@ -4,6 +4,7 @@ use std::str::FromStr;
 use thiserror::Error;
 
 use crate::accent::AccentColor;
+use crate::crossfade::Crossfade;
 use crate::listening::HistoryRecording;
 use crate::panel_share::PanelShare;
 use crate::playlist::PlaylistSort;
@@ -144,6 +145,7 @@ pub struct Settings {
     pub sidebar: SidebarMode,
     pub contrast: ContrastPreference,
     pub now_playing_panel: Option<PanelShare>,
+    pub crossfade: Crossfade,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]

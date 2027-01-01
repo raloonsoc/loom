@@ -123,6 +123,7 @@ pub(super) struct SettingsUi {
     custom_accent: TextEdit,
     pub(in crate::shell) volume_draft: Option<f32>,
     preamp_draft: Option<f32>,
+    crossfade_draft: Option<f32>,
 }
 
 impl SettingsUi {
@@ -135,6 +136,7 @@ impl SettingsUi {
             custom_accent: TextEdit::new(custom_text),
             volume_draft: None,
             preamp_draft: None,
+            crossfade_draft: None,
         }
     }
 }

@@ -29,9 +29,9 @@ use std::time::{Duration, SystemTime};
 
 use loom_audio::Command;
 use loom_domain::{
-    AlbumId, DecodedFormat, HistoryRecording, ModeMemory, Normalization, PanelShare, PlaybackEvent,
-    PlaybackQueue, PlaybackState, RepeatMode, Settings, ShuffleMode, ShuffleSeed, SpatialAudio,
-    StreamQuality, Track, TrackId, Volume,
+    AlbumId, Crossfade, DecodedFormat, HistoryRecording, ModeMemory, Normalization, PanelShare,
+    PlaybackEvent, PlaybackQueue, PlaybackState, RepeatMode, Settings, ShuffleMode, ShuffleSeed,
+    SpatialAudio, StreamQuality, Track, TrackId, Volume,
 };
 use rune::{Cx, El, Live, LiveText};
 
@@ -101,6 +101,7 @@ struct PlayerPreferences {
     stream_quality: StreamQuality,
     normalization: Normalization,
     spatial_audio: SpatialAudio,
+    crossfade: Crossfade,
     recording: HistoryRecording,
 }
 
@@ -117,6 +118,7 @@ impl From<Settings> for PlayerPreferences {
             stream_quality: settings.stream_quality,
             normalization: settings.normalization,
             spatial_audio: settings.spatial_audio,
+            crossfade: settings.crossfade,
             recording: settings.history_recording,
         }
     }
@@ -203,6 +205,7 @@ impl Player {
             stream_quality,
             normalization,
             spatial_audio,
+            crossfade,
             recording,
         } = settings.into();
         let backdrop = backdrop::Backdrop::new(owner, background.clone());
@@ -275,6 +278,9 @@ impl Player {
         if spatial_audio != SpatialAudio::default() {
             player.send(Command::SetSpatialAudio(spatial_audio));
         }
+        if crossfade != Crossfade::OFF {
+            player.send(Command::SetCrossfade(crossfade));
+        }
         player
     }
 
@@ -292,6 +298,10 @@ impl Player {
 
     pub(super) fn set_normalization(&self, normalization: Normalization) {
         self.send(Command::SetNormalization(normalization));
+    }
+
+    pub(super) fn set_crossfade(&self, crossfade: Crossfade) {
+        self.send(Command::SetCrossfade(crossfade));
     }
 
     pub(super) fn set_spatial_audio(&self, spatial_audio: SpatialAudio) {

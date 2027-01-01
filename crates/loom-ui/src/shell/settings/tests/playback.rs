@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use loom_audio::Command;
 use loom_domain::{
-    Bitrate, Decibels, ModeMemory, Normalization, NormalizationMode, RepeatMode, Settings,
-    ShuffleMode, SpatialAudio, StreamFormat, StreamQuality, Volume,
+    Bitrate, Crossfade, Decibels, ModeMemory, Normalization, NormalizationMode, RepeatMode,
+    Settings, ShuffleMode, SpatialAudio, StreamFormat, StreamQuality, Volume,
 };
 use rune::{Haptic, ImpactStrength};
 
@@ -12,6 +12,7 @@ use super::{Opened, REPEAT_KEY, SHUFFLE_KEY, click, drag, drag_points, play_firs
 use crate::fixtures::FakeLibrary;
 
 pub(super) const VOLUME_SETTING_ID: &str = "volume-setting";
+pub(super) const CROSSFADE_ID: &str = "crossfade";
 pub(super) const PREAMP_ID: &str = "normalization-preamp";
 const REMEMBER_MODES_ID: &str = "remember-modes";
 const CAP_128_ID: &str = "quality-128";
@@ -28,12 +29,17 @@ const SPATIAL_AUDIO_ALWAYS_ID: &str = "spatial-audio-always";
 const HALFWAY: f32 = 0.5;
 const PREAMP_SIX_DB_FRACTION: f32 = 0.75;
 const START_FRACTION: f32 = 0.2;
+const SIX_SECONDS: u8 = 6;
 const HALF_VOLUME: u8 = 50;
 const PAST_START: f32 = -0.2;
 const HAPTIC_GAP: f64 = 0.05;
 
 fn volume(percent: u8) -> Volume {
     Volume::try_from(percent).unwrap_or_else(|_| unreachable!("the volume is in range"))
+}
+
+fn crossfade(seconds: u8) -> Crossfade {
+    Crossfade::try_from(seconds).unwrap_or_else(|_| unreachable!("the crossfade is in range"))
 }
 
 fn preamp(value: f32) -> Decibels {
@@ -96,6 +102,44 @@ fn player_bar_volume_is_still_saved_for_next_session() {
     assert_eq!(
         reopened.commands().first(),
         Some(&Command::SetVolume(volume(HALF_VOLUME)))
+    );
+}
+
+#[test]
+fn crossfade_starts_off_and_is_saved_sent_to_engine_and_restored() {
+    let mut opened = Opened::memory(FakeLibrary::default(), Settings::default());
+    opened.open_section(SettingsSection::Playback);
+    assert!(text_present(
+        &opened.runtime,
+        "Overlaps the end of a song with the next one"
+    ));
+    assert!(!text_present(&opened.runtime, "6 s"));
+    let sent = opened.commands().len();
+
+    let (start, target) = drag_points(&opened.runtime, CROSSFADE_ID, START_FRACTION, HALFWAY);
+    opened.runtime.pointer_down(start.0, start.1);
+    opened.runtime.frame(0.0);
+    opened.runtime.pointer_move(target.0, target.1);
+    opened.runtime.frame(0.0);
+    assert!(text_present(&opened.runtime, "6 s"));
+    assert_eq!(opened.commands().len(), sent);
+    opened.runtime.pointer_up(target.0, target.1);
+    opened.runtime.frame(0.0);
+    opened.pump();
+
+    let chosen = Command::SetCrossfade(crossfade(SIX_SECONDS));
+    assert_eq!(opened.saved().crossfade, crossfade(SIX_SECONDS));
+    assert_eq!(last_command(&opened.commands()), Some(&chosen));
+
+    let mut reopened = opened.reopen(FakeLibrary::default());
+    assert!(reopened.commands().contains(&chosen));
+    reopened.open_section(SettingsSection::Playback);
+    drag(&mut reopened.runtime, CROSSFADE_ID, HALFWAY, PAST_START);
+    reopened.pump();
+    assert_eq!(reopened.saved().crossfade, Crossfade::OFF);
+    assert_eq!(
+        last_command(&reopened.commands()),
+        Some(&Command::SetCrossfade(Crossfade::OFF))
     );
 }
 

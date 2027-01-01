@@ -1,9 +1,9 @@
 use std::num::TryFromIntError;
 
 use loom_domain::{
-    IdError, InvalidBitrate, InvalidLoudness, InvalidPanelShare, InvalidRating, InvalidReleaseDate,
-    InvalidTrackFormat, ServerUrlError, UnknownCredentialKind, UnknownListenEnd, UnknownSetting,
-    VolumeError,
+    CrossfadeTooLong, IdError, InvalidBitrate, InvalidLoudness, InvalidPanelShare, InvalidRating,
+    InvalidReleaseDate, InvalidTrackFormat, ServerUrlError, UnknownCredentialKind,
+    UnknownListenEnd, UnknownSetting, VolumeError,
 };
 use thiserror::Error;
 
@@ -45,6 +45,8 @@ pub enum InvalidRow {
     Loudness(#[from] InvalidLoudness),
     #[error("stored panel share is invalid")]
     PanelShare(#[from] InvalidPanelShare),
+    #[error("stored crossfade is invalid")]
+    Crossfade(#[from] CrossfadeTooLong),
     #[error("stored timestamp is invalid")]
     Timestamp(#[from] TryFromIntError),
     #[error("stored listen ending is invalid")]

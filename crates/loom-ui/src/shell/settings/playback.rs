@@ -1,6 +1,6 @@
 use loom_domain::{
-    Bitrate, Decibels, ModeMemory, Normalization, NormalizationMode, SpatialAudio, StreamFormat,
-    StreamQuality,
+    Bitrate, Crossfade, Decibels, ModeMemory, Normalization, NormalizationMode, SpatialAudio,
+    StreamFormat, StreamQuality,
 };
 use rune::{El, Tx, row, text};
 
@@ -26,12 +26,17 @@ const SPATIAL_AUDIO_DESCRIPTION: &str = "Play Atmos and surround with the Apple 
      quality. Automatic uses it on built-in speakers, Bluetooth and surround outputs";
 const VOLUME_LABEL: &str = "Volume";
 const VOLUME_DESCRIPTION: &str = "Changes the player volume. Loom opens at the last volume used";
+const CROSSFADE_LABEL: &str = "Crossfade";
+const CROSSFADE_DESCRIPTION: &str = "Overlaps the end of a song with the next one";
+const CROSSFADE_OFF: &str = "Off";
 const PREAMP_LABEL: &str = "Preamp";
 const PREAMP_DESCRIPTION: &str = "Extra gain added on top of ReplayGain";
 const VOLUME_UNIT: &str = "%";
 const DECIBEL_UNIT: &str = " dB";
+const SECONDS_UNIT: &str = " s";
 
 pub(super) const VOLUME_SETTING_ID: &str = "volume-setting";
+pub(super) const CROSSFADE_ID: &str = "crossfade";
 pub(super) const PREAMP_ID: &str = "normalization-preamp";
 const REMEMBER_MODES_ID: &str = "remember-modes";
 
@@ -123,6 +128,8 @@ const VOLUME_STEP: f32 = 1.0;
 const PREAMP_MIN: f32 = -12.0;
 const PREAMP_MAX: f32 = 12.0;
 const PREAMP_STEP: f32 = 1.0;
+const CROSSFADE_MIN: f32 = 0.0;
+const CROSSFADE_STEP: f32 = 1.0;
 const SLIDER_WIDTH: f32 = 160.0;
 const SLIDER_GAP: f32 = 12.0;
 const VALUE_WIDTH: f32 = 36.0;
@@ -184,6 +191,7 @@ pub(super) fn render(shell: &Shell, theme: &ActiveTheme, scale: f32) -> El {
             scale,
         ));
     }
+    rows.push(crossfade_row(shell, palette, scale));
     rows.push(setting_row(
         NORMALIZATION_LABEL,
         Some(NORMALIZATION_DESCRIPTION),
@@ -236,6 +244,39 @@ fn volume_row(shell: &Shell, palette: &Palette, scale: f32) -> El {
         palette,
         scale,
     )
+}
+
+fn crossfade_row(shell: &Shell, palette: &Palette, scale: f32) -> El {
+    let saved = shell.settings.crossfade;
+    let draft = shell.settings_ui.crossfade_draft;
+    slider_row(
+        SliderSpec {
+            key: CROSSFADE_ID,
+            title: CROSSFADE_LABEL,
+            description: CROSSFADE_DESCRIPTION,
+            label: crossfade_label(draft.and_then(crossfade_at).unwrap_or(saved)),
+            min: CROSSFADE_MIN,
+            max: f32::from(Crossfade::MAX_SECONDS),
+            step: CROSSFADE_STEP,
+            value: draft.unwrap_or_else(|| f32::from(saved.seconds())),
+            on_event: on_crossfade_event,
+        },
+        palette,
+        scale,
+    )
+}
+
+fn crossfade_label(crossfade: Crossfade) -> String {
+    if crossfade == Crossfade::OFF {
+        return CROSSFADE_OFF.to_owned();
+    }
+    format!("{}{SECONDS_UNIT}", crossfade.seconds())
+}
+
+fn crossfade_at(value: f32) -> Option<Crossfade> {
+    (0..=Crossfade::MAX_SECONDS)
+        .find(|seconds| f32::from(*seconds) >= value.round())
+        .and_then(|seconds| Crossfade::try_from(seconds).ok())
 }
 
 fn preamp_row(shell: &Shell, palette: &Palette, scale: f32) -> El {
@@ -299,6 +340,18 @@ fn on_volume_event(shell: &mut Shell, event: LineSliderEvent, tx: &mut Tx) {
     match event {
         LineSliderEvent::Change(value) => shell.on_settings_volume_slider(value, false, tx),
         LineSliderEvent::Release(value) => shell.on_settings_volume_slider(value, true, tx),
+    }
+}
+
+fn on_crossfade_event(shell: &mut Shell, event: LineSliderEvent, _tx: &mut Tx) {
+    match event {
+        LineSliderEvent::Change(value) => shell.settings_ui.crossfade_draft = Some(value),
+        LineSliderEvent::Release(value) => {
+            shell.settings_ui.crossfade_draft = None;
+            if let Some(crossfade) = crossfade_at(value) {
+                shell.set_crossfade(crossfade);
+            }
+        }
     }
 }
 

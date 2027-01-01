@@ -3,10 +3,10 @@ use std::sync::{Arc, Mutex};
 use loom_audio::Command;
 use loom_cache::Database;
 use loom_domain::{
-    AccentColor, AlbumLayout, AlbumSort, Bitrate, ContrastPreference, Decibels, HexColor,
-    HistoryRecording, ModeMemory, MotionPreference, Normalization, NormalizationMode, PanelShare,
-    RepeatMode, Settings, ShuffleMode, SidebarMode, SpatialAudio, StartView, StreamFormat,
-    StreamQuality, Theme, UpdateChannel, Volume, WindowMaterial,
+    AccentColor, AlbumLayout, AlbumSort, Bitrate, ContrastPreference, Crossfade, Decibels,
+    HexColor, HistoryRecording, ModeMemory, MotionPreference, Normalization, NormalizationMode,
+    PanelShare, RepeatMode, Settings, ShuffleMode, SidebarMode, SpatialAudio, StartView,
+    StreamFormat, StreamQuality, Theme, UpdateChannel, Volume, WindowMaterial,
 };
 
 use super::super::SettingsSection;
@@ -57,6 +57,7 @@ fn full_settings() -> Settings {
         sidebar: SidebarMode::Compact,
         contrast: ContrastPreference::Standard,
         now_playing_panel: PanelShare::try_from(0.4).ok(),
+        crossfade: Crossfade::try_from(6).unwrap_or_else(|_| unreachable!("crossfade in range")),
     }
 }
 
@@ -119,6 +120,7 @@ fn settings_written_by_gpui_store_are_read_identically_by_rune() -> TestResult {
     assert!(commands.contains(&Command::SetVolume(written.volume)));
     assert!(commands.contains(&Command::SetStreamQuality(written.stream_quality)));
     assert!(commands.contains(&Command::SetNormalization(written.normalization)));
+    assert!(commands.contains(&Command::SetCrossfade(written.crossfade)));
     Ok(())
 }
 

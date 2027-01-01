@@ -9,12 +9,14 @@ Everything that changes for people using Loom, release by release. The format fo
 - **Newest first in a playlist.** A button next to Shuffle puts the songs you added last at the top. Each playlist remembers its own choice on this computer, and nothing changes on your server. Play and Shuffle follow what you see.
 - **Play over any cover.** Point at an album to play it without opening it. The page of an artist has its own **Play** too.
 - **A heart in Now Playing** for the song that plays.
+- **Crossfade.** Overlap the end of a song with the next one, from 1 to 12 seconds. It is off at first, in Settings, under Playback. Radio, podcasts and a song you skip to change at once.
 - **Your library without the server.** Loom keeps your library and its covers on your computer, so you can see them when the server does not answer. Loom tells you and keeps trying. Playing still needs the server. Covers use up to 500 MB.
 
 ### Changed
 
 - **A new look.** The window takes the colors of the cover. Album and artist pages fill it with their picture, and the sidebar and the player are pieces of glass over them. Every screen changes with it.
 - **Loom opens at once.** Your home page, albums, artists and playlists appear as you last saw them, and Loom brings what is new from the server behind them, without moving your place.
+- **No silence between songs.** The next song is ready before the current one ends and starts right after its last sound. AAC files may keep a very short gap.
 - **Less memory and battery.** At rest Loom uses almost no processor, and with music less than half as much as before. The audio output rests after ten seconds paused. Measured on a Mac.
 - **A smaller download.** On a Mac, the app takes up about a fifth less space.
 - **Jump back in** is now beside the featured album, **Lyrics** comes before **Up next**, and in Search the actions of the best result are inside its card.

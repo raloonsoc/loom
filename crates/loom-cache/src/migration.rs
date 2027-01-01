@@ -24,6 +24,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0019_add_sidebar.sql"),
     include_str!("migrations/0020_add_contrast.sql"),
     include_str!("migrations/0021_add_now_playing_panel.sql"),
+    include_str!("migrations/0022_add_crossfade.sql"),
 ];
 
 const USER_VERSION_PRAGMA: &str = "user_version";

@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use loom_domain::{
-    AccentColor, HexColor, ModeMemory, MotionPreference, Normalization, Settings, SpatialAudio,
-    StreamQuality,
+    AccentColor, Crossfade, HexColor, ModeMemory, MotionPreference, Normalization, Settings,
+    SpatialAudio, StreamQuality,
 };
 use rune::{Cx, Tx};
 
@@ -120,6 +120,13 @@ impl Shell {
         self.change_settings(|settings| settings.normalization = normalization);
         if let Some(player) = self.player() {
             player.set_normalization(normalization);
+        }
+    }
+
+    pub(super) fn set_crossfade(&mut self, crossfade: Crossfade) {
+        self.change_settings(|settings| settings.crossfade = crossfade);
+        if let Some(player) = self.player() {
+            player.set_crossfade(crossfade);
         }
     }
 
