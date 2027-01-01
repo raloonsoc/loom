@@ -55,7 +55,7 @@ pub use shell::{
     LibraryContent, LibraryExtras, LibraryScan, LibraryView, MediaSource, MenuTarget, MixSeed,
     MusicFolders, NativeWindowError, Notice, Page, PageId, PageScroll, PlaylistEntry, PlaylistPage,
     RowEditing, SCAN_POLL_INTERVAL, Screen, SettingsSection, Shell, Startup, TableEdit, Tile,
-    TileShape, TileStyle, TrackTable, ViewPage, app, render_cover, tile_width,
+    TileShape, TileStyle, TrackListing, TrackTable, ViewPage, app, render_cover, tile_width,
 };
 pub use startup_failure::{StartupFailure, StartupFailureWindow, startup_failure_app};
 pub use system_media::{MediaSessionPort, SystemMedia};

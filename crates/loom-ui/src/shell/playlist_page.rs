@@ -36,6 +36,8 @@ const LOADING_LABEL: &str = "Loading playlist…";
 const FAILED_LABEL: &str = "Couldn't load this playlist from the server.";
 pub(super) const NOT_CONFIRMED_NOTICE: &str =
     "Loom is still asking the server for this playlist. Try again in a moment.";
+pub(super) const PLAYLIST_CHANGED_NOTICE: &str =
+    "This playlist has just changed. Open the menu of the song again to remove it.";
 const PAGE_ID: &str = "playlist-page";
 const PAGE_TOP: f32 = 20.0;
 

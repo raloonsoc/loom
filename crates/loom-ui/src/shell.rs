@@ -116,7 +116,7 @@ pub use screen::{LibraryContent, Page, Screen};
 pub use settings::SettingsSection;
 pub use sidebar::LibraryView;
 pub use title_bar::Breadcrumb;
-pub use track_table::{RowEditing, TableEdit, TrackTable};
+pub use track_table::{RowEditing, TableEdit, TrackListing, TrackTable};
 
 const APP_NAME: &str = "Loom";
 pub(crate) const INITIAL_SIZE: (f32, f32) = (1280.0, 800.0);

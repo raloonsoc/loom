@@ -4,7 +4,7 @@ use std::time::Duration;
 use loom_domain::{PlaylistSort, Track, TrackId};
 use rune::{Cursor, El, Spring, Tx, col, el, icon, row, text};
 
-use super::{Edit, ROW_HEIGHT, RowEditing, RowWidth};
+use super::{Edit, ROW_HEIGHT, RowEditing, RowWidth, TrackListing};
 use crate::shell::album_page::MORE_TRACK_LABEL;
 use crate::shell::artist_links;
 use crate::shell::cover_thumb::thumbnail;
@@ -126,6 +126,10 @@ impl Rows {
                     .map(|index| PlaylistEntry {
                         playlist: playlist.clone(),
                         index,
+                        listing: TrackListing {
+                            tracks: Arc::clone(&self.tracks),
+                            order: self.order,
+                        },
                     })
             }
         };

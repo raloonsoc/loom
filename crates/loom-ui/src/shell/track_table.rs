@@ -30,6 +30,29 @@ pub enum TableEdit {
     Move { from: usize, to: usize },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackListing {
+    tracks: Arc<[Track]>,
+    order: PlaylistSort,
+}
+
+impl TrackListing {
+    pub(super) fn is_same_up_to(&self, position: usize, other: &Self) -> bool {
+        let songs = |listing: &Self| {
+            in_playlist_order(&listing.tracks, listing.order)
+                .take(position + 1)
+                .map(|track| track.id.clone())
+                .collect::<Vec<_>>()
+        };
+        songs(self) == songs(other)
+    }
+}
+
+fn in_playlist_order(tracks: &[Track], order: PlaylistSort) -> impl Iterator<Item = &Track> {
+    let count = tracks.len();
+    (0..count).filter_map(move |place| tracks.get(order.position(place, count)?))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum RowWidth {
     Wide,
@@ -113,6 +136,13 @@ impl TrackTable {
         self.tracks = tracks.into();
     }
 
+    pub(super) fn listing(&self) -> TrackListing {
+        TrackListing {
+            tracks: Arc::clone(&self.tracks),
+            order: self.order,
+        }
+    }
+
     pub(super) const fn order(&self) -> PlaylistSort {
         self.order
     }
@@ -124,8 +154,7 @@ impl TrackTable {
     }
 
     pub(super) fn in_playlist_order(&self) -> impl Iterator<Item = &Track> {
-        let count = self.tracks.len();
-        (0..count).filter_map(move |place| self.tracks.get(self.order.position(place, count)?))
+        in_playlist_order(&self.tracks, self.order)
     }
 
     #[must_use]

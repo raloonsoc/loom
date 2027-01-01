@@ -12,8 +12,9 @@ use loom_subsonic::StarTarget;
 use rune::Tx;
 
 use super::instant_mix::MixSeed;
+use super::playlist_page::PLAYLIST_CHANGED_NOTICE;
 use super::playlists::TrackSource;
-use super::track_table::TableEdit;
+use super::track_table::{TableEdit, TrackListing};
 use super::{PageId, Shell};
 
 pub(in crate::shell) use commands::{FAVORITE_LABEL, UNFAVORITE_LABEL};
@@ -27,6 +28,7 @@ pub(super) use view::render;
 pub struct PlaylistEntry {
     pub playlist: PlaylistId,
     pub index: usize,
+    pub listing: TrackListing,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -257,8 +259,13 @@ impl Shell {
         let open = self
             .browser()
             .and_then(|browser| browser.playlist.as_ref())
-            .map(|page| page.playlist.clone());
-        if open.as_ref() != Some(&entry.playlist) {
+            .filter(|page| page.playlist == entry.playlist)
+            .map(|page| page.tracks.listing());
+        let Some(listing) = open else {
+            return;
+        };
+        if !listing.is_same_up_to(entry.index, &entry.listing) {
+            self.show_notice(PLAYLIST_CHANGED_NOTICE);
             return;
         }
         self.edit_open_playlist(TableEdit::Remove(entry.index));

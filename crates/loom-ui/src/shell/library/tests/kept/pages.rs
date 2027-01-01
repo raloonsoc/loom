@@ -6,14 +6,15 @@ use loom_domain::{
     Rating, TrackId,
 };
 use loom_subsonic::{PlaylistChanges, StarTarget};
-use rune::Runtime;
+use rune::{Key, KeyEvent, Mods, Runtime};
 
 use super::{Copy, Opened, albums_settings, browser, connect, copy_of, home_settings, kept};
 use super::{open, open_connector, open_held, pump, settle};
 use crate::background::Change;
 use crate::fixtures::{ARTIST_BIOGRAPHY, FakeConnector, FakeLibrary, TRACKS_PER_ALBUM, empty_copy};
 use crate::shell::Shell;
-use crate::shell::playlist_page::NOT_CONFIRMED_NOTICE;
+use crate::shell::action_menu::MENU_KEY;
+use crate::shell::playlist_page::{NOT_CONFIRMED_NOTICE, PLAYLIST_CHANGED_NOTICE};
 use crate::shell::playlist_shelf::entry_id;
 use crate::shell::test_support::{click, require_fixture};
 use crate::shell::track_table::TableEdit;
@@ -67,6 +68,23 @@ fn open_artist(runtime: &mut Runtime<Shell>, artist: &str) {
 
 fn open_short_playlist(runtime: &mut Runtime<Shell>) {
     click(runtime, &entry_id(SHORT_PLAYLIST));
+}
+
+fn open_song_menu(runtime: &mut Runtime<Shell>, song: &str) {
+    let ([x, y, width, height], _) = require_fixture(runtime.presented(song));
+    let (x, y) = (x + width / 2.0, y + height / 2.0);
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(runtime);
+    assert!(runtime.find(MENU_KEY).is_some());
+}
+
+fn press(runtime: &mut Runtime<Shell>, key: Key) {
+    runtime.key(KeyEvent {
+        key,
+        mods: Mods::NONE,
+    });
+    runtime.frame(0.0);
 }
 
 fn short_playlist() -> PlaylistId {
@@ -326,6 +344,62 @@ fn a_playlist_is_not_edited_before_the_server_says_what_it_has() {
         .update(|shell, _| shell.edit_open_playlist(TableEdit::Remove(0)));
     answer(&mut opened);
     assert_eq!(playlist_songs(&opened.0), before[2..]);
+}
+
+#[test]
+fn the_menu_of_a_song_does_not_remove_another_one_after_the_playlist_changes() {
+    let copy = copy_of(library(), albums_settings());
+    let mut opened = open_held(library(), &copy, albums_settings());
+    let removed = PlaylistChanges {
+        removed: vec![0],
+        ..PlaylistChanges::default()
+    };
+    let changed = opened
+        .2
+        .library
+        .update_playlist(&short_playlist(), &removed);
+    assert!(changed.is_ok());
+    open_short_playlist(&mut opened.0);
+    let before = playlist_songs(&opened.0);
+    open_song_menu(&mut opened.0, FIRST_PLAYLIST_SONG);
+
+    answer(&mut opened);
+    press(&mut opened.0, Key::Backspace);
+    answer(&mut opened);
+
+    assert_eq!(playlist_songs(&opened.0), before[1..]);
+    assert_eq!(
+        opened
+            .0
+            .state
+            .notice
+            .as_ref()
+            .map(|notice| notice.message.as_str()),
+        Some(PLAYLIST_CHANGED_NOTICE)
+    );
+
+    open_song_menu(&mut opened.0, FIRST_PLAYLIST_SONG);
+    press(&mut opened.0, Key::Backspace);
+    answer(&mut opened);
+    assert_eq!(playlist_songs(&opened.0), before[2..]);
+}
+
+#[test]
+fn a_song_that_kept_its_place_can_be_removed_after_the_playlist_changes() {
+    let mut opened = open(library(), &empty_copy(), albums_settings());
+    open_short_playlist(&mut opened.0);
+    answer(&mut opened);
+    let before = playlist_songs(&opened.0);
+    opened
+        .0
+        .update(|shell, _| shell.edit_open_playlist(TableEdit::Remove(2)));
+    answer(&mut opened);
+
+    open_song_menu(&mut opened.0, FIRST_PLAYLIST_SONG);
+    press(&mut opened.0, Key::Backspace);
+    answer(&mut opened);
+
+    assert_eq!(playlist_songs(&opened.0), before[1..2]);
 }
 
 #[test]
