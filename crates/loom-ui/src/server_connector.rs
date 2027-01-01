@@ -15,6 +15,7 @@ use crate::lyrics_index::LyricsIndex;
 use crate::music_library::MusicLibrary;
 use crate::playback::Playback;
 use crate::playlist_covers::PlaylistCovers;
+use crate::playlist_sorts::PlaylistSorts;
 use crate::scrobble_backlog::ScrobbleBacklog;
 
 pub struct Session {
@@ -25,6 +26,7 @@ pub struct Session {
     pub history: Arc<dyn ListeningHistory>,
     pub lyrics: Arc<dyn LyricsIndex>,
     pub playlist_covers: Arc<dyn PlaylistCovers>,
+    pub playlist_sorts: Arc<dyn PlaylistSorts>,
 }
 
 pub trait ServerConnector: Send + Sync {

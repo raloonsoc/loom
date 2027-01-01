@@ -174,7 +174,7 @@ fn a_late_answer_after_a_server_change_is_ignored() {
     let detail = stale;
     if let Some(old_page) = old_page {
         runtime.update(move |shell, _| {
-            let change = shell.finish_playlist_load(old_owner, old_page, Ok(detail));
+            let change = shell.finish_playlist_load(old_owner, old_page, Ok((detail, None)));
             assert_eq!(change, crate::background::Change::Silent);
         });
     }

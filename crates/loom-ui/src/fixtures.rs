@@ -25,6 +25,8 @@ pub use library::{
 pub use media::{MediaProbe, PublishedMedia, fake_media};
 pub use player::{FakePlayer, OUTPUT_DEVICES, output_device};
 pub use settings::{MemorySettings, saved_server};
-pub use stores::{MemoryBacklog, MemoryHistory, MemoryLyricsIndex, MemoryPlaylistCovers};
+pub use stores::{
+    MemoryBacklog, MemoryHistory, MemoryLyricsIndex, MemoryPlaylistCovers, MemoryPlaylistSorts,
+};
 
 pub mod captures;

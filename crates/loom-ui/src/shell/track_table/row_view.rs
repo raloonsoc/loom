@@ -1,14 +1,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use loom_domain::{Track, TrackId};
+use loom_domain::{PlaylistSort, Track, TrackId};
 use rune::{Cursor, El, Spring, Tx, col, el, icon, row, text};
 
-use super::{Edit, ROW_HEIGHT, RowEditing, RowWidth, menu_target};
-use crate::shell::Shell;
+use super::{Edit, ROW_HEIGHT, RowEditing, RowWidth};
 use crate::shell::album_page::MORE_TRACK_LABEL;
 use crate::shell::artist_links;
 use crate::shell::cover_thumb::thumbnail;
+use crate::shell::{MenuTarget, PlaylistEntry, Shell};
 use crate::theme::gpui_text_style;
 use crate::visual::hoverable;
 use crate::visual::outline_selected;
@@ -40,6 +40,7 @@ pub(super) struct Rows {
     pub(super) id: &'static str,
     pub(super) tracks: Arc<[Track]>,
     pub(super) editing: RowEditing,
+    pub(super) order: PlaylistSort,
     pub(super) playlist_edit: Option<Edit>,
     pub(super) covers: bool,
     pub(super) width: RowWidth,
@@ -87,7 +88,7 @@ impl Rows {
         } else {
             line = hoverable(line, &self.palette);
         }
-        let target = Arc::new(menu_target(track, &self.editing, index));
+        let target = Arc::new(self.menu_target(track, index));
         line = self
             .row_interactions(line, index, Arc::clone(&target))
             .child(
@@ -118,7 +119,25 @@ impl Rows {
             .child(line.key(format!("{}-{index}", self.id)))
     }
 
-    fn row_interactions(&self, line: El, index: usize, target: Arc<super::MenuTarget>) -> El {
+    fn menu_target(&self, track: &Track, index: usize) -> MenuTarget {
+        let entry = match &self.editing {
+            RowEditing::Locked => None,
+            RowEditing::Playlist(playlist) => {
+                self.order
+                    .position(index, self.tracks.len())
+                    .map(|index| PlaylistEntry {
+                        playlist: playlist.clone(),
+                        index,
+                    })
+            }
+        };
+        MenuTarget::Track {
+            track: Box::new(track.clone()),
+            entry,
+        }
+    }
+
+    fn row_interactions(&self, line: El, index: usize, target: Arc<MenuTarget>) -> El {
         let tracks = Arc::clone(&self.tracks);
         line.on_press(move |shell: &mut Shell, _: &mut Tx| {
             shell.play_tracks(tracks.to_vec(), index);
@@ -129,7 +148,7 @@ impl Rows {
         })
     }
 
-    fn more_button(&self, target: Arc<super::MenuTarget>) -> El {
+    fn more_button(&self, target: Arc<MenuTarget>) -> El {
         hoverable(row(), &self.palette)
             .key("track-more")
             .size(CONTROL_SIZE, CONTROL_SIZE)

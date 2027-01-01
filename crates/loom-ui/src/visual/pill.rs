@@ -89,6 +89,20 @@ pub(crate) fn pill_button(
 }
 
 #[must_use]
+pub(crate) fn menu_pill(
+    key: &'static str,
+    glyph: IconName,
+    label: &'static str,
+    theme: &ActiveTheme,
+    scale: f32,
+) -> El {
+    let ink = theme.quiet_button_colors().label;
+    pill_button(key, glyph, label, PillKind::Quiet, theme, scale)
+        .pr(PILL_PADDING_LEFT)
+        .child(icon(IconName::Collapse.icon(), PILL_ICON_SIZE).color(ink.into()))
+}
+
+#[must_use]
 pub(crate) fn text_pill(
     key: &'static str,
     label: &'static str,

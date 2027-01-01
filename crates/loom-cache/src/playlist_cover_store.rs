@@ -1,31 +1,20 @@
-use std::fs;
-use std::io;
 use std::path::PathBuf;
 
 use loom_domain::{PlaylistId, ServerId};
 
-use crate::cover_art_store::{partial_path, write_and_rename};
 use crate::error::CacheError;
-
-const KEY_SEPARATOR: &[u8] = &[0];
+use crate::playlist_files::PlaylistFiles;
 
 pub struct PlaylistCoverStore {
-    root: PathBuf,
+    files: PlaylistFiles,
 }
 
 impl PlaylistCoverStore {
     #[must_use]
     pub fn new(root: PathBuf) -> Self {
-        Self { root }
-    }
-
-    fn path_for(&self, server: &ServerId, playlist: &PlaylistId) -> PathBuf {
-        let key = blake3::Hasher::new()
-            .update(server.as_ref().as_bytes())
-            .update(KEY_SEPARATOR)
-            .update(playlist.as_ref().as_bytes())
-            .finalize();
-        self.root.join(key.to_hex().as_str())
+        Self {
+            files: PlaylistFiles::new(root),
+        }
     }
 
     /// # Errors
@@ -39,18 +28,7 @@ impl PlaylistCoverStore {
         playlist: &PlaylistId,
         image: &[u8],
     ) -> Result<(), CacheError> {
-        fs::create_dir_all(&self.root)?;
-        let path = self.path_for(server, playlist);
-        let partial = partial_path(&path);
-        if let Err(error) = write_and_rename(image, &partial, &path) {
-            if let Err(cleanup) = fs::remove_file(&partial)
-                && cleanup.kind() != io::ErrorKind::NotFound
-            {
-                tracing::warn!(error = %cleanup, "could not remove a partial playlist cover");
-            }
-            return Err(error.into());
-        }
-        Ok(())
+        Ok(self.files.save(server, playlist, image)?)
     }
 
     /// # Errors
@@ -61,21 +39,14 @@ impl PlaylistCoverStore {
         server: &ServerId,
         playlist: &PlaylistId,
     ) -> Result<Option<Vec<u8>>, CacheError> {
-        match fs::read(self.path_for(server, playlist)) {
-            Ok(image) => Ok(Some(image)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error.into()),
-        }
+        Ok(self.files.load(server, playlist)?)
     }
 
     /// # Errors
     ///
     /// Returns [`CacheError::CoverArt`] when the saved image cannot be removed.
     pub fn remove(&self, server: &ServerId, playlist: &PlaylistId) -> Result<(), CacheError> {
-        match fs::remove_file(self.path_for(server, playlist)) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
-            Ok(()) | Err(_) => Ok(()),
-        }
+        Ok(self.files.remove(server, playlist)?)
     }
 }
 

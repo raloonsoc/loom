@@ -11,11 +11,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use loom_domain::{PlaybackState, PlaylistId, Track, TrackId};
+use loom_domain::{PlaybackState, PlaylistId, PlaylistSort, Track, TrackId};
 use rune::{Cx, El, GrowthSpec, Tx, col};
 
+use super::Shell;
 use super::row_drag::is_move;
-use super::{MenuTarget, PlaylistEntry, Shell};
 use crate::ActiveTheme;
 use crate::CoverArea;
 use crate::visual::playing_heights;
@@ -50,6 +50,7 @@ pub struct TrackTable {
     id: &'static str,
     instance: u64,
     editing: RowEditing,
+    order: PlaylistSort,
     covers: bool,
     most_rows: usize,
     tracks: Arc<[Track]>,
@@ -67,6 +68,7 @@ impl TrackTable {
             id,
             instance: NEXT_TABLE.fetch_add(1, Ordering::Relaxed),
             editing: RowEditing::Locked,
+            order: PlaylistSort::default(),
             covers: false,
             most_rows: usize::MAX,
             tracks: Arc::from([]),
@@ -97,6 +99,7 @@ impl TrackTable {
     }
 
     pub fn set_tracks(&mut self, tracks: Vec<Track>) {
+        let tracks = self.order.arrange(tracks);
         self.revision = self.revision.wrapping_add(1);
         let revision = self.revision;
         let row_revisions = tracks
@@ -112,6 +115,21 @@ impl TrackTable {
             .collect();
         self.row_revisions = row_revisions;
         self.tracks = tracks.into();
+    }
+
+    pub(super) const fn order(&self) -> PlaylistSort {
+        self.order
+    }
+
+    pub(super) fn show_in(&mut self, order: PlaylistSort) {
+        let tracks = self.in_playlist_order().cloned().collect();
+        self.order = order;
+        self.set_tracks(tracks);
+    }
+
+    pub(super) fn in_playlist_order(&self) -> impl Iterator<Item = &Track> {
+        let count = self.tracks.len();
+        (0..count).filter_map(move |place| self.tracks.get(self.order.position(place, count)?))
     }
 
     #[must_use]
@@ -152,9 +170,9 @@ impl TrackTable {
     fn render_table(&self, cx: &Cx<Shell>, theme: &ActiveTheme, width: RowWidth) -> El {
         let id = self.id;
         let len = self.tracks.len().min(self.most_rows);
-        let playlist_edit = match self.editing {
-            RowEditing::Locked => None,
-            RowEditing::Playlist(_) => self.on_edit,
+        let playlist_edit = match (&self.editing, self.order) {
+            (RowEditing::Playlist(_), PlaylistSort::PlaylistOrder) => self.on_edit,
+            (RowEditing::Locked, _) | (_, PlaylistSort::NewestFirst) => None,
         };
         let animated_track = self
             .now_playing
@@ -177,6 +195,7 @@ impl TrackTable {
             id,
             tracks: Arc::clone(&self.tracks),
             editing: self.editing.clone(),
+            order: self.order,
             playlist_edit,
             covers: self.covers,
             width,
@@ -239,20 +258,6 @@ impl TrackTable {
                 browser.covers.hide(area);
             }
         })
-    }
-}
-
-fn menu_target(track: &Track, editing: &RowEditing, index: usize) -> MenuTarget {
-    let entry = match editing {
-        RowEditing::Locked => None,
-        RowEditing::Playlist(playlist) => Some(PlaylistEntry {
-            playlist: playlist.clone(),
-            index,
-        }),
-    };
-    MenuTarget::Track {
-        track: Box::new(track.clone()),
-        entry,
     }
 }
 

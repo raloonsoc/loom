@@ -4,6 +4,7 @@ mod editing;
 mod look;
 mod menu;
 mod playing;
+mod sort;
 
 use loom_audio::Command;
 use loom_domain::{PlaylistId, Settings, TrackId};

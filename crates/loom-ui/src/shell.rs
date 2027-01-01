@@ -84,6 +84,7 @@ mod scroll_fade_tests;
 mod settings;
 mod shares;
 mod sidebar;
+mod sort_menu;
 #[cfg(test)]
 mod sticky_disc_tests;
 #[cfg(test)]
@@ -139,7 +140,7 @@ pub struct Startup {
 pub struct Shell {
     ambience: ambience::Ambience,
     background: Background<Shell>,
-    album_sort_menu: Option<albums::sort::SortMenu>,
+    sort_menu: Option<sort_menu::SortMenu>,
     connector: Arc<dyn crate::ServerConnector>,
     settings_store: Arc<dyn crate::SettingsStore>,
     pub settings: Settings,
@@ -232,7 +233,7 @@ fn app_with_view(
         let mut shell = Shell {
             ambience: ambience::Ambience::new(background.clone()),
             background,
-            album_sort_menu: None,
+            sort_menu: None,
             connector,
             settings_store,
             settings,
@@ -432,7 +433,7 @@ fn view_on(shell: &Shell, cx: &mut Cx<Shell>, frame: WindowFrame) -> El {
                 .child(content),
         );
     root = root.children(shell.render_playback_output_menu(&theme, scale));
-    root = root.children(albums::sort::menu(shell, &theme, scale));
+    root = root.children(sort_menu::menu(shell, &theme, scale));
     if let Some(notice) = &shell.notice {
         root = root.child(notice::render(notice, &theme, scale));
     }

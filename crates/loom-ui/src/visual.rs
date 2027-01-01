@@ -28,7 +28,8 @@ pub(crate) use page_section::page_section_with;
 pub use page_section::{page_section, status_text};
 pub use page_transition::page_transition;
 pub(crate) use pill::{
-    PillKind, pill_button, round_button, round_button_with, small_menu_pill, small_pill, text_pill,
+    PillKind, menu_pill, pill_button, round_button, round_button_with, small_menu_pill, small_pill,
+    text_pill,
 };
 pub use playing_mark::playing_mark;
 pub(crate) use press::{button_press, surface_press};

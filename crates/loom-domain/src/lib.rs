@@ -66,7 +66,7 @@ pub use media_session::{MediaControlRequest, NowPlaying, SeekDirection, SeekOffs
 pub use output_device::{OutputConnection, OutputDevice, OutputDevices, OutputKind};
 pub use panel_share::{InvalidPanelShare, PanelShare};
 pub use playback::{PlaybackEvent, PlaybackState, StreamHealth, StreamInterruption, TrackFailure};
-pub use playlist::{Playlist, PlaylistDetail, PlaylistVisibility};
+pub use playlist::{Playlist, PlaylistDetail, PlaylistSort, PlaylistVisibility};
 pub use podcast::{PodcastChannel, PodcastEpisode};
 pub use queue::{
     Advance, PREVIOUS_RESTART_THRESHOLD, PlaybackQueue, Previous, QueueError, QueueMove,

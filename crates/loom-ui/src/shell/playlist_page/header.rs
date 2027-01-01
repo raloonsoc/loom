@@ -5,7 +5,7 @@ use rune::{El, Tx, col, row, text};
 
 use super::{
     CANCEL_DELETE_ID, CONFIRM_DELETE_ID, LoadedPlaylist, MORE_ID, PLAY_ID, PlaylistPage,
-    SHUFFLE_ID, cover,
+    SHUFFLE_ID, cover, sort,
 };
 use crate::shell::Shell;
 use crate::shell::action_menu::{PlaylistPhoto, PlaylistTarget};
@@ -162,6 +162,7 @@ fn actions(
                 )
                 .on_press(|shell: &mut Shell, _: &mut Tx| shell.shuffle_open_playlist()),
             )
+            .child(sort::button(page.tracks.order(), theme, scale))
     } else {
         actions
     };

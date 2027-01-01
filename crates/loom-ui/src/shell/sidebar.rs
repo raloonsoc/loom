@@ -149,7 +149,7 @@ pub(super) struct SidebarEntry {
 
 impl Shell {
     pub fn show_view(&mut self, view: LibraryView, tx: &mut Tx) {
-        self.close_album_sort_menu();
+        self.close_sort_menu();
         self.close_action_menu();
         let Screen::Library { page, .. } = &mut self.screen else {
             return;

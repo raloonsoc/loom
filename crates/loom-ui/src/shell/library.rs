@@ -41,6 +41,7 @@ use super::scrobble_sync::ScrobbleSync;
 use super::sidebar::LibraryView;
 use super::{Screen, Shell};
 use crate::CoverCache;
+use crate::PlaylistSorts;
 use crate::background::{Background, Task};
 use crate::{ListeningHistory, LyricsIndex, MusicLibrary, SettingsStore};
 
@@ -163,6 +164,7 @@ pub struct Browser {
     pub(super) confirming_history_deletion: bool,
     pub lyrics: Arc<dyn LyricsIndex>,
     pub(super) playlists: Playlists,
+    pub(super) playlist_sorts: Arc<dyn PlaylistSorts>,
     pub(super) playlist_shelf: PlaylistShelf,
     next_page: u64,
     pub home_caption: Option<String>,
@@ -201,6 +203,7 @@ impl Browser {
             history,
             lyrics,
             playlist_covers: _,
+            playlist_sorts,
         } = session;
         let sort = settings.album_sort;
         let mut next_page = 0;
@@ -235,6 +238,7 @@ impl Browser {
             confirming_history_deletion: false,
             lyrics,
             playlists: Playlists::new(),
+            playlist_sorts,
             playlist_shelf: PlaylistShelf::new(),
             next_page,
             home_caption: home_caption(now, TimeZone::system()),

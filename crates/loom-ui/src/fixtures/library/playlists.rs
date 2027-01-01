@@ -132,12 +132,7 @@ impl FakeLibrary {
         id: &PlaylistId,
         edit: impl FnOnce(&mut PlaylistDetail) -> Result<(), SubsonicError>,
     ) -> Result<(), SubsonicError> {
-        if self.rejecting_playlist_edits.load(Ordering::SeqCst) {
-            return Err(SubsonicError::Server {
-                code: ErrorCode::Generic,
-                message: None,
-            });
-        }
+        self.accept_playlist_edit()?;
         let mut playlists = self
             .playlists
             .lock()
@@ -220,11 +215,23 @@ impl FakeLibrary {
         })
     }
 
-    pub(super) fn fixture_delete_playlist(&self, id: &PlaylistId) {
+    fn accept_playlist_edit(&self) -> Result<(), SubsonicError> {
+        if self.rejecting_playlist_edits.load(Ordering::SeqCst) {
+            return Err(SubsonicError::Server {
+                code: ErrorCode::Generic,
+                message: None,
+            });
+        }
+        Ok(())
+    }
+
+    pub(super) fn fixture_delete_playlist(&self, id: &PlaylistId) -> Result<(), SubsonicError> {
+        self.accept_playlist_edit()?;
         self.playlists
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .retain(|detail| detail.playlist.id != *id);
+        Ok(())
     }
 
     pub(super) fn fixture_playlist(

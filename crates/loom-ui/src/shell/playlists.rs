@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use loom_domain::{AlbumId, CoverArtId, Playlist, PlaylistId, TrackId};
+use loom_domain::{AlbumId, CoverArtId, Playlist, PlaylistId, PlaylistSort, TrackId};
 use loom_subsonic::{PlaylistChanges, SubsonicError};
 use rune::Tx;
 
@@ -211,6 +211,7 @@ impl Shell {
     }
 
     fn handle_playlist_deleted(&mut self, playlist: &PlaylistId, tx: &mut Tx) {
+        self.save_playlist_sort(playlist.clone(), PlaylistSort::default());
         let open = self
             .browser()
             .and_then(|browser| browser.playlist.as_ref())

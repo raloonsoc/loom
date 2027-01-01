@@ -1,12 +1,15 @@
 mod cover;
 mod header;
+pub(super) mod sort;
 
 #[cfg(test)]
 mod tests;
 
 use std::sync::Arc;
 
-use loom_domain::{PlaybackState, Playlist, PlaylistDetail, PlaylistId, TrackId};
+use loom_domain::{
+    PlaybackState, Playlist, PlaylistDetail, PlaylistId, PlaylistSort, Track, TrackId,
+};
 use loom_subsonic::SubsonicError;
 use rune::{Cx, DragAutoScroll, El, ScrollSpec, Tx, col};
 
@@ -78,6 +81,10 @@ impl PlaylistPage {
         self.tracks.set_now_playing(now_playing);
     }
 
+    fn songs(&self) -> Vec<Track> {
+        self.tracks.in_playlist_order().cloned().collect()
+    }
+
     pub(super) fn new(id: PageId, playlist: PlaylistId, scroll: PageScroll) -> Self {
         let editing = RowEditing::Playlist(playlist.clone());
         Self {
@@ -141,18 +148,27 @@ pub(super) fn render(
 
 impl Shell {
     pub(super) fn start_playlist_load(&mut self, owner: PageId, page_id: PageId) {
-        let Some((playlist, library)) = self.browser_owned(owner).and_then(|browser| {
+        let Some((playlist, library, sorts)) = self.browser_owned(owner).and_then(|browser| {
             let page = browser
                 .playlist
                 .as_ref()
                 .filter(|page| page.id == page_id)?;
-            Some((page.playlist.clone(), Arc::clone(&browser.library)))
+            let chosen = match page.state {
+                PlaylistState::Ready(_) => None,
+                PlaylistState::Loading | PlaylistState::Failed => {
+                    Some(Arc::clone(&browser.playlist_sorts))
+                }
+            };
+            Some((page.playlist.clone(), Arc::clone(&browser.library), chosen))
         }) else {
             return;
         };
         let result = self.background.run(
             LOAD_TASK,
-            move || library.playlist(&playlist),
+            move || {
+                let detail = library.playlist(&playlist)?;
+                Ok((detail, sorts.map(|sorts| sort::saved(&*sorts, &playlist))))
+            },
             move |shell, result, _| shell.finish_playlist_load(owner, page_id, result),
         );
         match result {
@@ -177,9 +193,11 @@ impl Shell {
         &mut self,
         owner: PageId,
         page_id: PageId,
-        result: Result<PlaylistDetail, SubsonicError>,
+        result: Result<(PlaylistDetail, Option<PlaylistSort>), SubsonicError>,
     ) -> Change {
-        if let (Some(page), Ok(detail)) = (self.open_playlist_page_mut(owner, page_id), &result) {
+        if let (Some(page), Ok((detail, _))) =
+            (self.open_playlist_page_mut(owner, page_id), &result)
+        {
             let playlist = page.playlist.clone();
             self.remember_mosaic(owner, &playlist, &detail.tracks);
         }
@@ -188,7 +206,10 @@ impl Shell {
         };
         page.loading = None;
         match result {
-            Ok(detail) => {
+            Ok((detail, order)) => {
+                if let Some(order) = order {
+                    page.tracks.show_in(order);
+                }
                 page.title = Some(detail.playlist.name.clone());
                 page.state = PlaylistState::Ready(LoadedPlaylist::from(&detail));
                 page.tracks.set_tracks(detail.tracks);
@@ -233,7 +254,7 @@ impl Shell {
             let playlist = page.playlist.clone();
             match edit {
                 TableEdit::Remove(index) => {
-                    let mut tracks = page.tracks.tracks().to_vec();
+                    let mut tracks = page.songs();
                     if index >= tracks.len() {
                         return None;
                     }
@@ -242,7 +263,10 @@ impl Shell {
                     Some((playlist, PageChange::Remove(index)))
                 }
                 TableEdit::Move { from, to } => {
-                    let mut tracks = page.tracks.tracks().to_vec();
+                    if page.tracks.order() != PlaylistSort::PlaylistOrder {
+                        return None;
+                    }
+                    let mut tracks = page.songs();
                     move_entry(&mut tracks, from, to);
                     let order = tracks.iter().map(|track| track.id.clone()).collect();
                     page.tracks.set_tracks(tracks);

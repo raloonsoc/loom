@@ -45,7 +45,7 @@ impl Mosaic {
     }
 }
 
-pub(super) fn shown_covers(tracks: &[Track]) -> Vec<CoverArtId> {
+pub(super) fn shown_covers<'a>(tracks: impl IntoIterator<Item = &'a Track>) -> Vec<CoverArtId> {
     let mut covers = mosaic_covers(tracks);
     if covers.len() < TILES {
         covers.truncate(1);
@@ -53,9 +53,12 @@ pub(super) fn shown_covers(tracks: &[Track]) -> Vec<CoverArtId> {
     covers
 }
 
-pub(super) fn mosaic_covers(tracks: &[Track]) -> Vec<CoverArtId> {
+pub(super) fn mosaic_covers<'a>(tracks: impl IntoIterator<Item = &'a Track>) -> Vec<CoverArtId> {
     let mut covers = Vec::with_capacity(TILES);
-    for cover in tracks.iter().filter_map(|track| track.cover_art.as_ref()) {
+    for cover in tracks
+        .into_iter()
+        .filter_map(|track| track.cover_art.as_ref())
+    {
         if !covers.contains(cover) {
             covers.push(cover.clone());
         }

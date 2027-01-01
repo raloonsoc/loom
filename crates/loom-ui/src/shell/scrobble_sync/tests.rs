@@ -14,7 +14,7 @@ use crate::SettingsStore;
 use crate::background::manual::ManualExecutor;
 use crate::fixtures::{
     FakeConnector, FakeLibrary, MemoryBacklog, MemoryHistory, MemoryLyricsIndex,
-    MemoryPlaylistCovers, MemorySettings, saved_server,
+    MemoryPlaylistCovers, MemoryPlaylistSorts, MemorySettings, saved_server,
 };
 use crate::shell::library::open_session;
 use crate::shell::player_bar::tests::{deliver, play_first, runtime_with, tick};
@@ -199,6 +199,7 @@ fn a_flush_requested_while_sending_runs_after_the_first_finishes() {
         history: Arc::default() as Arc<MemoryHistory>,
         lyrics: Arc::new(MemoryLyricsIndex::default()),
         playlist_covers: Arc::new(MemoryPlaylistCovers::default()),
+        playlist_sorts: Arc::new(MemoryPlaylistSorts::default()),
     };
     let connector: Arc<dyn ServerConnector> = Arc::new(FakeConnector::default());
     let store: Arc<dyn SettingsStore> = Arc::new(MemorySettings::default());

@@ -20,6 +20,8 @@ pub enum CacheError {
     CredentialStore(#[from] CredentialStoreError),
     #[error("cover art file operation failed")]
     CoverArt(#[from] std::io::Error),
+    #[error("playlist order file operation failed")]
+    PlaylistSort(#[source] std::io::Error),
 }
 
 #[derive(Debug, Error)]

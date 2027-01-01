@@ -33,7 +33,7 @@ impl Shell {
     }
 
     pub fn open_settings(&mut self, section: SettingsSection, tx: &mut Tx) {
-        self.close_album_sort_menu();
+        self.close_sort_menu();
         self.close_action_menu();
         let Screen::Library { page, .. } = &mut self.screen else {
             return;

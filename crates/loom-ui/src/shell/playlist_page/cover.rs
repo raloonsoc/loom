@@ -48,8 +48,7 @@ impl PlaylistPage {
     fn lead_cover<'a>(&'a self, loaded: &'a LoadedPlaylist) -> Option<&'a CoverArtId> {
         loaded.playlist.cover_art.as_ref().or_else(|| {
             self.tracks
-                .tracks()
-                .iter()
+                .in_playlist_order()
                 .find_map(|track| track.cover_art.as_ref())
         })
     }
@@ -72,7 +71,7 @@ pub(super) fn cover_art(
     } else if let Some(id) = loaded.playlist.cover_art.clone() {
         vec![id]
     } else {
-        shown_covers(page.tracks.tracks())
+        shown_covers(page.tracks.in_playlist_order())
     };
     let art = if let Some(image) = custom {
         cover_image(image, IconName::Playlist, COVER_SIZE, palette)

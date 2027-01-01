@@ -282,8 +282,7 @@ impl MusicLibrary for FakeLibrary {
     }
 
     fn delete_playlist(&self, id: &PlaylistId) -> Result<(), SubsonicError> {
-        self.fixture_delete_playlist(id);
-        Ok(())
+        self.fixture_delete_playlist(id)
     }
 
     fn playlists(&self) -> Result<Vec<Playlist>, SubsonicError> {

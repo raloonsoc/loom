@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use loom_audio::{Codecs, DeviceOutput, Engine, EngineOptions, system_player};
-use loom_cache::{CacheError, Database, PasswordStore, PlaylistCoverStore};
+use loom_cache::{CacheError, Database, PasswordStore, PlaylistCoverStore, PlaylistSortStore};
 use loom_domain::{CredentialKind, Credentials, Server, ServerUrl};
 use loom_subsonic::SubsonicClient;
 
@@ -11,12 +11,14 @@ use crate::listening_history::ServerHistory;
 use crate::lyrics_index::ServerLyricsIndex;
 use crate::playback::Playback;
 use crate::playlist_covers::ServerPlaylistCovers;
+use crate::playlist_sorts::ServerPlaylistSorts;
 use crate::scrobble_backlog::ServerBacklog;
 
 pub struct SubsonicConnector {
     database: Arc<Mutex<Database>>,
     passwords: PasswordStore,
     playlist_covers: Arc<PlaylistCoverStore>,
+    playlist_sorts: Arc<PlaylistSortStore>,
 }
 
 impl SubsonicConnector {
@@ -24,12 +26,13 @@ impl SubsonicConnector {
     pub fn new(
         database: Arc<Mutex<Database>>,
         passwords: PasswordStore,
-        playlist_covers: Arc<PlaylistCoverStore>,
+        (playlist_covers, playlist_sorts): (Arc<PlaylistCoverStore>, Arc<PlaylistSortStore>),
     ) -> Self {
         Self {
             database,
             passwords,
             playlist_covers,
+            playlist_sorts,
         }
     }
 
@@ -57,7 +60,8 @@ impl SubsonicConnector {
         let lyrics = ServerLyricsIndex::new(Arc::clone(&self.database), server.id.clone());
         let covers =
             ServerPlaylistCovers::new(Arc::clone(&self.playlist_covers), server.id.clone());
-        session(server, client, (backlog, history, lyrics), covers)
+        let sorts = ServerPlaylistSorts::new(Arc::clone(&self.playlist_sorts), server.id.clone());
+        session(server, client, (backlog, history, lyrics), (covers, sorts))
     }
 }
 
@@ -118,7 +122,7 @@ fn session(
     server: Server,
     client: SubsonicClient,
     (backlog, history, lyrics): (ServerBacklog, ServerHistory, ServerLyricsIndex),
-    playlist_covers: ServerPlaylistCovers,
+    (playlist_covers, playlist_sorts): (ServerPlaylistCovers, ServerPlaylistSorts),
 ) -> Session {
     let client = Arc::new(client);
     let codecs = Arc::new(Codecs::default());
@@ -147,5 +151,6 @@ fn session(
         history: Arc::new(history),
         lyrics: Arc::new(lyrics),
         playlist_covers: Arc::new(playlist_covers),
+        playlist_sorts: Arc::new(playlist_sorts),
     }
 }

@@ -3,7 +3,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
-use loom_cache::{CoverArtStore, DataScope, Database, PasswordStore, PlaylistCoverStore};
+use loom_cache::{
+    CoverArtStore, DataScope, Database, PasswordStore, PlaylistCoverStore, PlaylistSortStore,
+};
 use loom_domain::{OutputDeviceId, Server, Settings};
 use loom_ui::SubsonicConnector;
 
@@ -13,6 +15,7 @@ const DATABASE_FILE: &str = "loom.sqlite3";
 const CREDENTIALS_DIRECTORY: &str = "credentials";
 const COVERS_DIRECTORY: &str = "covers";
 const PLAYLIST_COVERS_DIRECTORY: &str = "playlist-covers";
+const PLAYLIST_SORTS_DIRECTORY: &str = "playlist-sorts";
 
 pub(crate) struct Storage {
     pub(crate) connector: SubsonicConnector,
@@ -57,6 +60,9 @@ fn open_under(
     let playlist_covers = Arc::new(PlaylistCoverStore::new(
         app_directory.join(PLAYLIST_COVERS_DIRECTORY),
     ));
+    let playlist_sorts = Arc::new(PlaylistSortStore::new(
+        app_directory.join(PLAYLIST_SORTS_DIRECTORY),
+    ));
     let covers_directory = cache_directory
         .map_or_else(
             || app_directory.clone(),
@@ -65,7 +71,11 @@ fn open_under(
         .join(COVERS_DIRECTORY);
 
     Ok(Storage {
-        connector: SubsonicConnector::new(Arc::clone(&database), passwords, playlist_covers),
+        connector: SubsonicConnector::new(
+            Arc::clone(&database),
+            passwords,
+            (playlist_covers, playlist_sorts),
+        ),
         database,
         saved_server,
         settings,
