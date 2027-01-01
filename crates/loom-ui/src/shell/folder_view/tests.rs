@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use loom_audio::Command;
-use loom_domain::{AlbumId, FolderContents, PlaybackEvent, PlaybackState, Settings};
+use loom_domain::{AlbumId, FolderContents, PlaybackEvent, PlaybackState, ServerFeature, Settings};
 use loom_subsonic::{ErrorCode, SubsonicError};
 use rune::Runtime;
 
@@ -160,7 +160,7 @@ fn a_server_with_folder_browsing_shows_the_entry() {
         runtime
             .state
             .browser()
-            .is_some_and(|browser| browser.extras.folders_available())
+            .is_some_and(|browser| browser.extras.offers(ServerFeature::Folders))
     );
 }
 
@@ -210,7 +210,7 @@ fn a_failed_and_an_empty_folder_show_their_own_states() {
         runtime
             .state
             .browser()
-            .is_some_and(|browser| browser.extras.folders_available())
+            .is_some_and(|browser| browser.extras.offers(ServerFeature::Folders))
     );
     assert!(runtime.find(LibraryView::Folders.entry_id()).is_some());
 

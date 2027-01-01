@@ -1,10 +1,23 @@
+use std::collections::{HashMap, HashSet};
+
+use loom_domain::ServerFeature;
+use loom_subsonic::SubsonicError;
+
+use super::PageId;
 use crate::shell::Shell;
 use crate::shell::folder_view::FolderView;
 use crate::shell::podcast_view::PodcastView;
 use crate::shell::radio_view::RadioView;
 use crate::shell::shares::Shares;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Offer {
+    LastTime,
+    Now,
+}
+
 pub struct LibraryExtras {
+    offers: HashMap<ServerFeature, Offer>,
     pub(crate) folder_view: FolderView,
     pub(crate) radio: RadioView,
     pub(crate) podcasts: PodcastView,
@@ -21,6 +34,7 @@ impl LibraryExtras {
     #[must_use]
     pub fn new() -> Self {
         Self {
+            offers: HashMap::new(),
             folder_view: FolderView::new(),
             radio: RadioView::new(),
             podcasts: PodcastView::new(),
@@ -28,19 +42,33 @@ impl LibraryExtras {
         }
     }
 
-    #[must_use]
-    pub const fn folders_available(&self) -> bool {
-        self.folder_view.available()
+    pub(super) fn restore(&mut self, features: HashSet<ServerFeature>) {
+        self.offers = features
+            .into_iter()
+            .map(|feature| (feature, Offer::LastTime))
+            .collect();
     }
 
     #[must_use]
-    pub const fn radio_available(&self) -> bool {
-        self.radio.available()
+    pub fn offers(&self, feature: ServerFeature) -> bool {
+        self.offers.contains_key(&feature)
     }
 
-    #[must_use]
-    pub const fn podcasts_available(&self) -> bool {
-        self.podcasts.available()
+    fn offered(&self) -> HashSet<ServerFeature> {
+        self.offers.keys().copied().collect()
+    }
+
+    fn settle(&mut self, feature: ServerFeature, refusal: Option<&SubsonicError>) {
+        match refusal {
+            None => {
+                self.offers.insert(feature, Offer::Now);
+            }
+            Some(error) if error.says_not_offered() => {
+                self.offers
+                    .retain(|offered, offer| *offered != feature || *offer == Offer::Now);
+            }
+            Some(_) => {}
+        }
     }
 }
 
@@ -54,13 +82,30 @@ impl Shell {
         self.reload_shares();
         self.show_folder_root(owner);
     }
+
+    pub(in crate::shell) fn settle_feature(
+        &mut self,
+        owner: PageId,
+        feature: ServerFeature,
+        refusal: Option<&SubsonicError>,
+    ) {
+        let Some(browser) = self.browser_owned_mut(owner) else {
+            return;
+        };
+        let before = browser.extras.offered();
+        browser.extras.settle(feature, refusal);
+        let offered = browser.extras.offered();
+        if offered != before {
+            self.keep(owner, move |kept| kept.keep_features(&offered));
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
-    use loom_domain::Settings;
+    use loom_domain::{ServerFeature, Settings};
 
     use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
     use crate::shell::Startup;
@@ -131,7 +176,7 @@ mod tests {
         };
         runtime.update(|shell, _| {
             if let Some(browser) = shell.browser_mut() {
-                browser.extras.folder_view.set_available(false);
+                browser.extras.offers.remove(&ServerFeature::Folders);
             }
         });
         settle(&mut runtime);

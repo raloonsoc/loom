@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
@@ -8,7 +8,7 @@ use loom_domain::{
     Album, AlbumId, AlbumMetadata, AlbumSort, Artist, ArtistCredits, ArtistId, CoverArtId,
     CreditedArtist, Dated, DiscTitle, ExplicitStatus, Favorite, HomeShelf, LibraryCopy,
     MusicFolderId, Playlist, PlaylistId, PlaylistVisibility, Rating, ReleaseDate, ReleaseType,
-    ServerId,
+    ServerFeature, ServerId,
 };
 use rusqlite::Connection;
 
@@ -146,6 +146,7 @@ fn everything_is_there_after_loom_is_opened_again() -> TestResult {
             day: NEW_YEAR.parse()?,
             value: full_album("al-5")?,
         }),
+        offered: HashSet::from([ServerFeature::Folders, ServerFeature::Podcasts]),
     };
     let mut store = LibraryStore::open(path.clone())?;
     store.save_albums(
@@ -161,6 +162,7 @@ fn everything_is_there_after_loom_is_opened_again() -> TestResult {
     if let Some(featured) = &copy.featured {
         store.save_featured(&scope, featured)?;
     }
+    store.save_features(&scope.server, &copy.offered)?;
     drop(store);
 
     let mut reopened = LibraryStore::open(path)?;
@@ -214,6 +216,22 @@ fn playlists_are_the_same_in_every_music_folder() -> TestResult {
         store.load(&jazz, AlbumSort::Title)?.playlists,
         Some(vec![playlist("pl-1")?])
     );
+    Ok(())
+}
+
+#[test]
+fn what_the_server_stops_offering_is_forgotten() -> TestResult {
+    let mut store = LibraryStore::open_in_memory()?;
+    let jazz = scope("server-1", Some("jazz"))?;
+    store.save_features(&jazz.server, &HashSet::from(ServerFeature::ALL))?;
+    store.save_features(&jazz.server, &HashSet::from([ServerFeature::Radio]))?;
+
+    assert_eq!(
+        store.load(&jazz, AlbumSort::Title)?.offered,
+        HashSet::from([ServerFeature::Radio])
+    );
+    store.save_features(&jazz.server, &HashSet::new())?;
+    assert!(store.load(&jazz, AlbumSort::Title)?.offered.is_empty());
     Ok(())
 }
 

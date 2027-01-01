@@ -11,7 +11,9 @@ impl Browser {
             playlists,
             shelves,
             featured,
+            offered,
         } = copy;
+        self.extras.restore(offered);
         self.home.restore(shelves, featured);
         if let Some(cover) = self.home.featured_cover() {
             self.covers.request_colors(cover);

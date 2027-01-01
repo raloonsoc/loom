@@ -1,10 +1,11 @@
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use loom_cache::{CacheError, LibraryScope, LibraryStore};
 use loom_domain::{
     Album, AlbumCopy, AlbumSort, Artist, ArtistDetail, ArtistId, ArtistInfo, Dated, Favorite,
-    HomeShelf, LibraryCopy, MusicFolderId, Playlist, PlaylistId, Rating, ServerId, SongsCopy,
-    Track,
+    HomeShelf, LibraryCopy, MusicFolderId, Playlist, PlaylistId, Rating, ServerFeature, ServerId,
+    SongsCopy, Track,
 };
 use loom_subsonic::{StarTarget, SubsonicError};
 
@@ -63,6 +64,10 @@ impl KeptLibrary {
 
     pub(crate) fn keep_playlists(&self, playlists: &[Playlist]) {
         warn_if_lost(&self.store().save_playlists(&self.server, playlists));
+    }
+
+    pub(crate) fn keep_features(&self, features: &HashSet<ServerFeature>) {
+        warn_if_lost(&self.store().save_features(&self.server, features));
     }
 
     pub(crate) fn keep_shelf(

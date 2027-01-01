@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use loom_domain::{RadioStation, Track};
+use loom_domain::{RadioStation, ServerFeature, Track};
 use loom_subsonic::SubsonicError;
 use rune::{Cursor, El, ScrollSpec, Spring, Tx, col, icon, row, text};
 
@@ -50,7 +50,6 @@ enum StationLoad {
 
 pub(crate) struct RadioView {
     state: StationLoad,
-    available: bool,
     loading: Option<Task>,
 }
 
@@ -58,14 +57,8 @@ impl RadioView {
     pub(super) const fn new() -> Self {
         Self {
             state: StationLoad::Loading,
-            available: false,
             loading: None,
         }
-    }
-
-    #[must_use]
-    pub const fn available(&self) -> bool {
-        self.available
     }
 
     fn stations(&self) -> Option<&[RadioStation]> {
@@ -79,7 +72,6 @@ impl RadioView {
         self.loading = None;
         match result {
             Ok(stations) => {
-                self.available = true;
                 self.state = StationLoad::Ready(stations);
             }
             Err(error) => {
@@ -166,6 +158,7 @@ impl Shell {
         owner: PageId,
         result: Result<Vec<RadioStation>, SubsonicError>,
     ) -> Change {
+        self.settle_feature(owner, ServerFeature::Radio, result.as_ref().err());
         let Some(browser) = self.browser_owned_mut(owner) else {
             return Change::Silent;
         };

@@ -1,6 +1,8 @@
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
-use loom_domain::{CoverArtId, Playlist, PlaylistDetail, Track};
+use loom_domain::{CoverArtId, Playlist, PlaylistDetail, PlaylistId, Track};
 use loom_subsonic::SubsonicError;
 use rune::{El, SurfaceFit, col, row};
 
@@ -8,6 +10,7 @@ use super::Shell;
 use super::cover_thumb::thumbnail;
 use super::known_pages::{KnownPlaylist, PlaylistSource};
 use super::library::PageId;
+use super::playlists::Playlists;
 use crate::background::Change;
 use crate::{IconName, Palette};
 
@@ -29,6 +32,14 @@ impl Mosaic {
         Self {
             covers: shown_covers(tracks),
             track_count: playlist.track_count,
+            duration: playlist.duration,
+        }
+    }
+
+    fn known(playlist: &Playlist, songs: &[Arc<Track>]) -> Self {
+        Self {
+            covers: shown_covers(songs.iter().map(AsRef::as_ref)),
+            track_count: u32::try_from(songs.len()).unwrap_or(u32::MAX),
             duration: playlist.duration,
         }
     }
@@ -131,6 +142,29 @@ fn tile(
         return tile.pixels_fit(image.pixels(), SurfaceFit::Fill);
     }
     tile
+}
+
+impl Playlists {
+    pub(super) fn show_known_mosaics(
+        &mut self,
+        known: &HashMap<PlaylistId, KnownPlaylist>,
+    ) -> Change {
+        let before = self.mosaics.len();
+        for playlist in &self.entries {
+            if playlist.cover_art.is_none()
+                && let Some(known) = known.get(&playlist.id)
+            {
+                self.mosaics
+                    .entry(playlist.id.clone())
+                    .or_insert_with(|| Mosaic::known(playlist, &known.songs));
+            }
+        }
+        if self.mosaics.len() == before {
+            Change::Silent
+        } else {
+            Change::Visible
+        }
+    }
 }
 
 impl Shell {

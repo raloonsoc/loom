@@ -17,6 +17,7 @@ Most of that was already on the computer. The grid knows the title, the artist a
 - **Top songs:** their space is reserved for an artist never opened only if the server has given top songs before, so on servers without them nothing moves.
 - **Playlists:** songs are removed and moved by their position, so a playlist cannot be changed until the server has confirmed its songs.
 - **Pressing Play** before the songs arrive plays them when they do.
+- **Listen now and the sidebar:** the mixes are made from the kept songs as soon as they are read, and made again when the server lists them. The covers of a playlist without a picture come from its kept songs. Loom remembers whether the server offers Folders, Radio and Podcasts; an entry leaves only when the server says it does not offer it, not when it does not answer.
 - **Writing:** the page is shown first and written later, in the same queue as the settings. Waiting for the disk made the first visit three times slower with a fast server.
 - **Cleaning:** the songs of an album or a playlist that the server no longer lists are deleted with it, and so are the songs no list uses. Signing out deletes everything.
 
@@ -29,5 +30,5 @@ Most of that was already on the computer. The grid knows the title, the artist a
 
 - A page can show for a moment a song that is no longer on the server.
 - Loom lists 20,000 songs at most and some servers do not list them. There, an album never opened waits for the server as before.
-- The songs are seen without a server, but not played.
+- The songs and the mixes are seen without a server, but not played.
 - The version of the file changes, so the first opening after the update asks for the whole library once. The covers stay.

@@ -27,6 +27,7 @@ mod scan;
 mod scrobble;
 mod search;
 mod server;
+mod server_feature;
 mod server_url;
 mod settings;
 mod share;
@@ -83,6 +84,7 @@ pub use scan::{ScanPermission, ScanStatus};
 pub use scrobble::{Scrobble, ScrobbleTracker, Submission};
 pub use search::{EmptySearchQuery, MatchField, Ranked, RankedResults, ResultKind, SearchQuery};
 pub use server::{CredentialKind, Server, UnknownCredentialKind};
+pub use server_feature::ServerFeature;
 pub use server_url::{ServerUrl, ServerUrlError};
 pub use settings::{
     AlbumLayout, AlbumSort, ContrastPreference, ModeMemory, MotionPreference, Settings,

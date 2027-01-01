@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use jiff::civil::Date;
@@ -7,6 +7,7 @@ use crate::home_shelf::HomeShelf;
 use crate::id::{AlbumId, ArtistId, PlaylistId};
 use crate::library::{Album, AlbumDetail, Artist, ArtistDetail, ArtistInfo, Track};
 use crate::playlist::Playlist;
+use crate::server_feature::ServerFeature;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Dated<T> {
@@ -21,6 +22,7 @@ pub struct LibraryCopy {
     pub playlists: Option<Vec<Playlist>>,
     pub shelves: HashMap<HomeShelf, Dated<Vec<Album>>>,
     pub featured: Option<Dated<Album>>,
+    pub offered: HashSet<ServerFeature>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

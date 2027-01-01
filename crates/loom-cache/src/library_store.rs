@@ -18,7 +18,7 @@ use std::path::PathBuf;
 
 use loom_domain::{
     Album, AlbumId, AlbumSort, Artist, ArtistId, Dated, Favorite, HomeShelf, LibraryCopy,
-    MusicFolderId, Playlist, Rating, ServerId,
+    MusicFolderId, Playlist, Rating, ServerFeature, ServerId,
 };
 use rusqlite::{Connection, params};
 
@@ -27,6 +27,7 @@ use self::fingerprint::fingerprint;
 use self::lists::{ListKey, ListKind, ListRow};
 use crate::error::{CacheError, InvalidRow};
 
+const FEATURE_SEPARATOR: &str = ",";
 const ONLY_EDITION: &str = "";
 const DELETE_SERVER: &str = "DELETE FROM lists WHERE server_id = ?1";
 const DELETE_SONGS: &str = "DELETE FROM songs WHERE server_id = ?1";
@@ -135,12 +136,18 @@ impl LibraryStore {
                         value: featured.value.into_iter().next()?,
                     })
                 });
+            let offered = lists::find(
+                connection,
+                &ListKey::on_server(&scope.server, ListKind::Features),
+            )?
+            .map_or_else(HashSet::new, |list| offered_in(&list.edition));
             Ok(LibraryCopy {
                 albums,
                 artists,
                 playlists,
                 shelves,
                 featured,
+                offered,
             })
         })
     }
@@ -184,6 +191,25 @@ impl LibraryStore {
     ) -> Result<(), CacheError> {
         let key = ListKey::on_server(server, ListKind::Playlists);
         self.save(&key, ONLY_EDITION, playlists, playlists::insert)
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`CacheError`] when what the server offers cannot be written.
+    #[tracing::instrument(skip_all, fields(server_id = %server))]
+    pub fn save_features(
+        &mut self,
+        server: &ServerId,
+        features: &HashSet<ServerFeature>,
+    ) -> Result<(), CacheError> {
+        let names: Vec<&str> = ServerFeature::ALL
+            .iter()
+            .filter(|feature| features.contains(feature))
+            .map(|feature| feature.name())
+            .collect();
+        let edition = names.join(FEATURE_SEPARATOR);
+        let key = ListKey::on_server(server, ListKind::Features);
+        self.save::<ServerFeature>(&key, &edition, &[], |_, _, _| Ok(()))
     }
 
     /// # Errors
@@ -337,6 +363,17 @@ impl LibraryStore {
         }
         Ok(())
     }
+}
+
+fn offered_in(edition: &str) -> HashSet<ServerFeature> {
+    ServerFeature::ALL
+        .into_iter()
+        .filter(|feature| {
+            edition
+                .split(FEATURE_SEPARATOR)
+                .any(|name| name == feature.name())
+        })
+        .collect()
 }
 
 fn dated_albums(connection: &Connection, list: &ListRow) -> Result<Dated<Vec<Album>>, CacheError> {

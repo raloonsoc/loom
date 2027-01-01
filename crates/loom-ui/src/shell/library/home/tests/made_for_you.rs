@@ -3,14 +3,14 @@ use std::time::{Duration, SystemTime};
 
 use jiff::civil::date;
 use jiff::tz::TimeZone;
-use loom_domain::{
-    AlbumId, ArtistCredits, CreditedArtist, Listen, ListenEnd, Settings, Track, TrackId,
-};
+use loom_domain::{Listen, ListenEnd, Settings, Track, TrackId};
 use rune::Runtime;
 
 use super::{home_browser, last_play_queue, reveal_and_click};
 use crate::background::manual::ManualExecutor;
-use crate::fixtures::{FakeConnector, FakeLibrary, MIX_ARTIST_PREFIX, SongAnswer};
+use crate::fixtures::{
+    FakeConnector, FakeLibrary, MIX_ARTIST_PREFIX, SONG_LENGTH, SongAnswer, songs_by,
+};
 use crate::shell::Shell;
 use crate::shell::test_support::{library_runtime, pump, require_fixture, settle};
 use crate::{ListeningHistory, ServerConnector};
@@ -18,9 +18,7 @@ use crate::{ListeningHistory, ServerConnector};
 type Opened = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
 const ARTISTS: usize = 20;
-const SONGS_PER_ARTIST: usize = 12;
 const LONG_LIBRARY_ARTISTS: usize = 50;
-const SONG_LENGTH: Duration = Duration::from_mins(3);
 const HOUR: Duration = Duration::from_hours(1);
 const DAY: Duration = Duration::from_hours(24);
 const REPEATED_SONGS: usize = 6;
@@ -32,35 +30,8 @@ const LOCAL_MIXES_GRACE: Duration = Duration::from_secs(3);
 const CATALOG_PAGES: usize = 40;
 const MOST_LOOKUPS: usize = 100;
 
-fn songs(artists: usize) -> Vec<Track> {
-    let Some(template) = AlbumId::try_from("album-0")
-        .ok()
-        .and_then(|album| FakeLibrary::tracks(&album).ok())
-        .and_then(|tracks| tracks.into_iter().next())
-    else {
-        unreachable!("the fixture album has a track");
-    };
-    (0..artists)
-        .flat_map(|artist| (0..SONGS_PER_ARTIST).map(move |number| (artist, number)))
-        .map(|(artist, number)| {
-            let Ok(id) = TrackId::try_from(format!("song-{artist:03}-{number}")) else {
-                unreachable!("the song id is valid");
-            };
-            Track {
-                id,
-                artists: ArtistCredits::from(CreditedArtist {
-                    id: None,
-                    name: format!("Singer {artist:03}"),
-                }),
-                duration: Some(SONG_LENGTH),
-                ..template.clone()
-            }
-        })
-        .collect()
-}
-
 fn library() -> FakeLibrary {
-    FakeLibrary::default().with_song_catalog(songs(ARTISTS))
+    FakeLibrary::default().with_song_catalog(songs_by(ARTISTS))
 }
 
 fn noon() -> SystemTime {
@@ -90,7 +61,7 @@ fn heard(song: &Track, started_at: SystemTime, end: ListenEnd) -> Listen {
 }
 
 fn repeated(count: usize) -> Vec<Listen> {
-    songs(ARTISTS)
+    songs_by(ARTISTS)
         .iter()
         .take(count)
         .flat_map(|song| {
@@ -221,7 +192,7 @@ fn the_songs_are_listed_once_for_every_visit_of_the_day() {
 
 #[test]
 fn a_long_library_is_listed_page_by_page() {
-    let library = FakeLibrary::default().with_song_catalog(songs(LONG_LIBRARY_ARTISTS));
+    let library = FakeLibrary::default().with_song_catalog(songs_by(LONG_LIBRARY_ARTISTS));
     let (_, _, connector) = opened(library);
 
     let offsets: Vec<u32> = connector
@@ -237,7 +208,7 @@ fn a_long_library_is_listed_page_by_page() {
 #[test]
 fn a_server_that_sends_short_pages_still_lists_the_whole_library() {
     let library = FakeLibrary::default()
-        .with_song_catalog(songs(ARTISTS))
+        .with_song_catalog(songs_by(ARTISTS))
         .with_song_page_limit(100);
     let (_, _, connector) = opened(library);
 
@@ -253,7 +224,7 @@ fn a_server_that_sends_short_pages_still_lists_the_whole_library() {
 
 #[test]
 fn choosing_another_music_folder_lists_the_songs_again() {
-    let library = FakeLibrary::with_music_folders().with_song_catalog(songs(ARTISTS));
+    let library = FakeLibrary::with_music_folders().with_song_catalog(songs_by(ARTISTS));
     let (mut runtime, executor, connector) = opened(library);
     let asked = connector.library.song_requests().len();
     let folder = require_fixture(
@@ -316,7 +287,7 @@ fn a_history_that_cannot_be_read_keeps_the_similar_song_mixes() {
 fn the_mixes_stay_the_same_all_day_and_change_the_next() {
     let (mut runtime, executor, connector) = opened(library());
     let morning = card_songs(&runtime);
-    let skips: Vec<Listen> = songs(ARTISTS)
+    let skips: Vec<Listen> = songs_by(ARTISTS)
         .iter()
         .filter(|song| morning.concat().contains(&song.id))
         .map(|song| heard(song, noon() + HOUR, ListenEnd::Skipped))
@@ -383,7 +354,7 @@ fn replays(songs: &[Track], times: u32) -> Vec<Listen> {
 
 #[test]
 fn songs_beyond_the_listed_ones_still_reach_on_repeat() {
-    let beyond = songs(ARTISTS).split_off(200);
+    let beyond = songs_by(ARTISTS).split_off(200);
     let played = &beyond[..REPEATED_SONGS];
     let mut opened = opened_with(cut_short_after(200), &replays(played, 2), false);
     let lookups = next_day_lookups(&mut opened);
@@ -400,7 +371,7 @@ fn songs_beyond_the_listed_ones_still_reach_on_repeat() {
 
 #[test]
 fn the_most_played_songs_are_looked_up_first_and_only_so_many() {
-    let beyond = songs(ARTISTS).split_off(40);
+    let beyond = songs_by(ARTISTS).split_off(40);
     let mut listens = replays(&beyond, 1);
     let Some(favorite) = beyond.last() else {
         unreachable!("the library goes beyond the listed songs");
@@ -415,7 +386,7 @@ fn the_most_played_songs_are_looked_up_first_and_only_so_many() {
 
 #[test]
 fn a_song_the_server_no_longer_has_does_not_stop_the_others() {
-    let beyond = songs(ARTISTS).split_off(200);
+    let beyond = songs_by(ARTISTS).split_off(200);
     let Ok(gone) = TrackId::try_from("song-gone") else {
         unreachable!("the song id is valid");
     };
@@ -438,7 +409,7 @@ fn a_library_listed_in_full_looks_up_no_songs() {
     let Ok(gone) = TrackId::try_from("song-gone") else {
         unreachable!("the song id is valid");
     };
-    let mut song = songs(1);
+    let mut song = songs_by(1);
     song[0].id = gone;
     let (_, _, connector) = opened_with(library(), &replays(&song[..1], 2), false);
 
@@ -447,7 +418,7 @@ fn a_library_listed_in_full_looks_up_no_songs() {
 
 #[test]
 fn skipped_songs_beyond_the_listed_ones_are_not_looked_up() {
-    let beyond = songs(ARTISTS).split_off(200);
+    let beyond = songs_by(ARTISTS).split_off(200);
     let skips: Vec<Listen> = beyond
         .iter()
         .map(|song| heard(song, noon() - DAY, ListenEnd::Skipped))
@@ -460,9 +431,9 @@ fn skipped_songs_beyond_the_listed_ones_are_not_looked_up() {
 #[test]
 fn a_music_folder_never_gets_songs_from_outside_it() {
     let library = FakeLibrary::with_music_folders()
-        .with_song_catalog(songs(ARTISTS))
+        .with_song_catalog(songs_by(ARTISTS))
         .with_song_page_limit(200 / CATALOG_PAGES);
-    let beyond = songs(ARTISTS).split_off(200);
+    let beyond = songs_by(ARTISTS).split_off(200);
     let (mut runtime, executor, connector) =
         opened_with(library, &replays(&beyond[..REPEATED_SONGS], 2), false);
     let before = connector.library.song_lookups().len();

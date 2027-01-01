@@ -18,7 +18,7 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-pub use songs::SongAnswer;
+pub use songs::{SONG_LENGTH, SongAnswer, songs_by};
 
 const DEFAULT_ALBUM_COUNT: usize = 3;
 pub const LIBRARY_TRACKS: u64 = 12_482;

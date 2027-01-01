@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use loom_domain::{PodcastChannel, PodcastChannelId, PodcastEpisode};
+use loom_domain::{PodcastChannel, PodcastChannelId, PodcastEpisode, ServerFeature};
 use loom_subsonic::SubsonicError;
 
 use super::Shell;
@@ -61,7 +61,6 @@ pub(crate) struct PodcastView {
     channels: Load<Vec<PodcastChannel>>,
     newest: Vec<PodcastEpisode>,
     open: Option<OpenChannel>,
-    available: bool,
     loading: Option<Task>,
     episodes_loading: Option<Task>,
     checking: Option<Task>,
@@ -73,16 +72,10 @@ impl PodcastView {
             channels: Load::Loading,
             newest: Vec::new(),
             open: None,
-            available: false,
             loading: None,
             episodes_loading: None,
             checking: None,
         }
-    }
-
-    #[must_use]
-    pub const fn available(&self) -> bool {
-        self.available
     }
 
     fn episode(&self, list: EpisodeList, index: usize) -> Option<&PodcastEpisode> {
@@ -175,15 +168,15 @@ impl Shell {
     }
 
     fn finish_podcasts(&mut self, owner: PageId, result: LoadedPodcasts) -> Change {
+        let (channels, newest) = result;
+        self.settle_feature(owner, ServerFeature::Podcasts, channels.as_ref().err());
         let Some(browser) = self.browser_owned_mut(owner) else {
             return Change::Silent;
         };
         let view = &mut browser.extras.podcasts;
         view.loading = None;
-        let (channels, newest) = result;
         match channels {
             Ok(channels) => {
-                view.available = true;
                 view.channels = Load::Ready(channels);
             }
             Err(error) => {

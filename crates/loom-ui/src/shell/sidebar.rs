@@ -1,4 +1,4 @@
-use loom_domain::{SidebarMode, StartView};
+use loom_domain::{ServerFeature, SidebarMode, StartView};
 use rune::{Color, Cursor, Cx, El, Spring, Tx, col, el, icon, row, text};
 
 use super::chrome::{EDGE_GAP, PANE_BORDER, PANE_RADIUS, sidebar_pane};
@@ -169,21 +169,20 @@ impl Shell {
     }
 }
 
-fn offers_view(view: LibraryView, content: &LibraryContent) -> bool {
-    match (view, content) {
-        (LibraryView::Folders, LibraryContent::Ready(browser)) => {
-            browser.extras.folders_available()
-        }
-        (LibraryView::Radio, LibraryContent::Ready(browser)) => browser.extras.radio_available(),
-        (LibraryView::Podcasts, LibraryContent::Ready(browser)) => {
-            browser.extras.podcasts_available()
-        }
-        (
-            LibraryView::Folders | LibraryView::Radio | LibraryView::Podcasts,
-            LibraryContent::Connecting | LibraryContent::Failed(_),
-        ) => false,
-        _ => true,
+const fn feature(view: LibraryView) -> Option<ServerFeature> {
+    match view {
+        LibraryView::Folders => Some(ServerFeature::Folders),
+        LibraryView::Radio => Some(ServerFeature::Radio),
+        LibraryView::Podcasts => Some(ServerFeature::Podcasts),
+        _ => None,
     }
+}
+
+fn offers_view(view: LibraryView, content: &LibraryContent) -> bool {
+    feature(view).is_none_or(|feature| match content {
+        LibraryContent::Ready(browser) => browser.extras.offers(feature),
+        LibraryContent::Connecting | LibraryContent::Failed(_) => false,
+    })
 }
 
 pub(super) fn render(

@@ -50,7 +50,11 @@ impl Shell {
         };
         browser.known_task = None;
         browser.known.add_older(known);
-        self.show_known_pages(owner)
+        let mosaics = browser
+            .playlists
+            .show_known_mosaics(&browser.known.playlists);
+        self.start_known_mixes(owner);
+        Change::of(&[mosaics, self.show_known_pages(owner)])
     }
 
     pub(in crate::shell) fn show_known_pages(&mut self, owner: PageId) -> Change {

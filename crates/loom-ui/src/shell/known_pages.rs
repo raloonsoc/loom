@@ -100,6 +100,10 @@ impl KnownPages {
         }
     }
 
+    pub(super) fn catalog(&self) -> Option<&Arc<Catalog>> {
+        self.catalog.as_ref()
+    }
+
     pub(super) fn keep_catalog(&mut self, catalog: Arc<Catalog>) {
         self.catalog = Some(catalog);
     }
