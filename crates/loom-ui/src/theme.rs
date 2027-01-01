@@ -30,7 +30,7 @@ pub use contrast_theme::ContrastTheme;
 #[cfg(test)]
 pub(crate) use contrast_theme::samples as contrast_samples;
 pub(crate) use cover_card::CoverCard;
-pub(crate) use cover_tones::{Tint, Wash, vividness};
+pub(crate) use cover_tones::{Tint, Wash, darkens_to_brown, is_vivid, vividness};
 pub use fonts::{FONT_FAMILIES, FONTS, MONO_FONT_FAMILY, UI_FONT_FAMILY};
 pub(crate) use glass::Beneath;
 #[cfg(test)]

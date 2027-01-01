@@ -1,5 +1,4 @@
 use std::cell::RefCell;
-use std::sync::Arc;
 
 use loom_domain::{CoverArtId, Track};
 use rune::{El, Image, ImageId};
@@ -12,7 +11,7 @@ use super::screen::{Page, Screen};
 use super::sidebar::LibraryView;
 use crate::background::{Background, Change, Task};
 use crate::theme::Tint;
-use crate::{ActiveTheme, CoverTint, Rgba, extract_colors};
+use crate::{ActiveTheme, CoverTint, CoverTones, Rgba, extract_colors};
 
 mod canvas;
 #[cfg(test)]
@@ -21,8 +20,6 @@ mod tests;
 use canvas::Canvas;
 
 const PHOTO_COLORS_TASK: &str = "loom-photo-colors";
-
-type Tones = Arc<[Rgba]>;
 
 pub(super) enum PageCover<'a> {
     Arriving,
@@ -41,7 +38,7 @@ impl<'a> From<Option<&'a CoverArtId>> for PageCover<'a> {
 enum Found {
     Waiting,
     Nothing,
-    Tones(Tones),
+    Tones(CoverTones),
 }
 
 impl From<CoverTint> for Found {
@@ -62,7 +59,7 @@ enum Origin {
 
 #[derive(Debug, Clone, PartialEq)]
 struct Source {
-    tones: Tones,
+    tones: CoverTones,
     tint: Tint,
     origin: Origin,
 }
@@ -87,7 +84,7 @@ struct Photo {
 
 #[derive(Default)]
 struct State {
-    song: Option<Tones>,
+    song: Option<CoverTones>,
     photo: Option<Photo>,
     dressed: Option<Dressed>,
 }
@@ -131,8 +128,12 @@ impl Ambience {
         });
         let glowing = source.filter(|source| source.tint == Tint::Glowing);
         if let (Some(source), Some(browser)) = (glowing, shell.browser()) {
-            self.canvas
-                .wash(&themes.window, source.tones, &browser.covers.images, still);
+            self.canvas.wash(
+                &themes.window,
+                source.tones.all,
+                &browser.covers.images,
+                still,
+            );
         } else {
             self.canvas.flat(&themes.window, still);
         }
@@ -259,10 +260,12 @@ impl Ambience {
 }
 
 fn themes(plain: &ActiveTheme, source: Option<&Source>) -> Themes {
-    let window = source.map_or(*plain, |source| plain.tinted(&source.tones, source.tint));
+    let window = source.map_or(*plain, |source| {
+        plain.tinted(source.tones.page(plain.appearance).as_slice(), source.tint)
+    });
     let page = source
         .filter(|source| source.origin == Origin::Page)
-        .map_or(window, |source| window.with_cover_accent(&source.tones));
+        .map_or(window, |source| window.with_cover_accent(&source.tones.all));
     Themes { window, page }
 }
 
@@ -270,7 +273,7 @@ fn current_song(browser: &Browser) -> Option<&Track> {
     browser.player.as_ref().and_then(Player::current)
 }
 
-fn featured_tones(page: Page, browser: &Browser) -> Option<Tones> {
+fn featured_tones(page: Page, browser: &Browser) -> Option<CoverTones> {
     if !matches!(page, Page::Library(LibraryView::Home)) {
         return None;
     }

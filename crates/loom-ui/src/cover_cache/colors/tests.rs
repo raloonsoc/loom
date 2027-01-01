@@ -60,6 +60,80 @@ fn a_vivid_color_goes_before_a_grey_that_is_somewhat_more_common() {
         unreachable!("the pixels have colors");
     };
     assert!((colors.primary().r - colors.primary().g).abs() < 0.01);
-    assert!(colors.tones()[0].r > colors.tones()[0].g);
-    assert_eq!(colors.tones().len(), 2);
+    assert!(colors.tones().all[0].r > colors.tones().all[0].g);
+    assert_eq!(colors.tones().all.len(), 2);
+}
+
+const ORANGE: [u8; 4] = [236, 152, 84, 255];
+const CORAL: [u8; 4] = [233, 87, 72, 255];
+const SKY: [u8; 4] = [64, 140, 220, 255];
+const GREY: [u8; 4] = [120, 120, 120, 255];
+
+fn tones(parts: &[([u8; 4], usize)]) -> CoverTones {
+    let pixels: Vec<u8> = parts
+        .iter()
+        .flat_map(|&(pixel, count)| std::iter::repeat_n(pixel, count).flatten())
+        .collect();
+    let Some(colors) = dominant_colors(&pixels) else {
+        unreachable!("the pixels have colors");
+    };
+    colors.tones()
+}
+
+fn is_near(found: Option<Rgba>, [r, g, b, _]: [u8; 4]) -> bool {
+    let wanted = Rgba {
+        r: f32::from(r) / 255.0,
+        g: f32::from(g) / 255.0,
+        b: f32::from(b) / 255.0,
+        a: 1.0,
+    };
+    found.is_some_and(|found| distance(found, wanted) < 0.01)
+}
+
+#[test]
+fn a_dark_page_takes_the_next_color_instead_of_turning_brown() {
+    let tones = tones(&[(ORANGE, 10), (CORAL, 5)]);
+
+    assert!(is_near(tones.all.first().copied(), ORANGE));
+    assert!(is_near(tones.page(Appearance::Dark), CORAL));
+    assert!(is_near(tones.page(Appearance::Light), ORANGE));
+}
+
+#[test]
+fn a_color_that_is_barely_there_never_takes_the_page() {
+    let tones = tones(&[(ORANGE, 20), (SKY, 2)]);
+
+    assert!(is_near(tones.page(Appearance::Dark), ORANGE));
+}
+
+#[test]
+fn the_shades_of_an_orange_count_together_against_a_flat_color() {
+    const SHADES: [[u8; 4]; 4] = [
+        [236, 152, 84, 255],
+        [220, 136, 68, 255],
+        [236, 136, 84, 255],
+        [220, 152, 68, 255],
+    ];
+    let parts: Vec<_> = SHADES
+        .into_iter()
+        .map(|shade| (shade, 5))
+        .chain([(SKY, 4)])
+        .collect();
+
+    assert!(!is_near(tones(&parts).page(Appearance::Dark), SKY));
+}
+
+#[test]
+fn an_orange_cover_without_another_vivid_color_stays_orange() {
+    for parts in [&[(ORANGE, 10)][..], &[(ORANGE, 10), (GREY, 30)]] {
+        assert!(is_near(tones(parts).page(Appearance::Dark), ORANGE));
+    }
+}
+
+#[test]
+fn a_cover_that_is_not_orange_keeps_its_first_color() {
+    for first in [CORAL, SKY] {
+        let tones = tones(&[(first, 10), (ORANGE, 8)]);
+        assert!(is_near(tones.page(Appearance::Dark), first));
+    }
 }

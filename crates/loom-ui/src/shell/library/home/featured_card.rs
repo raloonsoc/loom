@@ -80,7 +80,7 @@ impl FeaturedCard {
         theme: &ActiveTheme,
     ) -> Option<CoverCard> {
         let look = cover.and_then(|cover| match covers.tint(cover) {
-            CoverTint::Ready(colors) => theme.cover_card(&colors.tones()),
+            CoverTint::Ready(colors) => theme.cover_card(&colors.tones().all),
             CoverTint::Pending | CoverTint::Missing => None,
         });
         let mut state = self.state.borrow_mut();

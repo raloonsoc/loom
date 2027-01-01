@@ -1,12 +1,19 @@
 use super::color::Rgba;
 
 const SIXTHS: f32 = 6.0;
+const DEGREES_IN_A_SIXTH: f32 = 60.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Hsl {
     pub(super) hue: f32,
     pub(super) saturation: f32,
     pub(super) lightness: f32,
+}
+
+impl Hsl {
+    pub(super) fn degrees(&self) -> f32 {
+        self.hue * DEGREES_IN_A_SIXTH
+    }
 }
 
 impl From<Rgba> for Hsl {

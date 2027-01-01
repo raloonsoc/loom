@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rune::Image;
 
 use crate::Rgba;
-use crate::theme::vividness;
+use crate::theme::{Appearance, darkens_to_brown, is_vivid, vividness};
 
 const FIRST_FRAME: usize = 0;
 const BYTES_PER_PIXEL: usize = 4;
@@ -15,14 +15,30 @@ const CHANNEL_MAX: f64 = 255.0;
 const OPAQUE: f32 = 1.0;
 const GREY_WEIGHT: f32 = 0.15;
 const DISTINCT_DISTANCE: f32 = 0.2;
+const LEAST_PAGE_SHARE: f64 = 0.25;
 
 pub const MOST_COLORS: usize = 3;
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CoverTones {
+    pub(crate) all: Arc<[Rgba]>,
+    dark_page: Option<Rgba>,
+}
+
+impl CoverTones {
+    pub(crate) fn page(&self, appearance: Appearance) -> Option<Rgba> {
+        match appearance {
+            Appearance::Dark => self.dark_page,
+            Appearance::Light => self.all.first().copied(),
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CoverColors {
     primary: Rgba,
     all: Arc<[Rgba]>,
-    tones: Arc<[Rgba]>,
+    tones: CoverTones,
 }
 
 impl CoverColors {
@@ -36,8 +52,8 @@ impl CoverColors {
     }
 
     #[must_use]
-    pub(crate) fn tones(&self) -> Arc<[Rgba]> {
-        Arc::clone(&self.tones)
+    pub(crate) fn tones(&self) -> CoverTones {
+        self.tones.clone()
     }
 }
 
@@ -112,11 +128,11 @@ fn dominant_colors(rgba: &[u8]) -> Option<CoverColors> {
     Some(CoverColors {
         primary: *picked.first()?,
         all: picked.into(),
-        tones: tones.into(),
+        tones,
     })
 }
 
-fn common_and_vivid(buckets: &HashMap<[u8; 3], Bucket>) -> Vec<Rgba> {
+fn common_and_vivid(buckets: &HashMap<[u8; 3], Bucket>) -> CoverTones {
     let mut ranked: Vec<_> = buckets
         .iter()
         .map(|(key, bucket)| {
@@ -128,19 +144,35 @@ fn common_and_vivid(buckets: &HashMap<[u8; 3], Bucket>) -> Vec<Rgba> {
     ranked.sort_unstable_by(|(one, first, _), (other, second, _)| {
         other.total_cmp(one).then_with(|| first.cmp(second))
     });
-    let mut picked: Vec<Rgba> = Vec::with_capacity(MOST_COLORS);
-    for (_, _, color) in ranked {
-        if picked.len() == MOST_COLORS {
-            break;
-        }
-        if picked
-            .iter()
-            .all(|&chosen| distance(chosen, color) >= DISTINCT_DISTANCE)
-        {
-            picked.push(color);
+    let mut picked: Vec<(Rgba, f64)> = Vec::with_capacity(MOST_COLORS);
+    for (weight, _, color) in ranked {
+        let near = picked
+            .iter_mut()
+            .find(|(chosen, _)| distance(*chosen, color) < DISTINCT_DISTANCE);
+        if let Some((_, together)) = near {
+            *together += weight;
+        } else if picked.len() < MOST_COLORS {
+            picked.push((color, weight));
         }
     }
-    picked
+    CoverTones {
+        dark_page: dark_page(&picked),
+        all: picked.into_iter().map(|(color, _)| color).collect(),
+    }
+}
+
+fn dark_page(picked: &[(Rgba, f64)]) -> Option<Rgba> {
+    let &(first, most) = picked.first()?;
+    if !darkens_to_brown(first) {
+        return Some(first);
+    }
+    let other = picked
+        .iter()
+        .filter(|&&(color, weight)| {
+            weight >= most * LEAST_PAGE_SHARE && is_vivid(color) && !darkens_to_brown(color)
+        })
+        .max_by(|(_, one), (_, other)| one.total_cmp(other));
+    Some(other.map_or(first, |&(color, _)| color))
 }
 
 #[cfg(test)]

@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use loom_domain::AccentColor;
 
 use super::active::{ActiveTheme, Appearance};
@@ -8,6 +10,7 @@ use super::palette::{Palette, hex};
 
 const READABLE: f32 = 4.55;
 const LEAST_VIVID: f32 = 0.22;
+const BROWN_HUES: RangeInclusive<f32> = 20.0..=70.0;
 const RICH_SATURATION: f32 = 0.55;
 const ACCENT_STEP: f32 = 0.01;
 const ACCENT_STEPS: u8 = 60;
@@ -241,11 +244,19 @@ pub(crate) fn vividness(color: Rgba) -> f32 {
     color.r.max(color.g).max(color.b) - color.r.min(color.g).min(color.b)
 }
 
+pub(crate) fn is_vivid(color: Rgba) -> bool {
+    vividness(color) >= LEAST_VIVID
+}
+
+pub(crate) fn darkens_to_brown(color: Rgba) -> bool {
+    is_vivid(color) && BROWN_HUES.contains(&Hsl::from(color).degrees())
+}
+
 fn accent(tones: &[Rgba], theme: &ActiveTheme) -> Option<(Rgba, Rgba)> {
     let vivid = tones
         .iter()
         .copied()
-        .filter(|&tone| vividness(tone) >= LEAST_VIVID)
+        .filter(|&tone| is_vivid(tone))
         .max_by(|one, other| vividness(*one).total_cmp(&vividness(*other)))?;
     let color = Hsl::from(vivid);
     let (start, step, share) = match theme.appearance {

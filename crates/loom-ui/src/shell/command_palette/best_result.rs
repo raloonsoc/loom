@@ -54,7 +54,7 @@ pub(super) fn render(
     let palette = &theme.palette;
     let tint = result.cover.as_ref().map(|id| browser.covers.tint(id));
     let tones = match &tint {
-        Some(CoverTint::Ready(colors)) => colors.tones(),
+        Some(CoverTint::Ready(colors)) => colors.tones().all,
         Some(CoverTint::Pending | CoverTint::Missing) | None => [].into(),
     };
     let art = cover(browser, &result, COVER_SIZE, palette);

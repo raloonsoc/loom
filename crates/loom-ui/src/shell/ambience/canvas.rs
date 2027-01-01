@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use rune::{Beat, El, Image, ImageCache, SurfaceFit, el};
 
-use super::Tones;
 use crate::background::{Background, Change, Task};
 use crate::page_picture::glow_parts;
 use crate::shell::immersive::Immersion;
@@ -26,6 +25,7 @@ struct Glow {
 }
 
 type Glows = Arc<[Glow]>;
+type Tones = Arc<[Rgba]>;
 
 #[derive(Clone)]
 enum Paint {

@@ -5,10 +5,10 @@ use loom_domain::{
     AccentColor, AlbumId, ArtistId, ContrastPreference, CoverArtId, Hue, PlaybackEvent,
     PlaybackState, PlaylistId, Settings, StartView, Theme, WindowMaterial,
 };
-use rune::Runtime;
+use rune::{ImageCache, Runtime};
 
 use super::canvas::{COLOR_CHANGE, LAYER_PREFIX, WASH_TASK};
-use super::{PHOTO_COLORS_TASK, Themes};
+use super::{Origin, PHOTO_COLORS_TASK, Source, Themes};
 use crate::background::manual::ManualExecutor;
 use crate::cover_cache::COLORS_TASK;
 use crate::fixtures::{FakeConnector, FakeLibrary};
@@ -18,8 +18,8 @@ use crate::shell::sidebar::{LibraryView, SIDEBAR_ID};
 use crate::shell::test_support::{
     albums_settings, border_color, open_library, pump, require_fixture, settle,
 };
-use crate::theme::{LIGHT, TRANSPARENT};
-use crate::{Rgba, window_material::WINDOW_TINT_KEY};
+use crate::theme::{Appearance, ContrastLevel, LIGHT, TRANSPARENT, Tint};
+use crate::{ActiveTheme, Rgba, extract_colors, window_material::WINDOW_TINT_KEY};
 
 type Opened = (Runtime<Shell>, Arc<ManualExecutor>, Arc<FakeConnector>);
 
@@ -351,4 +351,32 @@ fn now_playing_hides_the_glows_it_covers() {
     runtime.set_wall_time(UNIX_EPOCH + SHEET_SLIDE);
     rest(&mut runtime, &executor);
     assert!(!glows(&runtime));
+}
+
+#[test]
+fn a_dark_window_under_an_orange_cover_takes_its_red_and_a_light_one_its_orange() {
+    const ORANGE: [u8; 4] = [236, 152, 84, 255];
+    const CORAL: [u8; 4] = [233, 87, 72, 255];
+    let images = ImageCache::new(Arc::new(|| {}));
+    let picture = images.rgba(3, 1, [ORANGE, ORANGE, CORAL].concat());
+    require_fixture(picture.wait().ok());
+    let source = Source {
+        tones: require_fixture(extract_colors(&picture)).tones(),
+        tint: Tint::Even,
+        origin: Origin::Page,
+    };
+    for (appearance, place) in [(Appearance::Dark, 1), (Appearance::Light, 0)] {
+        let plain = ActiveTheme::new(
+            appearance,
+            WindowMaterial::Opaque,
+            AccentColor::Theme,
+            ContrastLevel::Standard,
+        );
+        let color = source.tones.all[place];
+        assert_eq!(
+            super::themes(&plain, Some(&source)).window,
+            plain.tinted(&[color], Tint::Even),
+            "{appearance:?}"
+        );
+    }
 }

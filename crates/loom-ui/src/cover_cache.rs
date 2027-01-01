@@ -16,8 +16,8 @@ use rune::{Image, ImageCache};
 
 use crate::{Background, Change, MusicLibrary, Task};
 
-pub(crate) use colors::extract_colors;
 pub use colors::{CoverColors, CoverTint, MOST_COLORS};
+pub(crate) use colors::{CoverTones, extract_colors};
 use encoded::EncodedCovers;
 use format::{decode, decode_within};
 use size::{BySize, CoverSize, SizedCover};
