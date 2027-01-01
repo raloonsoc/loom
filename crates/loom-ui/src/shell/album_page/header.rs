@@ -22,7 +22,7 @@ use crate::shell::page_header::{
 use crate::theme::gpui_text_style;
 use crate::{ActiveTheme, IconName, Palette, TileShape, render_cover};
 
-pub(super) const TITLE_ID: &str = "album-title";
+pub(in crate::shell) const TITLE_ID: &str = "album-title";
 pub(in crate::shell) const ARTIST_AVATAR_ID: &str = "album-artist-avatar";
 pub(in crate::shell) const ARTIST_LINK_ID: &str = "album-artist-link";
 pub(in crate::shell) const EXPLICIT_BADGE_ID: &str = "album-explicit";

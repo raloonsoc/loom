@@ -15,6 +15,8 @@ use std::collections::{HashMap, HashSet};
 use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::thread;
+use std::time::Duration;
 
 pub use songs::SongAnswer;
 
@@ -129,6 +131,7 @@ pub struct FakeLibrary {
     song_page_limit: Option<usize>,
     song_lookups: Mutex<Vec<TrackId>>,
     offline: AtomicBool,
+    answer_time: Duration,
     server_queue: Mutex<Option<SavedQueue>>,
     queue_saves: Mutex<Vec<SavedQueue>>,
     pub extras: FakeExtras,
@@ -156,6 +159,11 @@ impl FakeLibrary {
 
     pub fn with_albums_per_artist(mut self, albums: usize) -> Self {
         self.albums_per_artist = albums;
+        self
+    }
+
+    pub fn with_answer_time(mut self, answer_time: Duration) -> Self {
+        self.answer_time = answer_time;
         self
     }
 
@@ -212,6 +220,7 @@ impl FakeLibrary {
             song_page_limit: None,
             song_lookups: Mutex::default(),
             offline: AtomicBool::new(false),
+            answer_time: Duration::ZERO,
             server_queue: Mutex::default(),
             queue_saves: Mutex::default(),
             extras: FakeExtras::default(),
@@ -264,6 +273,12 @@ impl FakeLibrary {
         Self {
             extras: FakeExtras::with_folders().unwrap_or_default(),
             ..Self::default()
+        }
+    }
+
+    pub(super) fn wait_for_the_answer(&self) {
+        if !self.answer_time.is_zero() {
+            thread::sleep(self.answer_time);
         }
     }
 

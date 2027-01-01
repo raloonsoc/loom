@@ -4,16 +4,16 @@ const WHOLE: usize = 100;
 const STEADY_SPREAD: f64 = 0.1;
 
 #[derive(Debug, Default)]
-pub(super) struct Samples {
+pub(in crate::shell) struct Samples {
     rounds: Vec<Vec<f64>>,
 }
 
 impl Samples {
-    pub(super) fn begin_round(&mut self) {
+    pub(in crate::shell) fn begin_round(&mut self) {
         self.rounds.push(Vec::new());
     }
 
-    pub(super) fn push(&mut self, milliseconds: f64) {
+    pub(in crate::shell) fn push(&mut self, milliseconds: f64) {
         if self.rounds.is_empty() {
             self.begin_round();
         }
@@ -22,29 +22,29 @@ impl Samples {
         }
     }
 
-    pub(super) fn push_timed(&mut self, milliseconds: Option<f64>) {
+    pub(in crate::shell) fn push_timed(&mut self, milliseconds: Option<f64>) {
         if let Some(milliseconds) = milliseconds {
             self.push(milliseconds);
         }
     }
 
-    pub(super) fn frames_in_last_round(&self) -> usize {
+    pub(in crate::shell) fn frames_in_last_round(&self) -> usize {
         self.rounds.last().map_or(0, Vec::len)
     }
 
-    pub(super) fn median(&self) -> f64 {
+    pub(in crate::shell) fn median(&self) -> f64 {
         percentile(self.rounds.concat(), MEDIAN)
     }
 
-    pub(super) fn nearly_all(&self) -> f64 {
+    pub(in crate::shell) fn nearly_all(&self) -> f64 {
         percentile(self.rounds.concat(), NEARLY_ALL)
     }
 
-    pub(super) fn is_steady(&self) -> bool {
+    pub(in crate::shell) fn is_steady(&self) -> bool {
         self.spread() <= STEADY_SPREAD
     }
 
-    pub(super) fn spread(&self) -> f64 {
+    pub(in crate::shell) fn spread(&self) -> f64 {
         let medians = self
             .rounds
             .iter()

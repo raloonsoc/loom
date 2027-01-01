@@ -29,6 +29,7 @@ pub const WRONG_PASSWORD: &str = "wrong horse";
 pub const API_KEY: &str = "nd-9f8e7d6c5b4a";
 pub const WRONG_API_KEY: &str = "nd-revoked";
 pub const SERVER_ID: &str = "server-1";
+const REQUESTS_TO_CONNECT: usize = 2;
 
 #[derive(Default)]
 pub struct FakeConnector {
@@ -142,6 +143,9 @@ impl ServerConnector for FakeConnector {
     fn resume(&self, server: Server) -> Result<Session, ConnectError> {
         if server.url.as_str() != VALID_URL {
             return Err(ConnectError::Unreachable);
+        }
+        for _ in 0..REQUESTS_TO_CONNECT {
+            self.library.wait_for_the_answer();
         }
 
         Ok(self.session(server))

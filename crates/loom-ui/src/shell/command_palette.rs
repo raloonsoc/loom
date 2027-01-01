@@ -9,6 +9,9 @@ mod search;
 mod view;
 
 #[cfg(test)]
+pub(in crate::shell) use rows::ALBUM_ROW_PREFIX;
+
+#[cfg(test)]
 mod tests;
 
 use std::collections::HashSet;

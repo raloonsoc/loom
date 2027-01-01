@@ -17,7 +17,7 @@ use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, saved_server};
 use crate::{Executor, ServerConnector, SettingsStore};
 
 mod measure;
-mod samples;
+pub(super) mod samples;
 #[cfg(test)]
 mod tests;
 

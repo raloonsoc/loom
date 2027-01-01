@@ -60,7 +60,7 @@ pub(super) fn disc_title_id(disc: u32) -> String {
     format!("{DISC_TITLE_ID_PREFIX}-{disc}")
 }
 
-pub(super) fn track_id(position: usize) -> String {
+pub(in crate::shell) fn track_id(position: usize) -> String {
     format!("{TRACK_ID_PREFIX}-{position}")
 }
 

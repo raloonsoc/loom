@@ -92,6 +92,8 @@ pub(crate) mod test_support;
 mod title_bar;
 mod track_table;
 mod update_pill;
+#[cfg(test)]
+mod wait_times;
 mod window_close;
 
 pub use action_menu::{MenuTarget, PlaylistEntry};

@@ -35,6 +35,8 @@ pub(in crate::shell) const FILTER_ID: &str = "album-filter";
 pub(in crate::shell) const FILTER_PLACEHOLDER: &str = "Filter songs";
 #[cfg(test)]
 pub(in crate::shell) use header::PLAY_ID;
+#[cfg(test)]
+pub(in crate::shell) use {header::TITLE_ID, tracks::track_id};
 const PAGE_ID: &str = "album-page";
 const FEATURING_PREFIX: &str = "feat.";
 const LOADING_LABEL: &str = "Loading album…";
