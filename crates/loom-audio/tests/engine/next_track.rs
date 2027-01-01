@@ -160,7 +160,11 @@ fn six_seconds_of_both_songs_sound_together_without_a_dip() -> TestResult {
     ));
     assert!(close(heard[length], new));
     assert!(close(heard[2 * length - overlap - 1], new));
-    assert!(close(heard[2 * length - overlap], 0.0));
+    assert!(
+        heard[2 * length - overlap..]
+            .iter()
+            .all(|sample| close(*sample, 0.0))
+    );
     Ok(())
 }
 
