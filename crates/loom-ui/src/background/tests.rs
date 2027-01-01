@@ -8,7 +8,7 @@ use std::time::Duration;
 use rune::{App, AppSpec, Cx, El, Env, Runtime, Tx, col};
 
 use super::manual::ManualExecutor;
-use super::{Background, Change, Executor, Job, Task, ThreadExecutor, Tick};
+use super::{Background, Change, Executor, Job, Listener, Task, ThreadExecutor, Tick};
 
 const SIZE: (f32, f32) = (10.0, 10.0);
 const DELAY: Duration = Duration::from_millis(100);
@@ -50,6 +50,11 @@ fn manual_runtime() -> (Runtime<TestState>, Arc<ManualExecutor>) {
     let executor = Arc::new(ManualExecutor::new());
     let shared: Arc<dyn Executor> = executor.clone();
     (runtime_with(shared), executor)
+}
+
+fn store_values(state: &mut TestState, values: Vec<u32>, _: &mut Tx) -> Change {
+    state.applied.extend(values);
+    Change::Visible
 }
 
 fn store_value(state: &mut TestState, value: u32, _: &mut Tx) -> Change {
@@ -189,29 +194,96 @@ fn silent_results_and_ticks_do_not_run_the_view() {
 }
 
 #[test]
-fn waiting_work_only_updates_the_ui_when_it_has_a_value() {
+fn listening_only_updates_the_ui_when_something_arrives() {
     let (mut runtime, executor) = manual_runtime();
-    let ready = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let flag = Arc::clone(&ready);
-    let task = started(runtime.state.background.run_after_when(
-        "poll",
-        DELAY,
-        move || flag.load(Ordering::SeqCst).then_some(7u32),
-        store_value,
-    ));
+    let (sender, receiver) = mpsc::channel();
+    let task = started(
+        runtime
+            .state
+            .background
+            .listen("listen", receiver, store_values),
+    );
     assert!(task.is_some());
     let renders = runtime.state.renders.load(Ordering::SeqCst);
     executor.advance(DELAY);
     runtime.frame(0.0);
     assert_eq!(runtime.state.applied, Vec::<u32>::new());
     assert_eq!(runtime.state.renders.load(Ordering::SeqCst), renders);
+    assert!(sender.send(7).is_ok() && sender.send(8).is_ok());
     executor.advance(DELAY);
     runtime.frame(0.0);
-    assert_eq!(runtime.state.applied, Vec::<u32>::new());
-    ready.store(true, Ordering::SeqCst);
+    assert!(sender.send(9).is_ok());
+    executor.advance(DELAY);
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.applied, vec![7, 8, 9]);
+}
+
+#[test]
+fn listening_ends_when_nobody_can_send_any_more() {
+    let (mut runtime, executor) = manual_runtime();
+    let (sender, receiver) = mpsc::channel();
+    let task = started(
+        runtime
+            .state
+            .background
+            .listen("listen", receiver, store_values),
+    );
+    assert!(sender.send(7).is_ok());
+    drop(sender);
     executor.advance(DELAY);
     runtime.frame(0.0);
     assert_eq!(runtime.state.applied, vec![7]);
+    assert!(!executor.pending_named("listen"));
+    drop(task);
+}
+
+#[test]
+fn a_dropped_listener_applies_nothing_more() {
+    let (mut runtime, executor) = manual_runtime();
+    let (sender, receiver) = mpsc::channel();
+    let task = started(
+        runtime
+            .state
+            .background
+            .listen("listen", receiver, store_values),
+    );
+    drop(task);
+    assert!(sender.send(7).is_ok());
+    executor.advance(DELAY);
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.applied, Vec::<u32>::new());
+    assert!(!executor.pending_named("listen"));
+}
+
+#[test]
+fn a_listening_thread_sleeps_until_something_arrives_and_ends_with_its_sender() {
+    let (sender, receiver) = mpsc::channel::<u32>();
+    let (heard_tx, heard_rx) = mpsc::channel();
+    let looks = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&looks);
+    let listening = ThreadExecutor.listen(
+        "listen",
+        Box::new(move |wait| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            match wait.receive(&receiver) {
+                Ok(values) => {
+                    let _ = heard_tx.send(values);
+                    ControlFlow::Continue(())
+                }
+                Err(_) => ControlFlow::Break(()),
+            }
+        }),
+    );
+    assert!(listening.is_ok());
+    assert_eq!(heard_rx.recv_timeout(DELAY), Err(RecvTimeoutError::Timeout));
+    assert!(looks.load(Ordering::SeqCst) <= 1);
+    assert!(sender.send(7).is_ok());
+    assert_eq!(heard_rx.recv_timeout(SIGNAL_DEADLINE), Ok(vec![7]));
+    drop(sender);
+    assert_eq!(
+        heard_rx.recv_timeout(SIGNAL_DEADLINE),
+        Err(RecvTimeoutError::Disconnected)
+    );
 }
 
 #[test]
@@ -418,12 +490,18 @@ impl Executor for FailingExecutor {
     fn run_after(&self, _name: &'static str, _delay: Duration, _job: Job) -> io::Result<()> {
         Err(io::Error::other("no worker available"))
     }
+
+    fn listen(&self, _name: &'static str, _listener: Listener) -> io::Result<()> {
+        Err(io::Error::other("no thread available"))
+    }
 }
 
 #[test]
 fn an_executor_error_surfaces() {
     let runtime = runtime_with(Arc::new(FailingExecutor));
     let background = &runtime.state.background;
+    let (_sender, receiver) = mpsc::channel();
+    assert!(background.listen("listen", receiver, store_values).is_err());
     assert!(
         background
             .run("run", || (), |_, (), _| Change::Silent)

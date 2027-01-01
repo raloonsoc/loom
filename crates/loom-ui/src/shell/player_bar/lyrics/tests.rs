@@ -25,7 +25,6 @@ use crate::background::manual::ManualExecutor;
 use crate::fixtures::{
     FakeConnector, FakeLibrary, MediaProbe, MemorySettings, fake_media, saved_server,
 };
-use crate::shell::media_bridge::MEDIA_POLL_INTERVAL;
 use crate::shell::test_support::{
     click, edge_fades, pump, reset_view_renders, settle, view_renders,
 };
@@ -149,7 +148,7 @@ fn media_seek(
     target: Duration,
 ) {
     probe.requests.deliver(MediaControlRequest::SeekTo(target));
-    executor.advance(MEDIA_POLL_INTERVAL);
+    executor.advance(EVENT_POLL_INTERVAL);
     pump(runtime, executor);
     runtime.frame(0.0);
 }

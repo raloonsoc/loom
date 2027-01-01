@@ -12,6 +12,7 @@ const REBUFFER_DURATION: Duration = Duration::from_millis(200);
 const RECONNECT_BASE_DELAY: Duration = Duration::from_secs(1);
 const STABLE_PLAYBACK_DURATION: Duration = Duration::from_secs(5);
 const NATIVE_OPEN_TIMEOUT: Duration = Duration::from_secs(20);
+const OUTPUT_IDLE_DELAY: Duration = Duration::from_secs(10);
 const MAX_RECONNECT_ATTEMPTS: u8 = 3;
 const MAX_BACKOFF_SHIFT: u32 = 4;
 
@@ -26,6 +27,7 @@ pub struct StreamTiming {
     pub stable_playback_duration: Duration,
     pub native_open_timeout: Duration,
     pub max_reconnect_attempts: u8,
+    pub output_idle_delay: Duration,
 }
 
 impl Default for StreamTiming {
@@ -40,6 +42,7 @@ impl Default for StreamTiming {
             stable_playback_duration: STABLE_PLAYBACK_DURATION,
             native_open_timeout: NATIVE_OPEN_TIMEOUT,
             max_reconnect_attempts: MAX_RECONNECT_ATTEMPTS,
+            output_idle_delay: OUTPUT_IDLE_DELAY,
         }
     }
 }

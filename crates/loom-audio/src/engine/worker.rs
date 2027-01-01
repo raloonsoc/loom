@@ -1,6 +1,7 @@
 mod launch;
 mod native;
 mod recovery;
+mod rest;
 mod voice;
 
 use std::{
@@ -17,7 +18,10 @@ use loom_domain::{
     TrackFailure, TrackId, Volume,
 };
 
-use self::voice::{Current, NativeVoice, Voice};
+use self::{
+    rest::OutputRest,
+    voice::{Current, NativeVoice, Voice},
+};
 use super::{
     Command, Generation, Message, Rendition, Report, StreamTiming, TrackSource,
     events::Events,
@@ -40,6 +44,7 @@ pub(super) type OpenOutput<O> = Box<dyn FnMut(Option<&OutputDeviceId>) -> Result
 
 pub(super) struct Worker<O> {
     output: O,
+    rest: OutputRest,
     open_output: OpenOutput<O>,
     source: Arc<dyn TrackSource>,
     codecs: Arc<Codecs>,
@@ -79,6 +84,7 @@ impl<O: AudioOutput> Worker<O> {
     ) -> Self {
         Self {
             output,
+            rest: OutputRest::default(),
             open_output,
             source,
             codecs,
@@ -120,8 +126,15 @@ impl<O: AudioOutput> Worker<O> {
     pub(super) fn run(mut self) {
         let mut next_tick = Instant::now() + self.timing.progress_interval;
         loop {
-            let timeout = next_tick.saturating_duration_since(Instant::now());
-            match self.inbox.recv_timeout(timeout) {
+            let message = if self.has_nothing_to_watch() {
+                let message = self.inbox.recv().map_err(RecvTimeoutError::from);
+                next_tick = Instant::now() + self.timing.progress_interval;
+                message
+            } else {
+                self.inbox
+                    .recv_timeout(next_tick.saturating_duration_since(Instant::now()))
+            };
+            match message {
                 Ok(Message::Command(command)) => self.handle(command),
                 Ok(Message::Decoder { generation, report }) => self.on_report(generation, report),
                 Err(RecvTimeoutError::Timeout) => {}
@@ -358,6 +371,7 @@ impl<O: AudioOutput> Worker<O> {
 
     fn tick(&mut self) {
         let now = Instant::now();
+        self.tick_rest(now);
         if self.current.as_ref().is_some_and(Current::is_native) {
             self.tick_native(now);
             return;
@@ -483,6 +497,7 @@ impl<O: AudioOutput> Worker<O> {
         self.silence_native();
         self.current = None;
         self.output.stop();
+        self.rest = OutputRest::Awake;
     }
 
     fn clear_timers(&mut self) {
@@ -504,6 +519,7 @@ impl<O: AudioOutput> Worker<O> {
                 native.set_playing(playing);
             }
         }
+        self.follow_rest();
         let after = PlaybackState::from(self.state);
         if PlaybackState::from(before) != after {
             self.events.publish(PlaybackEvent::StateChanged(after));

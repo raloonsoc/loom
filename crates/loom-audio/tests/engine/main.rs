@@ -4,6 +4,7 @@ mod native;
 mod output_switch;
 mod queue_insert;
 mod queue_move;
+mod rest;
 mod stream_health;
 
 use std::{

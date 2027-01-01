@@ -9,7 +9,8 @@ use ringbuf::{
 use super::{Gate, Transport};
 use crate::AudioFormat;
 
-const FULL_RING_POLL_INTERVAL: Duration = Duration::from_millis(5);
+const PLAYING_RING_CHECK: Duration = Duration::from_millis(20);
+const HELD_RING_CHECK: Duration = Duration::from_secs(1);
 const MILLIS_PER_SECOND: u128 = 1_000;
 const FULL_SCALE: f32 = 1.0;
 
@@ -67,7 +68,15 @@ impl SampleProducer {
             if !self.inner.read_is_held() {
                 return Delivery::ConsumerGone;
             }
-            thread::sleep(FULL_RING_POLL_INTERVAL);
+            self.wait_for_room();
+        }
+    }
+
+    fn wait_for_room(&self) {
+        self.transport.set_waiting_producer();
+        match self.transport.gate() {
+            Gate::Open => thread::sleep(PLAYING_RING_CHECK),
+            Gate::Closed => thread::park_timeout(HELD_RING_CHECK),
         }
     }
 
@@ -139,14 +148,14 @@ impl SampleConsumer {
 mod tests {
     use std::{
         num::{NonZeroU16, NonZeroU32},
-        time::Duration,
+        sync::Arc,
+        thread,
+        time::{Duration, Instant},
     };
-
-    use std::sync::Arc;
 
     use loom_domain::Volume;
 
-    use super::{Delivery, SampleConsumer, SampleProducer, sample_ring};
+    use super::{Delivery, HELD_RING_CHECK, SampleConsumer, SampleProducer, sample_ring};
     use crate::{
         AudioFormat, ChannelCount, SampleRate,
         output::{Gate, Transport},
@@ -246,6 +255,29 @@ mod tests {
 
         assert_eq!(consumer.fill(&mut output), 2);
         assert_eq!(output, [0.5, -0.5]);
+    }
+
+    #[test]
+    fn opening_the_gate_wakes_a_producer_held_by_a_full_ring() {
+        let (mut producer, mut consumer, transport) = sample_ring(FORMAT, TEN_FRAMES);
+        let held = thread::spawn(move || {
+            let delivery = producer.push_all(&[0.5; 40]);
+            (delivery, Instant::now())
+        });
+        while transport.buffered_samples() < 20 {
+            thread::yield_now();
+        }
+        thread::sleep(TEN_FRAMES);
+        let opened = Instant::now();
+
+        transport.set_gate(Gate::Open);
+        consumer.fill(&mut [0.0_f32; 20]);
+
+        let Ok((delivery, delivered)) = held.join() else {
+            unreachable!("the producer thread ends");
+        };
+        assert_eq!(delivery, Delivery::Delivered);
+        assert!(delivered.saturating_duration_since(opened) < HELD_RING_CHECK / 2);
     }
 
     #[test]

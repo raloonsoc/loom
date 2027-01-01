@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, SystemTime};
 
 use loom_audio::Command;
@@ -12,7 +12,6 @@ use crate::shell::PageId;
 use crate::shell::library::Browser;
 use crate::shell::scrobble_sync::ScrobbleSync;
 
-pub(in crate::shell) const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(16);
 pub(crate) const EVENTS_TASK: &str = "loom-playback-events";
 
 impl Shell {
@@ -30,30 +29,15 @@ impl Shell {
         if let Some(output) = output {
             player.send(Command::SetOutputDevice(Some(output)));
         }
-        self.poll_player(owner, receiver);
+        self.listen_to_player(owner, receiver);
     }
 
-    fn poll_player(&mut self, owner: PageId, receiver: Receiver<PlaybackEvent>) {
-        let mut receiver = Some(receiver);
-        let task = self.background.run_after_when(
-            EVENTS_TASK,
-            EVENT_POLL_INTERVAL,
-            move || {
-                let (events, open) = drain(receiver.as_ref()?);
-                if events.is_empty() && open {
-                    return None;
-                }
-                let receiver = open.then(|| receiver.take()).flatten();
-                Some((events, receiver))
-            },
-            move |shell, (events, receiver), tx| {
-                let change = shell.apply_player_events(owner, events, tx);
-                if let Some(receiver) = receiver {
-                    shell.poll_player(owner, receiver);
-                }
-                change
-            },
-        );
+    fn listen_to_player(&mut self, owner: PageId, receiver: Receiver<PlaybackEvent>) {
+        let task = self
+            .background
+            .listen(EVENTS_TASK, receiver, move |shell, events, tx| {
+                shell.apply_player_events(owner, events, tx)
+            });
         match task {
             Ok(task) => {
                 if let Some(player) = self
@@ -63,7 +47,7 @@ impl Shell {
                     player.listener = Some(task);
                 }
             }
-            Err(error) => tracing::warn!(%error, "could not schedule playback events"),
+            Err(error) => tracing::warn!(%error, "could not listen for playback events"),
         }
     }
 
@@ -346,63 +330,4 @@ fn drain_into_player(
         player.sync_queue();
     }
     (visible, transitions)
-}
-
-fn drain(receiver: &Receiver<PlaybackEvent>) -> (Vec<PlaybackEvent>, bool) {
-    let mut events = Vec::new();
-    let open = loop {
-        match receiver.try_recv() {
-            Ok(event) => events.push(event),
-            Err(TryRecvError::Empty) => break true,
-            Err(TryRecvError::Disconnected) => break false,
-        }
-    };
-    (events, open)
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::mpsc;
-    use std::time::Duration;
-
-    use loom_domain::{PlaybackEvent, PlaybackState};
-
-    use super::drain;
-
-    #[test]
-    fn every_progress_event_keeps_its_order() {
-        let (sender, receiver) = mpsc::channel();
-        let expected = vec![
-            PlaybackEvent::Progress {
-                position: Duration::from_secs(1),
-            },
-            PlaybackEvent::Progress {
-                position: Duration::from_secs(2),
-            },
-            PlaybackEvent::StateChanged(PlaybackState::Paused),
-            PlaybackEvent::Progress {
-                position: Duration::from_secs(3),
-            },
-        ];
-        for event in &expected {
-            assert!(sender.send(event.clone()).is_ok());
-        }
-        let (events, open) = drain(&receiver);
-        assert!(open);
-        assert_eq!(events, expected);
-    }
-
-    #[test]
-    fn progress_is_flushed_before_the_next_event() {
-        let (sender, receiver) = mpsc::channel();
-        let progress = PlaybackEvent::Progress {
-            position: Duration::from_secs(12),
-        };
-        let state = PlaybackEvent::StateChanged(PlaybackState::Paused);
-        assert!(sender.send(progress.clone()).is_ok());
-        assert!(sender.send(state.clone()).is_ok());
-        let (events, open) = drain(&receiver);
-        assert!(open);
-        assert_eq!(events, [progress, state]);
-    }
 }

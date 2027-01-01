@@ -45,7 +45,9 @@ use history::Hearing;
 use scrobbling::Listening;
 
 #[cfg(test)]
-pub(super) use events::{EVENT_POLL_INTERVAL, EVENTS_TASK};
+pub(super) use crate::background::manual::EVENT_POLL_INTERVAL;
+#[cfg(test)]
+pub(super) use events::EVENTS_TASK;
 pub(in crate::shell) use sheet::NOW_PLAYING_LABEL;
 #[cfg(test)]
 pub(in crate::shell) use sheet::SHEET_COVER_KEY;

@@ -1,4 +1,10 @@
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::{
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering},
+    },
+    thread::{self, Thread},
+};
 
 use loom_domain::Volume;
 
@@ -20,6 +26,7 @@ pub(crate) struct Transport {
     drained: AtomicBool,
     gain: AtomicU32,
     normalization: AtomicU32,
+    waiting_producer: OnceLock<Thread>,
 }
 
 impl Default for Transport {
@@ -33,6 +40,7 @@ impl Default for Transport {
             drained: AtomicBool::default(),
             gain: AtomicU32::new(Volume::FULL.gain().to_bits()),
             normalization: AtomicU32::new(UNITY.to_bits()),
+            waiting_producer: OnceLock::new(),
         }
     }
 }
@@ -53,14 +61,23 @@ impl Transport {
     }
 
     pub(crate) fn set_gate(&self, gate: Gate) {
-        self.open.store(gate == Gate::Open, Ordering::Relaxed);
-        if gate == Gate::Closed {
-            self.starved.store(false, Ordering::Relaxed);
+        self.open.store(gate == Gate::Open, Ordering::Release);
+        match gate {
+            Gate::Open => {
+                if let Some(producer) = self.waiting_producer.get() {
+                    producer.unpark();
+                }
+            }
+            Gate::Closed => self.starved.store(false, Ordering::Relaxed),
         }
     }
 
+    pub(super) fn set_waiting_producer(&self) {
+        self.waiting_producer.get_or_init(thread::current);
+    }
+
     pub(crate) fn gate(&self) -> Gate {
-        if self.open.load(Ordering::Relaxed) {
+        if self.open.load(Ordering::Acquire) {
             Gate::Open
         } else {
             Gate::Closed

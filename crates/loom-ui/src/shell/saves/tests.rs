@@ -9,7 +9,7 @@ use rune::{Env, Runtime, Shell as RuneShell};
 
 use super::SAVE_WORKER_TASK;
 use crate::background::manual::ManualExecutor;
-use crate::background::{Executor, Job};
+use crate::background::{Executor, Job, Listener};
 use crate::fixtures::FakeConnector;
 use crate::shell::test_support::startup;
 use crate::shell::{INITIAL_SIZE, Shell, app_with_executor};
@@ -147,6 +147,10 @@ impl Executor for FlakyExecutor {
             return Err(io::Error::other("the save worker is unavailable"));
         }
         Executor::run_after(&self.inner, name, delay, job)
+    }
+
+    fn listen(&self, name: &'static str, listener: Listener) -> io::Result<()> {
+        self.inner.listen(name, listener)
     }
 }
 

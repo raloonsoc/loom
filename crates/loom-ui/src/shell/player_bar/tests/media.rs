@@ -16,11 +16,11 @@ use crate::MusicLibrary;
 use crate::ServerConnector;
 use crate::SettingsStore;
 use crate::background::Executor;
-use crate::background::manual::ManualExecutor;
+use crate::background::manual::{EVENT_POLL_INTERVAL, ManualExecutor};
 use crate::fixtures::{
     FakeConnector, FakeLibrary, MediaProbe, MemorySettings, SERVER_ID, fake_media, saved_server,
 };
-use crate::shell::media_bridge::{MEDIA_POLL_INTERVAL, artwork_key};
+use crate::shell::media_bridge::artwork_key;
 use crate::shell::test_support::{pump, reset_view_renders, settle, view_renders};
 use crate::shell::{INITIAL_SIZE, MediaSource, Shell, Startup, app_with_executor};
 
@@ -95,7 +95,7 @@ fn request(
     request: MediaControlRequest,
 ) {
     probe.requests.deliver(request);
-    executor.advance(MEDIA_POLL_INTERVAL);
+    executor.advance(EVENT_POLL_INTERVAL);
     pump(runtime, executor);
     runtime.frame(0.0);
 }
@@ -328,8 +328,8 @@ fn a_volume_request_moves_the_live_volume_slider() {
 #[test]
 fn media_requests_are_handled_after_idle_polls() {
     let (mut runtime, executor, connector, probe) = start_with_media();
-    executor.advance(MEDIA_POLL_INTERVAL);
-    executor.advance(MEDIA_POLL_INTERVAL);
+    executor.advance(EVENT_POLL_INTERVAL);
+    executor.advance(EVENT_POLL_INTERVAL);
     runtime.frame(0.0);
 
     request(&probe, &mut runtime, &executor, MediaControlRequest::Next);

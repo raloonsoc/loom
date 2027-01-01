@@ -62,6 +62,14 @@ impl Pace {
 enum Control {
     Start(SampleConsumer),
     Stop,
+    Suspend,
+    Resume,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rest {
+    Suspended,
+    Resumed,
 }
 
 enum FirstSample {
@@ -73,9 +81,29 @@ pub struct FakeOutput {
     format: AudioFormat,
     control: Sender<Control>,
     endpoint: Arc<Mutex<RouteEndpoint>>,
+    refused: Vec<Rest>,
+    rests: Arc<Mutex<Vec<Rest>>>,
 }
 
 impl FakeOutput {
+    pub fn refusing(mut self, refused: &[Rest]) -> Self {
+        self.refused = refused.to_vec();
+        self
+    }
+
+    fn rest(&self, rest: Rest, control: Control) -> Result<(), OutputError> {
+        self.rests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(rest);
+        if self.refused.contains(&rest) {
+            return Err(OutputError::UnsupportedConfig);
+        }
+        self.control
+            .send(control)
+            .map_err(|_| OutputError::NoDevice)
+    }
+
     pub fn routed(self, endpoint: RouteEndpoint) -> Self {
         *self.endpoint.lock().unwrap_or_else(PoisonError::into_inner) = endpoint;
         self
@@ -109,10 +137,18 @@ impl Levels {
 pub struct FakeDevice {
     consumed: Arc<AtomicUsize>,
     levels: Arc<Levels>,
+    rests: Arc<Mutex<Vec<Rest>>>,
     pub first_samples: Receiver<f32>,
 }
 
 impl FakeDevice {
+    pub fn rests(&self) -> Vec<Rest> {
+        self.rests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     pub fn consumed_samples(&self) -> usize {
         self.consumed.load(Ordering::SeqCst)
     }
@@ -140,6 +176,7 @@ impl FakeOutput {
         let (first_sample, first_samples) = mpsc::channel();
         let consumed = Arc::new(AtomicUsize::new(0));
         let levels = Arc::new(Levels::default());
+        let rests = Arc::new(Mutex::new(Vec::new()));
         let callback_samples = samples_for(format, CALLBACK_AUDIO);
         let device_consumed = Arc::clone(&consumed);
         let device_levels = Arc::clone(&levels);
@@ -160,10 +197,13 @@ impl FakeOutput {
                 format,
                 control,
                 endpoint: Arc::new(Mutex::new(RouteEndpoint::Other)),
+                refused: Vec::new(),
+                rests: Arc::clone(&rests),
             },
             FakeDevice {
                 consumed,
                 levels,
+                rests,
                 first_samples,
             },
         ))
@@ -192,6 +232,14 @@ impl AudioOutput for FakeOutput {
     fn stop(&mut self) {
         self.control.send(Control::Stop).unwrap_or_default();
     }
+
+    fn suspend(&mut self) -> Result<(), OutputError> {
+        self.rest(Rest::Suspended, Control::Suspend)
+    }
+
+    fn resume(&mut self) -> Result<(), OutputError> {
+        self.rest(Rest::Resumed, Control::Resume)
+    }
 }
 
 fn run_device(
@@ -204,16 +252,22 @@ fn run_device(
 ) {
     let mut current: Option<(SampleConsumer, FirstSample)> = None;
     let mut buffer = vec![0.0_f32; callback_samples];
+    let mut running = true;
     loop {
         loop {
             match controls.try_recv() {
-                Ok(Control::Start(consumer)) => current = Some((consumer, FirstSample::Pending)),
+                Ok(Control::Start(consumer)) => {
+                    current = Some((consumer, FirstSample::Pending));
+                    running = true;
+                }
                 Ok(Control::Stop) => current = None,
+                Ok(Control::Suspend) => running = false,
+                Ok(Control::Resume) => running = true,
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return,
             }
         }
-        if let Some((consumer, first)) = current.as_mut() {
+        if running && let Some((consumer, first)) = current.as_mut() {
             let written = consumer.fill(&mut buffer);
             played.fetch_add(written, Ordering::SeqCst);
             levels.record(&buffer[..written]);

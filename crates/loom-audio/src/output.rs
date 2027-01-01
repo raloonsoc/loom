@@ -31,6 +31,18 @@ pub trait AudioOutput {
 
     fn stop(&mut self);
 
+    /// # Errors
+    ///
+    /// Returns [`OutputError`] when the output cannot stop asking for samples
+    /// while it stays open.
+    fn suspend(&mut self) -> Result<(), OutputError>;
+
+    /// # Errors
+    ///
+    /// Returns [`OutputError`] when a suspended output cannot ask for samples
+    /// again.
+    fn resume(&mut self) -> Result<(), OutputError>;
+
     fn route(&self) -> OutputRoute {
         OutputRoute::default()
     }

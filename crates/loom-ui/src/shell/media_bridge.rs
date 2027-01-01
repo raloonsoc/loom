@@ -4,7 +4,7 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use loom_cache::{CoverArtStore, CoverKey, Freshness};
@@ -17,7 +17,6 @@ use super::screen::{LibraryContent, Screen};
 use crate::background::{Background, Change, Task};
 use crate::{MediaSessionPort, MusicLibrary, SystemMedia};
 
-pub(in crate::shell) const MEDIA_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const MEDIA_REQUESTS_TASK: &str = "loom-media-requests";
 const MEDIA_ARTWORK_TASK: &str = "loom-media-artwork";
 const ARTWORK_FETCH_SIZE: NonZeroU32 = match NonZeroU32::new(600) {
@@ -252,30 +251,15 @@ impl Shell {
     }
 
     fn listen_media_requests(&mut self, receiver: Receiver<MediaControlRequest>) {
-        let mut receiver = Some(receiver);
-        let task = self.background.run_after_when(
-            MEDIA_REQUESTS_TASK,
-            MEDIA_POLL_INTERVAL,
-            move || {
-                let (requests, open) = drain(receiver.as_ref()?);
-                if requests.is_empty() && open {
-                    return None;
-                }
-                let receiver = open.then(|| receiver.take()).flatten();
-                Some((requests, receiver))
-            },
-            move |shell, (requests, receiver), _| {
-                let moved_line = shell.handle_media_requests(requests);
-                if let Some(receiver) = receiver {
-                    shell.listen_media_requests(receiver);
-                }
-                if moved_line {
+        let task = self
+            .background
+            .listen(MEDIA_REQUESTS_TASK, receiver, |shell, requests, _| {
+                if shell.handle_media_requests(requests) {
                     Change::Visible
                 } else {
                     Change::Silent
                 }
-            },
-        );
+            });
         match task {
             Ok(task) => {
                 if let Some(media) = self.media.as_mut() {
@@ -315,18 +299,6 @@ impl Shell {
             media.publish(&background);
         }
     }
-}
-
-fn drain(receiver: &Receiver<MediaControlRequest>) -> (Vec<MediaControlRequest>, bool) {
-    let mut requests = Vec::new();
-    let open = loop {
-        match receiver.try_recv() {
-            Ok(request) => requests.push(request),
-            Err(TryRecvError::Empty) => break true,
-            Err(TryRecvError::Disconnected) => break false,
-        }
-    };
-    (requests, open)
 }
 
 pub(super) fn artwork_key(server: &ServerId, cover: &CoverArtId) -> CoverKey {

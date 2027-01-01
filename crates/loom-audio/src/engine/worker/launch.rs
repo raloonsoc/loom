@@ -5,7 +5,7 @@ use std::{
 
 use loom_domain::{StreamHealth, Track, TrackFailure};
 
-use super::{Current, NativeVoice, Opening, RING_DURATION, Voice, Worker};
+use super::{Current, NativeVoice, Opening, RING_DURATION, Voice, Worker, rest::OutputRest};
 use crate::{
     AudioOutput,
     engine::{
@@ -89,6 +89,7 @@ impl<O: AudioOutput> Worker<O> {
         let rendition = current.rendition;
         current.voice = Voice::Samples { format, transport };
         self.current = Some(current);
+        self.rest = OutputRest::Awake;
         if let Err(error) = self.output.start(consumer) {
             tracing::error!(%error, "audio output failed to start");
             self.halt();

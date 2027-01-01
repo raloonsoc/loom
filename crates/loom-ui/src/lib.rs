@@ -30,7 +30,9 @@ mod visual;
 mod window_material;
 
 pub use app_menu::{SETTINGS_LABEL, settings_item};
-pub use background::{Background, Change, Executor, Job, Task, ThreadExecutor, Tick};
+pub use background::{
+    Background, Change, Executor, Job, Listener, Task, ThreadExecutor, Tick, Wait,
+};
 pub use cover_cache::{CoverArea, CoverCache, CoverColors, CoverTint, MOST_COLORS};
 pub(crate) use cover_cache::{CoverTones, extract_colors};
 pub use custom_covers::{CoverRejected, CustomCovers};
