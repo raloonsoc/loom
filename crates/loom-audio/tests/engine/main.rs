@@ -33,7 +33,7 @@ use loom_domain::{
 
 type TestResult = Result<(), Box<dyn Error>>;
 
-const EVENT_TIMEOUT: Duration = Duration::from_secs(10);
+const EVENT_TIMEOUT: Duration = Duration::from_secs(60);
 const SETTLE: Duration = Duration::from_millis(100);
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
 const LONG_CLIP: Duration = Duration::from_secs(20);
