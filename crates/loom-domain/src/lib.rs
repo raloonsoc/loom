@@ -6,6 +6,7 @@ mod bookmark;
 mod capabilities;
 mod credentials;
 mod credits;
+mod crossfade;
 mod discography;
 mod home_shelf;
 mod id;
@@ -49,6 +50,7 @@ pub use bookmark::{BOOKMARK_MIN_LENGTH, Bookmark, BookmarkChange};
 pub use capabilities::{OpenSubsonicExtension, ServerCapabilities, UnknownExtension};
 pub use credentials::{Credentials, Secret};
 pub use credits::{ArtistCredits, Contributor, ContributorRole, CreditSegment, CreditedArtist};
+pub use crossfade::{Crossfade, CrossfadeTooLong, FadeLevels};
 pub use home_shelf::HomeShelf;
 pub use id::{
     AlbumId, ArtistId, CoverArtId, DirectoryId, IdError, MusicFolderId, OutputDeviceId, PlaylistId,

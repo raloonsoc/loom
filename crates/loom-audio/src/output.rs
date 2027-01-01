@@ -1,11 +1,13 @@
 mod device;
+mod mixer;
 mod ring;
 mod transport;
 
 pub use device::{DeviceOutput, output_devices};
 use loom_domain::OutputRoute;
-pub use ring::SampleConsumer;
-pub(crate) use ring::{Delivery, SampleProducer, sample_ring};
+pub use mixer::SampleConsumer;
+pub(crate) use mixer::{Handover, Relay};
+pub(crate) use ring::{Delivery, Lane, SampleProducer, sample_ring};
 use thiserror::Error;
 pub(crate) use transport::{Gate, Transport};
 

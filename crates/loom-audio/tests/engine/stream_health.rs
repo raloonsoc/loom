@@ -36,6 +36,7 @@ const FAST_TIMING: StreamTiming = StreamTiming {
     native_open_timeout: Duration::from_secs(5),
     max_reconnect_attempts: 2,
     output_idle_delay: Duration::from_secs(10),
+    next_track_lead: Duration::from_secs(10),
 };
 const WAV_HEADER_LENGTH: usize = 44;
 const BYTES_PER_SAMPLE: usize = 2;

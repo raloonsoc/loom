@@ -1,10 +1,13 @@
 mod launch;
+mod levels;
 mod native;
+mod next;
 mod recovery;
 mod rest;
 mod voice;
 
 use std::{
+    collections::HashSet,
     sync::{
         Arc,
         mpsc::{Receiver, RecvTimeoutError, Sender},
@@ -13,12 +16,13 @@ use std::{
 };
 
 use loom_domain::{
-    Advance, DecodedFormat, Normalization, OutputDeviceId, PlayContext, PlaybackEvent,
-    PlaybackQueue, PlaybackState, Previous, SpatialAudio, StreamHealth, StreamQuality, Track,
-    TrackFailure, TrackId, Volume,
+    Advance, Crossfade, DecodedFormat, Normalization, OutputDeviceId, PlaybackEvent, PlaybackQueue,
+    PlaybackState, Previous, SpatialAudio, StreamHealth, StreamQuality, Track, TrackFailure,
+    TrackId, Volume,
 };
 
 use self::{
+    next::Next,
     rest::OutputRest,
     voice::{Current, NativeVoice, Voice},
 };
@@ -28,11 +32,13 @@ use super::{
     recovery::{PausedRecovery, Recovery, RecoveryPhase},
     state::{Input, Intent, State},
 };
-use crate::{AudioOutput, Codecs, NativePlayer, OutputError};
+use crate::{
+    AudioOutput, Codecs, NativePlayer, OutputError,
+    output::{Relay, Transport},
+};
 
 const RING_DURATION: Duration = Duration::from_millis(500);
 const MAX_CONSECUTIVE_FAILURES: usize = 3;
-const NEUTRAL_AMPLITUDE: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Opening {
@@ -56,7 +62,12 @@ pub(super) struct Worker<O> {
     state: State,
     health: StreamHealth,
     current: Option<Current>,
-    converted: Option<TrackId>,
+    next: Option<Next>,
+    unfit_next: Option<TrackId>,
+    relay: Option<Relay>,
+    leaving: Option<Arc<Transport>>,
+    crossfade: Crossfade,
+    converted: HashSet<TrackId>,
     refused: Option<TrackId>,
     native: Option<Box<dyn NativePlayer>>,
     spatial_audio: SpatialAudio,
@@ -96,7 +107,12 @@ impl<O: AudioOutput> Worker<O> {
             state: State::default(),
             health: StreamHealth::default(),
             current: None,
-            converted: None,
+            next: None,
+            unfit_next: None,
+            relay: None,
+            leaving: None,
+            crossfade: Crossfade::default(),
+            converted: HashSet::new(),
             refused: None,
             native: None,
             spatial_audio: SpatialAudio::default(),
@@ -151,6 +167,12 @@ impl<O: AudioOutput> Worker<O> {
     }
 
     fn handle(&mut self, command: Command) {
+        self.follow_next();
+        self.obey(command);
+        self.revise_next();
+    }
+
+    fn obey(&mut self, command: Command) {
         match command {
             Command::Play(queue) => {
                 self.queue = queue;
@@ -197,10 +219,20 @@ impl<O: AudioOutput> Worker<O> {
                 self.publish_queue();
             }
             Command::SetVolume(volume) => self.set_volume(volume),
-            Command::SetStreamQuality(quality) => self.quality = quality,
+            Command::SetStreamQuality(quality) => {
+                self.quality = quality;
+                self.replace_next();
+            }
+            Command::SetCrossfade(crossfade) => {
+                if self.crossfade != crossfade {
+                    self.crossfade = crossfade;
+                    self.replace_next();
+                }
+            }
             Command::SetSpatialAudio(spatial_audio) => {
                 self.spatial_audio = spatial_audio;
                 self.replan();
+                self.replace_next();
             }
             Command::SetNormalization(normalization) => self.set_normalization(normalization),
             Command::Insert { tracks, placement } => {
@@ -258,48 +290,12 @@ impl<O: AudioOutput> Worker<O> {
         });
     }
 
-    fn set_volume(&mut self, volume: Volume) {
-        self.volume = volume;
-        self.apply_levels();
-    }
-
-    fn set_normalization(&mut self, normalization: Normalization) {
-        self.normalization = normalization;
-        self.apply_levels();
-    }
-
-    fn apply_levels(&mut self) {
-        let normalization = self.normalized_amplitude();
-        let amplitude = self.native_amplitude();
-        let Some(current) = &self.current else {
-            return;
-        };
-        current.set_levels(self.volume, normalization);
-        if current.is_native()
-            && let Some(native) = self.native.as_mut()
-        {
-            native.set_amplitude(amplitude);
-        }
-    }
-
-    fn normalized_amplitude(&self) -> f32 {
-        let Some(track) = self.queue.current() else {
-            return NEUTRAL_AMPLITUDE;
-        };
-        let same_album = |neighbour: Option<&Track>| {
-            track.album_id.is_some()
-                && neighbour.is_some_and(|neighbour| neighbour.album_id == track.album_id)
-        };
-        let context =
-            if same_album(self.queue.played().last()) || same_album(self.queue.upcoming().next()) {
-                PlayContext::AlbumRun
-            } else {
-                PlayContext::Mixed
-            };
-        self.normalization.amplitude(track.replay_gain, context)
-    }
-
     fn on_report(&mut self, generation: Generation, report: Report) {
+        self.follow_next();
+        if self.is_about_next(generation) {
+            self.on_next_report(report);
+            return;
+        }
         let Some(current) = self
             .current
             .as_mut()
@@ -312,7 +308,9 @@ impl<O: AudioOutput> Worker<O> {
             Report::Ready { position, format } => self.became_ready(position, format),
             Report::Failed(reason) => {
                 let (track, rendition) = (current.track.clone(), current.rendition);
-                if reason == TrackFailure::Undecodable && self.can_convert(rendition) {
+                if reason == TrackFailure::Undecodable
+                    && Self::can_convert(self.queue.current(), rendition)
+                {
                     self.reopen_converted(track);
                 } else {
                     self.fail(track, reason);
@@ -347,12 +345,9 @@ impl<O: AudioOutput> Worker<O> {
         self.apply(Input::Ready);
     }
 
-    fn can_convert(&self, rendition: Rendition) -> bool {
+    fn can_convert(track: Option<&Track>, rendition: Rendition) -> bool {
         rendition == Rendition::Preferred
-            && self
-                .queue
-                .current()
-                .is_some_and(|track| !track.is_live() && !track.format.is_dolby_digital())
+            && track.is_some_and(|track| !track.is_live() && !track.format.is_dolby_digital())
     }
 
     fn reopen_converted(&mut self, track: TrackId) {
@@ -365,12 +360,14 @@ impl<O: AudioOutput> Worker<O> {
         };
         let position = self.position();
         tracing::info!(%track, "asking for a converted version of an undecodable track");
-        self.converted = Some(track);
+        self.converted.insert(track);
         self.reopen_in_place(position, opening, started);
     }
 
     fn tick(&mut self) {
         let now = Instant::now();
+        self.follow_next();
+        self.drop_finished_songs();
         self.tick_rest(now);
         if self.current.as_ref().is_some_and(Current::is_native) {
             self.tick_native(now);
@@ -394,7 +391,7 @@ impl<O: AudioOutput> Worker<O> {
         };
         if transport.is_drained() {
             tracing::debug!(track = %current.track, "track reached its end");
-            self.advance(Advance::EndOfTrack);
+            self.end_track();
             return;
         }
         if transport.is_starved() {
@@ -420,18 +417,22 @@ impl<O: AudioOutput> Worker<O> {
             self.recovery = None;
         }
         self.events.publish(PlaybackEvent::Progress { position });
+        self.prepare_next(position);
     }
 
     fn tick_buffering(&mut self, now: Instant) {
         let Some(current) = &self.current else {
             return;
         };
-        let Voice::Samples { format, transport } = &current.voice else {
+        let Voice::Samples {
+            format, transport, ..
+        } = &current.voice
+        else {
             return;
         };
         if transport.is_drained() {
             tracing::debug!(track = %current.track, "track reached its end while buffering");
-            self.advance(Advance::EndOfTrack);
+            self.end_track();
             return;
         }
         let target = self.timing.rebuffer_samples(*format);
@@ -495,6 +496,7 @@ impl<O: AudioOutput> Worker<O> {
         self.apply(Input::Halt);
         self.set_health(StreamHealth::Healthy);
         self.silence_native();
+        self.forget_next();
         self.current = None;
         self.output.stop();
         self.rest = OutputRest::Awake;
@@ -510,6 +512,7 @@ impl<O: AudioOutput> Worker<O> {
         let before = self.state;
         self.state = before.on(input);
         let playing = self.wants_native_playing();
+        self.gate_next();
         if let Some(current) = &self.current {
             current.set_gate(self.state.gate());
             if current.is_native()

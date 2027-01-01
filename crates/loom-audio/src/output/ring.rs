@@ -25,7 +25,7 @@ pub(crate) struct SampleProducer {
     transport: Arc<Transport>,
 }
 
-pub struct SampleConsumer {
+pub(crate) struct Lane {
     inner: HeapCons<f32>,
     channels: usize,
     transport: Arc<Transport>,
@@ -34,7 +34,7 @@ pub struct SampleConsumer {
 pub(crate) fn sample_ring(
     format: AudioFormat,
     duration: Duration,
-) -> (SampleProducer, SampleConsumer, Arc<Transport>) {
+) -> (SampleProducer, Lane, Arc<Transport>) {
     let channels = usize::from(format.channels);
     let frames = u128::from(format.sample_rate.0.get()) * duration.as_millis() / MILLIS_PER_SECOND;
     let frames = usize::try_from(frames).unwrap_or(usize::MAX).max(1);
@@ -45,7 +45,7 @@ pub(crate) fn sample_ring(
             inner: producer,
             transport: Arc::clone(&transport),
         },
-        SampleConsumer {
+        Lane {
             inner: consumer,
             channels,
             transport: Arc::clone(&transport),
@@ -65,7 +65,7 @@ impl SampleProducer {
             if samples.is_empty() {
                 return Delivery::Delivered;
             }
-            if !self.inner.read_is_held() {
+            if self.is_abandoned() {
                 return Delivery::ConsumerGone;
             }
             self.wait_for_room();
@@ -81,7 +81,11 @@ impl SampleProducer {
     }
 
     pub(crate) fn is_abandoned(&self) -> bool {
-        !self.inner.read_is_held()
+        !self.inner.read_is_held() || self.transport.is_withdrawn()
+    }
+
+    pub(crate) fn mark_complete(&self) {
+        self.transport.mark_complete();
     }
 }
 
@@ -91,57 +95,57 @@ impl Drop for SampleProducer {
     }
 }
 
-impl SampleConsumer {
-    pub fn fill<T: Sample + FromSample<f32>>(&mut self, output: &mut [T]) -> usize {
-        let gate = self.transport.gate();
-        let written = match gate {
-            Gate::Open => self.pop_into(output),
-            Gate::Closed => 0,
-        };
-        for slot in output.iter_mut().skip(written) {
-            *slot = T::EQUILIBRIUM;
-        }
-        let producer_alive = self.inner.write_is_held();
-        match gate {
-            Gate::Open if written == 0 && !output.is_empty() && producer_alive => {
-                self.transport.set_starved(true);
-            }
-            Gate::Open if written > 0 || !producer_alive => {
-                self.transport.set_starved(false);
-            }
-            Gate::Open => {}
-            Gate::Closed => {
-                self.transport.set_starved(false);
-            }
-        }
-        if self.is_exhausted() {
-            self.transport.mark_drained();
-        }
-        written
+impl Lane {
+    pub(super) fn transport(&self) -> &Transport {
+        &self.transport
     }
 
-    #[must_use]
-    pub fn is_exhausted(&self) -> bool {
+    pub(super) fn frames(&self) -> usize {
+        self.inner.occupied_len() / self.channels
+    }
+
+    pub(super) fn samples_in(&self, frames: usize) -> usize {
+        frames.saturating_mul(self.channels)
+    }
+
+    pub(super) fn channels(&self) -> usize {
+        self.channels
+    }
+
+    pub(super) fn is_exhausted(&self) -> bool {
         !self.inner.write_is_held() && self.inner.is_empty()
     }
 
-    fn pop_into<T: Sample + FromSample<f32>>(&mut self, output: &mut [T]) -> usize {
-        let available = self.inner.occupied_len().min(output.len());
-        let whole_samples = available - available % self.channels;
-        let gain = self.transport.gain();
-        for slot in output.iter_mut().take(whole_samples) {
-            *slot = self.inner.try_pop().map_or(T::EQUILIBRIUM, |sample| {
-                T::from_sample((sample * gain).clamp(-FULL_SCALE, FULL_SCALE))
-            });
-        }
-        if whole_samples > 0 {
-            self.transport.record_popped(whole_samples);
-        }
-        let frames = whole_samples / self.channels;
-        self.transport
-            .record_played(u64::try_from(frames).unwrap_or(u64::MAX));
-        whole_samples
+    pub(super) fn is_fed(&self) -> bool {
+        self.inner.write_is_held()
     }
+
+    pub(super) fn next_sample(&mut self) -> f32 {
+        self.inner.try_pop().unwrap_or_default()
+    }
+
+    pub(super) fn record_played(&self, frames: usize) {
+        if frames > 0 {
+            self.transport.record_popped(self.samples_in(frames));
+            self.transport
+                .record_played(u64::try_from(frames).unwrap_or(u64::MAX));
+        }
+    }
+
+    pub(super) fn pop_into<T: Sample + FromSample<f32>>(&mut self, output: &mut [T]) -> usize {
+        let frames = self.frames().min(output.len() / self.channels);
+        let samples = self.samples_in(frames);
+        let gain = self.transport.gain();
+        for slot in output.iter_mut().take(samples) {
+            *slot = audible(self.next_sample() * gain);
+        }
+        self.record_played(frames);
+        samples
+    }
+}
+
+pub(super) fn audible<T: Sample + FromSample<f32>>(sample: f32) -> T {
+    T::from_sample(sample.clamp(-FULL_SCALE, FULL_SCALE))
 }
 
 #[cfg(test)]
@@ -155,9 +159,9 @@ mod tests {
 
     use loom_domain::Volume;
 
-    use super::{Delivery, HELD_RING_CHECK, SampleConsumer, SampleProducer, sample_ring};
+    use super::{Delivery, HELD_RING_CHECK, SampleProducer};
     use crate::{
-        AudioFormat, ChannelCount, SampleRate,
+        AudioFormat, ChannelCount, SampleConsumer, SampleRate,
         output::{Gate, Transport},
     };
 
@@ -166,6 +170,15 @@ mod tests {
         channels: ChannelCount(NonZeroU16::new(2).unwrap()),
     };
     const TEN_FRAMES: Duration = Duration::from_millis(10);
+
+    fn sample_ring(
+        format: AudioFormat,
+        duration: Duration,
+    ) -> (SampleProducer, SampleConsumer, Arc<Transport>) {
+        let (producer, lane, transport) = super::sample_ring(format, duration);
+        let (consumer, _) = SampleConsumer::starting_with(lane);
+        (producer, consumer, transport)
+    }
 
     fn open_ring() -> (SampleProducer, SampleConsumer, Arc<Transport>) {
         let (producer, consumer, transport) = sample_ring(FORMAT, TEN_FRAMES);
