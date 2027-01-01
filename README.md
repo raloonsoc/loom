@@ -40,8 +40,9 @@ It is written in Rust and drawn with [Rune](https://github.com/anomalyco/rune), 
 
 ### Your library, artwork first
 
-- **Album grid** that stays smooth on large libraries: virtualized rows and cover art cached on disk.
-- **Album pages** with artwork, artist avatar, year, track count and runtime, plus **Play**, **Shuffle** and a **favorite** toggle.
+- **Album grid** that stays smooth on large libraries, with **Play** over any cover.
+- **Album and artist pages** that fill the window with their artwork and take its colors, with **Play**, **Shuffle** and a **favorite** toggle.
+- **Opens at once**: your library and its covers are kept on your computer, and Loom asks your server for changes behind them.
 - **Track list** with featured artists, per-track favorites, a live playing indicator and a **Filter songs** field.
 
 <p align="center">
@@ -49,7 +50,7 @@ It is written in Rust and drawn with [Rune](https://github.com/anomalyco/rune), 
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/album.png" width="100%" alt="Album page with the track list and the playing track highlighted">
+  <img src="docs/screenshots/album.png" width="100%" alt="Album page with its artwork across the window, the track list and the playing track highlighted">
 </p>
 
 ### Playback that feels native
@@ -73,13 +74,14 @@ It is written in Rust and drawn with [Rune](https://github.com/anomalyco/rune), 
 ### Made to be lived in
 
 - **Light, dark or system** theme, and an **accent color** from a palette or any `#rrggbb` value.
+- **Contrast** that follows your accessibility settings, or always standard or increased.
 - **Window material** that lets the desktop show through: blurred or glass on macOS, mica on Windows, blurred on Linux, or opaque everywhere.
 - **Animations** that follow your accessibility settings, or always on or reduced.
 - **Remember shuffle and repeat** between sessions and pick the **volume at startup**.
 - **Secure by default**: authentication with salt and token (legacy password only as a fallback), and passwords stored in the OS keyring.
 
 <p align="center">
-  <img src="docs/screenshots/appearance.png" width="100%" alt="Appearance settings: theme, window material, animations and accent color">
+  <img src="docs/screenshots/appearance.png" width="100%" alt="Appearance settings: theme, contrast, window material, animations and accent color">
 </p>
 
 <p align="center">
