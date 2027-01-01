@@ -1,17 +1,22 @@
 use std::{
     error::Error,
     f32::consts::{FRAC_1_SQRT_2, TAU},
-    sync::mpsc::{Receiver, TryRecvError},
+    sync::{
+        Mutex, PoisonError,
+        mpsc::{self, Receiver, TryRecvError},
+    },
+    thread,
     time::Duration,
 };
 
-use loom_audio::{Command, Engine, Rendition};
+use loom_audio::{Command, Engine, OpenedTrack, Rendition, StreamError, TrackSource};
 use loom_domain::{
-    Crossfade, PlaybackEvent, QueuePlacement, RepeatMode, Track, TrackId, TrackOrigin, Volume,
+    Crossfade, PlaybackEvent, QueuePlacement, RepeatMode, StreamQuality, Track, TrackId,
+    TrackOrigin, Volume,
 };
 
 use crate::{
-    EVENT_TIMEOUT, PAUSED, PLAYING, SETTLE, TestResult,
+    EVENT_TIMEOUT, LOADING, PAUSED, PLAYING, SETTLE, TestResult,
     fakes::{
         Clip, FakeDevice, FakeOutput, FakeSource, Half, LEVEL_CLIP, Offsets, Opened, Pace,
         RAMP_SAMPLE_RATE, level_sample, track,
@@ -38,6 +43,31 @@ struct Listening {
     events: Receiver<PlaybackEvent>,
     device: FakeDevice,
     opened: Receiver<Opened>,
+}
+
+struct LateSource {
+    songs: FakeSource,
+    late: TrackId,
+    arrives: Mutex<Receiver<()>>,
+}
+
+impl TrackSource for LateSource {
+    fn open(
+        &self,
+        track: &Track,
+        position: Duration,
+        quality: StreamQuality,
+        rendition: Rendition,
+    ) -> Result<OpenedTrack, StreamError> {
+        if track.id == self.late {
+            self.arrives
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .recv_timeout(EVENT_TIMEOUT)
+                .map_err(|_| StreamError::Timeout)?;
+        }
+        self.songs.open(track, position, quality, rendition)
+    }
 }
 
 fn song(id: &str) -> Result<Track, Box<dyn Error>> {
@@ -429,4 +459,38 @@ fn a_song_of_unknown_length_fades_no_more_than_a_third_of_it() -> TestResult {
         level_sample(OLD)
     ));
     Ok(())
+}
+
+#[test]
+fn a_song_that_arrives_late_stays_silent_while_paused() -> TestResult {
+    let (old, new) = (song("old")?, song("new")?);
+    let (songs, _opened) = FakeSource::new(
+        &[(&old, Clip::Level(OLD)), (&new, Clip::Level(NEW))],
+        Offsets::Honored,
+    );
+    let (arrive, arrives) = mpsc::channel();
+    let source = LateSource {
+        songs,
+        late: new.id.clone(),
+        arrives: Mutex::new(arrives),
+    };
+    let (output, device) = FakeOutput::ramp(Pace::Fast)?;
+    let (engine, events) = spawn(output, source)?;
+    engine.send(Command::Play(queue(&[&old, &new])?))?;
+    wait_for(&events, &PLAYING)?;
+    wait_for(&events, &LOADING)?;
+
+    engine.send(Command::Pause)?;
+    arrive.send(())?;
+    wait_for(&events, &PAUSED)?;
+    thread::sleep(SETTLE);
+
+    assert!(
+        !device
+            .heard()
+            .iter()
+            .any(|sample| close(*sample, level_sample(NEW)))
+    );
+    engine.send(Command::Resume)?;
+    wait_until(|| close(device.latest_sample(), level_sample(NEW)))
 }
