@@ -22,7 +22,7 @@ pub use library::{
     REISSUE_DISC_TITLES, REISSUE_LABEL, REISSUE_ORIGINAL_YEAR, SIMILAR_ARTIST, STARRED_ALBUM,
     STARRED_TRACK, SongAnswer, TRACKS_PER_ALBUM,
 };
-pub use media::{MediaProbe, PublishedMedia, fake_media};
+pub use media::{MediaProbe, PublishedMedia, TemporaryCovers, fake_media};
 pub use player::{FakePlayer, OUTPUT_DEVICES, output_device};
 pub use settings::{MemorySettings, saved_server};
 pub use stores::{

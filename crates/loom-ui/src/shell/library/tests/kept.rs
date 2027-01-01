@@ -7,14 +7,16 @@ use rune::Runtime;
 
 use super::{albums_list, albums_scroll_key, albums_settings, browser, scroll_y, wheel};
 use crate::background::manual::ManualExecutor;
-use crate::fixtures::{AUDIOBOOKS_FOLDER, FakeConnector, FakeLibrary, empty_copy, saved_server};
+use crate::fixtures::{
+    AUDIOBOOKS_FOLDER, FakeConnector, FakeLibrary, TemporaryCovers, empty_copy, saved_server,
+};
 use crate::shell::library::AlbumLoad;
 use crate::shell::library::album_list::ALBUM_PAGE_TASK;
 use crate::shell::library::server_link::{KEPT_LIBRARY_NOTICE, REACH_INTERVAL, REACH_TASK};
 use crate::shell::sidebar::{CONNECTION_ENTRY_ID, LibraryView};
 use crate::shell::test_support::{click, library_runtime, pump, settle};
 use crate::shell::{LibraryContent, Screen, Shell};
-use crate::{ConnectError, KeptLibrary, ServerConnector, ServerLink};
+use crate::{ConnectError, CoverTint, KeptLibrary, ServerConnector, ServerLink};
 
 const ALBUMS: usize = 40;
 const WHEEL_STEP: f32 = -200.0;
@@ -33,7 +35,12 @@ fn home_settings() -> Settings {
 }
 
 fn open_held(library: FakeLibrary, copy: &Copy, settings: Settings) -> Opened {
-    let connector = Arc::new(FakeConnector::with_library(library).with_copy(Arc::clone(copy)));
+    let connector = FakeConnector::with_library(library).with_copy(Arc::clone(copy));
+    open_connector(connector, settings)
+}
+
+fn open_connector(connector: FakeConnector, settings: Settings) -> Opened {
+    let connector = Arc::new(connector);
     let connection = Arc::clone(&connector) as Arc<dyn ServerConnector>;
     let Some((mut runtime, executor)) = library_runtime(connection, settings) else {
         unreachable!("the test setup is available");
@@ -477,6 +484,44 @@ fn the_covers_come_back_with_the_server() {
     settle(&mut runtime);
 
     assert_ne!(covers_shown(&runtime), 0);
+}
+
+#[test]
+fn the_covers_of_the_last_time_do_not_need_the_server() {
+    let covers = TemporaryCovers::default();
+    let copy = empty_copy();
+    let opened = |library| {
+        let connector = FakeConnector::with_library(library)
+            .with_copy(Arc::clone(&copy))
+            .with_artwork(covers.open());
+        open_connector(connector, albums_settings())
+    };
+    let (mut runtime, executor, _) = opened(FakeLibrary::with_albums(ALBUMS));
+    connect(&mut runtime, &executor);
+    let before = covers_shown(&runtime);
+    assert_ne!(before, 0);
+    drop(runtime);
+    let library = FakeLibrary::with_albums(ALBUMS);
+    library.set_unreachable(true);
+
+    let (mut runtime, executor, _) = opened(library);
+
+    assert_eq!(covers_shown(&runtime), before);
+    connect(&mut runtime, &executor);
+    assert_eq!(covers_shown(&runtime), before);
+}
+
+#[test]
+fn listen_now_takes_the_color_of_its_cover_before_the_server_answers() {
+    let copy = copy_of(FakeLibrary::with_albums(ALBUMS), home_settings());
+
+    let (runtime, ..) = open_held(FakeLibrary::with_albums(ALBUMS), &copy, home_settings());
+
+    let tint = browser(&runtime).and_then(|browser| {
+        let cover = browser.home.featured_cover()?;
+        Some(browser.covers.tint(cover))
+    });
+    assert!(tint.is_some_and(|tint| !matches!(tint, CoverTint::Pending)));
 }
 
 fn covers_shown(runtime: &Runtime<Shell>) -> usize {

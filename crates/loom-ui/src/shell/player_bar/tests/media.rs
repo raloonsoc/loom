@@ -20,7 +20,7 @@ use crate::background::manual::ManualExecutor;
 use crate::fixtures::{
     FakeConnector, FakeLibrary, MediaProbe, MemorySettings, SERVER_ID, fake_media, saved_server,
 };
-use crate::shell::media_bridge::MEDIA_POLL_INTERVAL;
+use crate::shell::media_bridge::{MEDIA_POLL_INTERVAL, artwork_key};
 use crate::shell::test_support::{pump, reset_view_renders, settle, view_renders};
 use crate::shell::{INITIAL_SIZE, MediaSource, Shell, Startup, app_with_executor};
 
@@ -130,7 +130,9 @@ fn a_track_change_publishes_the_new_title_and_artwork_path() {
     let expected_artwork = ServerId::try_from(SERVER_ID)
         .ok()
         .zip(FakeLibrary::track_cover(&second).ok())
-        .map(|(server, cover): (ServerId, CoverArtId)| probe.artwork.path_for(&server, &cover));
+        .map(|(server, cover): (ServerId, CoverArtId)| {
+            probe.artwork.path_for(&artwork_key(&server, &cover))
+        });
     let published = last_published(&probe);
     assert_eq!(
         published.as_ref().map(|now| now.title.as_str()),

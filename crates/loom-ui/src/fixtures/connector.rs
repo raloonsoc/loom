@@ -6,6 +6,7 @@ use super::stores::MemoryLyricsIndex;
 use super::stores::MemoryPlaylistCovers;
 use super::stores::MemoryPlaylistSorts;
 use crate::ConnectError;
+use crate::KeptCovers;
 use crate::KeptLibrary;
 use crate::ListeningHistory;
 use crate::LyricsIndex;
@@ -18,7 +19,7 @@ use crate::ScrobbleBacklog;
 use crate::ServerConnector;
 use crate::ServerLink;
 use crate::Session;
-use loom_cache::{CacheError, LibraryStore};
+use loom_cache::{CacheError, CoverArtStore, LibraryStore};
 use loom_domain::{
     CredentialKind, Credentials, LibraryCopy, PlaybackEvent, Server, ServerId, ServerUrl,
 };
@@ -47,6 +48,7 @@ pub struct FakeConnector {
     engine_events: Mutex<Option<Sender<PlaybackEvent>>>,
     forgotten: Mutex<Vec<Server>>,
     pub kept: Arc<Mutex<LibraryStore>>,
+    artwork: Option<Arc<CoverArtStore>>,
 }
 
 impl Default for FakeConnector {
@@ -80,12 +82,19 @@ impl FakeConnector {
             engine_events: Mutex::default(),
             forgotten: Mutex::default(),
             kept: empty_copy(),
+            artwork: None,
         }
     }
 
     #[must_use]
     pub fn with_copy(mut self, kept: Arc<Mutex<LibraryStore>>) -> Self {
         self.kept = kept;
+        self
+    }
+
+    #[must_use]
+    pub fn with_artwork(mut self, artwork: Arc<CoverArtStore>) -> Self {
+        self.artwork = Some(artwork);
         self
     }
 
@@ -122,6 +131,10 @@ impl FakeConnector {
             .unwrap_or_else(PoisonError::into_inner) = Some(sender);
         Session {
             kept: self.kept(&server),
+            covers: self
+                .artwork
+                .as_ref()
+                .map(|store| KeptCovers::open(Arc::clone(store), server.id.clone())),
             copy: LibraryCopy::default(),
             link,
             server,

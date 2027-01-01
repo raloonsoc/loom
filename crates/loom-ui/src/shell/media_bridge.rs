@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
-use loom_cache::CoverArtStore;
+use loom_cache::{CoverArtStore, CoverKey, Freshness};
 use loom_domain::{CoverArtId, MediaControlRequest, NowPlaying, PlaybackState, ServerId, Track};
 use loom_os::{MediaSession, request_channel};
 use rune::WindowHandle;
@@ -329,14 +329,24 @@ fn drain(receiver: &Receiver<MediaControlRequest>) -> (Vec<MediaControlRequest>,
     (requests, open)
 }
 
+pub(super) fn artwork_key(server: &ServerId, cover: &CoverArtId) -> CoverKey {
+    CoverKey {
+        server: server.clone(),
+        cover: cover.clone(),
+        side: ARTWORK_FETCH_SIZE,
+    }
+}
+
 fn store_artwork(
     store: &CoverArtStore,
     server: &ServerId,
     library: &dyn MusicLibrary,
     cover: &CoverArtId,
 ) -> Artwork {
-    let path = store.path_for(server, cover);
-    if path.is_file() {
+    let key = artwork_key(server, cover);
+    let path = store.path_for(&key);
+    let kept = store.freshness(&key).filter(|_| path.is_file());
+    if kept == Some(Freshness::Checked) {
         return Artwork::Stored(path);
     }
     let bytes = match library.cover_art(cover, ARTWORK_FETCH_SIZE) {
@@ -347,11 +357,11 @@ fn store_artwork(
                 cover_art_id = %cover,
                 "artwork for the system media controls is unavailable"
             );
-            return Artwork::Unavailable;
+            return kept.map_or(Artwork::Unavailable, |_| Artwork::Stored(path));
         }
     };
-    match store.store(server, cover, bytes.as_slice()) {
-        Ok(path) => Artwork::Stored(path),
+    match store.store(&key, bytes.as_slice()) {
+        Ok(stored) => stored.map_or(Artwork::Unavailable, Artwork::Stored),
         Err(error) => {
             tracing::warn!(
                 %error,

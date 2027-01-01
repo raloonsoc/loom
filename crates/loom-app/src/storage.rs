@@ -70,19 +70,20 @@ fn open_under(
         |cache| cache.join(scope.folder_name()),
     );
     let library = open_library(cache_directory.join(LIBRARY_FILE))?;
+    let artwork = Arc::new(CoverArtStore::new(cache_directory.join(COVERS_DIRECTORY)));
 
     Ok(Storage {
         connector: SubsonicConnector::new(
             Arc::clone(&database),
             passwords,
             (playlist_covers, playlist_sorts),
-            Arc::new(Mutex::new(library)),
+            (Arc::new(Mutex::new(library)), Arc::clone(&artwork)),
         ),
         database,
         saved_server,
         settings,
         output_device,
-        artwork: Arc::new(CoverArtStore::new(cache_directory.join(COVERS_DIRECTORY))),
+        artwork,
     })
 }
 
@@ -97,6 +98,9 @@ fn open_library(path: PathBuf) -> Result<LibraryStore> {
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroU32;
+
+    use loom_cache::CoverKey;
     use loom_domain::{CoverArtId, ServerId};
 
     use loom_ui::StartupFailure;
@@ -205,9 +209,10 @@ mod tests {
     }
 
     fn cover_path(storage: &Storage) -> Result<PathBuf> {
-        Ok(storage.artwork.path_for(
-            &ServerId::try_from("server-1")?,
-            &CoverArtId::try_from("cover-1")?,
-        ))
+        Ok(storage.artwork.path_for(&CoverKey {
+            server: ServerId::try_from("server-1")?,
+            cover: CoverArtId::try_from("cover-1")?,
+            side: NonZeroU32::MIN,
+        }))
     }
 }

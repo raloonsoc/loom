@@ -212,6 +212,7 @@ impl Browser {
             playlist_covers: _,
             playlist_sorts,
             kept,
+            covers: kept_covers,
             copy,
             link,
         } = session;
@@ -233,6 +234,7 @@ impl Browser {
         });
         let covers = CoverCache::new(
             Arc::clone(&library),
+            kept_covers,
             Arc::new(ImageCache::new(Arc::new(|| {}))),
             background.clone(),
             |shell: &mut Shell| Some(&mut shell.browser_mut()?.covers),

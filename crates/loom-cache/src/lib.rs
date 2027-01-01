@@ -18,7 +18,7 @@ mod settings;
 #[cfg(test)]
 mod test_support;
 
-pub use cover_art_store::CoverArtStore;
+pub use cover_art_store::{CoverArtStore, CoverKey, Freshness, StoredCover};
 pub use data_scope::DataScope;
 pub use database::Database;
 pub use error::{CacheError, InvalidRow};

@@ -1,13 +1,16 @@
+use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc;
+use std::sync::{Mutex, PoisonError, mpsc};
 use std::thread;
 
+use loom_subsonic::SubsonicError;
 use rune::{App, AppSpec, Cx, El, Env, Runtime, col};
 
 use crate::background::manual::ManualExecutor;
 
 use super::*;
 
+mod kept;
 mod large;
 
 const TEST_SIZE: (f32, f32) = (10.0, 10.0);
@@ -48,6 +51,13 @@ fn open(
 fn open_sized(
     read: impl Fn(&CoverArtId, NonZeroU32) -> Result<Vec<u8>, SubsonicError> + Send + Sync + 'static,
 ) -> (Runtime<TestState>, Arc<ManualExecutor>, Arc<ImageCache>) {
+    open_kept(read, None)
+}
+
+fn open_kept(
+    read: impl Fn(&CoverArtId, NonZeroU32) -> Result<Vec<u8>, SubsonicError> + Send + Sync + 'static,
+    kept: Option<KeptCovers>,
+) -> (Runtime<TestState>, Arc<ManualExecutor>, Arc<ImageCache>) {
     let images = Arc::new(ImageCache::new(Arc::new(|| {})));
     let executor = Arc::new(ManualExecutor::new());
     let app = App::new(AppSpec::without_init("covers", TEST_SIZE, view));
@@ -57,6 +67,7 @@ fn open_sized(
         .init(move || TestState {
             cache: Some(Cache::with_source(
                 Arc::new(read),
+                kept,
                 cache_images,
                 background,
                 select,
@@ -100,14 +111,10 @@ fn a_failed_cover_is_retried_only_on_request_after_thirty_seconds()
     assert!(request(&mut runtime, &id).is_none());
     assert!(request(&mut runtime, &id).is_none());
     settle(&mut runtime, &executor);
-    assert!(select(&mut runtime.state).is_some_and(|cache| {
-        cache
-            .encoded
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&SizedCover::standard(id.clone()))
-            .is_none()
-    }));
+    assert!(
+        select(&mut runtime.state)
+            .is_some_and(|cache| !cache.source.is_here(&SizedCover::standard(id.clone())))
+    );
     executor.advance(BEFORE_RETRY);
     runtime.frame(FRAME);
     assert!(request(&mut runtime, &id).is_none());
@@ -257,7 +264,8 @@ fn replacing_the_cache_discards_queued_results() -> Result<(), Box<dyn std::erro
     runtime.update(|state, _| {
         state.cache = state.cache.take().map(|cache| {
             Cache::with_source(
-                cache.source.clone(),
+                Arc::new(|_, _| Ok(PNG.to_vec())),
+                None,
                 cache.images.clone(),
                 cache.background.clone(),
                 select,

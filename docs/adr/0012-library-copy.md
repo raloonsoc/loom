@@ -30,5 +30,5 @@ An older Loom does not open a `loom.sqlite3` with a newer schema, so new tables 
 - Opening Loom again takes the same with a fast and a slow server. `just wait-times` measures it.
 - The first time with a server, a user or a music folder still takes what the server takes.
 - Loom still asks for every album each time it opens, only behind the screen.
-- Covers are not part of the copy: without a server every album shows its placeholder, and they are asked for again as soon as the server is back. Folders, radio and podcasts need the server too.
+- Covers are not part of this copy; they have their own (see [0013](0013-covers-on-the-computer.md)). Folders, radio and podcasts need the server.
 - Changing the kept columns means raising the version, which costs one slow opening.

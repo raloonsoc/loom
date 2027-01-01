@@ -6,6 +6,7 @@ mod background;
 mod cover_cache;
 mod custom_covers;
 mod icons;
+mod kept_covers;
 mod kept_library;
 mod keymap;
 mod listening_history;
@@ -34,6 +35,7 @@ pub use cover_cache::{CoverArea, CoverCache, CoverColors, CoverTint, MOST_COLORS
 pub(crate) use cover_cache::{CoverTones, extract_colors};
 pub use custom_covers::{CoverRejected, CustomCovers};
 pub use icons::{IconName, LOGO};
+pub use kept_covers::KeptCovers;
 pub use kept_library::KeptLibrary;
 pub use keymap::*;
 pub use listening_history::{ListeningHistory, ServerHistory};

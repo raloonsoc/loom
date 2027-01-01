@@ -10,6 +10,7 @@ use thiserror::Error;
 
 pub use subsonic::SubsonicConnector;
 
+use crate::kept_covers::KeptCovers;
 use crate::kept_library::KeptLibrary;
 use crate::listening_history::ListeningHistory;
 use crate::lyrics_index::LyricsIndex;
@@ -29,6 +30,7 @@ pub struct Session {
     pub playlist_covers: Arc<dyn PlaylistCovers>,
     pub playlist_sorts: Arc<dyn PlaylistSorts>,
     pub kept: KeptLibrary,
+    pub covers: Option<KeptCovers>,
     pub copy: LibraryCopy,
     pub link: ServerLink,
 }

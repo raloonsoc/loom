@@ -1,29 +1,31 @@
+mod check;
 mod colors;
 mod encoded;
 pub(crate) mod format;
 mod size;
+mod source;
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
-use std::num::NonZeroU32;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use loom_cache::Freshness;
 use loom_domain::CoverArtId;
-use loom_subsonic::SubsonicError;
 use rune::{Image, ImageCache};
 
 use crate::{Background, Change, MusicLibrary, Task};
 
+use check::Checks;
 pub use colors::{CoverColors, CoverTint, MOST_COLORS};
 pub(crate) use colors::{CoverTones, extract_colors};
-use encoded::EncodedCovers;
-use format::{decode, decode_within};
 use size::{BySize, CoverSize, SizedCover};
+use source::{CoverServer, CoverSource, Loaded};
+
+use crate::kept_covers::KeptCovers;
 
 const COVER_RETRY_DELAY: Duration = Duration::from_secs(30);
-const ENCODED_BUDGET: usize = 64 * 1024 * 1024;
 const DECODED_BUDGET: usize = 48 * 1024 * 1024;
 const MAX_DOWNLOADS: usize = 8;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(1);
@@ -31,8 +33,6 @@ const FETCH_TASK: &str = "fetch cover";
 const TIMEOUT_TASK: &str = "expire cover download";
 const RETRY_TASK: &str = "expire cover retry delay";
 pub(crate) const COLORS_TASK: &str = "extract cover colors";
-
-type CoverSource = dyn Fn(&CoverArtId, NonZeroU32) -> Result<Vec<u8>, SubsonicError> + Send + Sync;
 
 enum Cover {
     Loading { stage: Stage, used: u64 },
@@ -50,6 +50,29 @@ struct ReadyCover {
     image: Image,
     used: u64,
     extracting: Option<Task>,
+    kept: Kept,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kept {
+    Checked,
+    Due,
+    NotAnswered,
+}
+
+impl From<Freshness> for Kept {
+    fn from(freshness: Freshness) -> Self {
+        match freshness {
+            Freshness::Checked => Self::Checked,
+            Freshness::Due => Self::Due,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    Here,
+    Server,
 }
 
 enum Retry {
@@ -82,7 +105,7 @@ impl From<&'static str> for CoverArea {
 }
 
 pub struct CoverCache<S: 'static> {
-    source: Arc<CoverSource>,
+    source: CoverSource,
     pub(crate) images: Arc<ImageCache>,
     background: Background<S>,
     select: fn(&mut S) -> Option<&mut Self>,
@@ -90,9 +113,9 @@ pub struct CoverCache<S: 'static> {
     shown: HashMap<CoverArea, HashSet<SizedCover>>,
     waiting: VecDeque<SizedCover>,
     downloads: usize,
+    checks: Checks,
     colors: HashMap<CoverArtId, Option<CoverColors>>,
     color_requests: HashSet<CoverArtId>,
-    encoded: Arc<Mutex<EncodedCovers>>,
     decoded_budget: usize,
     access: u64,
 }
@@ -101,12 +124,14 @@ impl<S: 'static> CoverCache<S> {
     #[must_use]
     pub fn new(
         library: Arc<dyn MusicLibrary>,
+        kept: Option<KeptCovers>,
         images: Arc<ImageCache>,
         background: Background<S>,
         select: fn(&mut S) -> Option<&mut Self>,
     ) -> Self {
         Self::with_source(
             Arc::new(move |id, size| library.cover_art(id, size)),
+            kept,
             images,
             background,
             select,
@@ -114,13 +139,14 @@ impl<S: 'static> CoverCache<S> {
     }
 
     fn with_source(
-        source: Arc<CoverSource>,
+        server: Arc<CoverServer>,
+        kept: Option<KeptCovers>,
         images: Arc<ImageCache>,
         background: Background<S>,
         select: fn(&mut S) -> Option<&mut Self>,
     ) -> Self {
         Self {
-            source,
+            source: CoverSource::new(server, kept, Arc::clone(&images)),
             images,
             background,
             select,
@@ -128,9 +154,9 @@ impl<S: 'static> CoverCache<S> {
             shown: HashMap::new(),
             waiting: VecDeque::new(),
             downloads: 0,
+            checks: Checks::default(),
             colors: HashMap::new(),
             color_requests: HashSet::new(),
-            encoded: Arc::new(Mutex::new(EncodedCovers::new(ENCODED_BUDGET))),
             decoded_budget: DECODED_BUDGET,
             access: 0,
         }
@@ -186,8 +212,8 @@ impl<S: 'static> CoverCache<S> {
                 used: self.access,
             },
         );
-        if self.downloaded(&cover) {
-            self.start(&cover, |task| Stage::Decoding { _task: task });
+        if self.source.is_here(&cover) {
+            self.start(&cover, Origin::Here, |task| Stage::Decoding { _task: task });
         } else {
             self.waiting.push_back(cover);
             self.start_waiting();
@@ -195,16 +221,18 @@ impl<S: 'static> CoverCache<S> {
         None
     }
 
-    fn downloaded(&self, cover: &SizedCover) -> bool {
-        self.encoded
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains(cover)
+    fn has_room(&self) -> bool {
+        self.downloads + self.checks.running() < MAX_DOWNLOADS
+    }
+
+    fn is_shown(&self, cover: &SizedCover) -> bool {
+        self.shown.values().any(|covers| covers.contains(cover))
     }
 
     fn start_waiting(&mut self) {
-        while self.downloads < MAX_DOWNLOADS {
+        while self.has_room() {
             let Some(cover) = self.waiting.pop_front() else {
+                self.start_checks();
                 return;
             };
             if !matches!(
@@ -217,7 +245,7 @@ impl<S: 'static> CoverCache<S> {
                 continue;
             }
             let timeout = self.download_timeout(&cover);
-            if self.start(&cover, |task| Stage::Downloading {
+            if self.start(&cover, Origin::Server, |task| Stage::Downloading {
                 _task: task,
                 _timeout: timeout,
             }) {
@@ -235,7 +263,7 @@ impl<S: 'static> CoverCache<S> {
                     return Change::Silent;
                 };
                 tracing::warn!(cover_art_id = %cover.id, "a cover download took too long");
-                cache.finish(&cover, None);
+                cache.finish(&cover, Loaded::Failed);
                 cache.start_waiting();
                 Change::Visible
             })
@@ -243,8 +271,13 @@ impl<S: 'static> CoverCache<S> {
             .ok()
     }
 
-    fn start(&mut self, cover: &SizedCover, stage: impl FnOnce(Task) -> Stage) -> bool {
-        match self.load(cover) {
+    fn start(
+        &mut self,
+        cover: &SizedCover,
+        origin: Origin,
+        stage: impl FnOnce(Task) -> Stage,
+    ) -> bool {
+        match self.load(cover, origin) {
             Ok(task) => {
                 if let Some(Cover::Loading { stage: current, .. }) = self.covers.get_mut(cover) {
                     *current = stage(task);
@@ -259,38 +292,47 @@ impl<S: 'static> CoverCache<S> {
         }
     }
 
-    fn load(&self, cover: &SizedCover) -> io::Result<Task> {
-        let source = Arc::clone(&self.source);
-        let images = Arc::clone(&self.images);
-        let encoded = Arc::clone(&self.encoded);
+    fn load(&self, cover: &SizedCover, origin: Origin) -> io::Result<Task> {
+        let source = self.source.clone();
         let fetched = cover.clone();
         let finished = cover.clone();
         let select = self.select;
         self.background.run(
             FETCH_TASK,
-            move || load(source.as_ref(), &encoded, &images, &fetched),
-            move |state, image, _| {
+            move || match origin {
+                Origin::Here => source.load_from_here(&fetched),
+                Origin::Server => source.download(&fetched),
+            },
+            move |state, loaded, _| {
                 let Some(cache) = select(state) else {
                     return Change::Silent;
                 };
-                cache.finish(&finished, image);
+                cache.finish(&finished, loaded);
                 cache.start_waiting();
                 Change::Visible
             },
         )
     }
 
-    fn finish(&mut self, cover: &SizedCover, image: Option<Image>) {
-        let Some(Cover::Loading { stage, used }) = self.covers.get(cover) else {
+    fn finish(&mut self, cover: &SizedCover, loaded: Loaded) {
+        let Some(Cover::Loading { stage, used }) = self.covers.get_mut(cover) else {
             return;
         };
         if matches!(stage, Stage::Downloading { .. }) {
             self.downloads = self.downloads.saturating_sub(1);
         }
         let used = *used;
-        let Some(image) = image else {
-            self.mark_unavailable(cover);
-            return;
+        let (image, freshness) = match loaded {
+            Loaded::Ready { image, freshness } => (image, freshness),
+            Loaded::NotKept => {
+                *stage = Stage::Waiting;
+                self.waiting.push_back(cover.clone());
+                return;
+            }
+            Loaded::Failed => {
+                self.mark_unavailable(cover);
+                return;
+            }
         };
         self.covers.insert(
             cover.clone(),
@@ -298,8 +340,10 @@ impl<S: 'static> CoverCache<S> {
                 image,
                 used,
                 extracting: None,
+                kept: Kept::from(freshness),
             }),
         );
+        self.ask_for_check(cover);
         if cover.size == CoverSize::Standard && self.color_requests.remove(&cover.id) {
             let _ = self.colors(&cover.id);
         }
@@ -326,7 +370,9 @@ impl<S: 'static> CoverCache<S> {
         self.retain_visible(&visible);
         for cover in &requested {
             self.request(&cover.id, cover.size);
+            self.ask_for_check(cover);
         }
+        self.start_waiting();
         if let Some(large) = large {
             self.request_colors(large);
         }
@@ -345,11 +391,20 @@ impl<S: 'static> CoverCache<S> {
             self.covers
                 .of_mut(size)
                 .retain(|_, cover| !matches!(cover, Cover::Unavailable(_)));
+            for cover in self.covers.of_mut(size).values_mut() {
+                if let Cover::Ready(ready) = cover
+                    && ready.kept == Kept::NotAnswered
+                {
+                    ready.kept = Kept::Due;
+                }
+            }
         }
         let shown: HashSet<SizedCover> = self.shown.values().flatten().cloned().collect();
         for cover in shown {
             self.request(&cover.id, cover.size);
+            self.ask_for_check(&cover);
         }
+        self.start_waiting();
     }
 
     #[cfg(test)]
@@ -361,6 +416,13 @@ impl<S: 'static> CoverCache<S> {
                 Cover::Ready(cover) => Some(cover.image.clone()),
                 _ => None,
             })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_every_shown_cover(&self) -> bool {
+        let mut shown = self.shown.values().flatten().peekable();
+        shown.peek().is_some()
+            && shown.all(|cover| matches!(self.covers.get(cover), Some(Cover::Ready(_))))
     }
 
     #[cfg(test)]
@@ -519,43 +581,6 @@ impl<S: 'static> CoverCache<S> {
             }
         };
         self.covers.insert(cover.clone(), Cover::Unavailable(retry));
-    }
-}
-
-fn load(
-    source: &CoverSource,
-    encoded: &Mutex<EncodedCovers>,
-    images: &ImageCache,
-    cover: &SizedCover,
-) -> Option<Image> {
-    let decode = |bytes| match cover.size {
-        CoverSize::Standard => decode(images, bytes),
-        CoverSize::Large => decode_within(images, bytes, cover.size.side()),
-    };
-    let downloaded = encoded
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(cover);
-    if let Some(bytes) = downloaded {
-        return decode(bytes);
-    }
-    let bytes = fetch(source, cover)?;
-    let image = decode(Arc::clone(&bytes))?;
-    encoded
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(cover, bytes);
-    Some(image)
-}
-
-#[tracing::instrument(skip_all, fields(cover_art_id = %cover.id, size = ?cover.size))]
-fn fetch(source: &CoverSource, cover: &SizedCover) -> Option<Arc<[u8]>> {
-    match source(&cover.id, cover.size.requested()) {
-        Ok(bytes) => Some(Arc::from(bytes)),
-        Err(error) => {
-            tracing::debug!(%error, "cover art unavailable");
-            None
-        }
     }
 }
 

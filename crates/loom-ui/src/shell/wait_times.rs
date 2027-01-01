@@ -15,7 +15,9 @@ use super::playlist_page::TRACKS_LIST_ID;
 use super::playlist_shelf::entry_id;
 use super::sidebar::LibraryView;
 use super::{Shell, Startup, app_with_executor};
-use crate::fixtures::{FakeConnector, FakeLibrary, MemorySettings, empty_copy, saved_server};
+use crate::fixtures::{
+    FakeConnector, FakeLibrary, MemorySettings, TemporaryCovers, empty_copy, saved_server,
+};
 use crate::{ServerConnector, SettingsStore, ThreadExecutor};
 
 #[cfg(test)]
@@ -43,8 +45,10 @@ const QUERY: [&str; 4] = ["j", "o", "n", "i"];
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Action {
     OpenLoom,
+    ShowCovers,
     LoadAlbums,
     OpenLoomAgain,
+    ShowCoversAgain,
     LoadAlbumsAgain,
     AlbumName,
     AlbumSongs,
@@ -57,10 +61,12 @@ enum Action {
 }
 
 impl Action {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 14] = [
         Self::OpenLoom,
+        Self::ShowCovers,
         Self::LoadAlbums,
         Self::OpenLoomAgain,
+        Self::ShowCoversAgain,
         Self::LoadAlbumsAgain,
         Self::AlbumName,
         Self::AlbumSongs,
@@ -75,8 +81,10 @@ impl Action {
     const fn name(self) -> &'static str {
         match self {
             Self::OpenLoom => "Open Loom, until Listen now",
+            Self::ShowCovers => "Open Loom, until its covers",
             Self::LoadAlbums => "Open Loom, until every album",
             Self::OpenLoomAgain => "Open Loom again, until Listen now",
+            Self::ShowCoversAgain => "Open Loom again, until its covers",
             Self::LoadAlbumsAgain => "Open Loom again, until every album",
             Self::AlbumName => "Open an album, until its name",
             Self::AlbumSongs => "Open an album, until its songs",
@@ -95,38 +103,53 @@ struct Visit {
     last_frame: Instant,
     patience: Duration,
     copy: Arc<Mutex<LibraryStore>>,
+    covers: TemporaryCovers,
     waits: Vec<(Action, Duration)>,
 }
 
 impl Visit {
     fn begin(library: FakeLibrary, patience: Duration) -> Result<Self, Failure> {
         let copy = empty_copy();
+        let covers = TemporaryCovers::default();
         let began = Instant::now();
         let mut visit = Self {
-            runtime: open_loom(library, &copy)?,
+            runtime: open_loom(library, &copy, &covers)?,
             last_frame: began,
             patience,
             copy,
+            covers,
             waits: Vec::new(),
         };
-        visit.wait_until_open(began, Action::OpenLoom, Action::LoadAlbums)?;
+        visit.wait_until_open(
+            began,
+            Action::OpenLoom,
+            Action::ShowCovers,
+            Action::LoadAlbums,
+        )?;
         Ok(visit)
     }
 
     fn open_again(&mut self, library: FakeLibrary) -> Result<(), Failure> {
         let began = Instant::now();
-        self.runtime = open_loom(library, &self.copy)?;
+        self.runtime = open_loom(library, &self.copy, &self.covers)?;
         self.last_frame = began;
-        self.wait_until_open(began, Action::OpenLoomAgain, Action::LoadAlbumsAgain)
+        self.wait_until_open(
+            began,
+            Action::OpenLoomAgain,
+            Action::ShowCoversAgain,
+            Action::LoadAlbumsAgain,
+        )
     }
 
     fn wait_until_open(
         &mut self,
         began: Instant,
         listen_now: Action,
+        covers: Action,
         albums: Action,
     ) -> Result<(), Failure> {
         self.wait(listen_now, began, |runtime| shows(runtime, HOME_KEY))?;
+        self.wait(covers, began, has_every_cover)?;
         self.wait(albums, began, has_every_album)
     }
 
@@ -234,8 +257,11 @@ impl Visit {
 fn open_loom(
     library: FakeLibrary,
     copy: &Arc<Mutex<LibraryStore>>,
+    covers: &TemporaryCovers,
 ) -> Result<Runtime<Shell>, Failure> {
-    let connector = FakeConnector::with_library(library).with_copy(Arc::clone(copy));
+    let connector = FakeConnector::with_library(library)
+        .with_copy(Arc::clone(copy))
+        .with_artwork(covers.open());
     let startup = Startup {
         saved_server: Some(saved_server()?),
         settings: Settings {
@@ -261,6 +287,13 @@ fn shows(runtime: &Runtime<Shell>, key: &str) -> bool {
     runtime.presented(key).is_some()
 }
 
+fn has_every_cover(runtime: &Runtime<Shell>) -> bool {
+    runtime
+        .state
+        .browser()
+        .is_some_and(|browser| browser.covers.has_every_shown_cover())
+}
+
 fn has_every_album(runtime: &Runtime<Shell>) -> bool {
     runtime
         .state
@@ -273,6 +306,7 @@ fn has_every_album(runtime: &Runtime<Shell>) -> bool {
 fn large_library(answer_time: Duration) -> FakeLibrary {
     FakeLibrary::with_albums(ALBUMS)
         .with_long_pages()
+        .with_capture_covers()
         .with_answer_time(answer_time)
 }
 

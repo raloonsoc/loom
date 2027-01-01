@@ -195,6 +195,7 @@ fn a_flush_requested_while_sending_runs_after_the_first_finishes() {
     };
     let session = Session {
         kept: KeptLibrary::new(empty_copy(), server.id.clone()),
+        covers: None,
         copy: LibraryCopy::default(),
         link: ServerLink::Connected,
         server,

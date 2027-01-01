@@ -170,6 +170,7 @@ Play/pause, next and previous also work from your keyboard's media keys and the 
 |---|---|
 | Servers, settings and metadata cache | `loom.sqlite3` in the `loom` folder of your OS config directory |
 | A copy of your library | `library.sqlite3` in the `loom` folder of your OS cache directory; safe to delete |
+| Covers you have seen | `covers/` in that same cache folder, up to 500 MB; safe to delete |
 | Passwords | The OS keyring (on macOS, the keychain through the system `security` tool) |
 | Logs | `logs/` in the same folder, rotated daily; set `LOOM_LOG=debug` for more detail |
 

@@ -57,7 +57,11 @@ fn opening_loom_again_does_not_wait_for_the_server() -> Result<(), Failure> {
     let mut visit = Visit::begin(slow_library(ALBUMS_IN_THREE_PAGES), LONGEST_WAIT)?;
     visit.walk()?;
     visit.open_again(slow_library(ALBUMS_IN_THREE_PAGES))?;
-    for action in [Action::OpenLoomAgain, Action::LoadAlbumsAgain] {
+    for action in [
+        Action::OpenLoomAgain,
+        Action::ShowCoversAgain,
+        Action::LoadAlbumsAgain,
+    ] {
         let waited = visit.waited(action).ok_or("the wait was measured")?;
         assert!(waited < ANSWER_TIME, "{} took {waited:?}", action.name());
     }

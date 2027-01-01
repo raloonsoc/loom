@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use loom_domain::{PlaylistId, ServerId};
 
-use crate::cover_art_store::{partial_path, write_and_rename};
+use crate::cover_art_store::{Durability, partial_path, write_and_rename};
 
 const KEY_SEPARATOR: &[u8] = &[0];
 
@@ -35,7 +35,7 @@ impl PlaylistFiles {
         fs::create_dir_all(&self.root)?;
         let path = self.path_for(server, playlist);
         let partial = partial_path(&path);
-        if let Err(error) = write_and_rename(contents, &partial, &path) {
+        if let Err(error) = write_and_rename(contents, &partial, &path, Durability::Synced) {
             if let Err(cleanup) = fs::remove_file(&partial)
                 && cleanup.kind() != io::ErrorKind::NotFound
             {

@@ -13,6 +13,9 @@ impl Browser {
             featured,
         } = copy;
         self.home.restore(shelves, featured);
+        if let Some(cover) = self.home.featured_cover() {
+            self.covers.request_colors(cover);
+        }
         if let Some(artists) = artists {
             self.artists.restore(artists);
         }
