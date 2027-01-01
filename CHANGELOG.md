@@ -4,6 +4,8 @@ Everything that changes for people using Loom, release by release. The format fo
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-01
+
 ### Added
 
 - **Newest first in a playlist.** A button next to Shuffle puts the songs you added last at the top. Each playlist remembers its own choice on this computer, and nothing changes on your server. Play and Shuffle follow what you see.
@@ -22,6 +24,7 @@ Everything that changes for people using Loom, release by release. The format fo
 - **Jump back in** is now beside the featured album, **Lyrics** comes before **Up next**, and in Search the actions of the best result are inside its card.
 - **Delete a playlist** is now in its **⋯** menu.
 - **The sidebar shrinks by itself** in narrow windows. Playlists without a picture show the covers of their songs in it.
+- **No going back to an older version.** Once you open Loom 0.5.0, older versions can't open your data. They tell you so and leave it as it was.
 
 ## [0.4.0] - 2026-12-30
 
@@ -193,7 +196,8 @@ The first public release of Loom: a native desktop client for Subsonic and OpenS
 
 - Release builds for macOS (universal), Windows (x86_64) and Linux (x86_64), with one-line install scripts.
 
-[Unreleased]: https://github.com/raloonsoc/loom/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/raloonsoc/loom/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/raloonsoc/loom/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/raloonsoc/loom/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/raloonsoc/loom/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/raloonsoc/loom/compare/v0.1.2...v0.2.0
