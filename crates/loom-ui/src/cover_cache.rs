@@ -2,6 +2,8 @@ mod check;
 mod colors;
 mod encoded;
 pub(crate) mod format;
+pub(crate) mod on_screen;
+mod pixels;
 mod size;
 mod source;
 
@@ -18,8 +20,10 @@ use rune::{Image, ImageCache};
 use crate::{Background, Change, MusicLibrary, Task};
 
 use check::Checks;
+use colors::dominant_colors;
 pub use colors::{CoverColors, CoverTint, MOST_COLORS};
 pub(crate) use colors::{CoverTones, extract_colors};
+pub(crate) use pixels::CoverPixels;
 use size::{BySize, CoverSize, SizedCover};
 use source::{CoverServer, CoverSource, Loaded};
 
@@ -171,6 +175,20 @@ impl<S: 'static> CoverCache<S> {
     pub fn sharpest(&self, id: &CoverArtId) -> Option<&Image> {
         self.image_of(id, CoverSize::Large)
             .or_else(|| self.image(id))
+    }
+
+    pub(crate) fn sharpest_pixels(&self, id: &CoverArtId) -> Option<CoverPixels> {
+        [CoverSize::Large, CoverSize::Standard]
+            .into_iter()
+            .find_map(|size| Some(self.pixels_of(id, size, self.image_of(id, size)?.clone())))
+    }
+
+    fn pixels_of(&self, id: &CoverArtId, size: CoverSize, image: Image) -> CoverPixels {
+        let cover = SizedCover {
+            id: id.clone(),
+            size,
+        };
+        CoverPixels::new(self.source.clone(), cover, image)
     }
 
     fn image_of(&self, id: &CoverArtId, size: CoverSize) -> Option<&Image> {
@@ -461,7 +479,7 @@ impl<S: 'static> CoverCache<S> {
                         sized,
                         cover.used,
                         cover.image.id(),
-                        cover.image.decoded_bytes(),
+                        on_screen::weight(&cover.image),
                     )),
                     Cover::Loading { .. } | Cover::Unavailable(_) => {}
                 }
@@ -521,6 +539,7 @@ impl<S: 'static> CoverCache<S> {
         let Some(image) = self.cover(id) else {
             return self.tint(id);
         };
+        let pixels = self.pixels_of(id, CoverSize::Standard, image);
         let Some(Cover::Ready(cover)) = self.covers.of_mut(CoverSize::Standard).get_mut(id) else {
             return tint;
         };
@@ -531,7 +550,7 @@ impl<S: 'static> CoverCache<S> {
         let select = self.select;
         match self.background.run(
             COLORS_TASK,
-            move || extract_colors(&image),
+            move || dominant_colors(&pixels.read()?.rgba),
             move |state, colors, _| {
                 let Some(cache) = select(state) else {
                     return Change::Silent;

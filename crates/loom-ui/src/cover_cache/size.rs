@@ -7,7 +7,7 @@ const STANDARD_SIDE: NonZeroU16 = match NonZeroU16::new(400) {
     Some(side) => side,
     None => NonZeroU16::MIN,
 };
-const LARGE_SIDE: NonZeroU16 = match NonZeroU16::new(1200) {
+pub(super) const LARGE_SIDE: NonZeroU16 = match NonZeroU16::new(1200) {
     Some(side) => side,
     None => NonZeroU16::MIN,
 };

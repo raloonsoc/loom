@@ -231,3 +231,25 @@ fn damage(mut file: &File) -> io::Result<()> {
     file.set_len(0)?;
     file.write_all(NON_IMAGE)
 }
+
+#[test]
+fn a_cover_only_on_the_graphics_card_is_read_from_this_computer() -> Result<(), Failure> {
+    let covers = TemporaryCovers::default();
+    let id = CoverArtId::try_from(FIRST_COVER)?;
+    let mut opened = open_with(&covers, Some(PNG))?;
+    opened.show(&[&id]);
+    opened.settle();
+    let image = opened.image(&id).ok_or("the cover loads")?;
+    let painted = image.frame_rgba(0).ok_or("it still has its pixels")?;
+    let released = ImageCache::new(Arc::new(|| {})).load(NON_IMAGE.to_vec());
+    assert!(released.wait().is_err());
+
+    let cache = select(&mut opened.runtime.state).ok_or("the cache is there")?;
+    let read = cache
+        .pixels_of(&id, CoverSize::Standard, released)
+        .read()
+        .ok_or("the pixels are read again")?;
+    assert_eq!(read.rgba, painted.rgba);
+    assert_eq!(opened.calls(), 1, "the server is not asked again");
+    Ok(())
+}

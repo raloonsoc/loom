@@ -9,6 +9,7 @@ use super::Shell;
 use super::library::{LibraryContent, PageId, ShownPage};
 use super::screen::{Page, Screen};
 use crate::background::{Background, Change, Task};
+use crate::cover_cache::CoverPixels;
 use crate::page_picture::{Bitmap, Framing, Look, PICTURE_HEIGHT, prepare};
 use crate::theme::Beneath;
 use crate::visual::entrance::passing_entrance;
@@ -17,7 +18,6 @@ use crate::{ActiveTheme, CoverCache, CoverTint};
 pub(in crate::shell) const PICTURE_KEY: &str = "page-picture";
 pub(in crate::shell) const PREPARE_TASK: &str = "loom-page-picture";
 pub(in crate::shell) const RESIZE_REST: Duration = Duration::from_millis(150);
-const FIRST_FRAME: usize = 0;
 const APPEARANCE_TIME: Duration = Duration::from_millis(180);
 const APPEARANCE_RISE: f32 = 0.0;
 
@@ -121,13 +121,15 @@ impl PagePicture {
         } else {
             Duration::ZERO
         };
-        state.task = self.prepare(image.clone(), Arc::clone(&covers.images), &wanted, delay);
+        state.task = covers
+            .sharpest_pixels(cover)
+            .and_then(|pixels| self.prepare(pixels, Arc::clone(&covers.images), &wanted, delay));
         state.wanted = Some(wanted);
     }
 
     fn prepare(
         &self,
-        cover: Image,
+        cover: CoverPixels,
         images: Arc<ImageCache>,
         wanted: &Wanted,
         delay: Duration,
@@ -190,8 +192,13 @@ impl PagePicture {
     }
 }
 
-fn finished(cover: &Image, images: &ImageCache, framing: Framing, look: &Look) -> Option<Image> {
-    let frame = cover.frame_rgba(FIRST_FRAME)?;
+fn finished(
+    cover: &CoverPixels,
+    images: &ImageCache,
+    framing: Framing,
+    look: &Look,
+) -> Option<Image> {
+    let frame = cover.read()?;
     let cover = Bitmap {
         width: u16::try_from(frame.width).ok()?,
         height: u16::try_from(frame.height).ok()?,

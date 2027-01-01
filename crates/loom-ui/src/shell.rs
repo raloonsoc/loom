@@ -9,6 +9,7 @@ use thiserror::Error;
 
 use crate::app_menu::settings_item;
 use crate::background::{Background, Change, Executor, Task, ThreadExecutor};
+use crate::cover_cache::on_screen;
 use crate::keymap::{
     APP_SHELL_CONTEXT, OpenCommandPalette, OpenSettings, Quit, RefreshLibrary, ShowAlbums,
     ShowArtists, ToggleSidebar, keymap,
@@ -202,7 +203,8 @@ fn app_with_view(
         poll: Some(poll),
         ..AppSpec::without_init(APP_NAME, INITIAL_SIZE, render)
     })
-    .blur_policy(BlurPolicy::Auto);
+    .blur_policy(BlurPolicy::Auto)
+    .image_gpu_budget(on_screen::budget());
     let background_handle = app.handle();
     let saves_handle = app.handle();
     let window_handle = app.handle();

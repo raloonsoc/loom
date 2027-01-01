@@ -4,14 +4,16 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use loom_cache::Freshness;
 use loom_domain::CoverArtId;
 use loom_subsonic::SubsonicError;
-use rune::{Image, ImageCache};
+use rune::{Image, ImageCache, ImageLimits};
 
 use super::encoded::EncodedCovers;
-use super::format::{decode, decode_within};
-use super::size::{CoverSize, SizedCover};
+use super::format::decode_within;
+use super::on_screen;
+use super::size::{LARGE_SIDE, SizedCover};
 use crate::kept_covers::KeptCovers;
 
 const ENCODED_BUDGET: usize = 64 * 1024 * 1024;
+const ENCODED_BUDGET_OVER_DISK: usize = 8 * 1024 * 1024;
 
 pub(super) type CoverServer =
     dyn Fn(&CoverArtId, NonZeroU32) -> Result<Vec<u8>, SubsonicError> + Send + Sync;
@@ -42,10 +44,15 @@ impl CoverSource {
         kept: Option<KeptCovers>,
         images: Arc<ImageCache>,
     ) -> Self {
+        let budget = if kept.is_some() {
+            ENCODED_BUDGET_OVER_DISK
+        } else {
+            ENCODED_BUDGET
+        };
         Self {
             server,
             kept,
-            encoded: Arc::new(Mutex::new(EncodedCovers::new(ENCODED_BUDGET))),
+            encoded: Arc::new(Mutex::new(EncodedCovers::new(budget))),
             images,
         }
     }
@@ -63,7 +70,7 @@ impl CoverSource {
         let in_memory = self.encoded().get(cover);
         if let Some(bytes) = in_memory {
             return self
-                .decode(cover, bytes)
+                .decode(bytes)
                 .map_or(Loaded::Failed, |image| Loaded::Ready {
                     image,
                     freshness: Freshness::Checked,
@@ -76,7 +83,7 @@ impl CoverSource {
             return Loaded::NotKept;
         };
         let bytes: Arc<[u8]> = Arc::from(stored.bytes);
-        let Some(image) = self.decode(cover, Arc::clone(&bytes)) else {
+        let Some(image) = self.decode(Arc::clone(&bytes)) else {
             tracing::warn!(cover_art_id = %cover.id, "a kept cover is damaged");
             kept.discard(&cover.id, side);
             return Loaded::NotKept;
@@ -116,7 +123,7 @@ impl CoverSource {
     }
 
     fn keep(&self, cover: &SizedCover, bytes: Arc<[u8]>) -> Option<Image> {
-        let image = self.decode(cover, Arc::clone(&bytes))?;
+        let image = self.decode(Arc::clone(&bytes))?;
         if let Some(kept) = &self.kept {
             kept.keep(&cover.id, cover.size.requested(), &bytes);
         }
@@ -124,11 +131,17 @@ impl CoverSource {
         Some(image)
     }
 
-    fn decode(&self, cover: &SizedCover, bytes: Arc<[u8]>) -> Option<Image> {
-        match cover.size {
-            CoverSize::Standard => decode(&self.images, bytes),
-            CoverSize::Large => decode_within(&self.images, bytes, cover.size.side()),
-        }
+    pub(super) fn decode_to_read(&self, cover: &SizedCover) -> Option<Image> {
+        let side = cover.size.requested();
+        let in_memory = self.encoded().get(cover);
+        let bytes = in_memory
+            .or_else(|| Some(Arc::from(self.kept.as_ref()?.read(&cover.id, side)?.bytes)))
+            .or_else(|| self.fetch(cover))?;
+        decode_within(&self.images, bytes, LARGE_SIDE, ImageLimits::new())
+    }
+
+    fn decode(&self, bytes: Arc<[u8]>) -> Option<Image> {
+        decode_within(&self.images, bytes, LARGE_SIDE, on_screen::limits())
     }
 
     #[tracing::instrument(skip_all, fields(cover_art_id = %cover.id, size = ?cover.size))]

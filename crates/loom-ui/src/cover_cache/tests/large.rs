@@ -159,3 +159,13 @@ fn an_area_that_only_shows_standard_covers_never_asks_for_a_large_one() -> TestR
     assert!(request(&mut runtime, &id).is_some());
     Ok(())
 }
+
+#[test]
+fn a_standard_cover_is_never_held_bigger_than_the_largest_one_painted() -> TestResult {
+    let (mut runtime, executor, _) = open(|_| picture(ORIGINAL_SIZE));
+    let id = first_cover()?;
+    assert!(request(&mut runtime, &id).is_none());
+    settle(&mut runtime, &executor);
+    assert_eq!(standard_side(&mut runtime, &id), Some(LARGE_SIZE));
+    Ok(())
+}

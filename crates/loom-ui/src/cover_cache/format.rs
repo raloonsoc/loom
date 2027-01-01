@@ -1,7 +1,7 @@
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
-use rune::{Image, ImageCache};
+use rune::{Image, ImageCache, ImageLimits};
 
 const JPEG_SIGNATURE: &[u8] = &[0xFF, 0xD8, 0xFF];
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -31,9 +31,17 @@ pub(super) fn decode_within(
     images: &ImageCache,
     bytes: Arc<[u8]>,
     side: NonZeroU16,
+    limits: ImageLimits,
 ) -> Option<Image> {
     supported(&bytes)
-        .then(|| images.load_scaled(bytes, f32::from(side.get()), ONE_PIXEL_PER_POINT))
+        .then(|| {
+            images.load_scaled_with_limits(
+                bytes,
+                f32::from(side.get()),
+                ONE_PIXEL_PER_POINT,
+                limits,
+            )
+        })
         .and_then(once_decoded)
 }
 

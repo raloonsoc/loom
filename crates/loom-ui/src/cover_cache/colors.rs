@@ -95,11 +95,10 @@ fn distance(first: Rgba, second: Rgba) -> f32 {
 }
 
 pub(crate) fn extract_colors(image: &Image) -> Option<CoverColors> {
-    let frame = image.frame_rgba(FIRST_FRAME)?;
-    dominant_colors(&frame.rgba)
+    dominant_colors(&image.frame_rgba(FIRST_FRAME)?.rgba)
 }
 
-fn dominant_colors(rgba: &[u8]) -> Option<CoverColors> {
+pub(super) fn dominant_colors(rgba: &[u8]) -> Option<CoverColors> {
     let mut buckets: HashMap<[u8; 3], Bucket> = HashMap::new();
     for &[r, g, b, alpha] in rgba.as_chunks::<BYTES_PER_PIXEL>().0 {
         if alpha >= VISIBLE_ALPHA {
