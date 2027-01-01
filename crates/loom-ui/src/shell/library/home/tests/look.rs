@@ -97,6 +97,21 @@ fn the_albums_to_jump_back_to_sit_beside_the_featured_one_when_they_fit() {
 }
 
 #[test]
+fn the_rows_to_jump_back_to_keep_their_identity_when_their_number_changes() {
+    let (mut runtime, _, _) = opened(FakeLibrary::with_albums(40), WIDE);
+    runtime.enable_key_warnings();
+    for width in [700.0, WIDE.0, NARROW.0, 1200.0] {
+        runtime.set_viewport((width, WIDE.1), 1.0);
+        runtime.frame(0.0);
+        let warnings = require_fixture(runtime.key_warnings());
+        assert!(
+            !warnings.iter().any(|warning| warning.contains(RECENT)),
+            "{width}: {warnings:?}"
+        );
+    }
+}
+
+#[test]
 fn a_lonely_half_of_the_lead_takes_the_whole_width() {
     let whole = |runtime: &Runtime<Shell>, key| near(rect(runtime, key)[2], rect(runtime, LEAD)[2]);
     let (runtime, _, _) = opened(without(&[HomeShelf::RecentlyPlayed]), WIDE);

@@ -73,6 +73,7 @@ pub(super) fn render_recently_played(
             .map(|(place, album)| tile(line * columns + place, album, covers, palette, ctx.scale));
         let missing = columns - albums.len();
         row()
+            .key(format!("{ROW_PREFIX}-line-{line}"))
             .w_full()
             .h(TILE_HEIGHT)
             .gap(TILE_GAP)
