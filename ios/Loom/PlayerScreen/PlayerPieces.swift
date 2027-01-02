@@ -41,6 +41,7 @@ struct PlayIcon: View {
 struct PlayerControls: View {
   var isSmall = false
   @Environment(Playback.self) private var playback
+  @Environment(\.accent) private var accent
 
   var body: some View {
     HStack {
@@ -105,7 +106,7 @@ struct PlayerControls: View {
         .overlay(alignment: .bottom) {
           if isOn { Circle().frame(width: 4, height: 4).padding(.bottom, 4) }
         }
-        .foregroundStyle(isOn ? Color.primary : Color.soft)
+        .foregroundStyle(isOn ? accent.mode : Color.soft)
         .contentShape(.rect)
     }
     .accessibilityLabel(label)

@@ -41,6 +41,7 @@ private const val SHRINK = 8
 @Composable
 fun Backdrop(cover: String?, moving: Boolean, modifier: Modifier = Modifier) {
     val p = palette
+    val ground = if (p.dark) Ground.Dark else Ground.Light
     val target = rememberCoverColors(cover)?.map(::Color)
     val c0 = animateColorAsState(target?.get(0) ?: p.muted, tween(FADE), label = "backdrop0")
     val c1 = animateColorAsState(target?.get(1) ?: p.muted, tween(FADE), label = "backdrop1")
@@ -64,9 +65,8 @@ fun Backdrop(cover: String?, moving: Boolean, modifier: Modifier = Modifier) {
         val a = c0.value
         val b = c1.value
         val c = c2.value
-        drawRect(lerp(a, p.page, if (p.dark) 0.64f else 0.76f))
-        val radius = size.maxDimension * 0.52f
-        val baseStrength = if (p.dark) 0.42f else 0.40f
+        drawRect(lerp(a, p.page, 1f - Drift.wash(ground).toFloat()))
+        val radius = size.maxDimension * Drift.RADIUS.toFloat()
         for (i in Drift.colors) {
             val color = when (i) {
                 0 -> a
@@ -75,17 +75,16 @@ fun Backdrop(cover: String?, moving: Boolean, modifier: Modifier = Modifier) {
             }
             val (x, y) = Drift.center(i, turn)
             val center = Offset(x.toFloat() * size.width, y.toFloat() * size.height)
-            val strength = if (i == 1) baseStrength * 0.75f else baseStrength
+            val strength = Drift.strength(i, ground)
             drawCircle(
                 Brush.radialGradient(
-                    0f to color.copy(alpha = strength), 0.35f to color.copy(alpha = strength * 0.62f),
-                    0.7f to color.copy(alpha = strength * 0.17f), 1f to color.copy(alpha = 0f), center = center, radius = radius,
+                    *Array(Drift.fade.size) { n -> Drift.fade[n].let { (part, rest) -> part.toFloat() to color.copy(alpha = (strength * rest).toFloat()) } },
+                    center = center, radius = radius,
                 ),
                 radius, center,
             )
         }
-        // Keeps white text readable over bright covers.
-        if (p.dark) drawRect(p.page.copy(alpha = 0.28f))
+        drawRect(p.page.copy(alpha = Drift.veil(ground).toFloat()))
     }
 }
 

@@ -33,6 +33,8 @@ struct Accent: Equatable {
   let color: Color
   /// Behind the song that plays.
   let row: Color
+  /// For what is on in the player, over the colors of the cover.
+  let mode: Color
 
   /// While no cover gives one.
   static let loom = Accent(nil)
@@ -48,6 +50,9 @@ struct Accent: Equatable {
     color = Color(light: onLight, dark: onDark)
     row = Color(
       light: Ground.light.row(onLight, on: light), dark: Ground.dark.row(onDark, on: dark))
+    mode = Color(
+      light: cover?.modeAccent(on: .light) ?? Ground.light.green,
+      dark: cover?.modeAccent(on: .dark) ?? Ground.dark.green)
   }
 }
 
