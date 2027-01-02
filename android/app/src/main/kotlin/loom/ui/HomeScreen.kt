@@ -130,7 +130,7 @@ fun HomeScreen(graph: Graph) {
                 remote?.let { queue ->
                     item("remote") {
                         QueueCard(
-                            "From ${queue.changedBy?.replaceFirstChar(Char::uppercase)}", queue.entry[queue.currentIndex],
+                            "From ${queue.origin}", queue.entry[queue.currentIndex],
                             "Continue", graph.playback::continueRemote, graph.playback::dismissRemote, Modifier.animateItem(),
                         )
                     }
@@ -290,7 +290,7 @@ private fun QueueCard(from: String, song: Song, action: String, onAccept: () -> 
     ) {
         Cover(song.coverArt, 44.dp, shape = RoundedCornerShape(13.dp), icon = song.icon)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Line(from, Type.small, palette.muted)
+            Text(from, style = Type.small, color = palette.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Line(song.title)
             Line(song.subtitle, Type.small, palette.muted)
         }
