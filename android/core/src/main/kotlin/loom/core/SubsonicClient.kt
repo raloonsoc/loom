@@ -60,6 +60,9 @@ class SubsonicClient(
 
     fun streamUrl(id: String, maxBitRate: Int): String = url("stream", "id" to id, "maxBitRate" to maxBitRate.takeIf { it > 0 }).toString()
 
+    /** The server converts the song to MP3 while it is heard. Its bytes say where each second is, so the player can jump within it. */
+    fun convertedUrl(id: String, kbps: Int): String = url("stream", "id" to id, "format" to "mp3", "maxBitRate" to kbps).toString()
+
     fun downloadUrl(id: String): String = url("download", "id" to id).toString()
 
     fun coverUrl(id: String, size: Int): String = url("getCoverArt", "id" to id, "size" to size).toString()

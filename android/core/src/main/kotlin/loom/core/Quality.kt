@@ -8,6 +8,9 @@ private enum class Codec(val label: String, val lossless: Boolean, val mime: Str
     Aac("AAC", false, "audio/mp4a-latm", "aac", "m4a", "mp4"),
     Vorbis("Vorbis", false, "audio/vorbis", "ogg", "oga"),
     Opus("Opus", false, "audio/opus", "opus", "ogg", "oga"),
+    DolbyDigital("Dolby Digital", false, "audio/ac3", "ac3", "m4a", "mp4"),
+    DolbyDigitalPlus("Dolby Digital Plus", false, "audio/eac3", "eac3", "ec3", "m4a", "mp4"),
+    DolbyAtmos("Dolby Atmos", false, "audio/eac3-joc", "eac3", "ec3", "m4a", "mp4"),
 }
 
 /**
@@ -17,10 +20,19 @@ private enum class Codec(val label: String, val lossless: Boolean, val mime: Str
 fun qualityOf(song: Song, heard: String?): String? {
     if (song.live) return null
     val codec = Codec.entries.filter { song.suffix?.lowercase() in it.suffixes && (heard == null || heard == it.mime) }.singleOrNull() ?: return null
+    // Its name says it all.
+    if (codec == Codec.DolbyAtmos) return codec.label
     val details = if (codec.lossless) listOf(song.bitDepth.known()?.let { "$it-bit" }, song.samplingRate.known()?.let(::kilohertz))
     else listOf(song.bitRate.known()?.let { "$it kbps" })
     return (listOf(codec.label) + details.filterNotNull()).joinToString(" · ")
 }
+
+/** It may not say so, as in an M4A file of a server that only looks at its name. */
+val Song.dolby: Boolean
+    get() {
+        val type = contentType?.lowercase().orEmpty()
+        return suffix?.lowercase() in setOf("ac3", "eac3", "ec3") || "ac3" in type || "dolby" in type
+    }
 
 private fun Int?.known() = this?.takeIf { it > 0 }
 
