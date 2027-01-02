@@ -27,6 +27,17 @@ fun qualityOf(song: Song, heard: String?): String? {
     return (listOf(codec.label) + details.filterNotNull()).joinToString(" · ")
 }
 
+/**
+ * The kilobits a second that the server has to convert this song to for it to stay within [limit], or 0 if its file already does
+ * or there is no limit. The one of the iPhone is `conversion(of:)`.
+ */
+fun Song.conversion(limit: Int): Int {
+    val size = size ?: 0
+    // The server may not say enough to know.
+    val kbps = if (size > 0 && duration > 0) size * 8 / duration / 1000 else Long.MAX_VALUE
+    return if (limit > 0 && kbps > limit) limit else 0
+}
+
 /** It may not say so, as in an M4A file of a server that only looks at its name. */
 val Song.dolby: Boolean
     get() {

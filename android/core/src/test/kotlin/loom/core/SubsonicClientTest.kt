@@ -153,7 +153,7 @@ class SubsonicClientTest {
     }
 
     @Test fun nothingElseIsAskedFor() {
-        val url = client.streamUrl("1", 0)
+        val url = client.streamUrl("1")
         assertEquals(listOf("id"), url.toHttpUrl().queryParameterNames.toList() - setOf("u", "t", "s", "v", "c"))
     }
 

@@ -875,6 +875,14 @@ class Playback(private val graph: Engine) {
         return true
     }
 
+    /** False if what failed is already the original. */
+    private fun leaveAsItIs(): Boolean {
+        if (deck?.currentMediaItem?.let(AudioStore::converted) != true) return false
+        val current = queueState.value.current?.takeIf { graph.audio.leave(it.song) } ?: return false
+        reload(current, position)
+        return true
+    }
+
     private fun failed(error: PlaybackException) {
         mix?.takeIf { inJoin }?.let { mix ->
             val at = position
@@ -902,7 +910,7 @@ class Playback(private val graph: Engine) {
             }
             return
         }
-        if (!convert()) giveUp()
+        if (!leaveAsItIs() && !convert()) giveUp()
     }
 
     private fun giveUp() {
