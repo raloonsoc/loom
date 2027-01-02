@@ -5,7 +5,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class Database(context: Context) : SQLiteOpenHelper(context, "loom.db", null, 3) {
+class Database(context: Context) : SQLiteOpenHelper(context, "loom.db", null, 4) {
     init {
         setWriteAheadLoggingEnabled(true)
     }
@@ -31,12 +31,21 @@ class Database(context: Context) : SQLiteOpenHelper(context, "loom.db", null, 3)
                 PRIMARY KEY(account, list, song)) WITHOUT ROWID""",
         )
         db.execSQL("CREATE INDEX download_list_song ON download_list(account, song)")
+        addDownloadHeads(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
         if (from < 2) addSignals(db)
         if (from < 3) addBackup(db)
+        if (from < 4) addDownloadHeads(db)
     }
+
+    /** What each download is called and when it was added. The playlists from before this table are not in it. */
+    private fun addDownloadHeads(db: SQLiteDatabase) = db.execSQL(
+        """CREATE TABLE download_head (
+            account TEXT NOT NULL, list TEXT NOT NULL, title TEXT NOT NULL, artist TEXT, cover TEXT,
+            added INTEGER NOT NULL, PRIMARY KEY(account, list)) WITHOUT ROWID""",
+    )
 
     /** Whether the server has a copy. */
     private fun addBackup(db: SQLiteDatabase) = db.execSQL("ALTER TABLE play ADD COLUMN saved INTEGER NOT NULL DEFAULT 0")

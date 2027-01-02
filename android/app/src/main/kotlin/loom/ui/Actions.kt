@@ -10,12 +10,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import loom.Graph
+import loom.core.Album
 import loom.core.Artist
+import loom.core.DownloadKey
 import loom.core.PlayQueue
 import loom.core.Playlist
 import loom.core.Shuffle
 import loom.core.Song
 import loom.core.SubsonicClient.StarKind
+import loom.core.ofAlbum
 import loom.data.AddResult
 
 class Message(val text: String, val action: String? = null, val run: () -> Unit = {})
@@ -125,13 +128,29 @@ class Actions(val graph: Graph, val nav: Nav) {
         val full = if (playlist.entry.isNotEmpty()) playlist else playlist.copy(entry = library.songsOf(playlist.id))
         if (full.entry.isEmpty()) return@attempt say("This playlist is empty")
         graph.downloads.add(full)
+        sayDownloading(playlist.name)
+    }
+
+    fun download(album: Album) = attempt {
+        val whole = library.keepAlbum(album.id)
+        if (whole.song.isEmpty()) return@attempt say("This album is empty")
+        graph.downloads.add(whole)
+        sayDownloading(whole.name)
+    }
+
+    private fun sayDownloading(name: String) {
         val waiting = graph.network.link.value == loom.data.Link.Metered && !graph.settings.downloadOnMobile.value
-        say(if (waiting) "${playlist.name} will download on Wi-Fi" else "Downloading ${playlist.name}")
+        say(if (waiting) "$name will download on Wi-Fi" else "Downloading $name")
     }
 
     fun removeDownload(playlist: Playlist) = attempt {
-        graph.downloads.remove(playlist.id)
+        graph.downloads.remove(DownloadKey.playlist(playlist.id))
         say("Download removed", "Undo") { download(playlist) }
+    }
+
+    fun removeDownload(album: Album) = attempt {
+        graph.downloads.current.value.lists.keys.ofAlbum(library.idsOf(album)).forEach { graph.downloads.remove(it) }
+        say("Download removed", "Undo") { download(album) }
     }
 }
 

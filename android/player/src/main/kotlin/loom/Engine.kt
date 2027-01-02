@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import loom.core.DownloadKey
 import loom.core.Playlist
 import loom.data.Accounts
 import loom.data.Database
@@ -28,7 +29,7 @@ import okhttp3.OkHttpClient
 interface Kept {
     fun fileOf(song: String): File? = null
     suspend fun playlistChanged(playlist: Playlist) {}
-    suspend fun remove(listId: String) {}
+    suspend fun remove(list: DownloadKey) {}
 }
 
 /** Everything that outlives a screen. Built lazily so opening the app only pays for what it shows. */

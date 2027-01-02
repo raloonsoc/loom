@@ -146,10 +146,11 @@ fun ArtistRow(artist: Artist, subtitle: String? = artist.albumCount.takeIf { it 
 
 @Composable
 fun AlbumRow(album: Album, mark: (@Composable () -> Unit)? = null) {
-    val nav = LocalActions.current.nav
+    val actions = LocalActions.current
+    val nav = actions.nav
     ItemRow(
         album.name, album.artist, onClick = { nav.open(Route.AlbumPage(album.id)) }, onLongClick = { nav.sheet = Sheet.OfAlbum(album) },
-        playing = mark != null, cover = { Cover(album.coverArt, 44.dp, icon = R.drawable.ic_disc_3) },
+        playing = mark != null, downloaded = progressOf(actions.graph, album)?.complete == true, cover = { Cover(album.coverArt, 44.dp, icon = R.drawable.ic_disc_3) },
     ) {
         mark?.invoke()
         IconAction(R.drawable.ic_more_horizontal, "More options", size = 20.dp, tint = palette.muted) { nav.sheet = Sheet.OfAlbum(album) }

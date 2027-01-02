@@ -36,27 +36,31 @@ import loom.Graph
 import loom.Kept
 import loom.MainActivity
 import loom.R
+import loom.core.Album
+import loom.core.DownloadHead
+import loom.core.DownloadKey
+import loom.core.ListProgress
 import loom.core.Playlist
 import loom.core.Song
+import loom.core.inTurn
+import loom.core.playlistIds
 import loom.graph
 import okhttp3.Request
 import okio.buffer
 import okio.sink
 
-data class ListProgress(val done: Int, val total: Int, val bytes: Long) {
-    val complete get() = done >= total
-}
-
 /** What is on the phone for the current account. */
 data class DownloadState(
     val songs: Map<String, String> = emptyMap(),
-    val lists: Map<String, ListProgress> = emptyMap(),
+    val lists: Map<DownloadKey, ListProgress> = emptyMap(),
+    /** Without the playlists downloaded before these were written down. */
+    val heads: Map<DownloadKey, DownloadHead> = emptyMap(),
     val bytes: Long = 0,
 )
 
 /**
- * Downloads whole playlists. The database says which songs each playlist wants; a song's file is
- * deleted once no downloaded playlist wants it.
+ * Downloads whole playlists and albums. The database says which songs each of them wants; a song's file
+ * is deleted once none wants it.
  */
 class Downloads(private val graph: Graph) : Kept {
     private val root = graph.app.filesDir.resolve("music")
@@ -78,22 +82,29 @@ class Downloads(private val graph: Graph) : Kept {
             """SELECT l.list, SUM(d.file IS NOT NULL), COUNT(*), COALESCE(SUM(d.bytes),0) FROM download_list l
                JOIN download d ON d.account=l.account AND d.song=l.song WHERE l.account=? GROUP BY l.list""",
             key,
-        ) { it.getString(0) to ListProgress(it.getInt(1), it.getInt(2), it.getLong(3)) }.toMap()
+        ) { DownloadKey.read(it.getString(0)) to ListProgress(it.getInt(1), it.getInt(2), it.getLong(3)) }.toMap()
+        val heads = db.rows("SELECT list, title, artist, cover, added FROM download_head WHERE account=?", key) {
+            DownloadKey.read(it.getString(0)) to DownloadHead(it.getString(1), it.getString(2), it.getString(3), it.getLong(4))
+        }.toMap()
         val bytes = db.rows("SELECT COALESCE(SUM(bytes),0) FROM download WHERE account=?", key) { it.getLong(0) }.single()
-        state.value = DownloadState(songs, lists, bytes)
+        state.value = DownloadState(songs, lists, heads, bytes)
     }
 
-    suspend fun add(playlist: Playlist) {
-        want(account?.key ?: return, playlist.id, playlist.entry)
+    suspend fun add(playlist: Playlist) = add(DownloadKey.playlist(playlist.id), DownloadHead(playlist.name, cover = playlist.coverArt), playlist.entry)
+
+    suspend fun add(album: Album) = add(DownloadKey.album(album.id), DownloadHead(album.name, album.artist, album.coverArt), album.song)
+
+    private suspend fun add(list: DownloadKey, head: DownloadHead, songs: List<Song>) {
+        want(account?.key ?: return, list, songs, head.copy(added = System.currentTimeMillis()))
         load()
         start(asked = true)
     }
 
-    override suspend fun remove(listId: String) {
+    override suspend fun remove(list: DownloadKey) {
         val key = account?.key ?: return
         withContext(Dispatchers.IO) {
             editing.withLock {
-                db.execSQL("DELETE FROM download_list WHERE account=? AND list=?", arrayOf(key, listId))
+                db.execSQL("DELETE FROM download_list WHERE account=? AND list=?", arrayOf(key, list.stored))
                 sweep(key)
             }
         }
@@ -101,8 +112,9 @@ class Downloads(private val graph: Graph) : Kept {
     }
 
     override suspend fun playlistChanged(playlist: Playlist) {
-        if (playlist.id !in state.value.lists || !graph.settings.keepUpdated.value) return
-        want(account?.key ?: return, playlist.id, playlist.entry)
+        val list = DownloadKey.playlist(playlist.id)
+        if (list !in state.value.lists || !graph.settings.keepUpdated.value) return
+        want(account?.key ?: return, list, playlist.entry)
         load()
         start(asked = false)
     }
@@ -116,7 +128,7 @@ class Downloads(private val graph: Graph) : Kept {
         if (graph.settings.keepUpdated.value && (askedFor != account.key || now - askedAt > ASK_AGAIN)) {
             askedFor = account.key
             askedAt = now
-            for (id in state.value.lists.keys) {
+            for (id in state.value.lists.keys.playlistIds) {
                 val fresh = try {
                     graph.accounts.client(account).playlist(id)
                 } catch (_: IOException) {
@@ -124,7 +136,7 @@ class Downloads(private val graph: Graph) : Kept {
                     continue
                 }
                 graph.files.write(account.key, "playlist-$id", fresh)
-                want(account.key, id, fresh.entry)
+                want(account.key, DownloadKey.playlist(id), fresh.entry)
             }
             load()
         }
@@ -132,14 +144,19 @@ class Downloads(private val graph: Graph) : Kept {
         schedulePeriodic()
     }
 
-    private suspend fun want(key: String, listId: String, songs: List<Song>) = withContext(Dispatchers.IO) {
+    /** The [head] comes only when someone asks for the list: bringing it up to date does not change its place. */
+    private suspend fun want(key: String, list: DownloadKey, songs: List<Song>, head: DownloadHead? = null) = withContext(Dispatchers.IO) {
         editing.withLock {
             db.transaction {
-                execSQL("DELETE FROM download_list WHERE account=? AND list=?", arrayOf(key, listId))
+                execSQL("DELETE FROM download_list WHERE account=? AND list=?", arrayOf(key, list.stored))
                 songs.forEachIndexed { i, song ->
                     execSQL("INSERT OR IGNORE INTO download(account,song) VALUES(?,?)", arrayOf(key, song.id))
-                    execSQL("INSERT OR IGNORE INTO download_list(account,list,song,position) VALUES(?,?,?,?)", arrayOf<Any>(key, listId, song.id, i))
+                    execSQL("INSERT OR IGNORE INTO download_list(account,list,song,position) VALUES(?,?,?,?)", arrayOf<Any>(key, list.stored, song.id, i))
                 }
+                if (head != null) execSQL(
+                    "INSERT OR REPLACE INTO download_head(account,list,title,artist,cover,added) VALUES(?,?,?,?,?,?)",
+                    arrayOf<Any?>(key, list.stored, head.title, head.artist, head.cover, head.added),
+                )
                 execSQL("UPDATE download SET failed=0 WHERE account=?", arrayOf(key))
             }
             sweep(key)
@@ -150,12 +167,13 @@ class Downloads(private val graph: Graph) : Kept {
         val orphan = "account=? AND song NOT IN (SELECT song FROM download_list WHERE account=?)"
         val files = db.rows("SELECT file FROM download WHERE $orphan AND file IS NOT NULL", key, key) { it.getString(0) }
         db.execSQL("DELETE FROM download WHERE $orphan", arrayOf(key, key))
+        db.execSQL("DELETE FROM download_head WHERE account=? AND list NOT IN (SELECT list FROM download_list WHERE account=?)", arrayOf(key, key))
         files.forEach { File(root, it).delete() }
     }
 
     suspend fun forget(account: Account) = withContext(Dispatchers.IO) {
         editing.withLock {
-            for (table in listOf("download", "download_list", "play")) db.execSQL("DELETE FROM $table WHERE account=?", arrayOf(account.key))
+            for (table in listOf("download", "download_list", "download_head", "play")) db.execSQL("DELETE FROM $table WHERE account=?", arrayOf(account.key))
             File(root, account.key).deleteRecursively()
         }
     }
@@ -181,7 +199,7 @@ class Downloads(private val graph: Graph) : Kept {
 
     private fun schedulePeriodic() {
         val scheduler = graph.app.getSystemService(JobScheduler::class.java)
-        if (state.value.lists.isEmpty() || !graph.settings.keepUpdated.value) return scheduler.cancel(DownloadJob.CHECK)
+        if (state.value.lists.keys.playlistIds.isEmpty() || !graph.settings.keepUpdated.value) return scheduler.cancel(DownloadJob.CHECK)
         if (scheduler.getPendingJob(DownloadJob.CHECK) != null) return
         scheduler.schedule(
             JobInfo.Builder(DownloadJob.CHECK, ComponentName(graph.app, DownloadJob::class.java))
@@ -194,14 +212,15 @@ class Downloads(private val graph: Graph) : Kept {
     suspend fun work(): Boolean = working.withLock {
         val account = account ?: return true
         load()
-        val missing = withContext(Dispatchers.IO) {
+        val wanted = withContext(Dispatchers.IO) {
             db.rows(
-                """SELECT d.song FROM download d JOIN download_list l ON l.account=d.account AND l.song=d.song
-                   WHERE d.account=? AND d.file IS NULL AND d.failed<3 GROUP BY d.song ORDER BY MIN(l.position)""",
+                """SELECT l.list, d.song FROM download d JOIN download_list l ON l.account=d.account AND l.song=d.song
+                   WHERE d.account=? AND d.file IS NULL AND d.failed<3 ORDER BY l.list, l.position""",
                 account.key,
-            ) { it.getString(0) }
+            ) { DownloadKey.read(it.getString(0)) to it.getString(1) }.groupBy({ it.first }, { it.second })
         }
-        val known = state.value.lists.keys.flatMap { graph.library.knownPlaylist(it)?.entry.orEmpty() }.associateBy { it.id }
+        val missing = wanted.inTurn(state.value.heads.mapValues { it.value.added })
+        val known = wanted.keys.flatMap { songsOf(it) }.associateBy { it.id }
         val next = AtomicInteger()
         val failures = AtomicInteger()
         coroutineScope {
@@ -224,8 +243,28 @@ class Downloads(private val graph: Graph) : Kept {
                 }
             }
         }
+        if (failures.get() == 0) albumCovers()
         load()
         failures.get() == 0 && next.get() >= missing.size
+    }
+
+    private suspend fun songsOf(list: DownloadKey): List<Song> = when (list.kind) {
+        DownloadKey.Kind.Album -> graph.library.knownAlbum(list.id)?.song
+        DownloadKey.Kind.Playlist -> graph.library.knownPlaylist(list.id)?.entry
+    }.orEmpty()
+
+    /** They can be others than those of their songs, which may have been here already. */
+    private suspend fun albumCovers() {
+        for ((list, head) in state.value.heads) if (list.kind == DownloadKey.Kind.Album) head.cover?.let { keepCover(it) }
+    }
+
+    private suspend fun keepCover(cover: String) {
+        val loader = SingletonImageLoader.get(graph.app)
+        for (size in CoverSize.entries) {
+            val request = coverRequest(graph.app, cover, size) ?: continue
+            val here = withContext(Dispatchers.IO) { request.diskCacheKey?.let { loader.diskCache?.openSnapshot(it) }?.use { true } ?: false }
+            if (!here) loader.execute(request)
+        }
     }
 
     /** The lyrics and cover, so the song is complete without a connection. */
@@ -235,9 +274,7 @@ class Downloads(private val graph: Graph) : Kept {
         } catch (_: IOException) {
             // The song itself is what matters.
         }
-        val cover = song.coverArt ?: return
-        val loader = SingletonImageLoader.get(graph.app)
-        for (size in CoverSize.entries) coverRequest(graph.app, cover, size)?.let { loader.execute(it) }
+        song.coverArt?.let { keepCover(it) }
     }
 
     private suspend fun fetch(account: Account, id: String) {

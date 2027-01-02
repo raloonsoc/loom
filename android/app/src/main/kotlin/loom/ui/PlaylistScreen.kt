@@ -39,11 +39,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import loom.Graph
 import loom.R
+import loom.core.DownloadKey
+import loom.core.ListProgress
 import loom.core.Playlist
 import loom.core.Song
 import loom.core.moved
 import loom.core.pictures
-import loom.data.ListProgress
 import loom.data.Loaded
 
 /** A playlist as it is known now. Its songs are null until they are. */
@@ -70,7 +71,7 @@ fun PlaylistScreen(graph: Graph, id: String, name: String) {
     val list = opened.list
     val songs = opened.songs
     val downloads by graph.downloads.current.collectAsState()
-    val progress = downloads.lists[id]
+    val progress = downloads.lists[DownloadKey.playlist(id)]
     val menu = { actions.nav.sheet = Sheet.OfPlaylist(list) }
     LitPage(graph, rememberCoverColors(opened.pictures)) {
         SongsPage(
@@ -81,7 +82,7 @@ fun PlaylistScreen(graph: Graph, id: String, name: String) {
                 IconAction(R.drawable.ic_more_horizontal, "Playlist options", onClick = menu)
             },
         ) {
-            SongsHead(list.name, factsOf(list, songs, progress), songs.orEmpty(), { Download(progress, { actions.download(list) }, menu) }) { modifier, shape ->
+            SongsHead(list.name, factsOf(list, songs, progress), songs.orEmpty(), { DownloadButton(progress, "playlist", { actions.download(list) }, menu) }) { modifier, shape ->
                 PlaylistCover(opened.pictures, modifier, shape)
             }
         }
@@ -101,16 +102,9 @@ private fun PlaylistCover(pictures: List<String>, modifier: Modifier, shape: Sha
 
 @Composable
 private fun factsOf(list: Playlist, songs: List<Song>?, progress: ListProgress?): List<String> {
-    if (progress != null && !progress.complete) return listOf("Downloading", "${"%,d".format(progress.done)} of ${"%,d".format(progress.total)}")
+    if (progress != null && !progress.complete) return listOf("Downloading", progress.text)
     val duration = remember(songs, list.duration) { songs.orEmpty().sumOf { it.duration }.takeIf { it > 0 } ?: list.duration }
     return listOf(count(songs?.size ?: list.songCount, "song"), clockLong(duration))
-}
-
-@Composable
-private fun Download(progress: ListProgress?, onDownload: () -> Unit, onOptions: () -> Unit) = when {
-    progress == null -> RoundAction(R.drawable.ic_download, "Download playlist", side = 48.dp, back = palette.veil, edge = Color.Transparent, onClick = onDownload)
-    !progress.complete -> Ring(progress.done.toFloat() / progress.total, size = 48.dp, icon = R.drawable.ic_download, label = "Downloading", tint = palette.accent, onClick = onOptions)
-    else -> Ring(1f, size = 48.dp, icon = R.drawable.ic_tick_02, label = "Downloaded", tint = palette.accent, onClick = onOptions)
 }
 
 /** A song and which of its appearances in the list it is: the same one can be there more than once. */

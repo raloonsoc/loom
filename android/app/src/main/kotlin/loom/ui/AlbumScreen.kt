@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import loom.Graph
 import loom.R
 import loom.core.Album
+import loom.core.ListProgress
 import loom.core.SubsonicClient.StarKind
 import loom.data.Loaded
 
@@ -41,11 +42,14 @@ fun AlbumScreen(graph: Graph, id: String) {
 private fun AlbumSongs(graph: Graph, album: Album, list: LazyListState, high: Dp, page: State<Color>) {
     val actions = LocalActions.current
     val songs = album.song
+    val progress = progressOf(graph, album)
     val discs = remember(songs) { songs.distinctBy { it.disc }.size > 1 }
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = pagePadding()) {
         item("head") {
-            PictureHead(album.name, factsOf(album), album.coverArt, R.drawable.ic_disc_3, high, page)
-            PlayRow(songs.isNotEmpty(), { actions.play(songs, 0, album.name) }, { actions.shuffle(songs, album.name) })
+            PictureHead(album.name, factsOf(album, progress), album.coverArt, R.drawable.ic_disc_3, high, page)
+            PlayRow(songs.isNotEmpty(), { actions.play(songs, 0, album.name) }, { actions.shuffle(songs, album.name) }) {
+                DownloadButton(progress, "album", { actions.download(album) }) { actions.nav.sheet = Sheet.OfAlbum(album) }
+            }
         }
         itemsIndexed(songs, { i, s -> "${s.id}/$i" }) { i, song ->
             if (discs && (i == 0 || songs[i - 1].disc != song.disc)) Section("Disc ${song.disc}")
@@ -56,9 +60,10 @@ private fun AlbumSongs(graph: Graph, album: Album, list: LazyListState, high: Dp
 }
 
 @Composable
-private fun factsOf(album: Album): AnnotatedString = buildAnnotatedString {
+private fun factsOf(album: Album, progress: ListProgress?): AnnotatedString = buildAnnotatedString {
     album.artist?.let { withStyle(SpanStyle(palette.text, fontWeight = FontWeight.SemiBold)) { append(it) } }
-    val rest = listOfNotNull(album.yearText, count(album.song.size, "song"), clockLong(album.song.sumOf { it.duration }))
+    val rest = if (progress != null && !progress.complete) listOf("Downloading ${progress.text}")
+    else listOfNotNull(album.yearText, count(album.song.size, "song"), clockLong(album.song.sumOf { it.duration }))
     rest.forEach { append(if (length == 0) it else " · $it") }
 }
 

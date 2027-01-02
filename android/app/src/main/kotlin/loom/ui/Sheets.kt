@@ -56,6 +56,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import loom.Graph
 import loom.R
+import loom.core.Album
+import loom.core.DownloadKey
 import loom.core.Playlist
 import loom.core.PlaylistSort
 import loom.core.Song
@@ -113,14 +115,7 @@ fun Sheets(graph: Graph, actions: Actions) {
                     picking = sheet.playlist.id
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
-                is Sheet.OfAlbum -> Menu {
-                    ItemRow(sheet.album.name, sheet.album.artist, cover = { Cover(sheet.album.coverArt, 48.dp, icon = R.drawable.ic_disc_3) })
-                    Rule()
-                    Choice(R.drawable.ic_play, "Play next") { close(); actions.withAlbum(sheet.album.id, actions::playNext) }
-                    Choice(R.drawable.ic_queue_01, "Add to queue") { close(); actions.withAlbum(sheet.album.id, actions::addToQueue) }
-                    Choice(R.drawable.ic_play_list_add, "Add to playlist") { close(); actions.withAlbum(sheet.album.id) { nav.sheet = Sheet.AddTo(it) } }
-                    sheet.album.artistId?.let { Choice(R.drawable.ic_user_02, "Go to artist") { nav.open(Route.ArtistPage(it)) } }
-                }
+                is Sheet.OfAlbum -> AlbumMenu(graph, actions, sheet.album, close)
                 Sheet.Order -> OrderMenu(graph, actions, close)
                 is Sheet.AddTo -> AddTo(graph, actions, sheet.songs, close)
             }
@@ -172,10 +167,25 @@ private fun SongMenu(graph: Graph, actions: Actions, sheet: Sheet.OfSong, close:
 }
 
 @Composable
+private fun AlbumMenu(graph: Graph, actions: Actions, album: Album, close: () -> Unit) = Menu {
+    val nav = actions.nav
+    val progress = progressOf(graph, album)
+    val facts = listOfNotNull(album.artist, progress?.bytes?.takeIf { it > 0 }?.let(::bytes))
+    ItemRow(album.name, facts.joinToString(" · "), downloaded = progress?.complete == true, cover = { Cover(album.coverArt, 48.dp, icon = R.drawable.ic_disc_3) })
+    Rule()
+    Choice(R.drawable.ic_play, "Play next") { close(); actions.withAlbum(album.id, actions::playNext) }
+    Choice(R.drawable.ic_queue_01, "Add to queue") { close(); actions.withAlbum(album.id, actions::addToQueue) }
+    Choice(R.drawable.ic_play_list_add, "Add to playlist") { close(); actions.withAlbum(album.id) { nav.sheet = Sheet.AddTo(it) } }
+    if (progress == null) Choice(R.drawable.ic_download, "Download") { close(); actions.download(album) }
+    else Choice(R.drawable.ic_delete_02, "Remove download", "Stays in your library") { close(); actions.removeDownload(album) }
+    album.artistId?.let { Choice(R.drawable.ic_user_02, "Go to artist") { nav.open(Route.ArtistPage(it)) } }
+}
+
+@Composable
 private fun PlaylistMenu(graph: Graph, actions: Actions, list: Playlist, close: () -> Unit, pickCover: () -> Unit) = Menu {
     val downloads by graph.downloads.current.collectAsState()
     val covers by graph.library.canChangeCovers.collectAsState()
-    val progress = downloads.lists[list.id]
+    val progress = downloads.lists[DownloadKey.playlist(list.id)]
     val facts = listOfNotNull(count(list.songCount, "song"), progress?.bytes?.takeIf { it > 0 }?.let(::bytes))
     ItemRow(list.name, facts.joinToString(" · "), downloaded = progress?.complete == true, cover = { Cover(list.coverArt, 48.dp, icon = R.drawable.ic_playlist_01) })
     Rule()
