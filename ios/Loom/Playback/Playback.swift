@@ -49,7 +49,7 @@ final class Playback {
   /// The phone is on mobile data.
   @ObservationIgnored private var isExpensive = false
   /// What the server can send of a song that it converts. Nil until it answers.
-  @ObservationIgnored private var startsAnywhere: Bool?
+  @ObservationIgnored private(set) var startsAnywhere: Bool?
   @ObservationIgnored private var quality = 0
   @ObservationIgnored private var unplayable = 0
   @ObservationIgnored private var secondChance: String?
