@@ -69,6 +69,24 @@ class QualityTest {
     }
 
     @Test
+    fun `only a song above the limit is converted`() {
+        // Ten seconds at 800 kbps.
+        val song = Song("8", duration = 10, size = 1_000_000)
+        assertEquals(0, song.conversion(limit = 0))
+        assertEquals(320, song.conversion(limit = 320))
+        assertEquals(0, song.conversion(limit = 800))
+        assertEquals(0, song.conversion(limit = 1_000))
+    }
+
+    @Test
+    fun `a song of unknown weight is converted`() {
+        assertEquals(96, Song("9", duration = 10).conversion(limit = 96))
+        assertEquals(96, Song("9", size = 1_000_000).conversion(limit = 96))
+        assertEquals(96, Song("9", duration = 10, size = 0).conversion(limit = 96))
+        assertEquals(0, Song("9").conversion(limit = 0))
+    }
+
+    @Test
     fun `a radio station has none`() {
         assertNull(qualityOf(flac.copy(stream = "https://radio.example/live"), "audio/flac"))
     }

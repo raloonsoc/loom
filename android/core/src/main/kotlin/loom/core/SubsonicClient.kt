@@ -58,7 +58,7 @@ class SubsonicClient(
             params.forEach { (k, v) -> if (v != null) addQueryParameter(k, v.toString()) }
         }.build()
 
-    fun streamUrl(id: String, maxBitRate: Int): String = url("stream", "id" to id, "maxBitRate" to maxBitRate.takeIf { it > 0 }).toString()
+    fun streamUrl(id: String): String = url("stream", "id" to id).toString()
 
     /** The server converts the song to MP3 while it is heard. Its bytes say where each second is, so the player can jump within it. */
     fun convertedUrl(id: String, kbps: Int): String = url("stream", "id" to id, "format" to "mp3", "maxBitRate" to kbps).toString()
