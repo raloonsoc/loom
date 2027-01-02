@@ -55,6 +55,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -125,6 +126,7 @@ import loom.core.SmoothClock
 import loom.core.Song
 import loom.core.SubsonicClient.StarKind
 import loom.core.Sweep
+import loom.core.modeAccentOf
 import loom.core.panelOf
 import loom.playback.Playback
 import loom.playback.Status
@@ -461,8 +463,9 @@ private fun Controls(graph: Graph, playing: Boolean, small: Boolean = false) {
     val playback = graph.playback
     val queue by playback.queue.collectAsState()
     val status by playback.status.collectAsState()
+    val lit by rememberModeAccent(queue.current?.song?.coverArt)
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (small) 4.dp else 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Mode(R.drawable.ic_shuffle, if (queue.shuffled) "Turn shuffle off" else "Turn shuffle on", queue.shuffled, onClick = playback::toggleShuffle)
+        Mode(R.drawable.ic_shuffle, if (queue.shuffled) "Turn shuffle off" else "Turn shuffle on", queue.shuffled, lit, onClick = playback::toggleShuffle)
         IconAction(R.drawable.ic_previous, "Previous", size = 28.dp, still = true, onClick = playback::previous)
         PlayButton(playback, playing, status, 26, Modifier.size(if (small) 56.dp else 68.dp).background(palette.text, CircleShape), palette.page)
         IconAction(R.drawable.ic_next, "Next", size = 28.dp, still = true, onClick = playback::next)
@@ -471,16 +474,25 @@ private fun Controls(graph: Graph, playing: Boolean, small: Boolean = false) {
             Repeat.All -> "Repeating all"
             Repeat.One -> "Repeating this song"
         }
-        Mode(R.drawable.ic_repeat, repeat, queue.repeat != Repeat.Off, if (queue.repeat == Repeat.One) "1" else null, playback::cycleRepeat)
+        Mode(R.drawable.ic_repeat, repeat, queue.repeat != Repeat.Off, lit, if (queue.repeat == Repeat.One) "1" else null, playback::cycleRepeat)
     }
+}
+
+/** As slow as the background, over which it can always be seen. */
+@Composable
+private fun rememberModeAccent(cover: String?): State<Color> {
+    val colors = rememberCoverColors(cover)
+    val ground = if (palette.dark) Ground.Dark else Ground.Light
+    val accent = remember(colors, ground) { Color(modeAccentOf(colors.orEmpty(), ground)) }
+    return key(ground) { animateColorAsState(accent, tween(FADE), label = "mode") }
 }
 
 /** On is shown with a dot as well, not only by colour. */
 @Composable
-private fun Mode(icon: Int, label: String, on: Boolean, badge: String? = null, onClick: () -> Unit) = Box(contentAlignment = Alignment.Center) {
-    IconAction(icon, label, tint = if (on) palette.text else soft().copy(alpha = 0.6f), still = true, onClick = onClick)
-    if (badge != null) Text(badge, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp), style = Type.label.copy(fontSize = Type.label.fontSize * 0.85f))
-    if (on) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(4.dp).background(palette.text, CircleShape))
+private fun Mode(icon: Int, label: String, on: Boolean, lit: Color, badge: String? = null, onClick: () -> Unit) = Box(contentAlignment = Alignment.Center) {
+    IconAction(icon, label, tint = if (on) lit else soft().copy(alpha = 0.6f), still = true, onClick = onClick)
+    if (badge != null) Text(badge, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp), lit, style = Type.label.copy(fontSize = Type.label.fontSize * 0.85f))
+    if (on) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(4.dp).background(lit, CircleShape))
 }
 
 @Composable

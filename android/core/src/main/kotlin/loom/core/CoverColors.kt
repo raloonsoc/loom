@@ -3,6 +3,7 @@ package loom.core
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** What everything is drawn on in each theme. Colours are opaque ARGB. */
 enum class Ground(
@@ -85,6 +86,52 @@ fun accentOf(colors: List<Int>, ground: Ground, page: Int = ground.page): Int? {
     return tries.map { fromHsl(hue, rich, it) }.firstOrNull { accent ->
         (ground.surfaces + page + ground.rowOf(accent, page)).all { contrast(accent, it) >= LEAST_CONTRAST }
     }
+}
+
+/** What an icon needs, which is less than text. With more, the accent would be almost black in the light theme. */
+private const val LEAST_ICON_CONTRAST = 3.0
+
+/** Where shuffle and repeat are in the player, in parts of the screen, and how wide it is for its height. */
+private val MODES_ACROSS = listOf(0.1, 0.3, 0.5, 0.7, 0.9)
+private val MODES_DOWN = listOf(0.72, 0.82, 0.92)
+private val SHAPES = listOf(0.46, 1 / 0.46)
+private val TURNS = List(24) { it / 24.0 }
+
+/** For what is on in the player: the accent of the app, made lighter or darker if it could not be seen over the [colors] that drift there. */
+fun modeAccentOf(colors: List<Int>, ground: Ground): Int {
+    val accent = accentOf(colors, ground) ?: ground.green
+    if (colors.isEmpty()) return accent
+    val hardest = hardestBehindModes(colors, ground)
+    val (hue, saturation, lightness) = hsl(accent)
+    val step = if (ground == Ground.Dark) STEP else -STEP
+    var light = lightness
+    var seen = accent
+    while (contrast(seen, hardest) < LEAST_ICON_CONTRAST) {
+        light += step
+        if (light <= 0 || light >= 1) break
+        seen = fromHsl(hue, saturation, light)
+    }
+    return seen
+}
+
+/** The brightest colour in the dark theme and the darkest one in the light theme. */
+private fun hardestBehindModes(colors: List<Int>, ground: Ground): Int {
+    val all = SHAPES.flatMap { shape ->
+        TURNS.flatMap { turn -> MODES_ACROSS.flatMap { x -> MODES_DOWN.map { y -> behind(x, y, turn, shape, colors, ground) } } }
+    }
+    return if (ground == Ground.Dark) all.maxBy(::light) else all.minBy(::light)
+}
+
+/** The background of the player at a place, in parts of the screen, as [Drift] draws it. */
+internal fun behind(x: Double, y: Double, turn: Double, shape: Double, colors: List<Int>, ground: Ground): Int {
+    val washed = blend(ground.page, colors[0], Drift.wash(ground))
+    val lit = Drift.colors.fold(washed) { under, i ->
+        val (middleX, middleY) = Drift.center(i, turn)
+        val across = (x - middleX) * minOf(shape, 1.0)
+        val down = (y - middleY) * minOf(1 / shape, 1.0)
+        blend(under, colors[i], Drift.strength(i, ground) * Drift.rest(sqrt(across * across + down * down) / Drift.RADIUS))
+    }
+    return blend(lit, ground.page, Drift.veil(ground))
 }
 
 /** What the buttons over the colours of a cover are on, and what is [chosen] among them. */

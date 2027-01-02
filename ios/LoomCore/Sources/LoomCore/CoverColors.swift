@@ -20,7 +20,7 @@ public struct RGB: Hashable, Sendable {
     (max(light, other.light) + 0.05) / (min(light, other.light) + 0.05)
   }
 
-  private var light: Double {
+  fileprivate var light: Double {
     func part(_ value: Int) -> Double {
       let share = Double(value) / 255
       return share <= 0.03928 ? share / 12.92 : pow((share + 0.055) / 1.055, 2.4)
@@ -180,6 +180,66 @@ public struct CoverColors: Equatable, Sendable {
       color.lightness += isDark ? Self.step : -Self.step
     }
     return nil
+  }
+}
+
+/// What is on in the player, over the colors that drift behind it.
+extension CoverColors {
+  /// What an icon needs, which is less than text. With more, the accent would be almost black in the
+  /// light theme.
+  private static let leastIconContrast = 3.0
+  /// Where shuffle and repeat are, in parts of the screen, and how wide it is for its height.
+  private static let modes = (
+    across: [0.1, 0.3, 0.5, 0.7, 0.9], down: [0.72, 0.82, 0.92], shapes: [0.46, 1 / 0.46]
+  )
+  private static let turns = (0..<24).map { Double($0) / 24 }
+
+  /// The accent of the app, made lighter or darker if it could not be seen there.
+  public func modeAccent(on ground: Ground) -> RGB {
+    let accent = accent(on: ground) ?? ground.green
+    let hardest = hardestBehindModes(on: ground)
+    let isDark = ground == .dark
+    var color = HSL(accent)
+    var seen = accent
+    while seen.contrast(with: hardest) < Self.leastIconContrast {
+      color.lightness += isDark ? Self.step : -Self.step
+      guard color.lightness > 0, color.lightness < 1 else { break }
+      seen = color.rgb
+    }
+    return seen
+  }
+
+  /// The brightest color in the dark theme and the darkest one in the light theme.
+  private func hardestBehindModes(on ground: Ground) -> RGB {
+    var all: [RGB] = []
+    for shape in Self.modes.shapes {
+      for turn in Self.turns {
+        for x in Self.modes.across {
+          for y in Self.modes.down {
+            all.append(behind(x: x, y: y, at: turn, shape: shape, on: ground))
+          }
+        }
+      }
+    }
+    let sorted = all.map { ($0, $0.light) }
+    let hardest =
+      ground == .dark
+      ? sorted.max { $0.1 < $1.1 } : sorted.min { $0.1 < $1.1 }
+    return hardest?.0 ?? ground.page
+  }
+
+  /// The background of the player at a place, in parts of the screen, as `Drift` draws it.
+  func behind(x: Double, y: Double, at turn: Double, shape: Double, on ground: Ground) -> RGB {
+    var color = ground.page.covered(by: all[0], Drift.wash(on: ground))
+    for i in Drift.colors {
+      let middle = Drift.center(of: i, at: turn)
+      let across = (x - middle.x) * min(shape, 1)
+      let down = (y - middle.y) * min(1 / shape, 1)
+      let distance = (across * across + down * down).squareRoot() / Drift.radius
+      color = color.covered(
+        by: all[i], Drift.strength(of: i, on: ground) * Drift.rest(at: distance))
+    }
+    return color.covered(by: ground.page, Drift.veil(on: ground))
   }
 }
 

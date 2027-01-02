@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 /** The iPhone app checks the same file, so a cover gives the same accent on both. */
 class CoverAccentsTest {
     @Serializable
-    private class Case(val pixels: Map<String, Int>, val colors: List<String>, val dark: String?, val light: String?)
+    private class Case(val pixels: Map<String, Int>, val colors: List<String>, val dark: String?, val light: String?, val darkMode: String, val lightMode: String)
 
     private val String.color get() = 0xFF shl 24 or toInt(16)
     private val Int.hex get() = "%06X".format(this and 0xFFFFFF)
@@ -33,6 +33,8 @@ class CoverAccentsTest {
             assertEquals(case.colors, colors.map { it.hex }, "${case.pixels}")
             assertEquals(case.dark, accentOf(colors, Ground.Dark)?.hex, "${case.pixels}")
             assertEquals(case.light, accentOf(colors, Ground.Light)?.hex, "${case.pixels}")
+            assertEquals(case.darkMode, modeAccentOf(colors, Ground.Dark).hex, "${case.pixels}")
+            assertEquals(case.lightMode, modeAccentOf(colors, Ground.Light).hex, "${case.pixels}")
         }
     }
 }

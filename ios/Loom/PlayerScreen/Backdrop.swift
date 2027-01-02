@@ -47,28 +47,25 @@ struct Backdrop: View {
   }
 
   private func glow(_ colors: CoverColors, _ turn: Double) -> some View {
-    let isDark = scheme == .dark
+    let ground = scheme == .dark ? Ground.dark : .light
     return Canvas { context, size in
       let whole = Path(CGRect(origin: .zero, size: size))
-      context.fill(whole, with: .color(colors.all[0].color.opacity(isDark ? 0.36 : 0.24)))
-      let radius = max(size.width, size.height) * 0.52
+      context.fill(whole, with: .color(colors.all[0].color.opacity(Drift.wash(on: ground))))
+      let radius = max(size.width, size.height) * Drift.radius
       for i in Drift.colors {
         let place = Drift.center(of: i, at: turn)
         let center = CGPoint(x: place.x * size.width, y: place.y * size.height)
         let color = colors.all[i].color
-        let strength = (isDark ? 0.42 : 0.4) * (i == 1 ? 0.75 : 1)
-        let gradient = Gradient(stops: [
-          .init(color: color.opacity(strength), location: 0),
-          .init(color: color.opacity(strength * 0.62), location: 0.35),
-          .init(color: color.opacity(strength * 0.17), location: 0.7),
-          .init(color: color.opacity(0), location: 1),
-        ])
+        let strength = Drift.strength(of: i, on: ground)
+        let gradient = Gradient(
+          stops: Drift.fade.map { part, rest in
+            .init(color: color.opacity(strength * rest), location: part)
+          })
         context.fill(
           whole,
           with: .radialGradient(gradient, center: center, startRadius: 0, endRadius: radius))
       }
-      // Keeps white text readable over bright covers.
-      if isDark { context.fill(whole, with: .color(Color.page.opacity(0.28))) }
+      context.fill(whole, with: .color(Color.page.opacity(Drift.veil(on: ground))))
     }
   }
 
