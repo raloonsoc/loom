@@ -8,6 +8,8 @@ struct Track: Hashable, Sendable {
   var suffix: String?
   var duration: TimeInterval?
   var volume: Float = 1
+  /// It may hold Dolby sound, whatever its name says.
+  var isDolby = false
   /// A radio station.
   var isLive = false
   /// It is not the file that the server keeps, but a lighter copy.
@@ -26,6 +28,7 @@ struct Track: Hashable, Sendable {
     if let suffix, Self.misnamed.contains(suffix.lowercased()) {
       options[AVURLAssetOverrideMIMETypeKey] = "audio/ogg"
     }
+    if isDolby { return DolbyLoader.asset(url, options: options) }
     let second = URLQueryItem(name: "timeOffset", value: String(Int(start)))
     return AVURLAsset(url: start > 0 ? url.appending(queryItems: [second]) : url, options: options)
   }

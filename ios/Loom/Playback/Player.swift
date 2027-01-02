@@ -132,6 +132,8 @@ final class Player {
     do {
       try AVAudioSession.sharedInstance().setCategory(
         .playback, mode: .default, policy: .longFormAudio)
+      // Without it, songs with more than two channels may come mixed down to two.
+      try AVAudioSession.sharedInstance().setSupportsMultichannelContent(true)
     } catch {
       Self.log.error("The music will stop in the background: \(error)")
     }

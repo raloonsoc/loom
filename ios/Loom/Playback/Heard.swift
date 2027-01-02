@@ -8,6 +8,12 @@ extension Codec {
       let track = try? await asset.loadTracks(withMediaType: .audio).first,
       let format = try? await track.load(.formatDescriptions).first
     else { return nil }
+    if format.mediaSubType == .enhancedAC3 {
+      // An MP4 file says it where it describes its sound, and a loose one where it starts.
+      let description = format.extensions[.verbatimISOSampleEntry]?.propertyListRepresentation
+      let proof = description as? Data ?? DolbyLoader.start(of: asset) ?? Data()
+      return Dolby.isAtmos(proof) ? .dolbyAtmos : .dolbyDigitalPlus
+    }
     return Codec(format.mediaSubType)
   }
 
@@ -20,6 +26,7 @@ extension Codec {
       case .mpegLayer3: .mp3
       case .mpeg4AAC, .mpeg4AAC_HE, .mpeg4AAC_HE_V2: .aac
       case .opus: .opus
+      case .ac3: .dolbyDigital
       case Self.vorbisKind: .vorbis
       default: .other
       }

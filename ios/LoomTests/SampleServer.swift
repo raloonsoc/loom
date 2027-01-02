@@ -27,6 +27,7 @@ final class SampleServer: Sendable {
     var requests: [String] = []
     var radio = Radio.onAir
     var cutsConverted = false
+    var sendsParts = true
   }
 
   /// What a station does with who listens to it.
@@ -36,6 +37,9 @@ final class SampleServer: Sendable {
 
   /// It hangs up halfway through the songs it converts, unless they start later.
   func cutConverted(_ isCut: Bool) { state.withLock { $0.cutsConverted = isCut } }
+
+  /// Otherwise it sends the whole song whatever it is asked for.
+  func sendParts(_ isAble: Bool) { state.withLock { $0.sendsParts = isAble } }
 
   /// How many times someone has tuned in to the station.
   var listeners: Int {
@@ -201,7 +205,8 @@ final class SampleServer: Sendable {
       }
       let body = asked.flatMap { asked in answers[asked.endpoint]?(asked.values) }
       connection.send(
-        content: body.map { Self.ok(Data(Self.success($0).utf8)) } ?? Self.response(to: request),
+        content: body.map { Self.ok(Data(Self.success($0).utf8)) }
+          ?? Self.response(to: request, inParts: self.state.withLock(\.sendsParts)),
         completion: .contentProcessed { _ in })
       self.answer(connection)
     }
@@ -242,7 +247,7 @@ final class SampleServer: Sendable {
     return Data(head.utf8) + (song.map { $0.prefix($0.count / 2) } ?? Data())
   }
 
-  private static func response(to request: String) -> Data {
+  private static func response(to request: String, inParts: Bool) -> Data {
     if request.contains("/rest/getCoverArt?") {
       if request.contains("id=missing") { return missing }
       if request.contains("id=green") { return ok(plain(.systemGreen)) }
@@ -257,7 +262,12 @@ final class SampleServer: Sendable {
     var name = request.firstMatch(of: /[?&]id=(\w+)/)?.1 ?? ""
     // What is left of the first one from its fifth second is as long as this.
     if name == "first", request.contains("timeOffset=") { name = "second" }
-    let format = request.firstMatch(of: /format=(\w+)/)?.1 ?? (name == "third" ? "opus" : "flac")
+    let asked = request.firstMatch(of: /format=(\w+)/)?.1
+    // One that only plays once it is converted.
+    if name == "strange" {
+      name = asked == nil ? "broken" : request.contains("timeOffset=") ? "second" : "first"
+    }
+    let format = asked ?? kinds[String(name)] ?? "flac"
     guard
       let file = Bundle(for: SampleServer.self).url(
         forResource: String(name), withExtension: String(format)),
@@ -266,7 +276,8 @@ final class SampleServer: Sendable {
     var status = "200 OK"
     var range = 0..<song.count
     var extra = ""
-    if let asked = request.firstMatch(of: /(?i)range: bytes=(\d+)-(\d*)/), let from = Int(asked.1),
+    if inParts, let asked = request.firstMatch(of: /(?i)range: bytes=(\d+)-(\d*)/),
+      let from = Int(asked.1),
       from < song.count
     {
       range = from..<min((Int(asked.2) ?? song.count - 1) + 1, song.count)
@@ -274,9 +285,16 @@ final class SampleServer: Sendable {
       extra = "Content-Range: bytes \(range.lowerBound)-\(range.upperBound - 1)/\(song.count)\r\n"
     }
     let head =
-      "HTTP/1.1 \(status)\r\nContent-Type: audio/\(format == "mp3" ? "mpeg" : format)\r\nAccept-Ranges: bytes\r\n\(extra)Content-Length: \(range.count)\r\n\r\n"
+      "HTTP/1.1 \(status)\r\nContent-Type: audio/\(types[String(format)] ?? String(format))\r\nAccept-Ranges: bytes\r\n\(extra)Content-Length: \(range.count)\r\n\r\n"
     return Data(head.utf8) + (request.hasPrefix("HEAD") ? Data() : song[range])
   }
+
+  /// Of the songs that are not in FLAC.
+  private static let kinds: [String: Substring] = [
+    "third": "opus", "dolby": "eac3", "atmos": "m4a",
+  ]
+  /// Some servers call Dolby even the files that hold it.
+  private static let types = ["mp3": "mpeg", "m4a": "eac3"]
 
   private static func ping(_ request: String) -> Data {
     let login = request.firstMatch(of: /t=(?<token>\w+)&s=(?<salt>\w+)/)
