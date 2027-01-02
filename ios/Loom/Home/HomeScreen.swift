@@ -15,6 +15,7 @@ struct HomeScreen: View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         greeting
+        QueueCards()
         if let recap = recaps.current {
           RecapCard(recap: recap) { story = recap }.padding(.horizontal, 20).padding(.bottom, 24)
         }

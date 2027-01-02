@@ -2,6 +2,7 @@ package loom.core
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.math.abs
 
 /** Servers send nulls where the spec promises lists or numbers, so everything has a default. */
 val LoomJson = Json {
@@ -176,6 +177,20 @@ data class ServerQueue(
 ) {
     val currentIndex get() = entry.indexOfFirst { it.id == current }.coerceAtLeast(0)
     val fromAnotherApp get() = changedBy != null && !changedBy.equals(SubsonicClient.CLIENT, ignoreCase = true)
+
+    /** Who left it, as people call it. */
+    val origin
+        get() = when (changedBy?.lowercase()) {
+            SubsonicClient.CLIENT -> "Loom on Android"
+            "loom-ios" -> "Loom on iPhone"
+            "loom" -> "Loom on your computer"
+            else -> changedBy?.replaceFirstChar(Char::uppercase) ?: "another app"
+        }
+
+    /** An app that only opens and closes leaves the queue as it was, under its own name. */
+    fun sameAs(queue: PlayQueue, positionMs: Long) =
+        queue.current?.song?.id == current && abs(position - positionMs) < 1000 &&
+            queue.items.map { it.song }.filter { !it.live }.map { it.id } == entry.map { it.id }
 
     fun inLibrary() = entry.inLibrary().let { songs -> copy(entry = songs, position = if (songs.any { it.id == current }) position else 0) }
 }

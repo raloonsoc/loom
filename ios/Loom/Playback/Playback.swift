@@ -23,7 +23,10 @@ final class Playback {
   @ObservationIgnored private(set) lazy var player = Player { [weak self] track in
     self?.following(track)
   }
+  /// What the server keeps for every app of the account.
+  @ObservationIgnored private(set) lazy var shared = SharedQueue { [weak self] in self?.snapshot }
   @ObservationIgnored private let settings: Settings
+  @ObservationIgnored private let keepEvery: Duration
   @ObservationIgnored private var client: SubsonicClient?
   @ObservationIgnored private var plays: Plays?
   @ObservationIgnored private var saved: SavedQueue?
@@ -56,8 +59,9 @@ final class Playback {
   /// Songs that only play when the server converts them.
   @ObservationIgnored private var undecodable: Set<String> = []
 
-  init(_ settings: Settings) {
+  init(_ settings: Settings, keepEvery: Duration = .seconds(30)) {
     self.settings = settings
+    self.keepEvery = keepEvery
     follow(settings)
     player.on = { [weak self] event in self?.happened(event) }
     watch()
@@ -102,11 +106,14 @@ final class Playback {
     self.client = client
     self.saved = saved
     self.plays = plays
+    shared.use(client, saved)
     askServer()
     guard let saved else { return }
     restoring = Task {
-      guard let old = await saved.read(), !Task.isCancelled, queue.isEmpty else { return }
-      load(old.queue, at: old.position, play: false)
+      let old = await saved.read()
+      if Task.isCancelled { return }
+      if let old, queue.isEmpty { load(old.queue, at: old.position, play: false) }
+      if !isPlaying { shared.ask() }
     }
   }
 
@@ -200,10 +207,12 @@ final class Playback {
     isPlaying = true
     if player.current == nil { start() } else { player.resume() }
     announce()
-    beat()
+    playingStarted()
   }
 
   func pause() {
+    // The headphones may go while nothing plays, and then nobody has used this queue.
+    let wasPlaying = isPlaying
     isPlaying = false
     isInterrupted = false
     if trouble != nil || current?.isLive == true {
@@ -216,6 +225,7 @@ final class Playback {
     }
     beating?.cancel()
     keepPosition()
+    if wasPlaying { shared.save() }
   }
 
   func seek(to seconds: TimeInterval) {
@@ -274,7 +284,7 @@ final class Playback {
   }
 
   /// What was playing at some moment, to go back to it.
-  struct Snapshot {
+  nonisolated struct Snapshot: Codable {
     let queue: PlayQueue
     let position: TimeInterval
   }
@@ -291,6 +301,20 @@ final class Playback {
     load(before.queue, at: before.position, play: isPlaying, came: .chosen)
   }
 
+  /// Goes on with what another app left, and sets aside what was here.
+  func continueOffer() {
+    if let other = shared.accept() { takeUp(other) }
+  }
+
+  func returnToParked() {
+    if let own = shared.takeBack() { takeUp(own) }
+  }
+
+  private func takeUp(_ other: Snapshot) {
+    startAnew()
+    load(other.queue, at: other.position, play: true)
+  }
+
   // MARK: - Playing
 
   private func load(
@@ -305,7 +329,12 @@ final class Playback {
     isPlaying = play
     plan()
     songStarted(isSounding: false, came: came)
-    if play { start() } else { player.stop() }
+    if play {
+      start()
+      playingStarted()
+    } else {
+      player.stop()
+    }
     saveSoon()
   }
 
@@ -401,6 +430,7 @@ final class Playback {
       beating?.cancel()
       songStarted(isSounding: false)
       keepPosition()
+      shared.save()
     case .failed(let error): failed(error)
     case .sounding(let on):
       listen?.running(on)
@@ -544,6 +574,14 @@ final class Playback {
         { self?.keepPosition() }
       },
       Task { [weak self] in
+        for await _ in center.notifications(named: UIApplication.willEnterForegroundNotification)
+          .map({ _ in })
+        {
+          await self?.restoring?.value
+          if self?.isPlaying == false { self?.shared.ask() }
+        }
+      },
+      Task { [weak self] in
         for await path in NWPathMonitor() where path.status == .satisfied {
           guard let self else { return }
           self.isExpensive = path.isExpensive
@@ -637,7 +675,13 @@ final class Playback {
 
   // MARK: - Saving
 
+  private func playingStarted() {
+    shared.playingStarted()
+    beat()
+  }
+
   private func saveSoon() {
+    if isPlaying { shared.saveSoon() }
     saving?.cancel()
     saving = Task {
       try? await Task.sleep(for: Self.calm)
@@ -655,10 +699,19 @@ final class Playback {
 
   private func beat() {
     beating?.cancel()
-    beating = Task { [weak self] in
+    beating = Task { [weak self, keepEvery] in
+      var beats = 0
       while !Task.isCancelled {
-        try? await Task.sleep(for: Self.keepEvery)
-        if !Task.isCancelled { self?.keepPosition() }
+        try? await Task.sleep(for: keepEvery)
+        if Task.isCancelled { return }
+        beats += 1
+        self?.keepPosition()
+        // Using the network that often would wake up the radio of the phone for nothing.
+        if beats.isMultiple(of: Self.beatsPerShare) {
+          self?.shared.save()
+        } else {
+          self?.shared.markUse()
+        }
       }
     }
   }
@@ -673,7 +726,7 @@ final class Playback {
   private static let longestSilence = Duration.seconds(8)
   private static let retryEvery = Duration.seconds(2)
   private static let lookAgainEvery = Duration.seconds(30)
-  private static let keepEvery = Duration.seconds(30)
+  private static let beatsPerShare = 10
   private static let calm = Duration.milliseconds(400)
 }
 

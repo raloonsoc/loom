@@ -8,6 +8,14 @@ nonisolated struct SavedQueue: Sendable {
     let position: TimeInterval
   }
 
+  /// What decides whether the queue of another app is offered.
+  struct Handover: Codable {
+    /// When something last played here.
+    var used: Date?
+    /// When the queue that nobody wanted here was left, as the server wrote it.
+    var dismissed: String?
+  }
+
   private let files: AccountFiles
 
   init(_ files: AccountFiles) { self.files = files }
@@ -26,6 +34,19 @@ nonisolated struct SavedQueue: Sendable {
     await files.write(Place(id: id, position: position), to: Self.place)
   }
 
+  func handover() async -> Handover { await files.read(Self.handover) ?? Handover() }
+
+  func write(_ handover: Handover) async { await files.write(handover, to: Self.handover) }
+
+  /// What was playing before going on with the queue of another app.
+  func parked() async -> Playback.Snapshot? { await files.read(Self.parked) }
+
+  func park(_ own: Playback.Snapshot?) async {
+    if let own { await files.write(own, to: Self.parked) } else { await files.erase(Self.parked) }
+  }
+
   private static let queue = "queue"
   private static let place = "place"
+  private static let handover = "handover"
+  private static let parked = "parked"
 }

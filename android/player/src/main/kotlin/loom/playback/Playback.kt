@@ -1139,7 +1139,8 @@ class Playback(private val graph: Engine) {
             return
         }
         val newer = changed > prefs.getLong("used.${account.key}", 0)
-        if (newer && !playState.value && prefs.getString("dismissed.${account.key}", null) != found.changed) remoteState.value = found
+        if (!newer || playState.value || prefs.getString("dismissed.${account.key}", null) == found.changed) return
+        if (!found.sameAs(queueState.value, position)) remoteState.value = found
     }
 
     fun dismissRemote() {
