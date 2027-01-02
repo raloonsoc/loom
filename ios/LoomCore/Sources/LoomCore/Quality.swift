@@ -3,6 +3,7 @@ import Foundation
 /// How the sound of a song is stored.
 public enum Codec: CaseIterable, Sendable {
   case flac, alac, pcm, mp3, aac, vorbis, opus
+  case dolbyDigital, dolbyDigitalPlus, dolbyAtmos
   /// Any that Loom has no name for.
   case other
 
@@ -15,6 +16,9 @@ public enum Codec: CaseIterable, Sendable {
     case .aac: "AAC"
     case .vorbis: "Vorbis"
     case .opus: "Opus"
+    case .dolbyDigital: "Dolby Digital"
+    case .dolbyDigitalPlus: "Dolby Digital Plus"
+    case .dolbyAtmos: "Dolby Atmos"
     case .other: ""
     }
   }
@@ -28,6 +32,8 @@ public enum Codec: CaseIterable, Sendable {
     case .aac: ["aac", "m4a", "mp4"]
     case .vorbis: ["ogg", "oga"]
     case .opus: ["opus", "ogg", "oga"]
+    case .dolbyDigital: ["ac3", "m4a", "mp4"]
+    case .dolbyDigitalPlus, .dolbyAtmos: ["eac3", "ec3", "m4a", "mp4"]
     case .other: []
     }
   }
@@ -37,6 +43,8 @@ public enum Codec: CaseIterable, Sendable {
   fileprivate func isIn(_ suffix: String) -> Bool { suffixes.contains(suffix) }
 
   fileprivate func quality(of song: Song) -> String {
+    // Its name says it all.
+    if self == .dolbyAtmos { return label }
     let details =
       isLossless
       ? [song.bitDepth.known.map { "\($0)-bit" }, song.samplingRate.known.map(Self.kilohertz)]

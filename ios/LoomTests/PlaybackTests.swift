@@ -353,6 +353,75 @@ extension AppTests {
       try await until { streams.contains { $0["id"] == "broken" && $0["maxBitRate"] == nil } }
     }
 
+    // MARK: - Songs that the phone may not know how to play
+
+    @Test(arguments: [("dolby", "Dolby Digital Plus"), ("atmos", "Dolby Atmos")])
+    func aDolbySongPlaysFromItsFile(id: String, quality: String) async throws {
+      playback.play([try song(id, 3, "eac3"), try song("second", 3)])
+      try await until { sounds() && playback.player.heard != nil }
+      #expect(playback.fileQuality == quality)
+      playback.seek(to: 1.5)
+      try await until { sounds(after: 1.6) }
+      try await until { playback.current?.id == "second" && sounds() }
+      #expect(playback.problem == nil && streams.allSatisfy { $0["format"] == nil })
+    }
+
+    @Test func aDolbySongPlaysFromAServerThatOnlySendsWholeFiles() async throws {
+      server.sendParts(false)
+      playback.play([try song("dolby", 3, "eac3")])
+      try await until { sounds() }
+      playback.seek(to: 1.5)
+      try await until { sounds(after: 1.6) }
+      #expect(playback.problem == nil && streams.allSatisfy { $0["format"] == nil })
+    }
+
+    /// Its name is the one that the server gave, and its content is of another kind.
+    @Test func aDownloadedDolbySongPlays() async throws {
+      let bundle = Bundle(for: SampleServer.self)
+      let sample = try #require(bundle.url(forResource: "atmos", withExtension: "m4a"))
+      let file = URL.temporaryDirectory.appending(component: "\(UUID().uuidString).eac3")
+      try FileManager.default.copyItem(at: sample, to: file)
+      defer { try? FileManager.default.removeItem(at: file) }
+      playback.use(client, savedIn: nil, plays: plays) { _ in file }
+      playback.play([try song("atmos", 3, "eac3")])
+      try await until { sounds() && playback.player.heard != nil }
+      #expect(playback.fileQuality == "Dolby Atmos" && streams.isEmpty)
+    }
+
+    @Test(arguments: ["flac", "eac3"])
+    func whatThePhoneCannotPlayIsConvertedFromTheSameSecond(suffix: String) async throws {
+      convertsFromAnywhere()
+      try await until { playback.startsAnywhere == true }
+      let queue = PlayQueue([try song("strange", 8, suffix), try song("second", 3)])
+      playback.restore(Playback.Snapshot(queue: queue, position: 5))
+      playback.resume()
+      try await until { sounds(after: 5.2) }
+      #expect(playback.current?.id == "strange" && playback.problem == nil)
+      #expect(streams.last { $0["id"] == "strange" }?["timeOffset"] == "5")
+      #expect(playback.fileQuality == nil)
+      // The next time nobody waits for it to fail.
+      let before = streams.count
+      playback.play([try song("strange", 8, suffix)])
+      try await until { sounds() }
+      #expect(streams.dropFirst(before).allSatisfy { $0["format"] == "opus" })
+    }
+
+    @Test func aSongThatNobodyCanConvertIsSkipped() async throws {
+      playback.play([try song("broken", 5, "eac3"), try song("second", 3)])
+      try await until { playback.problem != nil }
+      #expect(streams.count { $0["format"] != nil } >= 1)
+      try await until { playback.current?.id == "second" && sounds() }
+    }
+
+    @Test func aLostConnectionConvertsNothing() async throws {
+      server.goDown(true)
+      playback.play([try song("dolby", 3, "eac3")])
+      try await until { playback.trouble != nil }
+      server.goDown(false)
+      try await until { sounds() }
+      #expect(streams.allSatisfy { $0["format"] == nil } && playback.problem == nil)
+    }
+
     // MARK: - The quality of what is heard
 
     @Test func theFileThatIsHeardSaysItsQuality() async throws {

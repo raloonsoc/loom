@@ -52,7 +52,9 @@ final class Playback {
   @ObservationIgnored private(set) var startsAnywhere: Bool?
   @ObservationIgnored private var quality = 0
   @ObservationIgnored private var unplayable = 0
-  @ObservationIgnored private var secondChance: String?
+  @ObservationIgnored private var chance: Chance?
+  /// Songs that only play when the server converts them.
+  @ObservationIgnored private var undecodable: Set<String> = []
 
   init(_ settings: Settings) {
     self.settings = settings
@@ -129,6 +131,8 @@ final class Playback {
     saved = nil
     plays = nil
     startsAnywhere = nil
+    chance = nil
+    undecodable = []
   }
 
   private func askServer() {
@@ -184,7 +188,7 @@ final class Playback {
   /// Asked for by hand, so songs that failed before are tried again.
   private func startAnew() {
     unplayable = 0
-    secondChance = nil
+    chance = nil
     isInterrupted = false
   }
 
@@ -262,6 +266,13 @@ final class Playback {
     queueChanged()
   }
 
+  /// How a song that has failed is asked for again.
+  private struct Chance {
+    let song: String
+    let isConverted: Bool
+    let isLast: Bool
+  }
+
   /// What was playing at some moment, to go back to it.
   struct Snapshot {
     let queue: PlayQueue
@@ -319,10 +330,13 @@ final class Playback {
 
   /// A song to be heard, at the quality that was chosen.
   func track(of song: Song, id: Int = 0) -> Track? {
-    // What has just failed gives way to the original of the server.
-    let hasFailed = secondChance == song.id
-    let file = hasFailed ? nil : file(song)
-    let kbps = file == nil && !hasFailed ? conversion(of: song) : nil
+    let chance = chance?.song == song.id ? chance : nil
+    let isConverted = chance?.isConverted ?? undecodable.contains(song.id)
+    let file = isConverted || chance != nil ? nil : file(song)
+    let kbps =
+      isConverted
+      ? min(quality > 0 ? quality : .max, Self.convertedKbps)
+      : file == nil && chance == nil ? conversion(of: song) : nil
     let stream =
       file ?? song.stream.flatMap { URL(string: $0) }
       ?? kbps.flatMap { client?.streamURL(song.id, kbps: $0) } ?? client?.streamURL(song.id)
@@ -330,7 +344,7 @@ final class Playback {
       Track(
         id: String(id), url: $0, suffix: kbps == nil ? song.suffix : "opus",
         duration: TimeInterval(song.duration), volume: song.volume,
-        isLive: song.isLive, isConverted: kbps != nil,
+        isDolby: kbps == nil && song.isDolby, isLive: song.isLive, isConverted: kbps != nil,
         startsAnywhere: kbps != nil && startsAnywhere == true)
     }
   }
@@ -401,11 +415,14 @@ final class Playback {
     if player.position > 0 { resting = player.position }
     // It is tried again when someone wants to hear it.
     if !isPlaying { return }
-    if current?.isLive == true || error.isConnection { return reconnect() }
+    if current?.isLive == true { return reconnect() }
     guard let current else { return }
-    // A song sometimes fails once and works the next time.
-    if secondChance != current.id {
-      secondChance = current.id
+    // A server that cannot convert says so, and waiting for it would be for nothing.
+    let isRefused = error.isAnswer && track(of: current)?.isConverted == true
+    if error.isConnection, !isRefused { return reconnect() }
+    if let next = nextChance(for: current) {
+      chance = next
+      if next.isConverted { undecodable.insert(current.id) }
       return start()
     }
     problem = "Couldn't play “\(current.title)”"
@@ -416,6 +433,16 @@ final class Playback {
     } else {
       pause()
     }
+  }
+
+  /// A song sometimes fails once and works the next time. If the original of the server fails too, the
+  /// phone may not know how to play it, and the server is asked for something that it does.
+  private func nextChance(for song: Song) -> Chance? {
+    guard let chance, chance.song == song.id else {
+      let wasConverted = track(of: song)?.isConverted == true
+      return Chance(song: song.id, isConverted: false, isLast: wasConverted)
+    }
+    return chance.isLast ? nil : Chance(song: song.id, isConverted: true, isLast: true)
   }
 
   /// A connection may be lost without anyone saying so. A song asks again by itself for what is
@@ -641,6 +668,8 @@ final class Playback {
   /// Going back to the start after this is wanting to hear it again.
   private static let wellHeard: TimeInterval = 20
   private static let mostUnplayable = 4
+  /// Of what is asked of the server when the phone cannot play the original.
+  private static let convertedKbps = 256
   private static let longestSilence = Duration.seconds(8)
   private static let retryEvery = Duration.seconds(2)
   private static let lookAgainEvery = Duration.seconds(30)
@@ -658,12 +687,22 @@ extension Notification {
 
 extension Error {
   /// The song may be fine, but it did not arrive.
-  fileprivate var isConnection: Bool {
+  fileprivate var isConnection: Bool { connectionCode != nil }
+
+  /// The server was there, and said no.
+  fileprivate var isAnswer: Bool {
+    let answers = [
+      NSURLErrorFileDoesNotExist, NSURLErrorResourceUnavailable, NSURLErrorBadServerResponse,
+    ]
+    return connectionCode.map(answers.contains) ?? false
+  }
+
+  private var connectionCode: Int? {
     var error: NSError? = self as NSError
     while let one = error {
-      if one.domain == NSURLErrorDomain { return true }
+      if one.domain == NSURLErrorDomain { return one.code }
       error = one.userInfo[NSUnderlyingErrorKey] as? NSError
     }
-    return false
+    return nil
   }
 }

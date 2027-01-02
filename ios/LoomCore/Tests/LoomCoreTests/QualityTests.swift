@@ -52,6 +52,15 @@ struct QualityTests {
     #expect(file.quality(heard: .alac) == "ALAC · 24-bit · 48 kHz")
   }
 
+  @Test func onlyWhatSoundsProvesThatASongIsAtmos() {
+    let file = song("eac3", depth: 0, rate: 48_000, kbps: 787)
+    #expect(file.quality(heard: nil) == nil)
+    #expect(file.quality(heard: .dolbyAtmos) == "Dolby Atmos")
+    #expect(file.quality(heard: .dolbyDigitalPlus) == "Dolby Digital Plus · 787 kbps")
+    #expect(song("m4a", kbps: 787).quality(heard: .dolbyAtmos) == "Dolby Atmos")
+    #expect(song("ac3", kbps: 640).quality(heard: .dolbyDigital) == "Dolby Digital · 640 kbps")
+  }
+
   @Test func aRadioStationHasNone() {
     var station = flac
     station.stream = "https://radio.example/live"
