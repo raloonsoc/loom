@@ -317,8 +317,7 @@ extension AppTests {
 
     @Test func aConvertedSongStartsAtAnySecond() async throws {
       convert()
-      try await until { !server.requests(to: "getOpenSubsonicExtensions").isEmpty }
-      try await Task.sleep(for: .milliseconds(300))
+      try await until { playback.startsAnywhere == true }
       playback.play(try songs())
       try await until { sounds() }
       #expect(playback.duration == 8)
@@ -335,8 +334,7 @@ extension AppTests {
     /// AVFoundation takes it for the end of the song.
     @Test func aConvertedSongGoesOnAfterACut() async throws {
       convert()
-      try await until { !server.requests(to: "getOpenSubsonicExtensions").isEmpty }
-      try await Task.sleep(for: .milliseconds(300))
+      try await until { playback.startsAnywhere == true }
       server.cutConverted(true)
       playback.play([try song("first", 12), try song("second", 3)])
       try await until { playback.trouble != nil }
@@ -366,8 +364,7 @@ extension AppTests {
 
     @Test func aLighterCopySaysNothing() async throws {
       convert()
-      try await until { !server.requests(to: "getOpenSubsonicExtensions").isEmpty }
-      try await Task.sleep(for: .milliseconds(300))
+      try await until { playback.startsAnywhere == true }
       playback.play([try song("first", 8)])
       #expect(playback.fileQuality == nil)
       try await until { sounds() }

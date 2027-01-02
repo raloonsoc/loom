@@ -33,6 +33,8 @@ final class Player {
   @ObservationIgnored private var next: Loaded?
   @ObservationIgnored private var playing: Loaded?
   @ObservationIgnored private var flacLength: TimeInterval?
+  /// The deck will join the next song by itself, once it has it.
+  @ObservationIgnored private var joinsAlone = false
   /// Finds out what sounds.
   @ObservationIgnored private(set) var hearing: Task<Void, Never>?
   @ObservationIgnored private var measuring: Task<Void, Never>?
@@ -41,6 +43,9 @@ final class Player {
   @ObservationIgnored private var ticks: Any?
   @ObservationIgnored private var health: NSKeyValueObservation?
   @ObservationIgnored private var broken: (any NSObjectProtocol)?
+  @ObservationIgnored private var end: (any NSObjectProtocol)?
+  /// The song has ended, and the deck was told to stop there.
+  @ObservationIgnored private var isOver = false
   /// Where the song was the last time it was known.
   @ObservationIgnored private var lastPosition: TimeInterval = 0
   /// Where it is going. The deck says where it was until it gets there.
@@ -159,6 +164,7 @@ final class Player {
         completionHandler: nil)
     }
     deck.removeAllItems()
+    deck.actionAtItemEnd = .advance
     deck.insert(song.item, after: nil)
     started(song, at: seconds)
     planNext()
@@ -231,7 +237,8 @@ final class Player {
       let length = await FlacLength.read(playing.track, playing.asset)
       guard !Task.isCancelled else { return }
       flacLength = length
-      if length == nil { deck.insert(song.item, after: playing.item) }
+      joinsAlone = length == nil
+      checkEnd()
     }
   }
 
@@ -243,7 +250,15 @@ final class Player {
   private func dropNext() {
     measuring?.cancel()
     measuring = nil
-    if let next, deck.items().contains(next.item) { deck.remove(next.item) }
+    joinsAlone = false
+    if let next {
+      if deck.currentItem === next.item {
+        deck.remove(next.item)
+      } else if deck.items().contains(next.item) {
+        // Taking it away would interrupt the song that is playing.
+        deck.actionAtItemEnd = .pause
+      }
+    }
     next = nil
     spare?.deck.pause()
     spare = nil
@@ -267,6 +282,8 @@ final class Player {
     current = song.track
     playing = song
     flacLength = nil
+    joinsAlone = false
+    isOver = false
     next = nil
     spare = nil
     deck.volume = volume(of: song.track)
@@ -298,12 +315,25 @@ final class Player {
       let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? any Error
       Task { @MainActor in self?.failed(item, error) }
     }
+    end = NotificationCenter.default.addObserver(
+      forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: nil
+    ) { [weak self] _ in
+      Task { @MainActor in self?.reachedEnd(of: item) }
+    }
+  }
+
+  private func reachedEnd(of item: AVPlayerItem) {
+    guard item === playing?.item, deck.actionAtItemEnd == .pause else { return }
+    isOver = true
+    moved()
   }
 
   private func forgetHealth() {
     health = nil
     if let broken { NotificationCenter.default.removeObserver(broken) }
     broken = nil
+    if let end { NotificationCenter.default.removeObserver(end) }
+    end = nil
   }
 
   private func checkHealth() {
@@ -320,13 +350,17 @@ final class Player {
   }
 
   private func moved() {
-    guard let playing, deck.currentItem !== playing.item else { return }
+    guard let playing, isOver || deck.currentItem !== playing.item else { return }
     // It leaves by itself a song that it cannot play.
     if playing.item.status == .failed { return checkHealth() }
     if isCut(playing) { return failed(playing.item, URLError(.networkConnectionLost)) }
     guard let next else {
       stop()
       return on(.ended)
+    }
+    if isOver {
+      handOver(to: spare ?? Spare(next, volume: volume(of: next.track)))
+      return deck.play()
     }
     if deck.currentItem === next.item { return advanced(to: next) }
     guard deck.currentItem == nil else { return }
@@ -390,6 +424,7 @@ final class Player {
 
   private func checkEnd() {
     guard let next, let playing, deck.rate > 0, deck.currentItem === playing.item else { return }
+    if joinsAlone { return join(next, to: playing) }
     let overlap = overlap
     guard let length = overlap > 0 ? playing.length : flacLength else { return }
     let left = length - playing.position(deck.currentTime())
@@ -406,6 +441,20 @@ final class Player {
     } else if spare.step == .ready, left <= Self.scheduledAhead, left > 0 {
       schedule(spare, at: length, of: playing.item)
     }
+  }
+
+  /// The deck cannot give back a song that it had without a gap. So it gets the next one late, when it
+  /// is not likely to change.
+  private func join(_ next: Loaded, to playing: Loaded) {
+    guard playing.item.status == .readyToPlay, !deck.items().contains(next.item) else { return }
+    // The song may say that it is longer than it is.
+    let length = [playing.length, playing.track.duration].compactMap(\.self).min() ?? 0
+    let headStart = next.track.url.isFileURL ? Self.fileHeadStart : Self.headStart
+    guard length - playing.position(deck.currentTime()) <= headStart else { return }
+    if deck.actionAtItemEnd == .advance { return deck.insert(next.item, after: playing.item) }
+    let spare = spare ?? Spare(next, volume: volume(of: next.track))
+    self.spare = spare
+    spare.warmUp()
   }
 
   private func schedule(_ spare: Spare, at length: TimeInterval, of item: AVPlayerItem) {
@@ -466,6 +515,8 @@ final class Player {
   private static let log = Logger(subsystem: "io.github.raloonsoc.loom", category: "Player")
   /// Seconds before it has to sound when the next song starts to load.
   private static let headStart: TimeInterval = 25
+  /// The same, when it is on the phone.
+  private static let fileHeadStart: TimeInterval = 5
   /// Seconds before the end when the start of the next song is fixed. The later, the fewer chances of
   /// having to undo it.
   private static let scheduledAhead: TimeInterval = 1
