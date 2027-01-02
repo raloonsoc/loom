@@ -23,6 +23,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.extractor.DefaultExtractorsFactory
 import java.io.IOException
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
@@ -373,10 +374,13 @@ class Playback(private val graph: Engine) {
         val load = DefaultLoadControl.Builder().setBufferDurationsMs(120_000, 300_000, 500, 1500)
             .setTargetBufferBytes((if (graph.watch) 12 else 32) * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(false).build()
         // Files already on this phone are read as they are; only what comes from the server is worth caching.
-        val sources = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, graph.audio.player))
+        val files = DefaultDataSource.Factory(context, graph.audio.player)
+        val sources = DefaultMediaSourceFactory(files).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1))
+        // The server does not say how long what it converts is, but every second takes the same.
+        val converted = DefaultMediaSourceFactory(files, DefaultExtractorsFactory().setConstantBitrateSeekingAlwaysEnabled(true))
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1))
         val sound = Sound(context)
-        return ExoPlayer.Builder(context, sound, CutSource.Factory(sources)).setLoadControl(load)
+        return ExoPlayer.Builder(context, sound, CutSource.Factory(sources, converted)).setLoadControl(load)
             .setAudioAttributes(attributes, focus).setHandleAudioBecomingNoisy(focus)
             .setWakeMode(C.WAKE_MODE_LOCAL).build().apply {
                 sounds[this] = sound
@@ -484,8 +488,8 @@ class Playback(private val graph: Engine) {
                 val deck = deck ?: return@launch
                 val next = planned?.current ?: return@launch
                 val fade = crossfadeMs()
-                val total = deck.duration
-                if (total == C.TIME_UNSET || deck.playbackState != Player.STATE_READY) {
+                val total = duration
+                if (total == 0L || deck.playbackState != Player.STATE_READY) {
                     delay(1000)
                     continue
                 }
@@ -560,6 +564,7 @@ class Playback(private val graph: Engine) {
         fading = Fade(old, to, job)
         songStarted()
         queueChanged()
+        checkSound()
     }
 
     private fun endFade() {
@@ -723,6 +728,10 @@ class Playback(private val graph: Engine) {
     private fun leaveJoin(ms: Long) {
         val current = queueState.value.current ?: return
         forgetMix()
+        reload(current, ms)
+    }
+
+    private fun reload(current: QueueItem, ms: Long) {
         val deck = deck ?: return
         deck.setMediaItem(graph.audio.item(current.song, current.uid), ms)
         deck.volume = level(current.song)
@@ -778,7 +787,10 @@ class Playback(private val graph: Engine) {
             }
         }
 
-        override fun onTracksChanged(tracks: Tracks) = findQuality()
+        override fun onTracksChanged(tracks: Tracks) {
+            findQuality()
+            checkSound()
+        }
 
         override fun onPlaybackStateChanged(state: Int) {
             when (state) {
@@ -849,6 +861,20 @@ class Playback(private val graph: Engine) {
 
     private var troubled = false
 
+    /** A song in a format that this phone does not know does not fail: it goes on in silence. */
+    private fun checkSound() {
+        val tracks = deck?.currentTracks ?: return
+        if (!tracks.containsType(C.TRACK_TYPE_AUDIO) || tracks.isTypeSupported(C.TRACK_TYPE_AUDIO)) return
+        if (!convert()) giveUp()
+    }
+
+    /** False if the server already converts the song. */
+    private fun convert(): Boolean {
+        val current = queueState.value.current?.takeIf { graph.audio.convert(it.song) } ?: return false
+        reload(current, position)
+        return true
+    }
+
     private fun failed(error: PlaybackException) {
         mix?.takeIf { inJoin }?.let { mix ->
             val at = position
@@ -863,7 +889,9 @@ class Playback(private val graph: Engine) {
             PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
             PlaybackException.ERROR_CODE_TIMEOUT,
         )
-        if (connection) return trouble()
+        // A server that cannot convert says so, and waiting for it would be for nothing.
+        val refused = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && deck?.currentMediaItem?.let(AudioStore::converted) == true
+        if (connection && !refused) return trouble()
         val song = queueState.value.current?.song
         // A song sometimes fails once and works the next time, and what was kept of one may be spoiled.
         if (song != null && secondChance != song.id) {
@@ -874,7 +902,11 @@ class Playback(private val graph: Engine) {
             }
             return
         }
-        problems.value = "Couldn't play “${song?.title.orEmpty()}”"
+        if (!convert()) giveUp()
+    }
+
+    private fun giveUp() {
+        problems.value = "Couldn't play “${queueState.value.current?.song?.title.orEmpty()}”"
         val new = queueState.value.next(::order)
         // One bad file is skipped; several in a row mean something else is wrong.
         if (new != null && playState.value && ++unplayable < 4) load(new, 0, play = true) else deck?.pause()

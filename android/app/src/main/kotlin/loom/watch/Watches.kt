@@ -172,10 +172,10 @@ class Watches(private val graph: Graph) {
     fun audio(path: String, out: OutputStream) {
         val (bitRate, from, id) = path.removePrefix("${Wire.AUDIO}/").split('/', limit = 3)
         val data = DataOutputStream(out)
-        // The length helps to pick a copy that is already here.
+        // What it is helps to pick a copy that is already here.
         val known = graph.playback.queue.value.items.find { it.song.id == id }?.song
         val (source, length) = try {
-            graph.audio.open(Song(id, duration = known?.duration ?: 0), bitRate.toInt(), from.toLong())
+            graph.audio.open(known ?: Song(id), bitRate.toInt(), from.toLong())
         } catch (_: IOException) {
             data.writeLong(FAILED)
             return

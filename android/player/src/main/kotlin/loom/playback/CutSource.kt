@@ -99,9 +99,9 @@ class CutSource(song: MediaSource, @Volatile private var item: MediaItem) : Wrap
         }
     }
 
-    class Factory(private val songs: MediaSource.Factory) : MediaSource.Factory by songs {
+    class Factory(private val songs: MediaSource.Factory, private val converted: MediaSource.Factory) : MediaSource.Factory by songs {
         override fun createMediaSource(mediaItem: MediaItem): MediaSource =
-            CutSource(songs.createMediaSource(mediaItem.cut()), mediaItem)
+            CutSource((if (AudioStore.converted(mediaItem)) converted else songs).createMediaSource(mediaItem.cut()), mediaItem)
     }
 }
 

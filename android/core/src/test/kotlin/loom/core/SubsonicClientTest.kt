@@ -157,6 +157,11 @@ class SubsonicClientTest {
         assertEquals(listOf("id"), url.toHttpUrl().queryParameterNames.toList() - setOf("u", "t", "s", "v", "c"))
     }
 
+    @Test fun aConvertedSongSaysItsFormatAndItsSize() {
+        val url = client.convertedUrl("1", 256).toHttpUrl()
+        assertEquals(listOf("1", "mp3", "256"), listOf("id", "format", "maxBitRate").map(url::queryParameter))
+    }
+
     @Test fun serverErrorsKeepTheirMessage() = runBlocking<Unit> {
         answer("""{"subsonic-response":{"status":"failed","error":{"code":40,"message":"Wrong username or password"}}}""")
         val error = assertFailsWith<ServerException> { client.ping() }
