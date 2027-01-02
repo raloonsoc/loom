@@ -198,26 +198,6 @@ fun NotInterestedScreen(graph: Graph) = Page("Not interested") {
 }
 
 @Composable
-fun DownloadedLists(graph: Graph) = Column {
-    val actions = LocalActions.current
-    val state by graph.downloads.current.collectAsState()
-    val lists by graph.library.playlists.collectAsState()
-    val mine = lists.data.orEmpty().filter { it.id in state.lists }
-    if (mine.isEmpty()) Text(
-        "Open a playlist and tap the download button to keep it on this phone.",
-        Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = Type.body, color = palette.muted,
-    )
-    mine.forEach { list ->
-        val progress = state.lists.getValue(list.id)
-        ItemRow(
-            list.name, if (progress.complete) bytes(progress.bytes) else "${"%,d".format(progress.done)} of ${"%,d".format(progress.total)}",
-            onClick = { actions.nav.open(Route.PlaylistPage(list.id, list.name)) }, downloaded = progress.complete,
-            cover = { Cover(list.coverArt, 44.dp, icon = R.drawable.ic_playlist_01) },
-        ) { IconAction(R.drawable.ic_more_horizontal, "Options for ${list.name}", size = 20.dp, tint = palette.muted) { actions.nav.sheet = Sheet.OfPlaylist(list) } }
-    }
-}
-
-@Composable
 fun DownloadsScreen(graph: Graph) = Page("Downloads") {
     val actions = LocalActions.current
     val state by graph.downloads.current.collectAsState()
@@ -239,8 +219,10 @@ fun DownloadsScreen(graph: Graph) = Page("Downloads") {
         }
     }
 
-    Section("Downloaded playlists")
-    DownloadedLists(graph)
+    Section("Downloaded music")
+    val lists = rememberDownloaded(graph)
+    if (lists.isEmpty()) NothingDownloaded()
+    lists.forEach { DownloadedRow(graph, it) }
 
     Section("Preferences")
     Toggle(graph.settings.downloadOnMobile, "Use mobile data", "When off, downloads wait for Wi-Fi") {

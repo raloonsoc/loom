@@ -102,7 +102,7 @@ fun LibraryScreen(graph: Graph) {
                 LibrarySection.Folders -> Folder(graph, null, "Folders")
                 LibrarySection.Radio -> Radio(graph)
                 LibrarySection.Podcasts -> Podcasts(graph)
-                LibrarySection.Downloads -> LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding()) { item { DownloadedLists(graph) } }
+                LibrarySection.Downloads -> Downloaded(graph)
             }
         }
     }

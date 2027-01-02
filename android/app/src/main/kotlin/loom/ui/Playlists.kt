@@ -34,9 +34,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import loom.Graph
 import loom.R
+import loom.core.DownloadKey
+import loom.core.ListProgress
 import loom.core.Mix
 import loom.core.Playlist
-import loom.data.ListProgress
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,7 +97,7 @@ fun PlaylistsScreen(graph: Graph) {
                         }
                     }
                     !data.isNullOrEmpty() -> items(data, { it.id }, { "list" }) { list ->
-                        PlaylistRow(list, downloads.lists[list.id], Modifier.animateItem()) { actions.nav.open(Route.PlaylistPage(list.id, list.name)) }
+                        PlaylistRow(list, downloads.lists[DownloadKey.playlist(list.id)], Modifier.animateItem()) { actions.nav.open(Route.PlaylistPage(list.id, list.name)) }
                     }
                     lists.loading -> item { Busy() }
                     lists.error != null -> item { Failed(lists.error) { scope.launch { graph.library.refresh() } } }
@@ -129,7 +130,7 @@ fun PlaylistRow(list: Playlist, progress: ListProgress?, modifier: Modifier = Mo
     val nav = LocalActions.current.nav
     ItemRow(
         list.name,
-        if (progress != null && !progress.complete) "Downloading ${"%,d".format(progress.done)} of ${"%,d".format(progress.total)}"
+        if (progress != null && !progress.complete) "Downloading ${progress.text}"
         else listOfNotNull(count(list.songCount, "song"), clockLong(list.duration).takeIf { list.duration > 0 }).joinToString(" · "),
         modifier, onClick, if (menu) ({ nav.sheet = Sheet.OfPlaylist(list) }) else null, downloaded = progress?.complete == true,
         cover = { Cover(list.coverArt, 56.dp, shape = RoundedCornerShape(10.dp), icon = R.drawable.ic_playlist_01) },

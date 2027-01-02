@@ -26,6 +26,7 @@ import loom.core.Artist
 import loom.core.ArtistInfo
 import loom.core.Catalog
 import loom.core.CatalogIndex
+import loom.core.DownloadKey
 import loom.core.Episode
 import loom.core.FolderContents
 import loom.core.Found
@@ -145,9 +146,11 @@ class Library(private val graph: Engine) {
         graph.scope.launch { files.write(key, "order", new) }
     }
 
-    private inline fun <reified T : Any> remembered(name: String, crossinline load: suspend SubsonicClient.() -> T): Flow<Loaded<T>> = flow {
+    private inline fun <reified T : Any> remembered(
+        name: String, others: List<String> = emptyList(), crossinline load: suspend SubsonicClient.() -> T,
+    ): Flow<Loaded<T>> = flow {
         val account = account
-        val old = files.read<T>(account.key, name)
+        val old = (listOf(name) + others).firstNotNullOfOrNull { files.read<T>(account.key, it) }
         if (old != null) emit(Loaded(old))
         try {
             val fresh = graph.accounts.client(account).load()
@@ -171,7 +174,12 @@ class Library(private val graph: Engine) {
 
     fun playlist(id: String): Flow<Loaded<Playlist>> = opened.open(id)
 
-    fun album(id: String): Flow<Loaded<Album>> = remembered("album-$id") { whole(id) }
+    fun album(id: String): Flow<Loaded<Album>> = remembered(albumFile(id), otherFiles(id)) { whole(id) }
+
+    private fun albumFile(id: String) = "album-$id"
+
+    /** It may have been saved by another of its parts. */
+    private fun otherFiles(id: String) = albumParts.value[id].orEmpty().map(::albumFile)
 
     fun artists(): Flow<Loaded<List<Artist>>> = remembered("artists") { artists() }
 
@@ -193,6 +201,9 @@ class Library(private val graph: Engine) {
 
     /** The id an album is shown with, which is the same for all its parts. */
     fun albumOf(id: String): String = albumParts.value[id]?.first() ?: id
+
+    /** All the ids of an album, also when only one of its parts is at hand. */
+    fun idsOf(album: Album): List<String> = (album.ids + albumParts.value[album.id].orEmpty()).distinct()
 
     private suspend fun SubsonicClient.whole(id: String): Album = coroutineScope {
         val pages = albumParts.value[id].orEmpty().filter { it != id }.map { part ->
@@ -266,7 +277,23 @@ class Library(private val graph: Engine) {
         knownPlaylist(id)?.entry ?: throw error
     }
 
-    suspend fun songsOfAlbum(id: String): List<Song> = client().whole(id).song
+    suspend fun knownAlbum(id: String): Album? =
+        (listOf(albumFile(id)) + otherFiles(id)).firstNotNullOfOrNull { files.read<Album>(account.key, it) }
+
+    /** The current album, from the server if it answers. */
+    private suspend fun wholeOrKnown(id: String): Album = try {
+        client().whole(id)
+    } catch (error: IOException) {
+        knownAlbum(id) ?: throw error
+    }
+
+    suspend fun songsOfAlbum(id: String): List<Song> = wholeOrKnown(id).song
+
+    /** The whole album, saved by its own id to open it without a connection. */
+    suspend fun keepAlbum(id: String): Album {
+        val account = account
+        return wholeOrKnown(id).also { files.write(account.key, albumFile(it.id), it) }
+    }
 
     /** Gets the library ready to be searched on the phone, and reads it again if it is older than [lasts]. */
     suspend fun openCatalog(lasts: Long = if (graph.network.link.value == Link.Metered) 6 * HOUR else HOUR / 6) = catalogTurn.withLock {
@@ -331,7 +358,7 @@ class Library(private val graph: Engine) {
 
     suspend fun deletePlaylist(id: String) {
         client().deletePlaylist(id)
-        graph.downloads.remove(id)
+        graph.downloads.remove(DownloadKey.playlist(id))
         files.drop(account.key, "playlist-$id")
         opened.forget(id)
         lists.update { it.copy(data = it.data?.filterNot { list -> list.id == id }) }
